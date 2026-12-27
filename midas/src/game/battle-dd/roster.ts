@@ -161,6 +161,8 @@ export interface Profile {
   foe?: FoeRules;
   /** 그림의 색을 돌리는 각도. 없으면 적 이름표의 값 */
   tint?: number;
+  /** 무기와 갑옷의 단계 (1부터). growth.ts forgeOf */
+  forge?: [weapon: number, armor: number];
   skills: Skill[];
 }
 

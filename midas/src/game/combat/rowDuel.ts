@@ -14,22 +14,24 @@ import { G } from '../core/state';
 import { hourOf } from '../core/time';
 import type { Body, Foe, Npc, PartName } from '../core/types';
 import '../battle-dd/battle-dd.css';
-import { mkUnit, newBattle, type Battle, type Offer, type Script, type Talk, type Unit as Fighter } from '../battle-dd/engine';
-import { capOf, fullTier, grown, type Tier } from '../battle-dd/growth';
+import { mkUnit, newBattle, type BagItem, type Battle, type Offer, type Script, type Talk, type Unit as Fighter } from '../battle-dd/engine';
+import { capOf, forgeOf, fullTier, grown, type Tier } from '../battle-dd/growth';
 import { FOES as ROW_FOES } from '../battle-dd/monsters';
 import { HEROES, LONG, type Profile, type Skill } from '../battle-dd/roster';
-import { mountBattle } from '../battle-dd/view';
+import { mountBattle, type Kit } from '../battle-dd/view';
 import { FOES, twistedFoe, type FoeId, type FoeProfile } from '../battle/foes';
 import { twistedArtKey } from '../battle/twistedArt';
 import { indoor } from '../map/map';
 import { creatorAttackMul, creatorOn } from '../player/creatorMode';
-import { countItem, removeItem } from '../player/inventory';
+import { ITEM_NAMES, countItem, removeItem } from '../player/inventory';
 import { P, pname } from '../player/player';
-import { equipped } from '../player/relics';
+import { RELICS, equipped } from '../player/relics';
 import { MAX_STAMINA } from '../player/stamina';
 import { outingLunch, takeLunch } from './outing';
 import { bondAppealChance, bribeFoodChance, bribeSilverCost, scareChance, surrenderChance, type ScareMethod } from '../rules/combatPeace';
 import { armorBonus, equippedIn } from '../rules/weapons';
+import { drawOn } from '../render/screen';
+import { drawItemIcon } from '../ui/itemIcons';
 import { log } from '../ui/log';
 import type { Unit } from '../units/awareness';
 import { isFoeUnit } from '../units/awareness';
@@ -68,7 +70,7 @@ const BARE = { slice: '주먹질', close: '돌 던지기', aim: '숨 고르고 �
 const renamed = (skills: Skill[], names: Record<string, string>): Skill[] => skills.map((s) => (names[s.id] ? { ...s, name: names[s.id] } : s));
 const heroOf = (key: string, tier: Tier, name: string, art: string | undefined): Profile => {
   const p = grown(HEROES.find((h) => h.key === key)!, tier);
-  return { ...p, name, art: art ?? p.art };
+  return { ...p, name, art: art ?? p.art, forge: forgeOf(tier) };
 };
 
 /** 칸마다 쓸 수 있는 자리로 본, 서기 좋은 칸 */
@@ -266,23 +268,23 @@ const RELIC_CHANCE = 0.85;
 
 function talkOf(slots: FoeSlot[], spent: RowDuel['spent']): Talk {
   const slot = (t: Fighter) => slots.find((s) => s.unit.id === t.id);
-  const left = (ids: string[]) => ids.find((id) => countItem(P.inv, id) > spent.foods.filter((x) => x === id).length);
+  const given = (id: string) => spent.foods.filter((x) => x === id).length;
   const cost = (u: Unit, ratio: number) => bribeSilverCost(u.tr!, ratio);
   // 외출 중에는 가방의 먹을 것 대신 도시락만 건넨다 (outing.ts)
-  const lunchLeft = () => {
-    const lunch = outingLunch();
-    return lunch?.find((id) => lunch.filter((x) => x === id).length > spent.foods.filter((x) => x === id).length);
-  };
-  const food = (u: Unit) => outingLunch() ? lunchLeft() : left(duelFoeId(u) === 'twisted' || !isFoeUnit(u) || foeInfo(u)!.surrenders ? negotiateFoodsInBag() : baitInBag());
+  const foodLeft = (id: string) => { const lunch = outingLunch(); return (lunch ? lunch.filter((x) => x === id).length : countItem(P.inv, id)) - given(id); };
+  /** 건넬 먹을 것. 고른 것(item)이 있으면 그것만 보고, 받지 않는 상대면 없다 */
+  const food = (u: Unit, item?: string) => (outingLunch() ?? (duelFoeId(u) === 'twisted' || !isFoeUnit(u) || foeInfo(u)!.surrenders ? negotiateFoodsInBag() : baitInBag()))
+    .find((id) => (!item || id === item) && foodLeft(id) > 0);
   const relicsLeft = (id: Relic) => relicCount(id) - spent.relics.filter((x) => x === id).length;
 
-  const offers = (b: Battle, t: Fighter): Offer[] => {
+  const offers = (b: Battle, t: Fighter, item?: string): Offer[] => {
     const s = slot(t);
     if (!s) return [];
     const u = s.ref;
     const ratio = t.hp / t.max;
     const info = foeInfo(u);
-    const meal = food(u);
+    const meal = food(u, item);
+    const refuse = item ? '[임시] 이것은 받지 않는다' : undefined;
     const list: Offer[] = [];
     const talks = !info || info.surrenders;
     if (talks) {
@@ -292,24 +294,24 @@ function talkOf(slots: FoeSlot[], spent: RowDuel['spent']): Talk {
         { id: 'surrender', name: '항복 권하기', chance: surrenderChance(u.tr!, ratio), end: 'calm' },
         { id: 'bond', name: '정에 호소하기', chance: bondAppealChance(u.tr!, isFoeUnit(u) ? undefined : u.bond ?? 0), end: 'calm' },
         { id: 'silver', name: '돈 건네기', note: `${price}닢 (가진 돈 ${money}닢)`, chance: 1, end: 'calm', why: money < price ? `${price}닢이 모자라다` : undefined },
-        { id: 'food', name: '먹을 것 건네기', note: meal && negotiateFoodName(meal), chance: bribeFoodChance(u.tr!, ratio), end: 'calm', why: meal ? undefined : '건넬 것이 없다' },
+        { id: 'food', name: '먹을 것 건네기', note: meal && negotiateFoodName(meal), chance: bribeFoodChance(u.tr!, ratio), end: 'calm', item: true, why: meal ? undefined : refuse ?? '건넬 것이 없다' },
       );
     } else if (info.hungry || info.twisted) {
       // 이름을 아는 뒤틀린 자는 바로 받아먹고, 나머지는 날뛰다 지쳐야 받는다
       const ready = info.twisted?.named || b.round >= HUNGRY_AT;
-      list.push({ id: 'feed', name: '먹이 주기', note: meal && negotiateFoodName(meal), chance: 1, end: 'calm', why: !meal ? '줄 먹이가 없다' : ready ? undefined : `아직 날뛴다 (${HUNGRY_AT}라운드부터)` });
+      list.push({ id: 'feed', name: '먹이 주기', note: meal && negotiateFoodName(meal), chance: 1, end: 'calm', item: true, why: !meal ? refuse ?? '줄 먹이가 없다' : ready ? undefined : `아직 날뛴다 (${HUNGRY_AT}라운드부터)` });
     }
     if (info?.scare && isFoeUnit(u)) {
-      const scare = (method: ScareMethod, name: string, why?: string) => list.push({ id: method, name, chance: scareChance(method, info.scare === 'large', (u.scares ?? 0) + (spent.scares[t.id] ?? 0) + 1, ratio), end: 'calm', why });
+      const scare = (method: ScareMethod, name: string, why?: string) => list.push({ id: method, name, chance: scareChance(method, info.scare === 'large', (u.scares ?? 0) + (spent.scares[t.id] ?? 0) + 1, ratio), end: 'calm', item: true, why });
       scare('torch', '횃불로 겁주기', countItem(P.inv, 'torch') > 0 ? undefined : '횃불이 없다');
       if (equipped('bracelet')) scare('bracelet', '팔찌로 겁주기', (P.bracelet || 0) > spent.bracelet ? undefined : '팔찌가 없다');
     }
-    if (relicsLeft('dew') > 0) list.push({ id: 'dew', name: '사흘 이슬 뿌리기', chance: RELIC_CHANCE, end: 'subdued' });
-    if (talks && relicsLeft('soap') > 0) list.push({ id: 'soap', name: '힘 씻는 비누 바르기', chance: RELIC_CHANCE, end: 'subdued', why: ratio > 0.75 ? '아직 힘이 남아 있어 바를 수 없다' : undefined });
-    if (talks && relicsLeft('rubberBand') > 0) list.push({ id: 'rubberBand', name: '고무줄로 묶기', chance: RELIC_CHANCE, end: 'subdued' });
+    if (relicsLeft('dew') > 0) list.push({ id: 'dew', name: '사흘 이슬 뿌리기', chance: RELIC_CHANCE, end: 'subdued', item: true });
+    if (talks && relicsLeft('soap') > 0) list.push({ id: 'soap', name: '힘 씻는 비누 바르기', chance: RELIC_CHANCE, end: 'subdued', item: true, why: ratio > 0.75 ? '아직 힘이 남아 있어 바를 수 없다' : undefined });
+    if (talks && relicsLeft('rubberBand') > 0) list.push({ id: 'rubberBand', name: '고무줄로 묶기', chance: RELIC_CHANCE, end: 'subdued', item: true });
     return list;
   };
-  const used: Talk['used'] = (t, id, ok) => {
+  const used: Talk['used'] = (t, id, ok, item) => {
     const s = slot(t)!;
     const name = isFoeUnit(s.ref) ? s.ref.name : who(s.ref);
     const calm = (kind: NonNullable<FoeEnd['peace']>['kind'], text: string) => { if (ok) s.peace = { kind, text }; };
@@ -323,7 +325,7 @@ function talkOf(slots: FoeSlot[], spent: RowDuel['spent']): Talk {
         break;
       }
       case 'food': case 'feed': {
-        const meal = food(s.ref)!;
+        const meal = food(s.ref, item)!;
         spent.foods.push(meal);
         // 먹이로 물러난 짐승·뒤틀린 자는 applyOther가 제 문장을 남긴다
         if (id === 'food') calm('food', `${negotiateFoodName(meal)} 한 개를 건네자 ${J(name, '이', '가')} 허기를 달래며 순순히 물러난다.`);
@@ -341,17 +343,42 @@ function talkOf(slots: FoeSlot[], spent: RowDuel['spent']): Talk {
         break;
     }
   };
-  return { who: 'hero0', offers, used };
+  /** 아이템 칸: 아이템 줄에 끼운 유물(판에서 쓰지 못하는 것도 보인다), 횃불, 건넬 수 있는 먹을 것 */
+  const bag = (): BagItem[] => {
+    const relics = Object.keys(RELICS).filter(equipped).map((id): BagItem => {
+      const usable = id === 'dew' || id === 'soap' || id === 'rubberBand';
+      const n = usable ? relicsLeft(id) : id === 'bracelet' ? (P.bracelet || 0) - spent.bracelet : RELICS[id].count();
+      return { id, name: G.craftedRelics[id]?.name ?? RELICS[id].name, n, relic: true, uses: usable || id === 'bracelet' ? [id] : [] };
+    });
+    const foods = [...new Set(outingLunch() ?? [...negotiateFoodsInBag(), ...baitInBag()])]
+      .map((id): BagItem => ({ id, name: negotiateFoodName(id), n: foodLeft(id), uses: ['food', 'feed'] }));
+    return [...relics, { id: 'torch', name: ITEM_NAMES.torch, n: countItem(P.inv, 'torch'), uses: ['torch'] }, ...foods].filter((x) => x.n > 0);
+  };
+  return { who: 'hero0', offers, used, bag };
 }
 
 // ───────── 화면 ─────────
 
 type RowView = (row: RowDuel, onDone: () => void) => { destroy: () => void };
+/** 물건 그림을 전투 화면의 작은 캔버스(10×10)에 그린다 */
+const itemIcon = (id: string, cv: HTMLCanvasElement) => {
+  const g = cv.getContext('2d')!;
+  g.imageSmoothingEnabled = false;
+  g.clearRect(0, 0, cv.width, cv.height);
+  drawOn(g, () => drawItemIcon(id, 1, 1));
+};
+/** 주인공이 든 무기와 입은 방어구. 동료의 것은 세계에 물건으로 있지 않아 단계만 보인다 */
+const kitOf = (row: RowDuel, id: string): Kit => {
+  if (id !== 'hero0' || row.script?.bareHands) return {};
+  const weapon = equippedIn(P, 'weapon');
+  const armor = equippedIn(P, 'body') ?? equippedIn(P, 'shield') ?? equippedIn(P, 'head') ?? equippedIn(P, 'feet');
+  return { weapon: weapon ? { id: weapon, name: ITEM_NAMES[weapon] } : { id: 'dagger', name: '단검' }, armor: armor ? { id: armor, name: ITEM_NAMES[armor] } : undefined };
+};
 const domView: RowView = (row, onDone) => {
   const el = document.createElement('div');
   el.className = 'dd-overlay';
   document.body.appendChild(el);
-  const h = mountBattle(el, { backdrop: duelBackdrop(P.x, P.y, row.foes.some((s) => isFoeUnit(s.ref) && !!s.ref.forestKing)) ?? null, world: { battle: row.battle, onDone, ending: () => scriptEnding(row) } });
+  const h = mountBattle(el, { backdrop: duelBackdrop(P.x, P.y, row.foes.some((s) => isFoeUnit(s.ref) && !!s.ref.forestKing)) ?? null, world: { battle: row.battle, onDone, ending: () => scriptEnding(row), icon: itemIcon, kit: (id) => kitOf(row, id) } });
   return { destroy() { h.destroy(); el.remove(); } };
 };
 let view = domView;

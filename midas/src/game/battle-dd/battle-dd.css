@@ -1,4 +1,4 @@
-/* 대열 전투 시험판. 16:9 무대 위 68%는 장면, 아래는 판 */
+/* 대열 전투 시험판. 16:9 무대 위 65%는 장면, 아래는 판 */
 /* 시험판 쪽(battle-dd.html)의 바탕은 page.css. 게임도 이 파일을 불러오므로 여기에는 .dd- 로 시작하는 것만 둔다 */
 .dd-stage, .dd-stage * { box-sizing: border-box; }
 .dd-overlay { position: fixed; inset: 0; z-index: 5000; background: #060505; }
@@ -7,7 +7,7 @@
   position: relative; width: min(100vw, 177.78dvh); height: min(100dvh, 56.25vw); container-type: size; overflow: hidden;
   color: var(--paper); background: #000; font: 2.2cqh 'Noto Serif KR', 'Nanum Myeongjo', 'Batang', serif; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
 .dd-stage button { font: inherit; color: inherit; cursor: pointer; }
-.dd-scene { position: absolute; inset: 0 0 30% 0; overflow: hidden; }
+.dd-scene { position: absolute; inset: 0 0 35% 0; overflow: hidden; }
 .dd-bg, .dd-shade, .dd-field { position: absolute; inset: 0; }
 .dd-bg { background: #1b1a18 center 88% / cover; filter: brightness(.62) saturate(.7); transition: filter .2s, transform .25s; }
 .dd-shade { background: radial-gradient(ellipse at 50% 60%, transparent 35%, #000c 100%); pointer-events: none; }
@@ -81,21 +81,57 @@
 .dd-banner.show { animation: dd-banner 1.4s; } .dd-banner.big { font-size: 7cqh; } .dd-banner.bad { color: #ff6656; } .dd-banner.good { color: #ffe08a; } .dd-banner.crit { font-size: 6.4cqh; color: #ffd84e; }
 @keyframes dd-banner { 0% { opacity: 0; transform: scale(1.3); } 12%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 
-.dd-panel { position: absolute; inset: 70% 0 0 0; display: grid; grid-template-columns: 24% 1fr 24%; gap: 1cqw; padding: 1.4cqh 1.2cqw; background: linear-gradient(#1c1511, #0c0907); border-top: .4cqh solid #5b4428; }
-.dd-panel h3 { margin: 0 0 .6cqh; font-size: 2.6cqh; color: var(--gold); } .dd-panel h3 em { font-style: normal; font-size: 2cqh; } .dd-panel em.bad { color: #ff8274; } .dd-panel em.good { color: #ffe08a; }
-.dd-panel p { margin: .4cqh 0; font-size: 1.9cqh; } .dd-panel .res { color: #a99b82; font-size: 1.7cqh; }
-.dd-skills { display: flex; gap: .6cqw; height: 15.5cqh; }
-.dd-skills > button { position: relative; flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 1.2cqh; padding: .6cqh .3cqw; background: #2a2019; border: .3cqh solid #5b4428; }
-.dd-skills > button small { position: absolute; top: .3cqh; left: .5cqw; color: #9d917a; font-size: 1.5cqh; }
-.dd-skills button.on { border-color: #f3d891; background: #4a3820; } .dd-skills button:disabled { opacity: .32; cursor: default; }
-.dd-skills b { font-size: 2cqh; word-break: keep-all; }
+/* 아래 창: 왼쪽은 차례인 사람, 오른쪽은 아이템·행동, 맨 오른쪽은 그 둘을 바꾸는 단추 */
+.dd-panel { --line: #3b3029; position: absolute; inset: 65% 0 0 0; display: grid; grid-template-columns: 1fr 43cqw 4.6cqw; gap: .7cqw; padding: 1cqh 1cqw; background: radial-gradient(ellipse at 50% 0, #15100d, #060505 75%); border-top: .3cqh solid var(--line); }
+.dd-panel > div { min-width: 0; min-height: 0; }
+.dd-ico { display: block; width: 3.6cqh; height: 3.6cqh; flex: none; }
+.dd-left, .dd-right { border: .25cqh solid var(--line); outline: 1px solid #000; outline-offset: -.5cqh; background: #0a0807; }
+.dd-left { display: grid; grid-template-rows: 13.8cqh 1fr; }
+.dd-head { display: flex; align-items: center; gap: .6cqw; padding: .9cqh .7cqw; border-bottom: .25cqh solid var(--line); min-width: 0; }
+.dd-face { position: relative; flex: none; width: 10cqh; height: 10cqh; overflow: hidden; background: radial-gradient(#4a4038, #14100d); border: .3cqh solid #57493d; }
+.dd-face img { position: absolute; left: 50%; top: 4%; height: 360%; translate: -50% 0; max-width: none; }
+.dd-name { width: 6.6cqw; flex: none; text-align: right; word-break: keep-all; line-height: 1.25; } .dd-name b { display: block; font-size: 2.3cqh; color: var(--gold); } .dd-name span { display: block; font-size: 1.8cqh; color: #a99b82; } .dd-name em { font-style: normal; font-size: 1.7cqh; }
+.dd-panel em.bad { color: #ff8274; } .dd-panel em.good { color: #ffe08a; }
+.dd-skills { flex: 1; min-width: 0; display: flex; gap: .35cqw; height: 100%; }
+.dd-skills > button { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: .6cqh; padding: .4cqh .1cqw; color: #e9d3b0; background: radial-gradient(#3a2a20, #120d0a); border: .3cqh solid #57493d; }
+.dd-skills .k-enemy .dd-ico { color: #e2563f; } .dd-skills .k-ally .dd-ico { color: #9bd08a; } .dd-skills .k-self .dd-ico { color: #e8c36a; }
+.dd-skills b { font-size: 1.6cqh; font-weight: 700; line-height: 1.15; word-break: keep-all; }
+.dd-skills button small { position: absolute; top: .2cqh; left: .3cqw; color: #9d917a; font: 1.3cqh sans-serif; }
+.dd-skills .k-move { color: #bfe0dc; background: radial-gradient(#2f5a58, #142523); } .dd-skills .k-pass { flex: .72; color: #f08a4a; background: radial-gradient(#4a2314, #160a06); }
+.dd-skills.many { gap: .2cqw; } .dd-skills.many b { font-size: 1.4cqh; } .dd-skills.many .dots { display: none; }
+.dd-panel button.on { border-color: #ff5442; box-shadow: 0 0 1cqh #c0281c, inset 0 0 1cqh #c0281c88; } .dd-skills button:disabled { filter: grayscale(1); opacity: .38; cursor: default; }
+.dd-low { display: grid; grid-template-columns: 14.5cqw auto 1fr; gap: .8cqw; padding: .7cqh .7cqw; min-height: 0; }
+.dd-stats p { display: flex; margin: 0; padding: 0 1.6cqw; justify-content: space-between; font: 1.6cqh/1.2 sans-serif; } .dd-stats p b { font-weight: 400; } .dd-stats .up { color: var(--gold); } .dd-stats .down { color: #ff8274; }
+.dd-bar { position: relative; display: flex; align-items: center; gap: .4cqw; height: 2.1cqh; margin-bottom: .3cqh; padding: 0 .4cqw; background: #120b0a; font: 1.65cqh sans-serif; }
+.dd-bar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #8d1710, #3a0b08); transition: width .3s; } .dd-bar.st i { background: linear-gradient(90deg, #77716a, #35312d); }
+.dd-bar .dd-ico, .dd-bar span, .dd-bar b { position: relative; } .dd-bar .dd-ico { width: 1.6cqh; height: 1.6cqh; color: #ff4a3a; } .dd-bar b { margin-left: auto; } .dd-bar.hp b { color: #ff8274; }
+.dd-kit { display: flex; gap: .4cqw; } .dd-kit > div { width: 4.4cqw; display: flex; flex-direction: column; gap: .3cqh; }
+.dd-kit small { display: flex; justify-content: center; align-items: center; gap: .3cqw; font: 700 1.7cqh sans-serif; color: #b8ada0; } .dd-kit small .dd-ico { width: 1.9cqh; height: 1.9cqh; }
+.dd-kit span { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5cqh; background: linear-gradient(#1b1613, #0d0a08); border: .25cqh solid #6b4a35; } .dd-kit span .dd-ico { color: #7d7063; }
+.dd-kit span b { font: 1.4cqh/1.15 sans-serif; text-align: center; word-break: keep-all; } .dd-kit canvas { width: 5.4cqh; height: 5.4cqh; image-rendering: pixelated; }
+.dd-kit ul { width: 7cqw; margin: 0; padding: 0; list-style: none; font: 1.4cqh/1.25 sans-serif; color: var(--gold); word-break: keep-all; } .dd-kit li { margin-bottom: .5cqh; }
+.dd-desc { min-width: 0; overflow-y: auto; font: 1.6cqh/1.35 sans-serif; color: #d8cbb0; word-break: keep-all; scrollbar-width: thin; scrollbar-color: #3b3029 transparent; } .dd-desc b { display: block; font-size: 1.8cqh; color: var(--gold); }
+.dd-right { display: grid; grid-template-rows: auto 1fr; }
+.dd-it { padding: .6cqh .8cqw; min-height: 9.4cqh; border-bottom: .25cqh solid var(--line); font-family: sans-serif; }
+.dd-it h3 { float: left; margin: 0 .8cqw 0 0; font: 700 1.8cqh/1.35 'Noto Serif KR', serif; color: var(--gold); } .dd-it h3 em { font-style: normal; font-size: 1.6cqh; }
+.dd-it p { margin: 0; font-size: 1.55cqh; line-height: 1.42; overflow: hidden; } .dd-it .res { color: #a99b82; font-size: 1.45cqh; clear: left; word-break: keep-all; }
+.dd-box { min-height: 0; overflow-y: auto; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: #57493d transparent; }
+.dd-box.bag { display: grid; grid-template-columns: repeat(7, 1fr); grid-auto-rows: calc(50% - .5px); gap: 1px; background: var(--line); }
+.dd-box.bag > * { position: relative; min-width: 0; min-height: 0; background: #080606; }
+.dd-box.bag button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .2cqh; padding: .3cqh .1cqw; border: .25cqh solid transparent; overflow: hidden; }
+.dd-box.bag button.relic { background: radial-gradient(#3a2c14, #0b0806); } .dd-box.bag button.on { border-color: #ff5442; }
+.dd-box.bag small { position: absolute; top: .2cqh; left: .4cqw; font: 700 1.7cqh sans-serif; color: #d8cbb0; } .dd-box.bag canvas { width: 5.2cqh; height: 5.2cqh; image-rendering: pixelated; } .dd-box.bag b { font: 1.35cqh/1.1 sans-serif; text-align: center; word-break: keep-all; }
+.dd-box .off { color: #8f8678; } .dd-box.bag .off canvas { opacity: .4; filter: grayscale(.7); }
+.dd-box.act { display: grid; grid-template-columns: 1fr 1fr 1fr; grid-auto-rows: minmax(calc(50% - .5cqh), max-content); gap: .6cqh .4cqw; padding: .6cqh .5cqw; }
+.dd-box.act button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3cqh; padding: .3cqh .4cqw; background: linear-gradient(#241a14, #120d0a); border: .25cqh solid #57493d; } .dd-box.act button:disabled { opacity: .45; cursor: default; }
+.dd-box.act b { font-size: 1.9cqh; } .dd-box.act span { font: 1.45cqh/1.2 sans-serif; color: #b8ab95; word-break: keep-all; } .dd-box.act .off { opacity: .55; }
+.dd-tabs { display: flex; flex-direction: column; justify-content: flex-end; gap: .8cqh; } .dd-tabs button { height: 45%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6cqh; padding: 0; color: #a99b82; background: #100c0a; border: .3cqh solid var(--line); border-left-width: 0; }
+.dd-tabs button.on { color: var(--gold); border-color: var(--gold); box-shadow: none; background: #1d1510; } .dd-tabs b { font-size: 1.6cqh; } .dd-tabs .dd-ico { width: 4.4cqh; height: 4.4cqh; }
 .dots { display: flex; align-items: center; gap: .2cqw; font-size: 1.5cqh; } .dots em { font-style: normal; margin: 0 .2cqw; }
+.dd-skills .dots { gap: .06cqw; font-size: .9cqh; } .dd-skills .dots em { margin: 0; } .dd-skills .dots i { width: .8cqh; height: .8cqh; } .dd-skills .dots u { width: .06cqw; }
 .dots i { width: 1.3cqh; height: 1.3cqh; border-radius: 50%; background: #0009; border: 1px solid #ffffff2a; } .dots i.on { background: #f3d891; } .dots i.on.enemy { background: #e0483c; } .dots i.on.ally { background: #8fd07f; } .dots u { width: .3cqw; height: 1px; background: #fff6; }
-.dd-side { display: flex; flex-direction: column; gap: .5cqh; width: 6.5cqw; } .dd-side button { flex: 1; background: #1f1813; border: 1px solid #5b4428; font-size: 1.9cqh; }
-.dd-desc { margin-top: 1cqh; font-size: 1.9cqh; color: #d8cbb0; text-align: center; }
-.busy .dd-me, .busy .dd-it { opacity: .5; }
+.busy .dd-head, .busy .dd-kit, .busy .dd-desc, .busy .dd-box { opacity: .5; }
 
-.dd-note { font: 1.5cqh/1.3 sans-serif; color: #d8cbb0; word-break: keep-all; }
 .dd-end { position: absolute; inset: 0; z-index: 90; display: grid; place-items: center; background: #000b; text-align: center; }
 .dd-end h2 { margin: 0; font-size: 8cqh; color: var(--gold); } .dd-end p { font-size: 2.6cqh; } .dd-end button { padding: 1.4cqh 3cqw; font-size: 3cqh; background: #4a3820; border: .3cqh solid #f3d891; }
 .dd-end button:disabled, .dd-setup button:disabled { opacity: .35; cursor: default; }
@@ -149,3 +185,17 @@
 .su-grow { display: flex; flex-wrap: wrap; gap: .4cqh .8cqw; align-items: center; margin-top: .6cqh; }
 .su-step { display: inline-flex; align-items: center; gap: .4cqw; } .su-step b { min-width: 6.5cqw; text-align: center; }
 .su-grow button { min-width: 3cqw; padding: .5cqh .7cqw; }
+
+/* 휴대폰 가로 화면: 아래 창을 키우고 글씨를 크게, 덜 중요한 줄은 뺀다 */
+@media (max-height: 520px) {
+  .dd-scene { inset: 0 0 43% 0; } .dd-panel { inset: 57% 0 0 0; }
+  .dd-left { grid-template-rows: 17cqh 1fr; } .dd-skills .dots, .dd-it .res { display: none; }
+  .dd-face { width: 11cqh; height: 11cqh; } .dd-name { width: 5.8cqw; } .dd-name b { font-size: 2.5cqh; } .dd-name span { font-size: 2.2cqh; }
+  .dd-skills b, .dd-skills.many b { font-size: 2.2cqh; } .dd-skills button small { font-size: 1.8cqh; }
+  .dd-low { grid-template-columns: 15cqw auto 1fr; } .dd-stats p { padding: 0 1cqw; font-size: 2.15cqh; line-height: 1.17; } .dd-bar { font-size: 2.15cqh; height: 2.7cqh; }
+  .dd-kit > div { width: 5cqw; } .dd-kit small { font-size: 2cqh; } .dd-kit span b { font-size: 2cqh; }
+  .dd-desc { font-size: 2.2cqh; line-height: 1.25; } .dd-desc b { font-size: 2.4cqh; }
+  .dd-it { min-height: 0; } .dd-it h3 { font-size: 2.4cqh; } .dd-it p { font-size: 2.2cqh; }
+  .dd-box.bag b { font-size: 2cqh; } .dd-box.bag small { font-size: 2.1cqh; } .dd-box.bag canvas { width: 7cqh; height: 7cqh; }
+  .dd-box.act b { font-size: 2.5cqh; } .dd-box.act span { font-size: 2.1cqh; } .dd-tabs b { font-size: 2.1cqh; }
+}

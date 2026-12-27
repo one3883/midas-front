@@ -4,10 +4,11 @@ import { backdropUrl } from '../battle/backdrops';
 import { attackUrl, facesLeft, hitUrl, idleUrl, isBeast, skillUrls, tintOf, usesPose } from './art';
 import {
   act, actor, afterFight, canEat, canFlee, critChance, damageRange, drain, eat, hitChance, isGentle, moveTargets, newTrip, ranksIn, skillsOf, startFight, stat, targetsOf, unitOf, whyNot,
-  type Battle, type BattleEvent, type Pick, type Snap, type Trip, type Unit,
+  type BagItem, type Battle, type BattleEvent, type Offer, type Pick, type Snap, type Trip, type Unit,
 } from './engine';
+import { icon, skillIcon, type Icon } from './icons';
 import { placeOf, type Course } from './monsters';
-import type { Skill } from './roster';
+import { HEROES, type Skill } from './roster';
 import { mountSetup } from './setup';
 import { playSfx, unlockSfx } from '../ui/sfx';
 import { castSound, hitSound, swingSound, voiceOf, wakesArm } from './sound';
@@ -20,15 +21,21 @@ const el = (cls: string, html = '', tag = 'div') => {
   e.innerHTML = html;
   return e;
 };
-type Choice = { kind: 'skill'; s: Skill } | { kind: 'move' } | { kind: 'talk' };
+/** offer: 아이템 칸(item)이나 행동 칸(id)에서 고른 말 걸기 일. 쓸 적을 눌러야 한다 */
+type Choice = { kind: 'skill'; s: Skill } | { kind: 'move' } | { kind: 'offer'; id: string; name: string; item?: BagItem };
+/** 왼쪽 창에 보일 무기와 방어구 */
+export interface Kit { weapon?: { id: string; name: string }; armor?: { id: string; name: string } }
 /** 마을에서 넘어온 싸움 한 판. 편성과 이어지는 싸움 없이 이 판만 치른다 (combat/rowDuel.ts) */
-export interface WorldFight { battle: Battle; onDone: (b: Battle) => void; /** 대본 싸움의 끝 카드. 없으면 보통 끝 카드 */ ending?: (b: Battle) => { title: string; note: string } | null }
+export interface WorldFight { battle: Battle; onDone: (b: Battle) => void; /** 대본 싸움의 끝 카드. 없으면 보통 끝 카드 */ ending?: (b: Battle) => { title: string; note: string } | null; /** 물건 그림을 캔버스에 그린다 */ icon?: (id: string, cv: HTMLCanvasElement) => void; kit?: (id: string) => Kit }
 
 export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: string | null; world?: WorldFight }): { destroy: () => void } {
   const stage = el('dd-stage');
   stage.innerHTML = `<div class="dd-scene"><div class="dd-bg"></div><div class="dd-shade"></div><div class="dd-field"></div></div>
     <div class="dd-top"><span class="dd-round"></span><span class="dd-light"></span><span class="dd-order"></span></div><div class="dd-banner"></div>
-    <div class="dd-panel"><div class="dd-me"></div><div class="dd-acts"><div class="dd-skills"></div><div class="dd-desc"></div></div><div class="dd-it"></div></div>`;
+    <div class="dd-panel"><div class="dd-left"><div class="dd-head"><div class="dd-face"></div><div class="dd-name"></div><div class="dd-skills"></div></div>
+      <div class="dd-low"><div class="dd-stats"></div><div class="dd-kit"></div><div class="dd-desc"></div></div></div>
+      <div class="dd-right"><div class="dd-it"></div><div class="dd-box"></div></div>
+      <div class="dd-tabs"><button data-tab="bag" aria-label="아이템">${icon('bag')}<b>아이템</b></button><button data-tab="act" aria-label="행동">${icon('acts')}<b>행동</b></button></div></div>`;
   root.replaceChildren(stage);
   const $ = (s: string) => stage.querySelector<HTMLElement>(s)!;
   const [field, banner, skills, desc] = [$('.dd-field'), $('.dd-banner'), $('.dd-skills'), $('.dd-desc')];
@@ -42,6 +49,10 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
   let busy = true;
   let choice: Choice | null = null;
   let looked: string | null = null;
+  /** 오른쪽 창에 펼친 것. 판이 끝날 때까지 고른 대로 둔다 */
+  let tab: 'bag' | 'act' = 'bag';
+  /** 왼쪽 창에 보이는 사람 */
+  let shown: string | null = null;
   /** 사람마다 마지막에 고른 기술 */
   let lastSkill: Record<string, string> = {};
 
@@ -98,6 +109,8 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     for (const [id, f] of figs) if (!seen.has(id)) { f.classList.add('gone'); figs.delete(id); setTimeout(() => f.remove(), 700); }
     $('.dd-round').textContent = `${trip ? `싸움 ${trip.at + 1}/${trip.fights.length} · ` : ''}${s.round}라운드`;
     const all = [...s.heroes, ...s.foes];
+    const me = s.heroes.find((u) => u.id === shown);
+    if (me) $('.dd-stats').innerHTML = stats(me);
     $('.dd-light').textContent = `불빛 ${s.light}`;
     $('.dd-order').innerHTML = [s.turn, ...s.order].map((id) => all.find((u) => u.id === id)).filter((u) => !!u)
       .map((u) => `<i class="${u.side}${u.id === s.turn ? ' now' : ''}">${T(u.profile.name)}</i>`).join('');
@@ -232,11 +245,19 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
   }
 
   // ── 고르기 ──
+  const living = () => b.foes.filter((x) => !x.corpse);
+  /** 말 걸기와 물건은 주인공 차례에만 쓴다 */
+  const canOffer = () => !busy && !!b.talk && actor(b)?.id === b.talk.who;
+  /** 고른 일(또는 물건)을 그 적에게 하면 어떻게 되는지. 할 수 없는 상대면 없다 */
+  function offerOn(t: Unit, c = choice): Offer | undefined {
+    if (c?.kind !== 'offer') return undefined;
+    return b.talk?.offers(b, t, c.item?.id).find((o) => (c.item ? c.item.uses.includes(o.id) : o.id === c.id));
+  }
   function validTargets(): Unit[] {
     if (b.ask) return b.heroes;
     const u = actor(b);
     if (!u || !choice) return [];
-    if (choice.kind === 'talk') return b.foes.filter((x) => !x.corpse);
+    if (choice.kind === 'offer') return living().filter((t) => { const o = offerOn(t); return !!o && !o.why; });
     return choice.kind === 'move' ? moveTargets(b, u) : targetsOf(b, u, choice.s);
   }
   function panel() {
@@ -248,30 +269,105 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
       const t = u || ask ? valid.find((x) => x.id === id) : undefined;
       f.classList.toggle('can', !!t);
       f.classList.toggle('foe-can', t?.side === 'foe');
-      f.querySelector('.dd-odds')!.textContent = t && u && choice?.kind === 'skill' && choice.s.side === 'enemy' ? `${Math.round(hitChance(u, t, choice.s))}%` : '';
+      const odds = !t || !u ? undefined : choice?.kind === 'skill' ? (choice.s.side === 'enemy' ? hitChance(u, t, choice.s) : undefined) : choice?.kind === 'offer' ? offerOn(t)!.chance * 100 : undefined;
+      f.querySelector('.dd-odds')!.textContent = odds === undefined ? '' : `${Math.round(odds)}%`;
     }
-    if (!u) { skills.innerHTML = ''; desc.textContent = ask ? '한 사람을 내놓아야 한다. 누구를 내줄지 누른다' : ''; return; }
-    $('.dd-me').innerHTML = info(u);
-    if (choice?.kind === 'talk') { talkMenu(u, valid); return; }
-    skills.innerHTML = skillsOf(u).map((s, i) => {
-      const no = whyNot(b, u, s);
-      const on = choice?.kind === 'skill' && choice.s === s;
-      return `<button data-skill="${s.id}" class="${on ? 'on' : ''}" ${no ? 'disabled' : ''}><small>${i + 1}</small><b>${T(s.name)}</b>${dots(s)}</button>`;
-    }).join('') + `<div class="dd-side"><button data-do="move" class="${choice?.kind === 'move' ? 'on' : ''}">옮기기</button>${b.talk?.who === u.id ? '<button data-do="talk">말 걸기</button>' : ''}<button data-do="pass">넘기기</button><button data-do="retreat" ${canFlee(b) ? '' : 'disabled'}>후퇴</button></div>`;
-    desc.innerHTML = choice?.kind === 'move' ? '바꿀 자리의 동료를 누른다' : choice ? describe(u, choice.s, valid) : '쓸 기술이 없다. 자리를 옮기거나 차례를 넘긴다';
-    const it = looked ? unitOf(b, looked) : undefined;
-    $('.dd-it').innerHTML = it ? info(it) : '';
+    // 연출 중에는 마지막 모습을 흐리게 남겨 둔다. 체력과 긴장은 draw가 따라 바꾼다
+    const me = u ?? (shown ? null : b.heroes.find((x) => x.id === 'hero0') ?? b.heroes[0]);
+    if (me) left(me, !!u);
+    if (ask) desc.textContent = '한 사람을 내놓아야 한다. 누구를 내줄지 누른다';
+    else if (u) desc.innerHTML = choice?.kind === 'move' ? '바꿀 자리의 동료를 누른다' : choice?.kind === 'skill' ? `<b>${T(choice.s.name)}</b>${describe(u, choice.s, valid)}` : choice ? offerText(choice, valid) : '쓸 기술이 없다. 자리를 옮기거나 차례를 넘긴다';
+    right();
   }
-  /** 말 걸기: 고른 적에게 할 수 있는 일을 기술 자리에 늘어놓는다. 못 하는 까닭도 단추에 적는다 */
-  function talkMenu(u: Unit, valid: Unit[]) {
+  /** 왼쪽 창: 얼굴·이름·기술 줄, 체력·긴장·능력치, 무기와 방어구 */
+  function left(u: Unit, live: boolean) {
+    if (shown !== u.id) {
+      shown = u.id;
+      $('.dd-face').innerHTML = `<img src="${idleUrl(u.profile)}" alt="">`;
+      const job = HEROES.find((h) => h.key === u.profile.key)?.name;
+      $('.dd-name').innerHTML = `<b>${T(u.profile.name)}</b>${job && job !== u.profile.name ? `<span>${T(job)}</span>` : ''}<em></em>`;
+      $('.dd-kit').innerHTML = kit(u);
+      paintIcons($('.dd-kit'));
+    }
+    const mind = $('.dd-name em');
+    mind.className = u.mind ? (u.mind.good ? 'good' : 'bad') : '';
+    mind.textContent = u.mind ? T(u.mind.name) : '';
+    $('.dd-stats').innerHTML = stats(u);
+    const list = skillsOf(u);
+    skills.classList.toggle('many', list.length > 4);
+    skills.innerHTML = list.map((s, i) => {
+      const on = live && choice?.kind === 'skill' && choice.s === s;
+      return `<button data-skill="${s.id}" class="k-${s.side}${on ? ' on' : ''}" ${whyNot(b, u, s) ? 'disabled' : ''}>${icon(skillIcon(s))}<b>${T(s.name)}</b>${dots(s)}<small>${i + 1}</small></button>`;
+    }).join('') + `<button data-do="move" class="k-move${live && choice?.kind === 'move' ? ' on' : ''}">${icon('move')}<b>옮기기</b></button><button data-do="pass" class="k-pass">${icon('pass')}<b>넘기기</b></button>`;
+  }
+  function stats(u: Unit): string {
+    const p = u.profile;
+    const dmg = 1 + stat(u, 'dmg') / 100;
+    const crit = stat(u, 'crit');
+    // 제 몸의 값보다 오르면 금빛, 내리면 붉게
+    const row = (name: string, text: string | number, diff: number) => `<p class="${diff > 0 ? 'up' : diff < 0 ? 'down' : ''}"><span>${name}</span><b>${text}</b></p>`;
+    const bar = (cls: string, k: Icon | null, name: string, n: number, max: number) => `<div class="dd-bar ${cls}" title="${name}"><i style="width:${Math.min(100, (n / max) * 100)}%"></i>${k ? icon(k) : ''}<span>${name}</span><b>${n} / ${max}</b></div>`;
+    return bar('hp', 'heart', '체력', u.hp, u.max) + bar('st', null, '긴장', u.stress, 200)
+      + row('명중', stat(u, 'acc'), stat(u, 'acc')) + row('치명타', `${Math.round(crit * 10) / 10}%`, crit - p.crit)
+      + row('피해', `${Math.round(p.dmg[0] * dmg)}~${Math.round(p.dmg[1] * dmg)}`, dmg - 1) + row('회피', stat(u, 'dodge'), stat(u, 'dodge') - p.dodge)
+      + row('방어', `${stat(u, 'prot')}%`, stat(u, 'prot') - p.prot) + row('속도', stat(u, 'spd'), stat(u, 'spd') - p.spd);
+  }
+  function kit(u: Unit): string {
+    const k = opts.world?.kit?.(u.id) ?? {};
+    const card = (g: Icon, name: string, rank: number | undefined, it?: { id: string; name: string }) => `<div><small>${icon(g)}${rank ?? ''}</small><span>${it && opts.world?.icon ? cell(it.id) : icon(g)}<b>${T(it?.name ?? name)}</b></span></div>`;
+    return card('blade', '무기', u.profile.forge?.[0], k.weapon) + card('shield', '갑옷', u.profile.forge?.[1], k.armor) + (u.gear.length ? `<ul>${u.gear.map((t) => `<li>${T(t.name)}</li>`).join('')}</ul>` : '');
+  }
+  const cell = (id: string) => `<canvas width="10" height="10" data-icon="${id}"></canvas>`;
+  function paintIcons(box: HTMLElement) {
+    for (const cv of box.querySelectorAll('canvas')) opts.world?.icon?.(cv.dataset.icon!, cv);
+  }
+
+  /** 오른쪽 창: 위에는 누른 상대, 아래에는 아이템이나 행동 */
+  function right() {
+    for (const btn of stage.querySelectorAll<HTMLElement>('.dd-tabs button')) btn.classList.toggle('on', btn.dataset.tab === tab);
+    const it = (looked && unitOf(b, looked)) || living()[0];
+    $('.dd-it').innerHTML = it ? info(it) : '';
+    const box = $('.dd-box');
+    const top = box.scrollTop;
+    box.className = `dd-box ${tab}`;
+    box.innerHTML = tab === 'bag' ? bagCells() : actButtons();
+    box.scrollTop = top;
+    paintIcons(box);
+  }
+  function bagCells(): string {
+    const list = b.talk?.bag() ?? [];
+    const cells = list.map((x) => {
+      const c: Choice = { kind: 'offer', id: x.id, name: x.name, item: x };
+      const ok = canOffer() && living().some((t) => { const o = offerOn(t, c); return !!o && !o.why; });
+      const on = choice?.kind === 'offer' && choice.item?.id === x.id;
+      return `<button data-item="${x.id}" class="${x.relic ? 'relic' : ''}${ok ? '' : ' off'}${on ? ' on' : ''}"><small>${x.n}</small>${cell(x.id)}<b>${T(x.name)}</b></button>`;
+    });
+    // 빈칸도 그려 칸이 보이게 한다. 두 줄이 넘으면 한 줄씩 늘리고 밀어 본다
+    const size = Math.max(14, Math.ceil(cells.length / 7) * 7);
+    return cells.join('') + '<i></i>'.repeat(size - cells.length);
+  }
+  /** 물건 없이 하는 일을 적마다 모은다. 누른 적의 것을 앞세우고, 되는 상대가 있으면 그쪽을 보인다 */
+  function deeds(): Offer[] {
+    const out = new Map<string, Offer>();
+    if (!canOffer()) return [];
+    for (const t of living().sort((x, y) => Number(y.id === looked) - Number(x.id === looked)))
+      for (const o of b.talk!.offers(b, t)) if (!o.item && (!out.has(o.id) || (out.get(o.id)!.why && !o.why))) out.set(o.id, o);
+    return [...out.values()];
+  }
+  function actButtons(): string {
+    const u = busy ? null : actor(b);
+    const btn = (attr: string, name: string, note: string, cls = '') => `<button ${attr} class="${cls}"><b>${T(name)}</b><span>${T(note)}</span></button>`;
+    const list = deeds().map((o) => btn(`data-offer="${o.id}"`, o.name, o.why ?? [`${Math.round(o.chance * 100)}%`, o.note].filter(Boolean).join(' · '), `${o.why ? 'off' : ''}${choice?.kind === 'offer' && !choice.item && choice.id === o.id ? ' on' : ''}`));
+    if (u && canOffer()) list.push(btn('data-do="gentle"', '힘 조절', `${isGentle(u) ? '켜짐' : '꺼짐'} · 피해 -30%, 죽이지 않고 사로잡는다`, isGentle(u) ? 'on' : ''));
+    list.push(btn(`data-do="retreat" ${u && canFlee(b) ? '' : 'disabled'}`, '후퇴', canFlee(b) ? '[임시] 싸움에서 빠져나간다' : '[임시] 지금은 물러날 수 없다'));
+    return list.join('');
+  }
+  function offerText(c: Extract<Choice, { kind: 'offer' }>, valid: Unit[]): string {
     const t = valid.find((x) => x.id === looked) ?? valid[0];
-    if (!t) return;
-    looked = t.id;
-    const list = b.talk!.offers(b, t);
-    skills.innerHTML = list.map((o) => `<button data-offer="${o.id}" ${o.why ? 'disabled' : ''}><b>${T(o.name)}</b><span class="dd-note">${T(o.why ?? [`${Math.round(o.chance * 100)}%`, o.note].filter(Boolean).join(' · '))}</span></button>`).join('')
-      + `<button data-do="gentle" class="${isGentle(u) ? 'on' : ''}"><b>힘 조절</b><span class="dd-note">${isGentle(u) ? '켜짐' : '꺼짐'} · 피해 -30%, 죽이지 않고 사로잡는다</span></button><div class="dd-side"><button data-do="back">돌아가기</button></div>`;
-    desc.textContent = `${T(t.profile.name)}에게 ${list.length ? '무엇을 할지 누른다. 다른 적을 누르면 상대가 바뀐다' : '말이 통하지 않는다. 다른 적을 누르거나 돌아간다'}`;
-    $('.dd-it').innerHTML = info(t);
+    const near = living().find((x) => x.id === looked) ?? living()[0];
+    const o = t ?? near ? offerOn(t ?? near, c) : undefined;
+    const why = c.item && !c.item.uses.length ? '[임시] 이 싸움에서는 쓰지 못한다' : !canOffer() ? '[임시] 지금은 쓸 수 없다' : o?.why ?? '[임시] 이 상대에게는 통하지 않는다';
+    return `<b>${T(c.name)}</b>${T(t && o ? `${t.profile.name}: ${[o.item && o.name, `${Math.round(o.chance * 100)}%`, c.item ? '' : o.note].filter(Boolean).join(' · ')}<br>[임시] 상대를 누르면 쓴다` : why)}`;
   }
   function describe(u: Unit, s: Skill, valid: Unit[]): string {
     const out: string[] = [];
@@ -285,13 +381,11 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     }
     return [...out, ...skillText(s)].join(' · ');
   }
+  /** 누른 상대를 오른쪽 창 위 두 줄에 줄여 적는다 */
   function info(u: Unit): string {
-    const lo = Math.round(u.profile.dmg[0] * (1 + stat(u, 'dmg') / 100));
-    const hi = Math.round(u.profile.dmg[1] * (1 + stat(u, 'dmg') / 100));
     return `<h3>${T(u.profile.name)}${u.corpse ? ` (${fallenWord(b)})` : ''}${u.mind ? ` <em class="${u.mind.good ? 'good' : 'bad'}">${T(u.mind.name)}</em>` : ''}</h3>
-      <p>체력 <b>${u.hp}/${u.max}</b>${u.side === 'hero' ? ` · 긴장 <b>${u.stress}</b>` : ''}</p>
-      <p>${u.side === 'hero' ? `피해 ${lo}~${hi} · ` : ''}회피 ${stat(u, 'dodge')} · 방어 ${stat(u, 'prot')}% · 속도 ${stat(u, 'spd')}</p>
-      <p class="res">저항: 기절 ${stat(u, 'stunRes')} · 출혈 ${stat(u, 'bleedRes')} · 중독 ${stat(u, 'blightRes')} · 이동 ${stat(u, 'moveRes')} · 약화 ${stat(u, 'debuffRes')}</p>${u.gear.length ? `<p class="res">${u.gear.map((t) => T(t.name)).join(' · ')}</p>` : ''}${u.hero || u.corpse ? '' : `<p class="res">${u.skills.map((s) => T(s.name)).join(' · ')}</p>`}`;
+      <p>체력 <b>${u.hp}/${u.max}</b>${u.side === 'hero' ? ` · 긴장 <b>${u.stress}</b>` : ''} · 회피 ${stat(u, 'dodge')} · 방어 ${stat(u, 'prot')}% · 속도 ${stat(u, 'spd')}</p>
+      <p class="res">저항: 기절 ${stat(u, 'stunRes')} · 출혈 ${stat(u, 'bleedRes')} · 중독 ${stat(u, 'blightRes')} · 이동 ${stat(u, 'moveRes')} · 약화 ${stat(u, 'debuffRes')}</p>${u.hero || u.corpse ? '' : `<p class="res">${u.skills.map((s) => T(s.name)).join(' · ')}</p>`}`;
   }
   function autoChoose() {
     const u = actor(b);
@@ -305,8 +399,9 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     if (busy) return;
     looked = id;
     if (b.ask) { void go({ kind: 'offer', target: id }); return; }
-    if (!choice || choice.kind === 'talk' || !validTargets().some((x) => x.id === id)) { panel(); return; }
+    if (!choice || !validTargets().some((x) => x.id === id)) { panel(); return; }
     if (choice.kind === 'move') void go({ kind: 'move', target: id });
+    else if (choice.kind === 'offer') void go({ kind: 'talk', offer: offerOn(unitOf(b, id)!)!.id, target: id, item: choice.item?.id });
     else {
       lastSkill[b.turn!] = choice.s.id;
       void go({ kind: 'skill', skill: choice.s.id, target: id });
@@ -385,6 +480,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     figs.forEach((f) => f.remove());
     figs = new Map();
     looked = null;
+    shown = null;
     choice = null;
     busy = true;
   }
@@ -405,20 +501,26 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     choice = { kind: 'skill', s };
     panel();
   }
-  skills.addEventListener('click', (ev) => {
+  $('.dd-panel').addEventListener('click', (ev) => {
     const btn = (ev.target as HTMLElement).closest('button');
+    if (!btn) return;
+    // 연출 중에도 칸은 바꿔 볼 수 있다
+    if (btn.dataset.tab) { tab = btn.dataset.tab as typeof tab; right(); return; }
     const u = busy ? null : actor(b);
-    if (!btn || !u) return;
-    if (btn.dataset.offer) void go({ kind: 'talk', offer: btn.dataset.offer, target: looked ?? '' });
-    else if (btn.dataset.do === 'talk') { choice = { kind: 'talk' }; panel(); }
-    else if (btn.dataset.do === 'back') { autoChoose(); panel(); }
-    else if (btn.dataset.do === 'gentle') { act(b, { kind: 'gentle' }); panel(); }
-    else if (btn.dataset.skill) pressSkill(skillsOf(u).findIndex((s) => s.id === btn.dataset.skill));
-    else if (btn.dataset.do === 'move') { choice = { kind: 'move' }; panel(); }
-    else if (btn.dataset.do === 'pass') void go({ kind: 'pass' });
-    else if (btn.dataset.do === 'retreat') void go({ kind: 'retreat' });
+    if (!u) return;
+    const { skill, offer, item, do: what } = btn.dataset;
+    const x = item ? b.talk?.bag().find((i) => i.id === item) : undefined;
+    if (x) { choice = { kind: 'offer', id: x.id, name: x.name, item: x }; panel(); }
+    else if (offer) { choice = { kind: 'offer', id: offer, name: btn.querySelector('b')!.textContent! }; panel(); }
+    else if (skill) pressSkill(skillsOf(u).findIndex((s) => s.id === skill));
+    else if (what === 'gentle') { act(b, { kind: 'gentle' }); panel(); }
+    else if (what === 'move') { choice = { kind: 'move' }; panel(); }
+    else if (what === 'pass') void go({ kind: 'pass' });
+    else if (what === 'retreat') void go({ kind: 'retreat' });
   });
-  const onKey = (ev: KeyboardEvent) => { if (/^[1-4]$/.test(ev.key)) pressSkill(Number(ev.key) - 1); };
+  const onKey = (ev: KeyboardEvent) => {
+    if (/^[1-9]$/.test(ev.key)) pressSkill(Number(ev.key) - 1);
+  };
   window.addEventListener('keydown', onKey);
   if (opts.world) fight(opts.world.battle);
   else setup();

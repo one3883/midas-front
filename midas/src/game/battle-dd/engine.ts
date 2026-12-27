@@ -8,7 +8,7 @@
 // - 적은 죽으면 시체로 남아 칸을 막는다(치명타로 죽거나 시체가 없는 적이면 남지 않는다).
 // - 적이 기술과 상대를 고르는 법은 자료의 두뇌 줄(roster.ts Want)을 읽어 정한다. 두목마다 따로 짠 코드는 없다.
 import { lightOf, trinketOf, type Cond, type Trinket } from './gear';
-import { fullTier, grown, type Tier } from './growth';
+import { forgeOf, fullTier, grown, type Tier } from './growth';
 import { FOES, HOME, RUSHED, mashesOf, planOf, type Course } from './monsters';
 import { BETRAY, HEROES, LONG, MINDS, type Buffs, type DotKind, type Fx, type Kind, type Mind, type Profile, type Skill, type Stat, type Want } from './roster';
 
@@ -88,12 +88,16 @@ export type Outcome = 'win' | 'lose' | 'fled';
 /** 죽지 않고 판에서 빠진 적: 물러났거나(calm) 사로잡혔다(subdued) */
 export type PeaceEnd = 'calm' | 'subdued';
 /** 말 걸기로 할 수 있는 일 하나. chance는 0~1, why가 있으면 지금은 못 한다 */
-export interface Offer { id: string; name: string; note?: string; chance: number; why?: string; end: PeaceEnd }
+export interface Offer { id: string; name: string; note?: string; chance: number; why?: string; end: PeaceEnd; /** 물건을 써서 한다. 화면은 행동 칸이 아니라 아이템 칸에 둔다 */ item?: true }
+/** 싸움에 들고 온 물건 한 칸. uses가 비면 지니기만 하는 것 */
+export interface BagItem { id: string; name: string; n: number; relic?: true; /** 이 물건으로 하는 일 (Offer.id) */ uses: string[] }
 /** 세계에서 넘어온 싸움의 말 걸기. 무엇을 내밀 수 있는지는 세계가 정하고(combat/rowDuel.ts), 판은 주사위만 굴린다 */
 export interface Talk {
   who: string;
-  offers: (b: Battle, t: Unit) => Offer[];
-  used: (t: Unit, id: string, ok: boolean) => void;
+  /** item을 주면 그 물건을 건네는 것으로 본다. 없으면 알아서 하나 고른다 */
+  offers: (b: Battle, t: Unit, item?: string) => Offer[];
+  used: (t: Unit, id: string, ok: boolean, item?: string) => void;
+  bag: () => BagItem[];
 }
 /** 대본 싸움 (프롤로그). 평소 싸움에는 없다 */
 export interface Script {
@@ -1125,7 +1129,7 @@ export function moveTargets(b: Battle, u: Unit): Unit[] {
   return b.heroes.filter((x, i) => x !== u && i >= r - fwd && i <= r + back);
 }
 /** 규칙에 맞지 않으면 아무것도 하지 않고 false */
-export function act(b: Battle, a: { kind: 'skill'; skill: string; target: string } | { kind: 'move'; target: string } | { kind: 'pass' } | { kind: 'retreat' } | { kind: 'offer'; target: string } | { kind: 'talk'; offer: string; target: string } | { kind: 'gentle' }): boolean {
+export function act(b: Battle, a: { kind: 'skill'; skill: string; target: string } | { kind: 'move'; target: string } | { kind: 'pass' } | { kind: 'retreat' } | { kind: 'offer'; target: string } | { kind: 'talk'; offer: string; target: string; item?: string } | { kind: 'gentle' }): boolean {
   if (a.kind === 'offer') {
     const t = b.heroes.find((x) => x.id === a.target);
     const by = b.ask && unitOf(b, b.ask.by);
@@ -1160,12 +1164,12 @@ export function act(b: Battle, a: { kind: 'skill'; skill: string; target: string
     else { shift(b, u, b.heroes.indexOf(t) - b.heroes.indexOf(u)); say('자리를 옮긴다'); }
   } else if (a.kind === 'talk') {
     const t = living(b, 'foe').find((x) => x.id === a.target);
-    const o = t && b.talk?.who === u.id ? b.talk.offers(b, t).find((x) => x.id === a.offer) : undefined;
+    const o = t && b.talk?.who === u.id ? b.talk.offers(b, t, a.item).find((x) => x.id === a.offer) : undefined;
     if (!t || !o || o.why) return false;
     u.used.talk = (u.used.talk ?? 0) + 1;
     say(o.name);
     const ok = pct(b, o.chance * 100);
-    b.talk!.used(t, o.id, ok);
+    b.talk!.used(t, o.id, ok, a.item);
     if (ok) leave(b, t, o.end);
     else emit(b, { t: 'say', id: t.id, text: '통하지 않는다' });
   } else if (a.kind === 'pass') {
@@ -1189,7 +1193,8 @@ export const defaultSkills = (p: Profile) => (p.key === 'mika' ? p.skills : p.sk
 export function newTrip(seed: number, picks: readonly Pick[], light = 100, course: Course = HOME): Trip {
   const t: Trip = { rng: seed | 0, party: [], fights: [], at: 0, food: RULES.food, eaten: {}, light, course };
   t.party = picks.map((x, i) => {
-    const p = grown(HEROES.find((h) => h.key === x.key)!, x.tier ?? fullTier(0));
+    const tier = x.tier ?? fullTier(0);
+    const p = { ...grown(HEROES.find((h) => h.key === x.key)!, tier), forge: forgeOf(tier) };
     const u = mkUnit(p, 'hero', i, p.skills.filter((s) => x.skills.includes(s.id)));
     u.gear = (x.gear ?? []).map((id) => trinketOf(id)!);
     // 1단계 곳은 갓 나선 사람(0단계)도 제자리로 친다

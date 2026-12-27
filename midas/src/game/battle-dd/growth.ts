@@ -161,6 +161,8 @@ export const GROWTH: Growth[] = GROWTH_ROWS.trim().split('\n').map((row) => {
 });
 
 /** 그 단계와 강화로 자란 사람. 본디 자료는 건드리지 않는다 */
+/** 화면에 적는 무기·갑옷 단계 (1부터) */
+export const forgeOf = (t: Tier): [number, number] => [Math.min(t.weapon, capOf(t.level)) + 1, Math.min(t.armor, capOf(t.level)) + 1];
 export function grown(p: Profile, tier: Tier): Profile {
   const q = structuredClone(p);
   for (const g of GROWTH) {
