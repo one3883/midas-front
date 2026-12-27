@@ -161,6 +161,10 @@ for (const g of STONE_GATES) {
   assert.ok(southwestThingAt(x + 1, y) && southwestThingAt(g.sign[0], g.sign[1]) && !southwestThingAt(x + 1, y + 6 * g.into));
 }
 
+// 걷는 시험 동안 떠돌이 곰이 끼어들지 않게 치워 둔다 (자리가 판마다 달라 가끔 싸움이 난다)
+const roaming = G.foes;
+G.foes = [];
+
 // 나무다리: 양 끝에서만 오르내리고, 위에서는 다리 두 줄을 벗어나지 못한다. 밑은 그대로 지나다닌다
 for (const d of DECKS) {
   assert.ok(pass(d.x - 1, d.y) && pass(d.x + d.w, d.y), '다리 양 끝에 땅이 있다');
@@ -183,9 +187,6 @@ for (const d of DECKS) {
   assert.deepEqual(way, Array.from({ length: d.w + 1 }, (_, k) => I(d.x + k, d.y)), '눌러서 걷는 길이 다리를 지난다');
 }
 
-// 걷는 시험 동안 떠돌이 곰이 끼어들지 않게 치워 둔다 (자리가 판마다 달라 가끔 싸움이 난다)
-const roaming = G.foes;
-G.foes = [];
 // 동굴: 열두 곳이 굴 방 여섯으로 둘씩 이어진다. 앞 칸에서 위로 걸으면 방으로, 방에서 트인 쪽으로 걸으면 바깥 동굴 앞으로 나온다
 const roomFlood = (r: (typeof CAVE_RECTS)[number], x: number, y: number) => {
   const seen = new Set([I(x, y)]);
