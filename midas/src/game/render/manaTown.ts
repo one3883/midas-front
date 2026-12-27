@@ -366,7 +366,7 @@ const worldTree: Part[] = [
  * 통째로 한 장인 큰 건물. at = 왼쪽 위 칸, solid = 그림이 덮는 네모 (막는 칸은 scripts/place-mana-town.mjs가 그림의 투명하지 않은 칸에서 정한다), door = 문 칸,
  * open = 그림 위로 걸어 다니는 네모 (그림 안 칸), glow = 밤에 불 켜지는 창 (그림 안 칸), snowRows = 눈 덮는 지붕이 끝나는 줄, eaves = 그림자를 넣지 않는 위쪽 줄 수,
  * art = 그림 이름 (없으면 name. 같은 견본을 여러 집이 나눠 쓴다)
- * 앞뒤 순서는 그림 맨 아랫줄이 기준이다. feet = 다른 줄에서 땅에 닿는 세로 띠 [왼칸, 오른칸(빼고), 맨 아랫줄에서 위로 몇 줄],
+ * 앞뒤 순서는 그림 맨 아랫줄이 기준이고, 사람이 설 수 있는 칸 둘레는 render/standRows.ts가 실제 밑동 줄로 낮춘다. feet = 다른 줄에서 땅에 닿는 세로 띠 [왼칸, 오른칸(빼고), 맨 아랫줄에서 위로 몇 줄],
  * depth 'floor' = 늘 사람 밑에 깔리는 바닥, 'rows' = 위에서 내려다본 세로 담이라 줄마다 제 줄이 기준
  */
 export interface Big { name: string; /** 땅에 그늘을 드리우는 네모들 (그림 안 칸). 없으면 solid 전체. 뜰이 트인 회관은 뜰이 통째로 어두워지지 않게 따로 적는다 */ shade?: readonly (readonly [number, number, number, number])[]; art?: string; w: number; h: number; at: readonly (readonly [x: number, y: number])[]; parts: readonly Part[]; solid: readonly [x: number, y: number, w: number, h: number]; open?: readonly (readonly [x: number, y: number, w: number, h: number])[]; door?: readonly [number, number]; glow?: readonly (readonly [number, number])[]; snowRows?: number; eaves?: number; feet?: readonly (readonly [from: number, to: number, up: number])[]; depth?: 'floor' | 'rows' }
@@ -391,7 +391,7 @@ export const BIGS: readonly Big[] = [
   { name: 'gate', w: 21, h: 14, at: [[127, 174]], parts: gate, solid: [1, 0, 19, 14], open: [[7, 0, 7, 7], [9, 7, 3, 7], [6, 13, 9, 1]], feet: [[6, 15, 2]], shade: [[1, 0, 5, 7], [15, 0, 5, 7], [1, 7, 19, 7]] },
   { name: 'hall', w: 50, h: 32, at: [[113, 46]], parts: hall, solid: [0, 0, 50, 32], open: [[13, 21, 2, 11], [15, 23, 19, 9], [20, 21, 9, 2], [34, 21, 2, 11]], door: doorOf('마을 회관'), feet: [[0, 8, 2], [12, 37, 11], [41, 50, 2]], eaves: 12, shade: [[8, 12, 33, 9], [15, 21, 5, 2], [29, 21, 5, 2], [0, 22, 8, 8], [8, 21, 4, 10], [37, 21, 4, 10], [41, 22, 9, 8]] },
   // 마법사 저택과 돌담
-  { name: 'manor', w: 31, h: 31, at: [[171.4375, 78.5]], parts: manor, solid: [1, 0, 29, 31], door: doorOf('마법사 저택'), glow: [[7.6, 25], [9.6, 25], [20.6, 25], [22.6, 25], [15, 11.5]], eaves: 14 },
+  { name: 'manor', w: 31, h: 31, at: [[171.4375, 78.5]], parts: manor, solid: [1, 0, 29, 31], door: doorOf('마법사 저택'), glow: [[7.6, 25], [9.6, 25], [20.6, 25], [22.6, 25], [15, 11.5]], feet: [[15, 16, 1]], eaves: 14 },
   { name: 'manorBack', w: 33, h: 3, at: [[170.875, 78.1875]], parts: [...wallRun(1, 0, 31), wallTurn(0, 0), wallTurn(31.6875, 0)], solid: [0, 0, 33, 3] },
   { name: 'manorSide', w: 1, h: 24, at: [[170.875, 81.1875], [202.5625, 81.1875]], parts: wallSide(24), solid: [0, 0, 1, 24], depth: 'rows' },
   { name: 'manorFrontL', w: 8, h: 4, at: [[170.875, 103.6875]], parts: [...wallRun(1, 1, 5.6875), wallPost(0, 0), wallTurn(6.6875, 1)], solid: [0, 0, 8, 4] },

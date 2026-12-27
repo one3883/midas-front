@@ -14,6 +14,7 @@ import { fenceCells, JUDGE_STAGE, PLAN_FENCES, propCells, TOWN_PROPS, VIEW_DECK 
 import { DECO_ART, DECO_TURN, FENCE_ART } from '../src/game/render/manaDeco';
 import { ATLAS } from '../src/game/render/manaPlace';
 import { BIGS, FOUNTAIN } from '../src/game/render/manaTown';
+import { standSlices } from '../src/game/render/standRows';
 import { ROOM_CUTS } from '../src/game/render/manaRooms';
 import { bedsIn, NEW_ROOMS, solidCells } from '../src/game/map/roomPlan';
 import { moveSavedRooms, roomRects } from '../src/game/map/roomMoves';
@@ -296,6 +297,29 @@ for (const [name, plan] of Object.entries(NEW_ROOMS)) {
   assert.equal(joyDir().join(), '1,0', '누른 채 오른쪽 팔로 미끄러진다');
   joyEnd();
   assert.equal(joyDir().join(), '0,0', '손을 떼면 멈춘다');
+}
+
+// 건물 앞뒤 순서(render/standRows.ts): 벽 옆과 앞에 붙어 선 사람은 다 보이고, 지붕 뒷길과 성문에서는 가린다
+{
+  // 5×5칸 건물: 1~3칸은 0~4줄이 벽, 4칸은 그림이 6점만 걸친 처마이고 밑동(막힌 칸)이 2줄에서 끝난다
+  const im = { width: 80, height: 80, data: new Uint8Array(80 * 80 * 4) };
+  const paint = (x0: number, y0: number, x1: number, y1: number) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) im.data[(y * 80 + x) * 4 + 3] = 255; };
+  paint(16, 0, 48, 80);
+  paint(48, 0, 64, 48); // 3칸 벽은 2줄에서 끝난다
+  paint(64, 16, 70, 48); // 4칸으로 6점 삐져나온 돌
+  const walls = (x: number, y: number) => (x >= 1 && x <= 2 && y >= 1 && y <= 4) || (x === 3 && y >= 1 && y <= 2);
+  const walk = (x: number, y: number) => !walls(x, y);
+  const z = (x: number, y: number, open?: (x: number, y: number) => boolean) => standSlices(im, 0, 0, () => 4, walk, open).find((c) => c.x === x && c.y === y)?.z;
+  assert.equal(z(3, 2), 2, '벽이 일찍 끝난 세로줄은 그 밑동이 기준이라, 바로 앞(3줄)에 선 사람의 윗몸을 가리지 않는다');
+  assert.ok(z(4, 2)! < 2 && z(4, 1)! < 1, '옆에 삐져나온 돌은 붙어 선 사람 뒤로 간다');
+  assert.equal(z(1, 0), 4, '걷는 칸을 절반 넘게 덮은 지붕은 뒤로 지나는 사람을 가린다');
+  assert.equal(z(3, 2, () => true), 4, '일부러 연 칸(성문)은 전처럼 가린다');
+  assert.equal(z(0, 0), undefined, '빈 칸은 그리지 않는다');
+  // 소수 칸에 세운 그림도 겹치거나 빠지는 점 없이 칸대로 잘린다
+  const whole = { width: 40, height: 24, data: new Uint8Array(40 * 24 * 4).fill(255) };
+  const cut = standSlices(whole, 10.2, 3.5, () => 9, () => false);
+  assert.equal(cut.reduce((n, c) => n + c.w * c.h, 0), 40 * 24, '조각을 더하면 그림 전체다');
+  assert.ok(cut.every((c) => c.dx + c.w <= 16 && c.dy + c.h <= 16 && c.x * 16 + c.dx - c.sx === 163 && c.y * 16 + c.dy - c.sy === 56), '조각마다 제자리에 그린다');
 }
 
 console.log('새 마을 배치 테스트 통과');

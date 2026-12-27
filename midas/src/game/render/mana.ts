@@ -9,9 +9,9 @@ import type { Season } from '../core/time';
 import { bigPlantOf, cropAt, cropIdAt, growthFrame, isDead, isWilted, plantStage } from '../map/crops';
 import { G } from '../core/state';
 import { P } from '../player/player';
-import { abandonedWell, B, BIG_TREES, BOULDERS, dynamicGround, HERB_NODES, I, LOGGING_TREES, OUTDOOR_H, W, pass, structBid, tile, warpRoom, type BigTreeKind, type FiberKind, type FlowerKind, type HerbKind, type LogTreeKind, type OreKind } from '../map/map';
+import { abandonedWell, B, BIG_TREES, BOULDERS, dynamicGround, HERB_NODES, I, LOGGING_TREES, OUTDOOR_H, H, W, pass, structBid, tile, warpRoom, type BigTreeKind, type FiberKind, type FlowerKind, type HerbKind, type LogTreeKind, type OreKind } from '../map/map';
 import { F_BARREL, F_CHEST, F_SACK } from '../map/furniture';
-import { CREMATORIUM, FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, HOME_FIELD, GRAVE, LAKE, RIVER, ROAD, STALL, WALL } from '../map/tiles';
+import { CREMATORIUM, FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, HOME_FIELD, GRAVE, LAKE, RIVER, ROAD, STALL, STONE, TREE, WALL, WELL } from '../map/tiles';
 import { crop } from '../map/traces';
 import { DECO_ART, DECO_LIGHT, DECO_TURN, fenceCut } from './manaDeco';
 import { ATLAS, CROP_ART, CROP_STAGES, FOUNTAIN_FRAMES, TREES, WANG_AT, WANG_COL } from './manaPlace';
@@ -22,6 +22,7 @@ import { loadManaPeople, manaImage } from './manaPeople';
 import { isInnPack, LONE_ROOMS, MANA_ROOMS, ROOM_PACK, wallRows, wornLook, type Item, type RoomPack, type RoomPlan } from './manaRooms';
 import { BRIDGES, buildWild, cellAt, fairyAt, SIGNS, isLake, isMidas, isStoneRoad, isStoneYard, isTrail, STEPS, TOWN_CLIFFS, type Wild } from './manaWild';
 import { WAGON, WARES, wagonHere } from '../village/wagon';
+import { oldRow, standSlices, type Pixels, type Slice } from './standRows';
 import { wheelFrame } from './watermill';
 import { setArtCell } from './screen';
 import { canvas } from './world';
@@ -554,6 +555,24 @@ const roomEdge = (r: ManaRoom) => once(`edge|${r.name}`, r.span, r.h + 2, (g) =>
 });
 const flipped = (name: string) => once(`${name}|flip`, ATLAS[name][2], ATLAS[name][3], (g) => { g.scale(-1, 1); g.translate(-ATLAS[name][2] * T, 0); stamp(g, name, 0, 0); });
 
+// ───────── 건물의 앞뒤 순서 (render/standRows.ts) ─────────
+const SHUT = new Set([WALL, STALL, RIVER, LAKE, WELL, STONE, TREE, CREMATORIUM]);
+/** 사람이 설 수 있는 칸인가. 한 번 셈해 두고 쓰므로 짐수레·말처럼 때에 따라 막히는 것(pass)은 보지 않는다 */
+const standable = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && !SHUT.has(tile[I(x, y)]);
+const sliced = new Map<string, readonly Slice[]>();
+/** 건물 그림을 지도 칸대로 자른 조각들. 처음 화면에 들 때 한 번만 셈한다 */
+function slicesOf(file: string, left: number, top: number, old: (x: number) => number, open?: (x: number, y: number) => boolean) {
+  const key = `${file}|${left}|${top}`;
+  let out = sliced.get(key);
+  if (!out) {
+    const im = art.get(file)!, [cv, g] = canvas(im.width, im.height);
+    g.drawImage(im, 0, 0);
+    const pixels: Pixels = g.getImageData(0, 0, cv.width, cv.height);
+    sliced.set(key, out = standSlices(pixels, left, top, old, standable, open));
+  }
+  return out;
+}
+
 // ───────── 그리기 (render.ts가 부른다) ─────────
 interface Brush {
   setDepth(d: number): void;
@@ -626,6 +645,15 @@ export function drawMana(stage: Brush, camX: number, camY: number, cols: number,
       stage.image(im, (left + x - camX) * S, (top + y - camY) * S, S, S, sx + x * T, y * T, T, T).setTint(tintAt(wx, wy), tintAt(wx + 1, wy), tintAt(wx, wy + 1), tintAt(wx + 1, wy + 1));
     }
   };
+  /** 건물 한 채: 칸마다 제 밑동 줄로 앞뒤를 가린다 */
+  const standing = (file: string, slices: readonly Slice[]) => {
+    const im = art.get(file)!;
+    for (const c of slices) {
+      if (!sees(c.x, c.y, 1, 1)) continue;
+      stage.setDepth(0.1 + c.z * 0.001);
+      stage.image(im, (c.x + c.dx / T - camX) * S, (c.y + c.dy / T - camY) * S, (c.w / T) * S, (c.h / T) * S, c.sx, c.sy, c.w, c.h).setTint(tintAt(c.x, c.y), tintAt(c.x + 1, c.y), tintAt(c.x, c.y + 1), tintAt(c.x + 1, c.y + 1));
+    }
+  };
   const prop = (im: HTMLCanvasElement, x: number, y: number) => stage.image(im, (x + 0.5 - camX) * S - (im.width / T / 2) * S, (y + 1 - camY) * S - (im.height / T) * S, (im.width / T) * S, (im.height / T) * S).setTint(tintAt(Math.floor(x), y));
   for (const f of fillers) {
     if (!sees(f.x, f.y - 2, 1, 3)) continue;
@@ -674,10 +702,9 @@ export function drawMana(stage: Brush, camX: number, camY: number, cols: number,
     stage.glow(0xffb45a, litAlpha, (x - camX) * S, (y - camY) * S, S * 2);
   };
   const house = (h: ManaHouse, file: string, bid = houseBid(h)) => {
-    const { rows: n, windows, filled } = housePlan(h), left = h.x - 0.5, top = h.y + 1 - n;
+    const { rows: n, windows } = housePlan(h), left = h.x - 0.5, top = h.y + 1 - n;
     if (!sees(left, top, h.w + 1, n)) return;
-    stage.setDepth(0.1 + h.y * 0.001);
-    tiled(art.get(`${file}${snow}`)!, left, top, h.w + 1, n, (x, y) => !filled.has(x + y * 64)); // 빈 칸은 그리지 않는다
+    standing(file + snow, slicesOf(file + snow, left, top, () => h.y));
     for (const [x, y] of windows) lamp(bid, h.y, left + x, top + y);
   };
   MANA_HOUSES.forEach((h, k) => house(h, `house${k}`));
@@ -705,18 +732,14 @@ export function drawMana(stage: Brush, camX: number, camY: number, cols: number,
   }
   for (const b of BIGS) for (const [x, y] of b.at) {
     if (!sees(x, y, b.w, b.h)) continue;
-    const base = Math.ceil(y + b.h) - 1, im = art.get(`${bigFile(b)}${snow}`)!;
-    const strip = (cx: number) => b.feet?.findIndex(([from, to]) => cx >= from && cx < to) ?? -1;
+    const base = Math.ceil(y + b.h) - 1, file = `${bigFile(b)}${snow}`, im = art.get(file)!;
     if (b.depth === 'floor') { // 사람 밑에 깔리는 바닥
       stage.setDepth(0.0058);
       tiled(im, x, y, b.w, b.h);
     } else if (b.depth === 'rows') for (let r = 0; r < b.h; r++) { // 위에서 내려다본 세로 담
       stage.setDepth(0.1 + (Math.ceil(y + r + 1) - 1) * 0.001);
       tiled(im, x, y, b.w, b.h, (_, cy) => cy !== r);
-    } else for (let k = -1; k < (b.feet?.length ?? 0); k++) { // 땅에 닿는 줄이 다른 세로 띠는 저마다 제 줄이 앞뒤 기준이다
-      stage.setDepth(0.1 + (base - (k < 0 ? 0 : b.feet![k][2])) * 0.001);
-      tiled(im, x, y, b.w, b.h, b.feet && ((cx) => strip(cx) !== k));
-    }
+    } else standing(file, slicesOf(file, x, y, oldRow(b, x, y), b.name === 'gate' ? (cx, cy) => within(b.open!, cx - x, cy - y) : undefined)); // 성문 문루는 지나는 사람을 가린다
     if (b.door) for (const [gx, gy] of b.glow ?? []) lamp(structBid[I(...(b.door as [number, number]))], base, x + gx, y + gy);
   }
   // 물비늘: 깊은 물 서너 칸에 하나씩 반짝인다. 겨울에는 없다
