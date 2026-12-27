@@ -52,6 +52,7 @@ export function initVillage() {
   G.hallDungeon = null;
   G.swPosts = null;
   G.questBoard = null;
+  G.partyTrip = null;
   G.eternal = null;
   linkEternal();
   G.expedition = null;

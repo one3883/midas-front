@@ -28,7 +28,7 @@ import { DAYOFF_JOBS, FREE_KEYS, choosePastime, isDayOff } from './leisure';
 import { withdrawnToday } from './coping';
 import { innSeatChoices } from './seats';
 import { travelerPlanFor } from '../village/dishes';
-import { boardSpotOf, isPartyMember, partyPlanFor } from '../village/questParty';
+import { boardSpotOf, isPartyMember, partyPlanFor, tripSpotOf } from '../village/questParty';
 import { supperPlanFor } from '../village/supper';
 import { abroadPlan } from '../village/comingOfAge';
 
@@ -467,6 +467,7 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     mill: workFloors(millH),
     inn: tavernFloorT.length ? tavernFloorT : innH.floors,
     questBoard: boardSpotOf(n),
+    questField: tripSpotOf(n),
     lodge: p.key === 'sleep' ? guestBeds(n) : lodgeH?.floors.length ? publicFloors(lodgeH) : marketT,
     bakery: workFloors(bakeryH),
     smithy: workFloors(smithyH),

@@ -19,6 +19,15 @@ import { isPartyMember, PARTY_LODGE_GROUP, PARTY_NAMES, PARTY_ROLES, partyHouse,
 import { festivalOf } from '../src/game/village/festival';
 import { ensureLifeRecords, ensureNpcRel, recordPlayerBond } from '../src/game/village/lifeStories';
 import { maybeJealousy, stepConfront } from '../src/game/village/socialDrama';
+import { clearedToday, partyOut, questOf, takeQuest, todaysPapers, whyNot } from '../src/game/village/questBoard';
+import { partyRests, questTripEvents, tripRoute, WIN_CHANCE } from '../src/game/village/questTrip';
+import { postManned, southwestPostsTurn } from '../src/game/village/southwestPosts';
+import { POSTS } from '../src/game/map/southwestPosts';
+import { postCells } from '../src/game/units/postZones';
+import { senseThreatsFor, sensePeopleFor } from '../src/game/units/perception';
+import { forestKingOf, makeForestKing } from '../src/game/units/forestKing';
+import type { Foe } from '../src/game/core/types';
+import { I } from '../src/game/map/map';
 import { newcomers } from '../src/game/village/visitors';
 import { stepWorld } from '../src/game/world';
 import { heirOf, TRADES } from '../src/game/village/succession';
@@ -105,6 +114,7 @@ lordH.money = 300;
 const lodgerLines = new Set<string | null>(), housedLines = new Set<string | null>();
 const hear = (into: Set<string | null>) => { for (let d = 0; d < 40; d++) { G.mins = d * 1440 + 600; into.add(partyTalkLine(wit)); } };
 hear(lodgerLines);
+water.purse = wit.purse = 8;
 for (let night = 1; night <= 4; night++) {
   stepLodging();
   assert.equal(water.lodger, true, `${night}일째 밤은 숙소에 머문다`);
@@ -268,6 +278,139 @@ for (const housed of [false, true]) {
   stepConfront(jealous, () => {});
   assert.equal(jealous.life!.romance.stage, '결별', '다툼과 헤어짐은 그대로 일어난다');
   assert.equal(rival.life!.romance.partnerId, undefined, '토벌대에게는 새 호감이 생기지 않는다');
+}
+
+// 13) 토벌: 걸어서 닿는 의뢰만 골라 나가고, 결과와 품삯이 맞는다
+const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d, t); };
+{
+  initVillage();
+  G.weather = '맑음';
+  lordH.money = 1000;
+  if (!forestKingOf()) G.foes.push(makeForestKing());
+  const four = G.npcs.filter(isPartyMember), pair = four.filter((n) => n.lodger), seen = new Set<string>(), results = new Set<string>();
+  for (const id of ['altar', 'yard', 'ochre', 'crater']) assert.equal(tripRoute(questOf(id)!), null, `${id}: 돌문·다리 너머는 아직 못 간다`);
+  const total = () => lordH.money + pair.reduce((a, n) => a + (n.purse ?? 0), 0);
+  let days = 0;
+  for (let d = 1; d <= 120; d++) {
+    const before = total();
+    at(d, 510);
+    const trip = G.partyTrip;
+    if (festivalOf(d)) { assert.equal(trip, null, '축제 날은 쉰다'); continue; }
+    if (!trip) continue;
+    days++;
+    const q = questOf(trip.id)!, post = POSTS.find((p) => p.id === trip.id);
+    seen.add(trip.id);
+    assert.ok(todaysPapers().includes(q) && partyOut(q.id) && whyNot(q) === 'out' && !takeQuest(q.id), '들고 나간 종이는 못 맡는다');
+    assert.equal(new Set(trip.spots.map(String)).size, 4);
+    for (const [x, y] of trip.spots) assert.ok(pass(x, y) && !(post && postCells(post).has(I(x, y))), '구역 밖의 걸을 수 있는 칸에 선다');
+    assert.ok(trip.arrive < trip.back - 60 && trip.back < 1080);
+    assert.deepEqual(['questOut', 'questFight', 'questBack', 'tavern'], [9, trip.arrive / 60, trip.back / 60, 18].map((h) => plan(four[0], h).key));
+    at(d, trip.back);
+    results.add(trip.result!);
+    if (WIN_CHANCE[q.skulls] === 0) assert.equal(trip.result, 'lost', '보스와 숲의 왕에게는 늘 진다');
+    if (post) assert.equal(postManned(post), trip.result !== 'won', '이긴 자리는 오늘 비어 있다');
+    assert.equal(clearedToday(q.id), trip.result === 'won');
+    if (trip.result === 'won') assert.ok(post!.chance !== undefined || postManned(post!, d + 1), '다음 날에는 다시 나온다');
+    else assert.notEqual(whyNot(q), 'out', '지고 돌아서면 다시 맡을 수 있다');
+    const purse = pair.map((n) => n.purse ?? 0);
+    at(d, 1080);
+    at(d, 1082);
+    assert.deepEqual(pair.map((n) => n.purse ?? 0), purse.map((p) => p + (trip.result === 'won' ? Math.floor(q.pay / 2) : 0)), '품삯은 한 번만, 숙소의 두 사람이 나눠 갖는다');
+    assert.equal(total(), before, '돈이 새로 생기거나 사라지지 않는다');
+  }
+  assert.ok(days > 80 && seen.size === 6 && results.has('won') && results.has('lost'), `${days}일, ${[...seen]}`);
+
+  // 쉬는 날
+  G.partyTrip = null;
+  let d = 200;
+  while (festivalOf(d)) d++;
+  for (const w of ['폭풍', '눈']) { G.weather = w; at(d, 510); assert.equal(G.partyTrip, null, `${w}에는 쉰다`); }
+  G.weather = '맑음';
+  four[0].injuredUntil = (d + 1) * 1440;
+  assert.ok(partyRests(d));
+  at(d, 510);
+  assert.equal(G.partyTrip, null, '누가 다치면 모두 쉰다');
+  assert.notEqual(plan(four[1], 10).zone, 'questField');
+  four[0].injuredUntil = undefined;
+
+  // 주인공이 맡은 의뢰는 고르지 않고, 주인공이 먼저 비우면 허탕이다
+  for (let k = 0; k < 30; k++) {
+    d++;
+    G.partyTrip = G.questBoard = null;
+    G.mins = d * 1440 + 500;
+    lordH.money = 1000;
+    const first = todaysPapers().find((q) => tripRoute(q))!;
+    if (!first || festivalOf(d)) continue;
+    assert.ok(takeQuest(first.id));
+    at(d, 510);
+    assert.notEqual((G.partyTrip as typeof G.partyTrip)?.id, first.id);
+  }
+  do { d++; G.partyTrip = G.questBoard = null; at(d, 510); } while (!G.partyTrip || G.partyTrip.id === 'forestKing');
+  const trip = G.partyTrip, held = lordH.money;
+  G.swPosts = { near: [], won: { [trip.id]: d } };
+  at(d, trip.back);
+  assert.equal(trip.result, 'empty');
+  assert.equal(lordH.money, held + questOf(trip.id)!.pay, '못 받은 품삯은 금고로 돌아간다');
+  G.swPosts = null;
+
+  // 나가 있는 동안 저장했다 불러와도 이어지고, 옛 저장에는 토벌이 없다
+  do { d++; G.partyTrip = null; at(d, 510); } while (!G.partyTrip);
+  const kept = JSON.stringify(G.partyTrip);
+  saveGame();
+  const st = JSON.parse(store.get(saveKey)!);
+  loadGame();
+  assert.equal(JSON.stringify(G.partyTrip), kept);
+  delete st.partyTrip;
+  if (st.G) delete st.G.partyTrip;
+  store.set(saveKey, JSON.stringify(st));
+  loadGame();
+  assert.equal(G.partyTrip, null);
+}
+
+// 14) 세계를 실제로 돌려, 네 사람이 의뢰 자리에 닿았다가 저녁 7시에는 여관에 모두 있다. 길가의 적과는 서로 못 본 척한다
+{
+  seedEvents(777);
+  initVillage();
+  P.gone = true;
+  G.paused = false;
+  const four = G.npcs.filter(isPartyMember);
+  G.mins = 2 * 1440 + 5 * 60;
+  while (G.mins % 1440 < 510 || !G.partyTrip) { stepWorld(); assert.ok(G.mins < 10 * 1440, '열흘 안에 한 번은 나간다'); }
+  const trip = G.partyTrip;
+  while (G.mins % 1440 < trip.back) {
+    stepWorld();
+    if (G.mins % 1440 === 600) {
+      const n = four[0], dog = { kind: 'dog', name: '들개', x: n.x + 1, y: n.y, aggr: true, sleep: 0 } as Foe;
+      assert.equal(senseThreatsFor(n, [dog]), undefined, '토벌 길에서는 길가의 적을 피하지 않는다');
+      assert.notEqual(sensePeopleFor(dog, [n])?.key, `N:${n.id}`, '적도 네 사람을 노리지 않는다');
+    }
+  }
+  for (const n of four) assert.ok(trip.spots.some(([x, y]) => Math.max(Math.abs(n.x - x), Math.abs(n.y - y)) <= 3), `${n.name}: 돌아서기 전에 자리에 닿아 있다 (${n.x},${n.y})`);
+  while (G.mins % 1440 < 1140) stepWorld();
+  for (const n of four) assert.ok(n.key === 'tavern' && innH.floors.some(([x, y]) => x === n.x && y === n.y), `${n.name}: 저녁 7시 여관`);
+  P.gone = false;
+}
+
+// 15) 주인공이 곁에 있을 때 토벌대가 이기면 서 있던 적도 거둔다
+{
+  initVillage();
+  G.weather = '맑음';
+  lordH.money = 1000;
+  let d = 1;
+  for (; d < 400; d++) {
+    G.partyTrip = G.swPosts = null;
+    G.foes = [];
+    at(d, 510);
+    const trip = G.partyTrip as typeof G.partyTrip, post = POSTS.find((p) => p.id === trip?.id);
+    if (!trip || !post) continue;
+    [P.x, P.y] = trip.spots[0];
+    southwestPostsTurn();
+    assert.ok(G.foes.some((f) => f.post === post.id));
+    at(d, trip.back);
+    assert.equal(G.foes.some((f) => f.post === post.id), trip.result !== 'won');
+    if (trip.result === 'won') break;
+  }
+  assert.ok(d < 400);
 }
 
 console.log('test-quest-party: OK');

@@ -3,7 +3,7 @@
 //   - 의뢰는 지어내지 않는다. 남서 구역의 적(map/southwestPosts.ts)과 숲의 왕 가운데 오늘 정말 나와 있는 것만 붙는다.
 //   - 고르는 것은 날짜로 정한다(hash01). 마을의 난수(chance·rpick)를 건드리지 않고, 그날 안에는 바뀌지 않는다.
 //   - 품삯은 영주 금고에서 나온다. 맡을 때 떼어 두므로 돌아와서 못 받는 일이 없고, 놓거나 기한이 지나면 금고로 돌아간다.
-//   - 한 번에 한 장만 맡는다. 주인공이 이긴 것만 친다.
+//   - 한 번에 한 장만 맡는다. 주인공이 이긴 것만 친다. 토벌대 네 사람이 들고 나간 종이는 돌아설 때까지 맡지 못한다.
 import { hash01 } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
@@ -60,8 +60,14 @@ const ALL: readonly Quest[] = [
 ];
 export const questOf = (id: string) => ALL.find((q) => q.id === id);
 
+/** 오늘 주인공(숲의 왕은 누구든)이 이미 치웠나 */
+export const playerCleared = (id: string, day = dayOf()) => (id === KING ? !forestKingOf() && G.forestKingDeadDay === day : G.swPosts?.won[id] === day);
+/** 토벌대가 오늘 들고 나간 의뢰인가 (village/questTrip.ts) */
+const partyHas = (id: string, day = dayOf()) => G.partyTrip?.day === day && G.partyTrip.id === id;
+/** 토벌대가 들고 나가 아직 결과가 없다. 돌아서면 이겼을 때는 끝난 일이고, 졌으면 다시 맡을 수 있다 */
+export const partyOut = (id: string) => partyHas(id) && !G.partyTrip!.result;
 /** 오늘 이미 치워졌나 */
-export const clearedToday = (id: string, day = dayOf()) => (id === KING ? !forestKingOf() && G.forestKingDeadDay === day : G.swPosts?.won[id] === day);
+export const clearedToday = (id: string, day = dayOf()) => playerCleared(id, day) || (partyHas(id, day) && G.partyTrip!.result === 'won');
 /** 지금 그 자리에 나와 있나 */
 const standing = (id: string, day: number) => (id === KING ? !!forestKingOf() : postManned(POSTS.find((p) => p.id === id)!, day));
 
@@ -74,9 +80,10 @@ export function todaysPapers(day = dayOf()): Quest[] {
 }
 
 /** 맡을 수 없는 까닭. 맡을 수 있으면 null */
-export function whyNot(q: Quest): 'taken' | 'cleared' | 'poor' | null {
+export function whyNot(q: Quest): 'taken' | 'cleared' | 'out' | 'poor' | null {
   if (G.questBoard?.taken) return 'taken';
   if (!standing(q.id, dayOf())) return 'cleared';
+  if (partyOut(q.id)) return 'out';
   return lordH.money < q.pay + LORD_RESERVE ? 'poor' : null;
 }
 

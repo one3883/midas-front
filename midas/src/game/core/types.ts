@@ -57,6 +57,18 @@ export interface Expedition {
   done: boolean; // 17:00에 돌아와 정산했나
 }
 
+/** 토벌대 네 사람의 오늘 토벌 (village/questTrip.ts) */
+export interface PartyTrip {
+  day: number;
+  id: string; // 의뢰 (village/questBoard.ts)
+  pay: number; // 영주 금고에서 떼어 둔 품삯
+  spots: Pos[]; // 네 사람이 서는 칸 (역할 순서)
+  arrive: number; // 닿는 때, 돌아서는 때 (그날 몇 분째)
+  back: number;
+  /** 이겼다 / 졌다 / 주인공이 먼저 비워 허탕 */
+  result?: 'won' | 'lost' | 'empty';
+}
+
 export interface ArtisanMood {
   npcId: number;
   job: '대장장이' | '재봉사';

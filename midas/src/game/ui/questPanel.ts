@@ -6,13 +6,14 @@ import { hash01 } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import { render } from '../render/render';
-import { clearedToday, collectPay, dropQuest, takeQuest, todaysPapers, whyNot, type Quest } from '../village/questBoard';
+import { clearedToday, collectPay, dropQuest, partyOut, takeQuest, todaysPapers, whyNot, type Quest } from '../village/questBoard';
 import { log } from './log';
 import { playSfx } from './sfx';
 
 const REFUSED = {
   taken: '[임시] 이미 맡은 의뢰가 있다. 한 번에 한 장만 맡는다.',
   cleared: '[임시] 이미 끝난 일이다.',
+  out: '[임시] 다른 일행이 이 의뢰를 들고 나갔다.',
   poor: '[임시] 영주 금고에 돈이 모자라 지금은 맡을 수 없다.',
 };
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, ...kids: (Node | string)[]) => {
@@ -32,7 +33,7 @@ function picture(q: Quest) {
   return im;
 }
 const mine = (q: Quest) => (G.questBoard?.taken?.id === q.id ? G.questBoard.taken : null);
-const stampOf = (q: Quest) => (mine(q) ? (mine(q)!.won ? '품삯' : '맡음') : clearedToday(q.id) ? '끝남' : '');
+const stampOf = (q: Quest) => (mine(q) ? (mine(q)!.won ? '품삯' : '맡음') : clearedToday(q.id) ? '끝남' : partyOut(q.id) ? '나감' : '');
 
 export function openQuestBoard() {
   playSfx('panel_open');

@@ -27,6 +27,7 @@ const TRAITS = { 연방신뢰: 15, 인정: 30, 자기보호: 65, 야망: 60, 의
 export function postManned(p: Post, day = dayOf()): boolean {
   const won = G.swPosts?.won[p.id];
   if (won !== undefined && day - won < p.days) return false;
+  if (G.partyTrip?.day === day && G.partyTrip.id === p.id && G.partyTrip.result === 'won') return false; // 토벌대가 이긴 자리는 그날만 빈다
   return p.chance === undefined || hash01(day, p.rect[0], 6151) < p.chance;
 }
 export const makePostFoe = (p: Post, slot: number): Foe => {

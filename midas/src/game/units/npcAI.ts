@@ -13,6 +13,7 @@ import { R, chance, hash01 } from '../core/random';
 import { G } from '../core/state';
 import { dayOf, hourOf } from '../core/time';
 import type { Building, Foe, Npc, Pos } from '../core/types';
+import { onTrip } from '../village/questParty';
 import { isThreatFoe, remembers } from './perception';
 import { startCombat } from '../combat/combat';
 import { humanAttack } from '../combat/fieldCombat';
@@ -863,7 +864,8 @@ function stepNpcTurn(n: Npc, h: number) {
   const myBid = indoor(n.x, n.y) ? bidA[I(n.x, n.y)] : -1;
   const myB = myBid >= 0 ? B[myBid] : null;
   const activeFoes: { f: Foe; d: number }[] = [];
-  for (const f of G.foes) {
+  const trip = onTrip(n); // 토벌 길의 네 사람은 길가의 적과 서로 못 본 척한다 (units/perception.ts, foes.ts도 같다)
+  if (!trip) for (const f of G.foes) {
     if (f.follow || f.aquatic || f.forestKing || f.post || f.dungeon !== undefined || (f.hidden && n.job !== '기사')) continue; // 호수 생물은 뭍사람이 닿지 못한다
     if (f.classmate && !f.hunted && G.cmStage < 3) continue; // 6장 뒤틀린 반 친구: 식구가 주인공을 찾아올 때까지는 아직 아무도 모른다
     activeFoes.push({ f, d: cheb(n, f) });
@@ -990,7 +992,7 @@ function stepNpcTurn(n: Npc, h: number) {
   const fleeR = 3 + Math.round(n.tr.자기보호 / 20);
   const angry = !!foe && (foe.aggr || foe.provoked);
   const threats: { x: number; y: number }[] = [
-    ...G.foes.filter((f) => !f.aquatic && (f.aggr || f.provoked) && cheb(n, f) <= fleeR + 3),
+    ...(trip ? [] : G.foes.filter((f) => !f.aquatic && (f.aggr || f.provoked) && cheb(n, f) <= fleeR + 3)),
     ...(pMonster() && !P.gone && pd <= fleeR + 1 ? [{ x: P.x, y: P.y }] : []),
   ];
   const adult = n.job !== '아이' && !n.home.visitor && able;

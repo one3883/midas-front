@@ -26,6 +26,7 @@ import { noteRecent } from './recent';
 import { idleRumor, rumor } from './rumor';
 import { festivalEvents } from './festival';
 import { expeditionEvents } from './expedition';
+import { questTripEvents } from './questTrip';
 import { maybeStartSmuggleSecret, stepSecretsNight } from './secrets';
 import { maybeMorningRoadVisitor } from './roadside';
 import { stepSuccession } from './succession';
@@ -52,6 +53,8 @@ export function timedEvents(d: number, t: number) {
   festivalEvents(d, t);
   // 헌터·경비병 바깥 원정 (07:00 출발, 17:00 정산)
   expeditionEvents(d, t);
+  // 토벌대 네 사람의 토벌 (08:30 출발, 18:00 여관)
+  questTripEvents(d, t);
   // 낮 농사 시간(05:00~17:30): 모자란 일손을 구한다
   if (t >= 5 * 60 && t <= 17 * 60 + 30 && t % 10 === 0) assignLaborJobs(t / 60);
   // 18:30 품일 정산 (이후 일꾼이 장터에서 식량을 살 수 있도록 여유를 둔다)

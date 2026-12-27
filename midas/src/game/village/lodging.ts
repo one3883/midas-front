@@ -19,7 +19,7 @@ import { log } from '../ui/log';
 import { family, who } from '../units/people';
 import { LODGER_WAGE, LODGE_GUEST_JOBS, LORD_HOUSE_PRICE, canPayNight, nightFee } from '../rules/lodging';
 import { addHouseLog, addNpcLog, assignHousePlot, dailyMealsOf, ensureHouseFields, seasonCropId } from './farmEconomy';
-import { isPartyMember, PARTY_LODGER_WAGE, partyHouse } from './questParty';
+import { isPartyMember, PARTY_LODGER_WAGE, partyHouse, tripToday } from './questParty';
 import { rumor } from './rumor';
 
 const alive = (n: Npc) => G.npcs.includes(n);
@@ -169,6 +169,7 @@ export function stepLodging() {
     const wage = isParty ? PARTY_LODGER_WAGE : LODGER_WAGE;
     for (const m of members) {
       if (m.job === '아이') continue;
+      if (isPartyMember(m) && tripToday()) continue; // 토벌 나간 날은 품일을 하지 않았다
       // 품삯은 영주 금고에서 나온다 (흙 나르기·밭 거들기 품일). 금고가 비면 못 받는다
       if (lordH.money >= wage) {
         lordH.money -= wage;

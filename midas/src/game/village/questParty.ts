@@ -1,13 +1,14 @@
-// 여관 의뢰 게시판 토벌대 네 사람 (1단계: 마을에 살기, docs/quest-board-party.md).
+// 여관 의뢰 게시판 토벌대 네 사람 (사람과 하루 일과. 토벌의 고르기·결과·품삯은 questTrip.ts, docs/quest-board-party.md).
 //
 // - 네 사람은 고정 인물이다: 주인공의 동료 부르기, 연애·결혼·이사, 가게 이어받기에서 빠진다.
 // - 이름은 PARTY_NAMES 한 곳에만 둔다. 여기만 고치면 게임 전체에서 바뀐다.
-// - 이번 1단계에서는 마을 안에서만 지낸다: 아침 7시~8시 반 여관 게시판 앞 모임(집이 먼 사람이 먼저 나선다) → 낮 제 할 일 → 저녁 18~21시 여관 → 밤 제 집(물·꾀는 숙소 → 골목 서쪽 집).
+// - 아침 7시~8시 반 여관 게시판 앞 모임(집이 먼 사람이 먼저 나선다) → 남서 토벌(쉬는 날은 마을에서 제 할 일) → 저녁 18~21시 여관 → 밤 제 집(물·꾀는 숙소 → 골목 서쪽 집).
 // - 대사는 모두 [임시] 자리표시이며 docs/text-todo.md에 올린다. 고르기는 hash01만 써서 세계 난수를 건드리지 않는다.
 
 import { hash01 } from '../core/random';
+import { G } from '../core/state';
 import { dayOf, hourOf } from '../core/time';
-import type { Building, Npc, Plan, Pos, QuestPartyRole } from '../core/types';
+import type { Building, Npc, PartyTrip, Plan, Pos, QuestPartyRole } from '../core/types';
 import { houses, innH } from '../map/map';
 import { QUEST_SIGN } from '../rules/wayfinding';
 
@@ -28,10 +29,10 @@ export const PARTY_HOME_NAME = '골목 서쪽 집';
 /** 물과 꾀가 정거장 숙소에 함께 묵는 고정 식구 번호 */
 export const PARTY_LODGE_GROUP = -41201;
 
-/** 물과 꾀가 숙소에 묵을 때 처음 들고 있는 돈 (한 사람당, 닢). 둘이 하루 2닢씩 남겨 숙소에서 나흘 밤을 자고 닷새째 밤에 집값(24닢)을 치른다 */
-export const PARTY_START_PURSE = 8;
+/** 물과 꾀가 숙소에 묵을 때 처음 들고 있는 돈 (한 사람당, 닢). 거의 빈손으로 와서, 이긴 의뢰의 품삯을 모아 보통 엿새쯤에 집값(24닢)을 치른다 */
+export const PARTY_START_PURSE = 1;
 
-/** 물과 꾀가 숙소에서 품일로 하루에 버는 돈 (닢). 일반 이주민(2닢)은 방값(3닢)도 못 벌어 집을 살 수 없으므로 더 준다 */
+/** 물과 꾀가 토벌을 쉬는 날 품일로 버는 돈 (닢). 일반 이주민(2닢)은 방값(3닢)도 못 벌어 집을 살 수 없으므로 더 준다 */
 export const PARTY_LODGER_WAGE = 4;
 
 /** 토벌대 네 사람인가 */
@@ -57,14 +58,26 @@ export const boardSpotOf = (n: Npc): Pos[] => {
   return n.partyRole ? [spots[PARTY_ROLES.indexOf(n.partyRole)]] : spots;
 };
 
+/** 토벌을 나서는 때와 여관에 돌아오는 때 (그날 몇 분째) */
+export const TRIP_START = 8 * 60 + 30, TRIP_HOME = 18 * 60;
+/** 오늘 나간 토벌. 쉬는 날이면 null */
+export const tripToday = (): PartyTrip | null => (G.partyTrip?.day === dayOf() ? G.partyTrip : null);
+/** 지금 토벌을 나가 있는 사람인가 (나서서 여관에 돌아올 때까지) */
+export const onTrip = (n: Npc): boolean => !!n.partyRole && !!n.key?.startsWith('quest') && n.key !== 'questBoard' && !!tripToday();
+/** 토벌 자리에서 서는 칸 */
+export const tripSpotOf = (n: Npc): Pos[] => {
+  const s = tripToday()?.spots, k = n.partyRole ? PARTY_ROLES.indexOf(n.partyRole) : -1;
+  return s?.[k] ? [s[k]] : boardSpotOf(n);
+};
+
 /** 모임이 끝나는 시각. 늦게 닿은 사람과도 잠깐은 함께 있게 7시에서 한 시간 반을 둔다 */
-const MEET_END = 8.5;
+const MEET_END = TRIP_START / 60;
 /** 모임에 나서는 시각. 7시에는 게시판 앞에 있도록 집이 먼 만큼 일찍 나선다 (저택에서 한 시간 반, 회관에서 한 시간 남짓) */
 const meetFrom = (n: Npc) => (n.partyRole === 'blast' ? 5.25 : n.partyRole === 'tank' ? 5.5 : 6);
 
 /**
- * 토벌대 네 사람의 하루 일과 (1단계: 마을 안).
- * 7시~8시 반 여관 게시판 앞 모임 → 18시까지 낮 제 할 일 → 18~21시 여관 저녁 → 21~6시 제 집 잠.
+ * 토벌대 네 사람의 하루 일과.
+ * 7시~8시 반 여관 게시판 앞 모임 → 남서 토벌 (쉬는 날은 마을에서 제 할 일) → 18~21시 여관 저녁 → 21~6시 제 집 잠.
  */
 export function partyPlanFor(n: Npc, h: number): Plan | null {
   const role = n.partyRole;
@@ -87,7 +100,16 @@ export function partyPlanFor(n: Npc, h: number): Plan | null {
     return { key: 'tavern', label: '중앙 여관에서 동료들과 저녁을 먹는다', zone: 'inn', wander: 1 };
   }
 
-  // 낮: 각자 있는 일과와 자리에서 고른다
+  // 낮: 토벌을 나간다
+  const trip = tripToday();
+  if (trip) {
+    const t = h * 60;
+    if (t < trip.arrive) return { key: 'questOut', label: '의뢰를 들고 남서쪽으로 걸어간다', zone: 'questField' };
+    if (t < trip.back) return { key: 'questFight', label: '의뢰받은 자리에서 싸우고 있다', zone: 'questField' };
+    return { key: 'questBack', label: '토벌을 마치고 여관으로 돌아간다', zone: 'questBoard' };
+  }
+
+  // 쉬는 날 낮: 각자 있는 일과와 자리에서 고른다
   switch (role) {
     case 'blast':
       if (h < 12) return { key: 'study', label: '마법사 저택 서재에서 빛가루 기록을 들여다본다', zone: 'home' };
@@ -151,9 +173,43 @@ const HOME_LINES: Partial<Record<QuestPartyRole, { lodger: readonly string[]; ho
   },
 };
 
+/** 토벌 나간 날의 말: 가는 길과 싸우는 자리 / 이긴 뒤 / 진 뒤 */
+const TRIP_LINES: Record<QuestPartyRole, Record<'out' | 'won' | 'lost', string>> = {
+  blast: {
+    out: '[임시] 오늘 의뢰 자리까지는 한참 걸어야 해. 다리보다 입이 먼저 지치겠어.',
+    won: '[임시] 봤어? 오늘은 우리가 이겼어. 내가 있었으니 당연하지만.',
+    lost: '[임시] 오늘은 물러났어. 진 게 아니라 내일로 미룬 거야.',
+  },
+  tank: {
+    out: '[임시] 앞은 내가 선다. 너는 뒤에서 길만 조심해라.',
+    won: '[임시] 끝까지 버텼더니 상대가 먼저 무너지더군. 좋은 하루였다.',
+    lost: '[임시] 전부 받아냈는데도 밀렸다. 분하다. …조금은 즐거웠고.',
+  },
+  water: {
+    out: '[임시] 왜 의뢰는 늘 이렇게 먼 데 있는 거야? 여신을 걷게 하다니!',
+    won: '[임시] 이겼어! 오늘 저녁은 내가 고를 거야. 돈은 저 녀석이 갖고 있어.',
+    lost: '[임시] 졌어… 품삯도 없대. 이건 다 저 녀석 작전 탓이야!',
+  },
+  wit: {
+    out: '[임시] 네 사람이 가는데 멀쩡히 싸우는 건 몇 안 돼. 말 걸 거면 짧게 해.',
+    won: '[임시] 이겼어. 믿기지 않겠지만 나도 그래. 품삯부터 받아야지.',
+    lost: '[임시] 하루 내내 싸우고 빈손이야. 품일을 하는 게 나았겠다.',
+  },
+};
+const EMPTY_LINE = '[임시] 가 봤더니 누가 벌써 치워 놨더라. 하루를 걷기만 했어.';
+
+/** 오늘 토벌 이야기. 나가기 전과 쉬는 날에는 없다 */
+function tripLine(n: Npc): string | null {
+  const trip = tripToday();
+  if (!trip || !n.partyRole) return null;
+  return trip.result === 'empty' ? EMPTY_LINE : TRIP_LINES[n.partyRole][trip.result ?? 'out'];
+}
+
 /** 토벌대 네 사람에게 말을 걸었을 때의 대사 (세계 난수 미사용) */
 export function partyTalkLine(n: Npc): string | null {
   if (!n.partyRole) return null;
+  const trip = tripLine(n);
+  if (trip && hash01(n.id, dayOf(), hourOf() + 31) < 0.6) return trip;
   const list = [...PARTY_LINES[n.partyRole], ...(HOME_LINES[n.partyRole]?.[n.lodger ? 'lodger' : 'housed'] ?? [])];
   return list[Math.floor(hash01(n.id, dayOf(), hourOf() + 17) * list.length)];
 }

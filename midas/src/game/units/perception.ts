@@ -18,6 +18,7 @@ import { clearLine } from '../map/path';
 import { P } from '../player/player';
 import { log } from '../ui/log';
 import { awareOf } from '../village/awareness';
+import { onTrip } from '../village/questParty';
 import { canSee } from './awareness';
 import { who } from './people';
 
@@ -57,6 +58,7 @@ export const remembers = (m: { until: number } | undefined, now = G.mins): boole
 
 /** 주민 하나가 둘레 위험을 살핀다. 알아챈 것 가운데 사나운 것, 그다음 가까운 것을 기억한다 */
 export function senseThreatsFor(n: Npc, foes: Foe[] = G.foes, now = G.mins): ThreatMemory | undefined {
+  if (onTrip(n)) { delete n.threat; return undefined; }
   if (!npcAlert(n)) return n.threat;
   let best: { f: Foe; how: SenseHow; d: number; hostile: boolean } | null = null;
   for (const f of foes) {
@@ -85,7 +87,7 @@ export function sensePeopleFor(f: Foe, npcs: Npc[] = G.npcs, now = G.mins): Pers
     if (!best || d < best.d) best = { key, x: t.x, y: t.y, how, d };
   };
   if (!P.gone) consider('P', P);
-  for (const n of npcs) consider(`N:${n.id}`, n);
+  for (const n of npcs) if (!onTrip(n)) consider(`N:${n.id}`, n);
   if (best) {
     const b = best as { key: string; x: number; y: number; how: SenseHow };
     f.seen = { key: b.key, x: b.x, y: b.y, at: now, until: now + MEMORY_MINS, how: b.how };
@@ -153,7 +155,7 @@ export function shoutFrom(s: Npc, npcs: Npc[] = G.npcs, now = G.mins): number {
   if (!m || !remembers(m, now)) return 0;
   let heard = 0;
   for (const o of npcs) {
-    if (o === s || !npcAlert(o) || cheb(o, s) > SHOUT_RANGE || !sameSpace(o, s)) continue;
+    if (o === s || onTrip(o) || !npcAlert(o) || cheb(o, s) > SHOUT_RANGE || !sameSpace(o, s)) continue;
     const old = o.threat;
     const live = remembers(old, now);
     if (live && old!.at === now && old!.how !== 'told') continue; // 이번 턴에 제 눈으로 본 사람은 제 기억이 낫다
