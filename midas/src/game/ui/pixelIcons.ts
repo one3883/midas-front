@@ -123,6 +123,39 @@ const ART: Record<string, string[]> = {
     '.kwkkwk.',
     '.kk..kk.',
   ],
+  // 방벽 유리판: 땅에 세우는 투명한 판
+  glassWall: [
+    '.kkkkkk.',
+    'kaaWaaak',
+    'kaWaaaak',
+    'kWaaaaWk',
+    'kaaaaWak',
+    'kaaaWaak',
+    'kaaaaaak',
+    '.kkkkkk.',
+  ],
+  // 약점 자: 눈금이 새겨진 쇠 자
+  weakRuler: [
+    '.....kkk',
+    '....kSSk',
+    '...kSkSk',
+    '..kSSSk.',
+    '.kSkSk..',
+    'kSSSk...',
+    'kSSk....',
+    'kkk.....',
+  ],
+  // 천리 신발: 목이 긴 가죽신
+  farShoes: [
+    '.kkkk...',
+    '.kMMk...',
+    '.kCck...',
+    '.kCck...',
+    '.kCckkk.',
+    '.kCCCCCk',
+    '.kccccck',
+    '..kkkkk.',
+  ],
   // 바꾼 머리카락: 실처럼 묶인 금·갈색 머리카락 다발
   hair: [
     '...kk...',

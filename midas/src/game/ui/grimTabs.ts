@@ -1,8 +1,9 @@
 // 큰 창 위쪽 탭 줄 ([내 정보] · [인연] · [기록] · [연대기] · [소지품]).
 // 글 창(panels.ts)·인연 창(socialPanel.ts)·소지품 창(bagPanel.ts)이 같은 줄을 그린다.
+// 인물 창(recordPanel.ts)은 제 탭([정보]·[재질]·[유물])을 같은 모양으로 그린다 (drawTabRow).
 
 import { BASE_H, BASE_W, ctx } from '../render/screen';
-import { nine, sprite } from './assets';
+import { type SpriteName, nine, sprite } from './assets';
 import { addHit } from './hits';
 import { playSfx } from './sfx';
 import { GOLD, INK, clip, clipRect, text } from './text';
@@ -10,7 +11,8 @@ import { watching } from './watchMode';
 
 export type GrimTab = 'stats' | 'social' | 'log' | 'chronicle' | 'bag';
 
-const TABS: { id: GrimTab; label: string; icon: 'iconBody' | 'iconHeart' | 'iconBook' | 'iconBag' | 'iconScroll' }[] = [
+export interface TabDef<T extends string> { id: T; label: string; icon: SpriteName }
+const TABS: TabDef<GrimTab>[] = [
   { id: 'stats', label: '내 정보', icon: 'iconBody' },
   { id: 'social', label: '인연', icon: 'iconHeart' },
   { id: 'log', label: '기록', icon: 'iconBook' },
@@ -21,6 +23,11 @@ const TABS: { id: GrimTab; label: string; icon: 'iconBody' | 'iconHeart' | 'icon
 /** 창(x, y) 위에 탭 줄을 그린다. 고르지 않은 탭을 누르면 onTab */
 export function drawGrimTabs(x: number, y: number, active: GrimTab, onTab: (tab: GrimTab) => void) {
   const tabs = watching() ? TABS.filter((t) => t.id === 'log' || t.id === 'chronicle') : TABS; // 관전에는 주인공의 창이 없다
+  drawTabRow(x, y, tabs, active, onTab, 'grim-tab');
+}
+
+/** 탭 줄 하나 */
+export function drawTabRow<T extends string>(x: number, y: number, tabs: readonly TabDef<T>[], active: T, onTab: (tab: T) => void, hit: string) {
   tabs.forEach((t, idx) => {
     const tw = 50;
     const tx = x + 12 + idx * (tw + 3);
@@ -35,7 +42,7 @@ export function drawGrimTabs(x: number, y: number, active: GrimTab, onTab: (tab:
     clipRect(tx + 18, ty + 2, tw - 19, 11, () => {
       text(clip(t.label, 7, tw - 20), tx + 19, ty + 4, 7, on ? GOLD : INK);
     });
-    if (!on) addHit(`grim-tab-${t.id}`, tx, ty, tw, 14, () => { playSfx('click'); onTab(t.id); });
+    if (!on) addHit(`${hit}-${t.id}`, tx, ty, tw, 14, () => { playSfx('click'); onTab(t.id); });
   });
 }
 

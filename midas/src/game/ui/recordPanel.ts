@@ -1,4 +1,5 @@
 // 인물 기록 창: 마을 주민과 전투 중인 적의 사연·관계·날짜순 사건·부상 상태를 보여 준다.
+// 위쪽 탭으로 [정보]·[재질]·[유물]을 오간다. 재질과 유물 글은 data/lore/, 그림은 art/materials·art/relics.
 // 플레이어가 세계를 들여다보는 메타 창이므로 열고 닫아도 행동·턴·대화 기억을 건드리지 않는다.
 
 import { CB } from '../combat/combat';
@@ -18,6 +19,9 @@ import { activeSpeech } from '../units/speech';
 import { awareOf } from '../village/awareness';
 import { npcWorkSummary } from '../village/farmEconomy';
 import { traitText } from '../units/relations';
+import { MAT_COLOR } from '../units/people';
+import { materialLines, materialLore, plainMat } from '../rules/materials';
+import { relicLines, relicsOf } from '../rules/relicLore';
 import { COPING_TEXT, copingOf, griefLabel } from '../units/coping';
 import { isConfidant } from '../village/confidants';
 import { knownTasteLine } from '../village/gifts';
@@ -32,7 +36,10 @@ import { onCh6BondViewed } from '../prologue/ch6';
 import { corners, nine } from './assets';
 import { dialogOpen } from './choice';
 import { endingOpen } from './endings';
+import { type TabDef, dimBehindPanel, drawTabRow } from './grimTabs';
 import { addHit } from './hits';
+import { drawItemIcon } from './itemIcons';
+import { materialArtImage, relicArtImage } from './relicArt';
 import { placePortraitOverlay, portraitOf } from './portrait';
 import { DIM, GOLD, INK, clip, clipRect, lineH, text, textWidth, wrap } from './text';
 import { button } from './widgets';
@@ -40,13 +47,26 @@ import { playSfx } from './sfx';
 
 let target: Npc | Foe | null = null;
 let page = 0;
+export type RecordTab = 'info' | 'mat' | 'relic';
+let tab: RecordTab = 'info';
+const TABS: TabDef<RecordTab>[] = [
+  { id: 'info', label: '정보', icon: 'iconBody' },
+  { id: 'mat', label: '재질', icon: 'iconSpark' },
+  { id: 'relic', label: '유물', icon: 'iconShield' },
+];
+/** 짐승처럼 재질도 유물도 없는 상대에게는 그 탭을 내지 않는다. 주민에게는 늘 셋 다 있다 */
+export const recordTabs = (who: Npc | Foe) => TABS.filter((t) => t.id === 'info' || !isFoeUnit(who) || (t.id === 'mat' ? !!who.mat : relicsOf(who).length > 0));
+export function setRecordTab(to: RecordTab) {
+  tab = to;
+  page = 0;
+}
 
 export const recordOpen = () => target !== null;
 
 export function openRecord(who: Npc | Foe) {
   if (!watching()) ensureLifeRecords(); // 관전은 보기만 한다. 여기서 기록을 만들면 마을의 일이 달라진다
   target = who;
-  page = 0;
+  setRecordTab('info');
   playSfx('panel_open');
   onClassCardOpened(who);
   onCh6BondViewed(who);
@@ -63,6 +83,12 @@ export function recordKey(k: string): boolean {
   if (!target) return false;
   if (k === 'Escape' || k === 'Backspace') {
     closeRecord();
+    return true;
+  }
+  const picked = /^[1-3]$/.test(k) ? recordTabs(target)[Number(k) - 1] : undefined;
+  if (picked) {
+    setRecordTab(picked.id);
+    playSfx('click');
     return true;
   }
   if (k === 'ArrowLeft' || k === 'a' || k === 'PageUp') {
@@ -200,11 +226,109 @@ function buildRecordLines(who: Npc | Foe): string[] {
 export function drawRecordPanel() {
   if (!target) return;
   const x = 6;
-  const y = 4;
+  const y = 14;
   const W = BASE_W - 12;
-  const H = BASE_H - 8;
+  const H = BASE_H - 18;
+  dimBehindPanel();
   addHit('rp-bg', 0, 0, BASE_W, BASE_H, () => {});
-  nine('panel', x, y, W, H);
+  drawTabRow(x, y, recordTabs(target), tab, setRecordTab, 'rp-tab');
+  nine('grimPanel', x, y, W, H);
+  if (tab === 'info') drawInfo(target, x, y, W, H);
+  else drawLore(target, x, y, W, H);
+}
+
+/** 바닥의 쪽 넘김과 닫기 */
+function drawFooter(x: number, y: number, W: number, H: number, pages: number) {
+  const by = y + H - 22;
+  text(`${page + 1}/${pages}`, x + 12, by + 4, 7, DIM);
+  let bx = x + W - 10;
+  const closeTxt = '닫기';
+  bx -= textWidth(closeTxt) + 10;
+  button('rp-close', bx, by, closeTxt, closeRecord);
+  bx -= 46;
+  button('rp-next', bx, by, '다음', () => (page = Math.min(pages - 1, page + 1)), { disabled: page >= pages - 1 }, 42);
+  bx -= 46;
+  button('rp-prev', bx, by, '이전', () => (page = Math.max(0, page - 1)), { disabled: page <= 0 }, 42);
+}
+
+/** 글 한 줄. [몸 상태] 같은 머리말은 금빛이다 */
+function drawLine(l: string, x: number, y: number) {
+  const head = /^\[[^\]]+\]/.exec(l)?.[0] ?? '';
+  if (head) text(head, x, y, 9, GOLD);
+  text(l.slice(head.length), x + (head ? textWidth(head, 9) : 0), y, 9, INK);
+}
+
+interface LoreItem { title: string; lines: string[]; img: HTMLImageElement | null; caption: string; /** 그림이 아직 없을 때 대신 그리는 것 */ blank: (x: number, y: number, size: number) => void }
+
+/** 재질의 빛. 어두운 바탕에서 한가운데가 가장 밝다 */
+function drawLight(c: readonly number[], x: number, y: number, size: number) {
+  for (let i = 6; i >= 1; i--) {
+    const r = (size * i) / 14;
+    ctx.fillStyle = `rgba(${c.join(',')},${0.12 + (6 - i) * 0.12})`;
+    ctx.beginPath();
+    ctx.moveTo(x + size / 2, y + size / 2 - r);
+    ctx.lineTo(x + size / 2 + r, y + size / 2);
+    ctx.lineTo(x + size / 2, y + size / 2 + r);
+    ctx.lineTo(x + size / 2 - r, y + size / 2);
+    ctx.fill();
+  }
+}
+function drawBigIcon(id: string, x: number, y: number, size: number) {
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.translate(x + size / 2 - 20, y + size / 2 - 20);
+  ctx.scale(5, 5);
+  drawItemIcon(id, 0, 0);
+  ctx.restore();
+}
+
+/** 지금 탭에 실을 것들. 재질은 하나, 유물은 지닌 만큼이고 저마다 새 쪽에서 시작한다 */
+function loreItems(who: Npc | Foe): LoreItem[] {
+  if (tab === 'relic') {
+    return relicsOf(who).map((r) => ({ title: `${r.name} · ${r.grade}`, lines: relicLines(r), img: relicArtImage(r.id), caption: '', blank: (x, y, s) => drawBigIcon(r.id, x, y, s) }));
+  }
+  const lore = materialLore(who.mat), light = who.mat ? lore?.light ?? MAT_COLOR[plainMat(who.mat)] : undefined;
+  const img = lore ? materialArtImage(lore.art) : null;
+  return [{ title: who.mat || '아직 모름', lines: materialLines(who.mat), img, caption: !img && light ? '몸을 바꿀 때 나는 빛' : '', blank: (x, y, s) => light && drawLight(light, x, y, s) }];
+}
+
+/** [재질]·[유물] 탭: 왼쪽에 큰 그림, 오른쪽에 글 */
+function drawLore(who: Npc | Foe, x: number, y: number, W: number, H: number) {
+  const px = x + 12, py = y + 24, ps = 96;
+  const tx = px + ps + 10, tw = x + W - 12 - tx;
+  const per = Math.floor((y + H - 25 - py) / lineH(9));
+  const items = loreItems(who);
+  const sheets = items.flatMap((item) => {
+    const all = item.lines.flatMap((l) => wrap(l, 9, tw));
+    return Array.from({ length: Math.ceil(all.length / per) }, (_, i) => ({ item, lines: all.slice(i * per, i * per + per) }));
+  });
+  page = Math.max(0, Math.min(page, sheets.length - 1));
+  const sheet = sheets[page];
+  const whose = isFoeUnit(who) ? who.name : `${who.name} · ${who.job}`;
+  const whoseW = Math.min(110, textWidth(whose, 7));
+  text(clip(whose, 7, 110), x + W - 12 - whoseW, y + 9, 7, DIM);
+  if (!sheet) {
+    placePortraitOverlay('record', null, 0, 0, 0, 0);
+    text('지닌 유물이 없다.', px, py, 9, INK);
+    return drawFooter(x, y, W, H, 1);
+  }
+  text(clip(sheet.item.title, 11, W - 30 - whoseW), px, y + 6, 11, GOLD);
+  nine('panelOrnate', px, py, ps, ps);
+  if (dialogOpen() || endingOpen() || !placePortraitOverlay('record', sheet.item.img, px + 3, py + 3, ps - 6, ps - 6, 6)) {
+    placePortraitOverlay('record', null, 0, 0, 0, 0);
+    if (sheet.item.img) ctx.drawImage(sheet.item.img, px + 3, py + 3, ps - 6, ps - 6);
+    else sheet.item.blank(px, py, ps);
+  }
+  corners('White', px + 1, py + 1, ps - 2, ps - 2);
+  if (sheet.item.caption) text(sheet.item.caption, px + (ps - textWidth(sheet.item.caption, 7)) / 2, py + ps + 3, 7, DIM);
+  sheet.lines.forEach((l, i) => {
+    drawLine(l, tx, py + i * lineH(9));
+  });
+  drawFooter(x, y, W, H, sheets.length);
+}
+
+/** [정보] 탭: 초상화와 요약, 그 아래 지금 모습·몸 상태·인연·내력 */
+function drawInfo(target: Npc | Foe, x: number, y: number, W: number, H: number) {
 
   // 왼쪽 위 초상화 (고해상도 이미지는 DOM 오버레이로 선명하게 표시)
   const px = x + 8;
@@ -266,19 +390,9 @@ export function drawRecordPanel() {
 
   clipRect(x + 8, bodyY - 1, W - 16, bodyH + 1, () => {
     wrapped.slice(page * per, page * per + per).forEach((l, i) => {
-      text(l, x + 11, bodyY + i * lineH(9), 9, INK);
+      drawLine(l, x + 11, bodyY + i * lineH(9));
     });
   });
 
-  // 바닥 버튼
-  const by = y + H - 22;
-  text(`${page + 1}/${pages}`, x + 12, by + 4, 7, DIM);
-  let bx = x + W - 10;
-  const closeTxt = '닫기';
-  bx -= textWidth(closeTxt) + 10;
-  button('rp-close', bx, by, closeTxt, closeRecord);
-  bx -= 46;
-  button('rp-next', bx, by, '다음', () => (page = Math.min(pages - 1, page + 1)), { disabled: page >= pages - 1 }, 42);
-  bx -= 46;
-  button('rp-prev', bx, by, '이전', () => (page = Math.max(0, page - 1)), { disabled: page <= 0 }, 42);
+  drawFooter(x, y, W, H, pages);
 }

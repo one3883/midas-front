@@ -1,37 +1,48 @@
-// 재질마다 몸으로 무엇을 할 수 있는지 한 줄. 사람을 눌렀을 때 뜨는 작은 창이 보여 준다 (ui/hud.ts drawSelection).
-// 싸움이나 돈 규칙은 여기 두지 않는다. 설명만 있다.
+// 재질마다 몸으로 무엇을 할 수 있는지. 설명만 있고 싸움이나 돈 규칙은 두지 않는다.
+// 글은 data/lore/materials.json에 있다. 재질을 더하려면 거기 한 줄, 그림은 art/materials/<art>.webp.
 
-const POWER: Readonly<Record<string, string>> = {
-  화강암: '몸이 단단한 바위가 된다',
-  모래: '몸이 흩어지는 모래가 된다',
-  진흙: '몸이 질척한 진흙이 된다',
-  점토: '몸이 빚기 좋은 흙이 된다',
-  석회석: '몸이 잘 부서지는 흰 돌이 된다',
-  '이끼 낀 돌': '몸이 이끼 낀 돌이 된다',
-  기름: '몸이 불 잘 붙는 기름이 된다',
-  연기: '몸이 연기로 흩어진다',
-  근육: '몸이 질긴 근육이 된다',
-  뼈: '몸이 단단한 뼈가 된다',
-  소금: '몸이 소금이 된다',
-  잿가루: '몸이 고운 재가 된다',
-  불: '몸에서 불이 붙는다',
-  전기: '몸에서 번개가 튄다',
-  쇠: '몸이 쇠가 된다',
-  강철: '몸이 칼도 안 드는 강철이 된다',
-  금: '몸이 금이 된다',
-  '기름진 흙': '몸이 농사가 잘되는 흙이 된다',
-  // 토벌대 네 사람 (docs/quest-board-party.md)
-  '터지는 빛가루': '하루 한 번 크게 터뜨리고 쓰러진다',
-  '맞을수록 단단해지는 쇠': '맞은 살갗이 쇠처럼 굳는다',
-  '낫게 하는 물': '머리카락이 상처를 아물게 하는 물로 솟는다',
-  기력: '불씨나 물 한 컵 같은 작은 재주를 부린다',
+import book from '../../../data/lore/materials.json';
+
+export interface MaterialLore {
+  art: string; // 그림 파일 이름
+  kind: string; // 계열
+  line: string; // 한 줄
+  cost?: string; // 대가·약점
+  light?: number[]; // 몸을 바꿀 때 나는 빛 (없으면 units/people.ts MAT_COLOR)
+  more?: string[][]; // [제목, 글] 자세한 설명
+}
+const LORE = book as Readonly<Record<string, MaterialLore>>;
+
+/** 계열마다 연방이 보는 눈 (docs/worldbuilding.md 2장 재질 계열) */
+const KIND_VIEW: Readonly<Record<string, string>> = {
+  '귀금속·보석': '몸 자체가 재산이다. 금광인으로 등록되어 연방의 보호를 받는다.',
+  전쟁: '기사 후보로 꼽힌다.',
+  '광물·토석': '아무도 관심을 두지 않는다. 심판이 끝나면 평범한 시민으로 알아서 산다.',
+  '유체·기체': '쓰임새에 따라 대우가 갈린다.',
+  생체: '흔하고 종류가 많다. 쓰임새에 따라 대우가 갈린다.',
 };
 
 /** 재질 이름에서 뒤의 괄호(단계·등록 표시)를 뗀다: '전기 (2단계)' → '전기' */
 export const plainMat = (mat: string) => mat.replace(/ \(.*$/, '');
 
+const untried = (mat: string | null | undefined) => !mat || mat.startsWith('아직');
+export const materialLore = (mat: string | null | undefined): MaterialLore | undefined => (untried(mat) ? undefined : LORE[plainMat(mat!)]);
+
 /** 이 재질로 할 수 있는 일. 아직 심판을 받지 않았거나 무엇인지 모르는 재질도 그렇게 적는다 */
 export function materialPower(mat: string | null | undefined): string {
-  if (!mat || mat.startsWith('아직')) return '아직 몸을 바꿔 본 적이 없다';
-  return POWER[plainMat(mat)] ?? '바뀌기는 하는데 무엇인지 아무도 모른다';
+  if (untried(mat)) return '아직 몸을 바꿔 본 적이 없다';
+  return materialLore(mat)?.line ?? '바뀌기는 하는데 무엇인지 아무도 모른다';
+}
+
+/** [재질] 탭의 글. 자세한 설명이 없는 재질은 계열과 사회의 평가만 적는다 */
+export function materialLines(mat: string | null | undefined): string[] {
+  const lore = materialLore(mat);
+  const out = [`${materialPower(mat)}.`];
+  if (!lore) return out;
+  if (lore.cost) out.push(`[대가·약점] ${lore.cost}.`);
+  out.push(`[계열] ${lore.kind}`);
+  const more = lore.more ?? [];
+  for (const [head, body] of more) out.push(`[${head}] ${body}`);
+  if (!more.length) out.push(`[사회의 평가] ${KIND_VIEW[lore.kind]}`);
+  return out;
 }
