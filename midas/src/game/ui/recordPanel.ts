@@ -2,13 +2,19 @@
 // 플레이어가 세계를 들여다보는 메타 창이므로 열고 닫아도 행동·턴·대화 기억을 건드리지 않는다.
 
 import { CB } from '../combat/combat';
+import { G } from '../core/state';
 import { dayLabel, dayOf } from '../core/time';
 import type { Foe, LifeRecord, Npc } from '../core/types';
 import { P } from '../player/player';
 import { BASE_H, BASE_W, ctx } from '../render/screen';
 import { foeSprite } from '../render/sprites';
 import { PARTS, lostParts } from '../units/body';
-import { isFoeUnit } from '../units/awareness';
+import { attitudeOf, canSee, isFoeUnit, sightOf } from '../units/awareness';
+import { moodLine, recentMemoryLine } from '../units/mood';
+import { threatLine } from '../units/perception';
+import { activeSpeech } from '../units/speech';
+import { awareOf } from '../village/awareness';
+import { npcWorkSummary } from '../village/farmEconomy';
 import { traitText } from '../units/relations';
 import { COPING_TEXT, copingOf, griefLabel } from '../units/coping';
 import { isConfidant } from '../village/confidants';
@@ -99,8 +105,33 @@ function foeStatusLines(f: Foe): string[] {
   return [`[현재 상태] ${conds.join(' · ')}`, `[부상 부위] ${wounds}`];
 }
 
+export function selectionSpeechLine(npc: Pick<Npc, 'speech' | 'x' | 'y'>, now: number, maxWidth: number): string {
+  const speech = activeSpeech(npc, now);
+  if (!speech || (!watching() && awareOf(npc.x, npc.y, 'sight') !== 'seen')) return '';
+  return clip(`방금 한 말: ${speech.text.replace(/\s+/g, ' ').trim()}`, 7, maxWidth);
+}
+
+/** 지금의 모습: 기분, 방금 한 말, 알아챈 위험, 최근 겪은 일, 쉬는 일을 고른 까닭, 주인공을 보는 태도. 읽기만 한다 */
+function nowLines(who: Npc | Foe): string[] {
+  const out: string[] = [];
+  if (!isFoeUnit(who)) {
+    const mood = moodLine(who), speech = selectionSpeechLine(who, G.mins, BASE_W - 34), threat = threatLine(who), memory = recentMemoryLine(who);
+    if (mood) out.push(`기분: ${mood}`);
+    if (speech) out.push(speech);
+    if (threat) out.push(threat);
+    if (memory) out.push(`최근 ${memory}`);
+    if (who.why && who.pastime && who.plan === who.pastime.plan) out.push(`왜: ${who.why.split(' → ')[0]}`);
+    // 집이 있는 사람은 [사정] 창에 나온다 (ui/hud.ts)
+    const work = !who.home || who.home.visitor ? npcWorkSummary(who) : '';
+    if (work) out.push(`오늘: ${work}`);
+  }
+  // 관전에는 주인공을 보는 태도·시야가 없다
+  if (!watching()) out.push(`${attitudeOf(who)} · 시야 ${sightOf(who)}칸 · ${canSee(who, P) ? '너를 보고 있다' : '너를 못 봤다'}`);
+  return out.length ? [...out, ''] : [];
+}
+
 function buildRecordLines(who: Npc | Foe): string[] {
-  const lines: string[] = [];
+  const lines: string[] = CB ? [] : nowLines(who);
   const life: LifeRecord | undefined = who.life;
 
   if (isFoeUnit(who)) {

@@ -29,8 +29,8 @@ import { LOOKS } from '../src/game/battle-dd/monsters';
 import { ITEM_NAMES } from '../src/game/player/inventory';
 import { POSTS, POST_FIBERS, POST_FLOWERS, POST_HERBS, POST_ORES } from '../src/game/map/southwestPosts';
 import { postFoeStep } from '../src/game/units/postFoes';
-import { postCells, postRoused } from '../src/game/units/postZones';
-import { postManned, southwestPostsTurn } from '../src/game/village/southwestPosts';
+import { postCells, postRoused, postSpec } from '../src/game/units/postZones';
+import { postManned, southwestPostsTurn, watchFoes } from '../src/game/village/southwestPosts';
 import { gateHeld, southwestHint, southwestThingAt, southwestTurn, touchSouthwest } from '../src/game/village/southwest';
 
 const rows = readFileSync('scripts/southwest-cells.txt', 'utf8').replace(/\r/g, '').split('\n').filter((r) => r.length);
@@ -438,6 +438,24 @@ G.foes = roaming;
     southwestPostsTurn();
     assert.equal(mine(p.id).length, p.foes.length, `${p.days}일 뒤 다시 나온다`);
   }
+  // 관전: 어디를 비추든 구역 적과 보스가 다 보이고, 세계(G.foes)에는 섞이지 않는다
+  leave();
+  G.swPosts = null;
+  assert.equal(watchFoes().length, 0, '본편에는 보기만 하는 적이 없다');
+  P.gone = P.spectator = true;
+  const world = JSON.stringify(G.foes), due = POSTS.filter((p) => postManned(p));
+  for (let k = 0; k < 200; k++) { G.tick++; southwestPostsTurn(); }
+  assert.equal(watchFoes().length, due.reduce((n, p) => n + p.foes.length, 0));
+  for (const id of ['rocks', 'ochre', 'crater']) assert.ok(watchFoes().some((f) => f.post === id && postSpec(f)?.boss), `${id} 보스가 보인다`);
+  assert.ok(watchFoes().every((f) => postCells(POSTS.find((p) => p.id === f.post)!).has(I(f.x, f.y))), '제 구역 안에 있다');
+  assert.equal(new Set(watchFoes().map((f) => I(f.x, f.y))).size, watchFoes().length, '겹쳐 서지 않는다');
+  assert.equal(JSON.stringify(G.foes), world, '세계에는 섞이지 않는다');
+  G.partyTrip = { day: Math.floor(G.mins / DAY), id: 'altar', pay: 0, spots: [], arrive: 700, back: 900, result: 'won' };
+  southwestPostsTurn();
+  assert.ok(!watchFoes().some((f) => f.post === 'altar'), '토벌대가 이긴 자리는 그날 빈다');
+  G.partyTrip = null;
+  P.gone = false;
+  delete P.spectator;
   // 달아나면 적은 성한 몸으로 남고, 숨을 고르는 동안 돌문으로 빠져나온다
   const ochre = POSTS.find((p) => p.id === 'ochre')!, gate = STONE_GATES.find((g) => g.id === 'ochre')!;
   leave();

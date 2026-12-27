@@ -3,7 +3,7 @@
 // 그림은 scripts/pack-mana.mjs가 묶은 midas/mana-seed/people/에서 온다. 동작표와 조각 목록은 render/manaCells.ts.
 
 import { hash01 } from '../core/random';
-import type { QuestPartyRole, RGB } from '../core/types';
+import type { PartName as BodyPart, QuestPartyRole, RGB } from '../core/types';
 import type { FieldDeed } from '../village/fieldDeeds';
 import { ACTS, BOX, CELLS, DYES, FOLK, FOLK_ACT_LIST, FOLK_ACTS, FOLK_COLS, FOLK_LIST, FX_CELL, PACK_COLS, PARTS, PEOPLE_FILES, RAMPS, sheetCells, type Act, type ActName, type FolkName, type PartName, type Shot } from './manaCells';
 import type { Anim } from './sprites';
@@ -238,6 +238,24 @@ function repaint(g: CanvasRenderingContext2D, w: number, h: number, dye: Readonl
   }
   g.putImageData(img, 0, 0);
 }
+/**
+ * 맥주를 마시는 칸은 원본이 계산대 앞 그림이라 무릎 아래가 없다. 의자에 앉은 칸(sit)의 앞다리를 이어 붙이고,
+ * 윗몸은 앉은 칸의 엉덩이 높이에 맞춰 옮긴다. 숫자는 BOX 안의 점이다. 옷 조각마다 똑같이 자르므로 바지·치마·신발도 이어진다
+ */
+const DRINK = { cells: ACTS.barDrink.r!.map((x) => x.cell), sit: ACTS.chair.r![0].cell, dx: 3, dy: -3, waist: 37, hip: 43, leg: { x: 29, y: 32 } } as const;
+const packAt = (cell: number): [number, number] => { const k = CELLS.indexOf(cell); return [(k % PACK_COLS) * BOX.w, Math.floor(k / PACK_COLS) * BOX.h]; };
+function drinkSeated(part: PartName, cell: number): HTMLCanvasElement {
+  const { sit, dx, dy, waist, hip, leg } = DRINK, im = art.get(part)!, [sx, sy] = packAt(cell), [lx, ly] = packAt(sit);
+  const [c, g] = canvas(BOX.w, BOX.h), [l, lg] = canvas(BOX.w, BOX.h);
+  const w = BOX.w - leg.x, h = BOX.h - leg.y;
+  lg.drawImage(im, lx + leg.x, ly + leg.y, w, h, leg.x, leg.y, w, h);
+  lg.globalCompositeOperation = 'destination-out'; // 무릎 앞으로 나온 팔은 바지에 가리지 않는다
+  lg.drawImage(art.get('body')!, sx, sy, BOX.w, waist, dx, dy, BOX.w, waist);
+  g.drawImage(im, sx, sy + waist, BOX.w, hip - waist, dx, waist + dy, BOX.w, hip - waist);
+  g.drawImage(l, 0, 0);
+  g.drawImage(im, sx, sy, BOX.w, waist, dx, dy, BOX.w, waist);
+  return c;
+}
 /** 옷 조각들을 겹쳐 칸들을 한 줄로 늘어놓은 그림 */
 function compose(wear: readonly Piece[], cells: readonly number[]): HTMLCanvasElement {
   const [c, g] = canvas(cells.length * BOX.w, BOX.h);
@@ -245,12 +263,52 @@ function compose(wear: readonly Piece[], cells: readonly number[]): HTMLCanvasEl
   for (const piece of wear) {
     tg.clearRect(0, 0, t.width, t.height);
     cells.forEach((cell, n) => {
-      const k = CELLS.indexOf(cell);
-      tg.drawImage(art.get(piece[0])!, (k % PACK_COLS) * BOX.w, Math.floor(k / PACK_COLS) * BOX.h, BOX.w, BOX.h, n * BOX.w, 0, BOX.w, BOX.h);
+      if (DRINK.cells.includes(cell)) return tg.drawImage(drinkSeated(piece[0], cell), n * BOX.w, 0);
+      tg.drawImage(art.get(piece[0])!, ...packAt(cell), BOX.w, BOX.h, n * BOX.w, 0, BOX.w, BOX.h);
     });
     repaint(tg, t.width, t.height, dyeOf(piece));
     g.drawImage(t, 0, 0);
   }
+  return c;
+}
+
+// ───────── 남은 몸 그림 (ui/hud.ts 고른 사람 창) ─────────
+/** 몸 그림에서 오려 쓰는 자리: 앞을 보고 선 칸의 사람 둘레 */
+export const FIGURE = { x: 17, y: 11, w: 22, h: 33 } as const;
+/** 앞을 보고 선 몸의 한 점이 어느 부위인가. 마주 본 사람이라 오른팔이 왼쪽에 있다 */
+const partAt = (x: number, y: number): BodyPart => (y < 27 ? '머리'
+  : y < 37 && x <= 24 ? '오른팔' : y < 37 && x >= 31 ? '왼팔' : y < 37 ? '몸통' : x <= 27 ? '오른다리' : '왼다리');
+const figures = new Map<string, HTMLCanvasElement>();
+/**
+ * 얇은 속옷만 입은 그 사람의 몸. 피부·머리·모자는 지도의 모습 그대로다.
+ * lost = 잃은 부위(빈 자리에 테두리만 남는다), hard = 재질로 굳은 부위(그 재질 색으로 물든다)
+ */
+export function figurePic(who: Who, lost: readonly BodyPart[], hard: readonly BodyPart[], tint: RGB): HTMLCanvasElement | null {
+  if (!art.has('body')) return null;
+  const look = lookOf(who), worn = 'wear' in look ? look.wear : [], women = who.gender === 'F';
+  const top = worn.filter(([p]) => PARTS[p].order >= 12);
+  // 아이·노인처럼 한 장으로 그려진 사람은 조각이 없어 타고난 머리색으로 고른다
+  if (!top.length) top.push([pick(women ? HAIR_F : HAIR_M, who.id, 5), hairTone(who.hair, who.id), 38]);
+  const base: Piece[] = [worn.find(([p]) => p === 'body') ?? ['body', skinTone(who.skin)], ['shorts', BROWN], [women ? 'teeF' : 'tee', WHITE]];
+  const key = JSON.stringify([base, top, lost, hard, hard.length ? tint : 0]);
+  const known = figures.get(key);
+  if (known) return known;
+  const c = compose(base, [0]), g = c.getContext('2d')!, img = g.getImageData(0, 0, c.width, c.height), d = img.data, src = d.slice();
+  const solid = (x: number, y: number, part: BodyPart) => src[(y * c.width + x) * 4 + 3] > 0 && partAt(x, y) === part;
+  for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
+    const i = (y * c.width + x) * 4, part = partAt(x, y);
+    if (!src[i + 3]) continue;
+    if (lost.includes(part)) {
+      const edge = !solid(x - 1, y, part) || !solid(x + 1, y, part) || !solid(x, y - 1, part) || !solid(x, y + 1, part);
+      [d[i], d[i + 1], d[i + 2], d[i + 3]] = edge ? [150, 84, 72, 255] : [0, 0, 0, 90];
+    } else if (hard.includes(part)) {
+      const light = Math.min(1.15, (src[i] * 0.3 + src[i + 1] * 0.59 + src[i + 2] * 0.11) / 200);
+      for (let k = 0; k < 3; k++) d[i + k] = Math.min(255, tint[k] * light);
+    }
+  }
+  g.putImageData(img, 0, 0);
+  g.drawImage(compose(top, [0]), 0, 0);
+  figures.set(key, c);
   return c;
 }
 
@@ -396,12 +454,12 @@ export function drawDoll(stage: Brush, doll: Doll, X: number, Y: number, S: numb
   const p = S / 16;
   const [ox, oy] = pose.shift ?? [0, 0];
   const left = X + S / 2 - (32 - ox) * p, top = Y + S - (46 + oy) * p; // 64점 칸의 왼쪽 위. 발끝(43째 줄)이 칸 바닥보다 두 점 위에 선다
-  /** 손에 든 도구. dx = 옆으로 옮기는 점 */
-  const held = (shot: Shot & { flip: boolean }, dx = 0) => {
+  /** 손에 든 도구. dx·dy = 옆과 아래로 옮기는 점 */
+  const held = (shot: Shot & { flip: boolean }, dx = 0, dy = 0) => {
     if (shot.fx === undefined) return;
     const { w, h, ox, oy, cols } = FX_CELL;
     const x = shot.flip ? 64 - (w - ox) : -ox;
-    (stage.image(art.get('fx')!, left + (x + dx) * p, top - oy * p, w * p, h * p, (shot.fx % cols) * w, Math.floor(shot.fx / cols) * h, w, h) as Placed).setFlipX(shot.flip);
+    (stage.image(art.get('fx')!, left + (x + dx) * p, top + (dy - oy) * p, w * p, h * p, (shot.fx % cols) * w, Math.floor(shot.fx / cols) * h, w, h) as Placed).setFlipX(shot.flip);
   };
   if ('folk' in doll.look) {
     const craft = pose.craft && !sunk ? FOLK_ACTS[doll.look.folk] : undefined;
@@ -434,7 +492,7 @@ export function drawDoll(stage: Brush, doll: Doll, X: number, Y: number, S: numb
     const [im, sx, sy, w, full] = frameOf(doll, pose.act, shot.cell);
     const h = sunk ? 44 - SINK - BOX.y : full;
     (stage.image(im, left + (shot.flip ? 64 - BOX.x - BOX.w : BOX.x) * p, top + (BOX.y + (sunk ? SINK : 0)) * p, w * p, h * p, sx, sy, w, h) as Placed).setFlipX(shot.flip);
-    if (!shot.back) held(shot);
+    if (!shot.back) held(shot, ...(pose.act === 'barDrink' ? [shot.flip ? -DRINK.dx : DRINK.dx, DRINK.dy] as const : []));
   }
   if (pose.act === 'sleep' && !pose.quilted) stage.image(quiltPic(), left + 19 * p, top + 30 * p, 26 * p, 17 * p);
 }

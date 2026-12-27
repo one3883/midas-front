@@ -337,8 +337,8 @@ export function initLifeStories() {
           ? `동생 · ${mate.job}`
           : mate.job;
       const mem = officialMate
-        ? `관저에서 ${mate.job}(으)로 함께 일한다.`
-        : `한집에서 ${mate.job}(으)로 함께 산다.`;
+        ? `관저에서 ${J(mate.job, '으로', '로')} 함께 일한다.`
+        : `한집에서 ${J(mate.job, '으로', '로')} 함께 산다.`;
       ties.push({ targetId: mate.id, name: mate.name, kind: tieKind, note: roleNote });
       rels[mate.id] = { targetId: mate.id, name: mate.name, score: 35, memories: [mem] };
     }
@@ -353,7 +353,7 @@ export function initLifeStories() {
       backstory,
       ties,
       rels,
-      events: [{ day: Math.max(0, startDay - 2), text: `${n.home.householdLabel ?? n.home.name}에서 ${n.job}(으)로 하루를 시작했다.` }],
+      events: [{ day: Math.max(0, startDay - 2), text: `${n.home.householdLabel ?? n.home.name}에서 ${J(n.job, '으로', '로')} 하루를 시작했다.` }],
       romance: { stage: '없음', score: 0 },
     };
   }
@@ -411,7 +411,7 @@ export function ensureLifeRecords() {
       const rels: Record<number, NpcRel> = {};
       for (const m of family(n.home)) {
         if (m === n) continue;
-        rels[m.id] = { targetId: m.id, name: m.name, score: 35, memories: [`한집에서 ${m.job}(으)로 함께 산다.`] };
+        rels[m.id] = { targetId: m.id, name: m.name, score: 35, memories: [`한집에서 ${J(m.job, '으로', '로')} 함께 산다.`] };
       }
       n.life = {
         originId: n.id,
@@ -425,7 +425,7 @@ export function ensureLifeRecords() {
           .filter((m) => m !== n)
           .map((m) => ({ targetId: m.id, name: m.name, kind: '가족' as const, note: m.job })),
         rels,
-        events: [{ day: dayOf(), text: `${n.job}(으)로 엠버리에서 살아가고 있다.` }],
+        events: [{ day: dayOf(), text: `${J(n.job, '으로', '로')} 엠버리에서 살아가고 있다.` }],
         romance: { stage: '없음', score: 0 },
       };
     } else if (!n.life.rels) {

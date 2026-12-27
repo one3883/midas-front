@@ -20,7 +20,7 @@ import { festivalOf } from '../src/game/village/festival';
 import { ensureLifeRecords, ensureNpcRel, recordPlayerBond } from '../src/game/village/lifeStories';
 import { maybeJealousy, stepConfront } from '../src/game/village/socialDrama';
 import { clearedToday, partyOut, questOf, takeQuest, todaysPapers, whyNot } from '../src/game/village/questBoard';
-import { partyRests, questTripEvents, tripRoute, WIN_CHANCE } from '../src/game/village/questTrip';
+import { WIN_CHANCE, flashNear, partyRests, questTripEvents, skyFlash, tripRoute } from '../src/game/village/questTrip';
 import { carryTurn, isSpent } from '../src/game/village/questCarry';
 import { partyFights, wornBy } from '../src/game/units/questFight';
 import { playerAttack } from '../src/game/player/actions';
@@ -601,6 +601,19 @@ const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d,
   assert.equal(wornBy(king), 0.9);
   G.mins += 1440;
   assert.equal(wornBy(king), 1);
+}
+
+// 20) 폭발의 번쩍임은 주인공이 터진 곳 가까이 있을 때만 화면을 덮는다
+{
+  Object.assign(skyFlash, { x: 100, y: 200 });
+  P.gone = false;
+  [P.x, P.y] = [110, 210];
+  assert.ok(flashNear(), '곁이면 번쩍인다');
+  [P.x, P.y] = [137, 126];
+  assert.ok(!flashNear(), '마을에서는 번쩍이지 않는다');
+  P.gone = true;
+  [P.x, P.y] = [100, 200];
+  assert.ok(!flashNear(), '관전에서는 화면을 덮지 않는다');
 }
 
 console.log('test-quest-party: OK');

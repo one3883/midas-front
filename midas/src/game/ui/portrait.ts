@@ -54,7 +54,15 @@ import partyBlastUrl from '../../../art/portraits/src/new/폭발-sdf_petite_adul
 import partyTankUrl from '../../../art/portraits/src/new/견습-sdf_tall_young_woman_knight_looks_about_20_long_golden_blonde_4dfebcda-871d-4090-b88e-aea182e191aa_0.png';
 import partyWaterUrl from '../../../art/portraits/src/new/물-sdf_cheerful_young_woman_looks_about_20_very_long_bright_sky-_1c527a51-f950-45c6-8999-7192cf347c2e_0.png';
 import partyWitUrl from '../../../art/portraits/src/new/꾀-sdf_ordinary_young_man_looks_about_20_short_messy_brown_hair__9a557219-e73a-4402-8ab1-94f1e9326f9e_0.png';
+/** 직업마다 한 장뿐인 초상화 (사용자가 고른 그림, 2026-12-28) */
+import tellerUrl from '../../../art/portraits/src/new/점술사-sdf_young_woman_fortune_teller_looks_about_20_long_teal_hair__9b174942-dedb-4cba-82e8-0baec35d4e2b_2.png';
+import catTraderUrl from '../../../art/portraits/src/new/고양이상인-sdf_traveling_merchant_wearing_a_large_painted_wooden_cat_mas_1e2b3679-5ca0-4efc-8e7d-561f5b9f9ced_0.png';
+import bardUrl from '../../../art/portraits/src/new/음유시인-sdf_cheerful_young_man_bard_looks_about_20_wavy_auburn_hair_h_06b454d4-0ddd-431f-b9a0-e62e1e41e474_3.png';
+import dancerUrl from '../../../art/portraits/src/new/무희-sdf_lively_young_woman_dancer_looks_about_20_long_golden_hair_384945b2-c53f-4299-9f02-0157ad432b13_0.png';
+import nunUrl from '../../../art/portraits/src/new/수녀-sdf_gentle_young_woman_nun_looks_about_20_pale_ash_blonde_hai_467f7114-f5ab-46b0-a0ed-d10662cbfc67_2.png';
 
+/** 음유시인·무희·수녀는 아직 마을에 없다. 그 직업의 사람이 생기면 바로 이 그림을 쓴다 */
+const JOB_PORTRAITS: Readonly<Record<string, string>> = { 점술사: tellerUrl, '무역주 상인': catTraderUrl, 음유시인: bardUrl, 무희: dancerUrl, 수녀: nunUrl };
 const PARTY_PORTRAITS: Record<NonNullable<Npc['partyRole']>, string> = {
   blast: partyBlastUrl,
   tank: partyTankUrl,
@@ -229,8 +237,6 @@ const JOB_POOLS: Record<string, PoolKey[]> = {
   '상인': ['merchant', 'merchantNpc'],
   '잡화점 주인': ['merchant', 'merchantNpc'],
   '잡화점 안주인': ['merchant', 'merchantNpc'],
-  '무역주 상인': ['merchant', 'merchantNpc'],
-  '점술사': ['scholar', 'merchantNpc'],
   '외지 행상인': ['merchant', 'merchantNpc'],
   '다친 사냥꾼': ['forestHunter', 'scout'],
   '다친 여행자': ['scout', 'farmer'],
@@ -508,6 +514,7 @@ export function portraitOf(who: Npc | Player | Foe | '철의 기사'): HTMLCanva
   if ('partyRole' in who && who.partyRole) return loadImageUrl(PARTY_PORTRAITS[who.partyRole]);
   if (isClara(who)) return loadImageUrl(claraPortraitUrl);
   if (isClaraFriend(who)) return loadImageUrl(claraFriendPortraitUrl);
+  if (lookJob && JOB_PORTRAITS[lookJob]) return loadImageUrl(JOB_PORTRAITS[lookJob]);
   const candidates = candidatesForJob(who.isPlayer ? '학생' : lookJob!, gender, {
     isPlayer: who.isPlayer,
     item: who.isPlayer ? undefined : who.item ?? undefined,

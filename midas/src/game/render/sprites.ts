@@ -6,7 +6,7 @@
 // 사람과 적은 모두 Anim(가만히 + 걷기 시트)으로 만들어 drawUnit()으로 그린다.
 
 import { outOfSight } from '../map/cellars';
-import type { Body, CarryBundle, Foe, Item, Npc, PlacedMachine, Player, RGB } from '../core/types';
+import type { Body, CarryBundle, Foe, Item, Npc, PartName, PlacedMachine, Player, RGB } from '../core/types';
 import { BEAST_LOOKS, BEAST_ROW, beastDyed, beastFrame, beastTone, drawBeast, foeBeast, type BeastLook, type BeastName } from './manaBeast';
 import { darkCreatureTone, twistedSheetName } from '../battle/foeArt';
 import { PLACEABLES } from '../player/placeables';
@@ -21,10 +21,11 @@ import { HERO_CELL, HERO_IDLE_N, HERO_TALL, HERO_WALK_N, HERO_X, HERO_Y, heroShe
 import { hardUp } from '../rules/hardship';
 import { chatPartner } from '../units/chat';
 import { MAT_COLOR } from '../units/people';
+import { plainMat } from '../rules/materials';
 import { activeSpeech, playerRemarkFacing } from '../units/speech';
 import { manaArt, manaCarry, manaOn } from './mana';
 import { LAKE_LOOKS } from './manaLake';
-import { type Doll, drawDoll, lookOf, lyingPic, manaAnim, nearestTone, type Pose } from './manaPeople';
+import { type Doll, type Who, drawDoll, figurePic, lookOf, lyingPic, manaAnim, nearestTone, type Pose } from './manaPeople';
 import { stage } from './stage';
 import { type Rect, SHEET, bbox, canvas, cut, darken, loadImg, recolor, tint, toCanvas } from './world';
 
@@ -742,15 +743,25 @@ function manaPerson(o: SpriteSubject | Player, isPlayer: boolean, job: string | 
   const known = manaPeople.get(o);
   if (known?.key === key) return known.anim;
   const tone = arms || legs ? nearestTone((MAT_COLOR[P.mat ?? ''] as RGB) || [200, 200, 200]) : undefined;
-  const anim = manaAnim(lookOf({
-    id: isPlayer ? 0 : typeof s.id === 'number' ? s.id : [...String(s.id)].reduce((a, ch) => a + ch.charCodeAt(0), 0),
-    gender: s.gender ?? (s.layers?.some((l) => /Hair_(Long|Bubble|PonyTail)/.test(l)) ? 'F' : 'M'), // 광장 가족은 성별 대신 옷 조각만 적혀 있다
-    job: job ?? '', age: s.age, hair: s.hair, skin: s.skin, hard: { arms: arms ? tone : undefined, legs: legs ? tone : undefined },
-    role: isPlayer ? 'hero' : look === 'ironKnight' ? 'knight' : isClara(o as Npc) ? 'clara' : isClaraFriend(s) ? 'classmate' : undefined,
-    partyRole: isPlayer ? undefined : s.partyRole,
-  }));
+  const anim = manaAnim(lookOf(whoOf(s, isPlayer, job, look, { arms: arms ? tone : undefined, legs: legs ? tone : undefined })));
   manaPeople.set(o, { key, anim });
   return anim;
+}
+/** 겉모습을 고를 때 보는 것들 */
+function whoOf(s: SpriteSubject, isPlayer: boolean, job: string | undefined, look: ReturnType<typeof storyAppearance>, hard?: Who['hard']): Who {
+  return {
+    id: isPlayer ? 0 : typeof s.id === 'number' ? s.id : [...String(s.id)].reduce((a, ch) => a + ch.charCodeAt(0), 0),
+    gender: s.gender ?? (s.layers?.some((l) => /Hair_(Long|Bubble|PonyTail)/.test(l)) ? 'F' : 'M'), // 광장 가족은 성별 대신 옷 조각만 적혀 있다
+    job: job ?? '', age: s.age, hair: s.hair, skin: s.skin, hard,
+    role: isPlayer ? 'hero' : look === 'ironKnight' ? 'knight' : isClara(s as Npc) ? 'clara' : isClaraFriend(s) ? 'classmate' : undefined,
+    partyRole: isPlayer ? undefined : s.partyRole,
+  };
+}
+/** 고른 사람 창의 남은 몸 그림 (ui/hud.ts). 새 그림이 없으면 null */
+export function figureOf(n: Npc, lost: readonly PartName[], hard: readonly PartName[]): HTMLCanvasElement | null {
+  if (!manaOn) return null;
+  const job = n.lookJob ?? n.job;
+  return figurePic(whoOf(n, false, job, storyAppearance(P.story, false, job)), lost, hard, (MAT_COLOR[plainMat(n.mat)] as RGB) || [200, 200, 200]);
 }
 const personCache = new Map<string, Anim | null>();
 /** 불러오기 뒤에는 그림을 새로 그려야 한다 */

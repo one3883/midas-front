@@ -9,12 +9,13 @@ import { P } from '../player/player';
 import { foeFightTurn, partyFights, wornBy } from './questFight';
 import { inZone, postRoused, postSpec } from './postZones';
 
-export function postFoeStep(f: Foe) {
+/** among = 자리를 비켜 줄 적들 (관전에서만 보이는 적은 G.foes에 없다: village/southwestPosts.ts watchFoes) */
+export function postFoeStep(f: Foe, among: readonly Foe[] = G.foes) {
   if (partyFights(f)) { // 토벌대와 싸우는 동안 (units/questFight.ts)
     f.hp = Math.max(1, Math.round(f.max * wornBy(f)));
     return foeFightTurn(f, !!f.gate, (x, y) => inZone(f, x, y));
   }
-  const free = (x: number, y: number) => inZone(f, x, y) && !(x === P.x && y === P.y) && !G.foes.some((o) => o !== f && o.x === x && o.y === y);
+  const free = (x: number, y: number) => inZone(f, x, y) && !(x === P.x && y === P.y) && !among.some((o) => o !== f && o.x === x && o.y === y);
   if (postRoused(f)) {
     f.facing = [Math.sign(P.x - f.x), Math.sign(P.y - f.y)];
     if (cheb(f, P) <= 1) return foeAttack(f, P);

@@ -6,13 +6,14 @@
 //   아래: 탐험 중 [메뉴] … [말 걸기][공격][기다리기] / 전투 중 공격·행동 버튼과 [턴 종료]
 
 import { outOfSight } from '../map/cellars';
+import { watchFoes } from '../village/southwestPosts';
 import { eternalHint } from '../village/eternal';
 import { dungeonHint } from '../village/hallDungeon';
 import { signNear } from '../rules/wayfinding';
 import { southwestHint } from '../village/southwest';
 import { G } from '../core/state';
 import { dayOf, dayStr, hourOf, seasonOf, tempAt, type Season } from '../core/time';
-import type { Foe, Person } from '../core/types';
+import type { Foe, LimbName, Person } from '../core/types';
 import { type Attack, attacksOf, playerSelfActions } from '../combat/attacks';
 import { CB, type Fighter, isPlayerTurn } from '../combat/combat';
 import { aimKind, aimValid, canUse, cancelPending, chooseAction, confirmAim, currentAim } from '../combat/combatInput';
@@ -40,15 +41,15 @@ import { canSleep, sleep } from '../player/stamina';
 import { tieredName } from '../rules/tools';
 import { BASE_H, BASE_W, cam, ctx, fingerDots, smallDots } from '../render/screen';
 import { MINIMAP_SEASON_COLORS } from '../render/seasons';
-import { foeSprite, personSprite, playerMonsterSprite } from '../render/sprites';
+import { FIGURE } from '../render/manaPeople';
+import { figureOf, foeSprite, personSprite, playerMonsterSprite } from '../render/sprites';
 import { openTownMap } from './townMap';
 import { PLAYER_CARRIER } from '../village/downedHelp';
 import { drawnPos } from '../render/render';
-import { PARTS } from '../units/body';
-import { type Unit, attitudeOf, canSee, isFoeUnit, sightOf } from '../units/awareness';
+import { PARTS, lostParts } from '../units/body';
+import { type Unit, attitudeOf, isFoeUnit } from '../units/awareness';
 import { who } from '../units/people';
 import { houseName } from '../village/economy';
-import { awareOf } from '../village/awareness';
 import { houseEconomySummary, npcWorkSummary } from '../village/farmEconomy';
 import { animalNearP } from '../village/livestock';
 import { pocketCashOf } from '../village/storage';
@@ -57,9 +58,7 @@ import { addHit, press } from './hits';
 import { cached } from './hudCache';
 import { logLines, toastLines } from './log';
 import { hungryArm } from './objective';
-import { moodLine, recentMemoryLine } from '../units/mood';
-import { threatLine } from '../units/perception';
-import { activeSpeech } from '../units/speech';
+import { materialPower } from '../rules/materials';
 import { dialogOpen, say } from './choice';
 import { attackButton, farmButton, talkButton, waitButton } from './input';
 import { JOY_W, drawJoystick, joystickVisible } from './joystick';
@@ -194,7 +193,7 @@ function minimapDots(): number {
   const add = (v: number) => { h = (Math.imul(h, 31) + v) | 0; };
   for (const a of G.animals) add(a.y * W + a.x);
   for (const n of G.npcs) add(n.y * W + n.x);
-  for (const f of G.foes) add(outOfSight(f) ? -1 : f.y * W + f.x);
+  for (const f of [...G.foes, ...watchFoes()]) add(outOfSight(f) ? -1 : f.y * W + f.x);
   return h;
 }
 
@@ -257,7 +256,7 @@ function paintMinimap() {
     ctx.fillStyle = n.job === '경비병' || n.job === '경비대장' ? '#6cb8ff' : n.job === '낚시꾼' ? '#6ef2d6' : '#a8f078';
     ctx.fillRect(vx + dx, vy + dy, 1, 1);
   }
-  for (const f of G.foes) {
+  for (const f of [...G.foes, ...watchFoes()]) {
     if (f.hidden || f.y >= OUTDOOR_H) continue;
     const dx = Math.round((f.x - sx) * scale);
     const dy = Math.round((f.y - sy) * scale);
@@ -395,7 +394,7 @@ function drawHpBars() {
   const bearing = new Set(lifted.map((n) => n.carriedBy));
   if (!P.gone && !G.dead && hpOf(P) < 1 && P.carryCorpse === undefined && P.carryDowned === undefined) hpBar(P, true);
   for (const n of G.npcs) if (hpOf(n) < 1 && !bearing.has(n.id)) hpBar(n, attitudeOf(n) !== '적대', n.carriedBy === undefined ? undefined : n.carriedBy === PLAYER_CARRIER ? P : G.npcs.find((o) => o.id === n.carriedBy));
-  for (const f of G.foes) if (!outOfSight(f) && f.hp < f.max) hpBar(f, attitudeOf(f) === '우호');
+  for (const f of [...G.foes, ...watchFoes()]) if (!outOfSight(f) && f.hp < f.max) hpBar(f, attitudeOf(f) === '우호');
 }
 
 // ───────── 미니맵 왼쪽 맨 위: 최근 사건 기록 ─────────
@@ -433,10 +432,11 @@ function drawToast() {
 }
 
 // ───────── 고른 유닛 정보 ─────────
-export function selectionSpeechLine(npc: Pick<Npc, 'speech' | 'x' | 'y'>, now: number, maxWidth: number): string {
-  const speech = activeSpeech(npc, now);
-  if (!speech || (!watching() && awareOf(npc.x, npc.y, 'sight') !== 'seen')) return '';
-  return clip(`방금 한 말: ${speech.text.replace(/\s+/g, ' ').trim()}`, 7, maxWidth);
+/** 남은 몸: 그 사람의 몸에서 잃은 부위는 테두리만, 재질로 굳어 못 쓰는 부위는 재질 색으로 보인다 (render/manaPeople.ts figurePic) */
+function drawBodyLeft(n: Npc, x: number, y: number) {
+  const lost = lostParts(n.body).filter((p) => p !== '머리' && p !== '몸통');
+  const pic = figureOf(n, lost, (Object.keys(n.body.trans ?? {}) as LimbName[]).filter((p) => n.body.trans![p] && !lost.includes(p)));
+  if (pic) ctx.drawImage(pic, FIGURE.x, FIGURE.y, FIGURE.w, FIGURE.h, x, y, FIGURE.w, FIGURE.h);
 }
 
 function drawSelection() {
@@ -445,66 +445,35 @@ function drawSelection() {
   const x = 3;
   const y = 25;
   const W = 178;
-  // 쉬는 시간에 성향으로 고른 일이면 그 이유도 한 줄 (units/leisure.ts)
+  // 하는 일과 재질만 보인다. 기분·겪은 일·위험·태도는 [정보](ui/recordPanel.ts), 집안 형편은 [사정]에 있다
   const npc = isFoeUnit(u) ? null : u;
-  const why = npc && 'why' in npc && npc.why && npc.pastime && npc.plan === npc.pastime.plan ? `왜: ${npc.why.split(' → ')[0]}` : '';
   const hasHome = !!npc && !!npc.home && !npc.home.visitor;
   const hSum = hasHome ? houseEconomySummary(npc.home) : null;
   const workNote = npc ? npcWorkSummary(npc) : '';
-  const homeLine = hSum && npc ? `금고 ${npc.home.money}닢 · 품 ${pocketCashOf(npc)}닢 · 식량 ${hSum.days}일분${npc.home.hunger > 0 ? ` · 굶음(${npc.home.hunger})` : ''}` : '';
-  // 기분과 그 까닭, 최근 겪은 일 (units/mood.ts). 기억은 길어서 두 줄까지 접는다
-  const mood = npc ? moodLine(npc) : '';
-  const speechLine = npc ? selectionSpeechLine(npc, G.mins, W - 12) : '';
-  const memRows = npc ? wrap(recentMemoryLine(npc), 7, W - 12).slice(0, 2) : [];
-  // 알아챈 위험 (units/perception.ts). 읽기만 한다
-  const threat = npc ? threatLine(npc) : '';
-  const extraRows = (why ? 1 : 0) + (homeLine ? 1 : 0) + (workNote ? 1 : 0) + (mood ? 1 : 0) + (speechLine ? 1 : 0) + (threat ? 1 : 0) + memRows.length;
-  const watch = watching(); // 관전에는 주인공을 보는 태도·시야 줄이 없다
-  const H = (watch ? 28 : 37) + extraRows * 9;
+  const watch = watching();
   // 고른 주민 카드는 말을 건 적이 없어도 이름을 보여 준다
   const name = isFoeUnit(u) ? (u.origin ? `${u.origin}이었던 것` : u.name) : u.isPlayer ? who(u) : u.name;
-  const now = isFoeUnit(u) ? u.desc : `지금: ${u.label ?? ''}`;
-  const aware = `${attitudeOf(u)} · 시야 ${sightOf(u)}칸 · ${canSee(u, P) ? '너를 보고 있다' : '너를 못 봤다'}`;
   const recW = Math.max(30, buttonWidth('정보', { dark: true }));
   const houseW = hSum && npc ? Math.max(30, buttonWidth('사정', { dark: true })) : 0;
   const recX = hSum && npc ? x + W - houseW - recW - 6 : x + W - recW - 3;
+  // 이름 옆에 직업. 자리가 모자라면 다음 줄로 내린다
+  const nameRoom = Math.max(24, recX - (x + 6) - 4), job = npc ? npc.job : '';
+  const jobX = x + 6 + textWidth(name, 9) + 5, jobBeside = jobX + textWidth(job, 7) <= x + 6 + nameRoom;
+  const mat = isFoeUnit(u) ? u.mat : u.mat || '아직 모름';
+  const textW = W - 12 - (npc ? FIGURE.w + 4 : 0);
+  const rows = [
+    ...(job && !jobBeside ? [{ s: job, c: DIM }] : []),
+    ...wrap(isFoeUnit(u) ? u.desc : `지금: ${u.label ?? ''}`, 7, textW).slice(0, 2).map((s) => ({ s, c: INK })),
+    ...(mat ? wrap(`재질: ${mat}`, 7, textW).slice(0, 2).map((s) => ({ s, c: GOLD })) : []),
+    ...(npc ? wrap(materialPower(npc.mat), 7, textW).slice(0, 2).map((s) => ({ s, c: DIM })) : []),
+  ];
+  const H = Math.max(21 + rows.length * 9, npc ? 17 + FIGURE.h + 3 : 0);
   darkBox(x, y, W, H);
   clipRect(x + 2, y + 2, W - 4, H - 4, () => {
-    text(clip(name, 9, Math.max(24, recX - (x + 6) - 4)), x + 6, y + 4, 9, GOLD);
-    let rowY = y + 18;
-    text(clip(now, 7, W - 12), x + 6, rowY, 7, INK);
-    rowY += 9;
-    if (mood) {
-      text(clip(`기분: ${mood}`, 7, W - 12), x + 6, rowY, 7, INK);
-      rowY += 9;
-    }
-    if (speechLine) {
-      text(speechLine, x + 6, rowY, 7, INK);
-      rowY += 9;
-    }
-    if (threat) {
-      text(clip(threat, 7, W - 12), x + 6, rowY, 7, '#e8a060');
-      rowY += 9;
-    }
-    for (const [i, row] of memRows.entries()) {
-      text(clip(i === 0 ? `최근 ${row}` : `  ${row}`, 7, W - 12), x + 6, rowY, 7, DIM);
-      rowY += 9;
-    }
-    if (!watch) {
-      text(clip(aware, 7, W - 12), x + 6, rowY, 7, DIM);
-      rowY += 9;
-    }
-    if (why) {
-      text(clip(why, 7, W - 12), x + 6, rowY, 7, DIM);
-      rowY += 9;
-    }
-    if (homeLine && npc) {
-      text(clip(homeLine, 7, W - 12), x + 6, rowY, 7, npc.home.hunger > 0 ? '#e89070' : INK);
-      rowY += 9;
-    }
-    if (workNote) {
-      text(clip(`오늘: ${workNote}`, 7, W - 12), x + 6, rowY, 7, DIM);
-    }
+    text(clip(name, 9, nameRoom), x + 6, y + 4, 9, GOLD);
+    if (job && jobBeside) text(job, jobX, y + 6, 7, DIM);
+    rows.forEach((r, i) => text(r.s, x + 6, y + 18 + i * 9, 7, r.c));
+    if (npc) drawBodyLeft(npc, x + W - FIGURE.w - 4, y + H - FIGURE.h - 3);
   });
   addHit('sel-info', x, y, W, H, () => (G.sel = null));
   const big = watch && smallDots(), h = big ? watchBtnH() : undefined; // 세로로 든 휴대폰: 카드 안의 작은 단추도 아래 줄에 크게 놓는다
@@ -524,7 +493,8 @@ function drawSelection() {
     const [hx, hy] = big ? [x + 3, y + H + h! + 4] : [x + W - houseW - 3, y + 2];
     button('sel-house', hx, hy, '사정', () => {
       const wLine = workNote ? `\n오늘 한 일: ${workNote}` : '';
-      say(`${houseName(npc.home)} 집 사정`, hSum.lines.join('\n') + wLine);
+      const purse = `품 ${pocketCashOf(npc)}닢${npc.home.hunger > 0 ? ` · 굶음(${npc.home.hunger})` : ''}\n`;
+      say(`${houseName(npc.home)} 집 사정`, purse + hSum.lines.join('\n') + wLine);
     }, { dark: true, h }, big ? 42 : houseW);
   }
 }

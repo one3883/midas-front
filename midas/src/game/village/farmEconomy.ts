@@ -1,5 +1,6 @@
 // 등잔주 NPC 생계 경제: 농가 밭 소유·경작·파종·물주기·수확, 품일, 장터 곡식 매매, 21시 식사.
 
+import { J } from '../core/korean';
 import { G } from '../core/state';
 import { dayOf, isWet, seasonOf, type Season } from '../core/time';
 import type { Building, CarryBundle, LaborJob, Npc, Plan, Pos } from '../core/types';
@@ -1337,7 +1338,7 @@ export function stepFarmOrLabor(n: Npc, hour: number, stepTo: (npc: Npc, cell: n
   }
 
   const [tx, ty] = posOf(targetTile);
-  n.label = `자기 밭에서 ${actWord(act)}을 한다`;
+  n.label = `자기 밭에서 ${J(actWord(act), '을', '를')} 한다`;
   if (cheb(n, { x: tx, y: ty }) <= 1) {
     const res = executeFarmAction(n, targetTile, act, h, season);
     if (res.ok && res.harvestedCrop) {

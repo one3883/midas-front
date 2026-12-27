@@ -52,7 +52,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { D8, bfs, canStep, cheb, roadPath } from '../src/game/map/path';
 import { buildOverheadMap } from '../src/game/render/overhead';
 import { clip, shortPrice, textWidth, wrap } from '../src/game/ui/text';
-import { selectionSpeechLine } from '../src/game/ui/hud';
+import { materialPower } from '../src/game/rules/materials';
+import { selectionSpeechLine } from '../src/game/ui/recordPanel';
 import { calmFrameIndices, layersOf } from '../src/game/render/sprites';
 import { OUTDOOR_H, TRUNK_IDS, indoor, outsideOf, structBid, workFloors } from '../src/game/map/map';
 import { act, buyLock, buyLockpick, canStep as playerCanStep, move, talk } from '../src/game/player/actions';
@@ -5940,6 +5941,16 @@ function awaitWaitForMoveReset() {
   meet(860);
   assert.ok(a.speech && b.speech, '다른 방에서도 주민끼리 대화는 일어난다');
   assert.equal(G.lastChatterLogMins, lastWitness, '화면 안에 있어도 다른 방의 수다는 기록하지 않는다');
+}
+
+// 작은 창의 재질 설명: 새 마을에 사는 사람의 재질은 모두 제 설명이 있고, 모르는 재질은 모른다고 적는다
+{
+  const unknown = materialPower('심판관도 몰랐다는 무언가');
+  assert.equal(materialPower('알 수 없음 (쓸모없음으로 기록)'), unknown);
+  for (const n of G.npcs) if (!/^(아직|알 수 없음|심판관도)/.test(n.mat)) assert.notEqual(materialPower(n.mat), unknown, n.mat);
+  assert.equal(materialPower('전기 (2단계)'), materialPower('전기'));
+  assert.equal(materialPower('금 (금광인 등록)'), materialPower('금'));
+  assert.notEqual(materialPower('아직 모름 (심판 전)'), unknown);
 }
 
 // 고른 주민 카드의 최근 발언은 유효한 동안만 한 줄로 그린다.

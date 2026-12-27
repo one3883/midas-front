@@ -9,6 +9,7 @@ import { G } from '../core/state';
 import type { Building, Foe, Npc, Pos } from '../core/types';
 import { B, I, OUTDOOR_H, VIKING_CABINS, W, bidA, outdoorSpot, roomSight, structBid } from '../map/map';
 import { P } from '../player/player';
+import { watchFoes } from '../village/southwestPosts';
 import { BASE_H, BASE_W, cam, setWatchDots, watchDots } from '../render/screen';
 
 export const watching = () => P.spectator === true;
@@ -107,7 +108,7 @@ export function resetView() {
 /** 지금 따라가는 이. 죽거나 떠났으면 없다 (그 자리는 계속 비춘다) */
 export function followed(): Npc | Foe | undefined {
   const u = sight.follow;
-  return u && ((G.npcs as (Npc | Foe)[]).includes(u) || (G.foes as (Npc | Foe)[]).includes(u)) ? u : undefined;
+  return u && ((G.npcs as (Npc | Foe)[]).includes(u) || ([...G.foes, ...watchFoes()] as (Npc | Foe)[]).includes(u)) ? u : undefined;
 }
 /** 어느 방을 그릴지 고르는 칸. 바깥을 자유로이 보는 중이면 null */
 export const watchCell = (): Pos | null => (sight.follow ? [sight.follow.x, sight.follow.y] : sight.room);

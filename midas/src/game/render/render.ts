@@ -33,7 +33,8 @@ import { drawFall, drawLeaves, drawSplashes, drawSummonedBolt } from './weather'
 import { drawFoal, drawHorse, idleShot, rideShot } from './manaHorse';
 import { tellerReady } from '../village/fortune';
 import { isSpent } from '../village/questCarry';
-import { skyFlash } from '../village/questTrip';
+import { flashNear, skyFlash } from '../village/questTrip';
+import { watchFoes } from '../village/southwestPosts';
 import { circleMage, summonedBolt } from '../units/lightningMage';
 import { drawLakeLife } from './lakeLook';
 import { drawBlackCat, syncBlackCat } from './blackCat';
@@ -436,7 +437,7 @@ export function render() {
     const sun = sunShadow(h);
     const bolt = manaOn ? summonedBolt(now)?.strike : null;
     if (bolt) drawSummonedBolt(stage, MAGIC_CIRCLE, bolt, { camX, camY, cols, rows, S });
-    const burst = skyFlashAt(now);
+    const burst = flashNear() || P.spectator ? skyFlashAt(now) : 0;
     if (burst) stage.glow(0xffc870, 0.9 * burst, (skyFlash.x - camX) * S, (skyFlash.y - camY) * S, S * 26);
     if (manaOn && !sleepRunning()) drawSplashes(stage, G.weather, now, { camX, camY, cols, rows, S });
     stage.castShadows(camX, camY, cols, rows, S, sun.dx, sun.dy, sun.alpha * (isWet(G.weather) || G.weather === '눈' ? 0.35 : 1), standingShadows(camX, camY, cols, rows));
@@ -822,7 +823,7 @@ export function render() {
   if (catState && (!warpRoom || (catState.x >= warpRoom.x && catState.x < warpRoom.x + warpRoom.w && catState.y >= warpRoom.y && catState.y < warpRoom.y + warpRoom.h))) {
     units.push({ kind: 'cat', cat: catState, y: catState.dy });
   }
-  for (const f of G.foes) units.push({ kind: 'unit', u: f, a: foeSprite(f), still: !!f.sleep, y: f.y, bubble: { kind: 'foe', ref: f } });
+  for (const f of [...G.foes, ...watchFoes()]) units.push({ kind: 'unit', u: f, a: foeSprite(f), still: !!f.sleep, y: f.y, bubble: { kind: 'foe', ref: f } });
   if (!G.dead && !P.gone) units.push({ kind: 'unit', u: P, a: pMonster() ? playerMonsterSprite() : tile[I(P.x, P.y)] === LAKE && !manaOn ? (playerSwimSprite() ?? personSprite(P, true)) : personSprite(P, true), y: P.y }); // 물에서는 헤엄치는 그림
   if (inside >= 0 && B[inside]?.barnFor !== undefined) {
     // 가축은 축사 안에 있으므로 그 축사에 들어갔을 때만 보인다
@@ -1141,7 +1142,7 @@ export function render() {
     if (manaOn) drawFall(stage, G.weather, now, { camX, camY, cols, rows, S });
     else drawWeather(now);
   }
-  const flash = look && !sleepRunning() ? skyFlashAt(now) : 0; // 폭발의 한 방: 바깥 어디서나 하늘이 한 번 번쩍인다
+  const flash = look && !sleepRunning() && flashNear() ? skyFlashAt(now) : 0; // 폭발의 한 방: 가까이 있을 때만 화면이 한 번 번쩍인다
   if (flash) { ctx.fillStyle = `rgba(255,232,180,${0.55 * flash})`; ctx.fillRect(0, 0, BASE_W, BASE_H); }
   const leaves = look && manaOn && !sleepRunning() && !isWet(G.weather) && drawLeaves(stage, seasonOf(dayOf()), now, { camX, camY, cols, rows, S }, windyMill(G.weather), light.DL);
   if (look && !sleepRunning() && !isWet(G.weather) && !leaves) drawDrift(ctx, seasonOf(dayOf()), now, BASE_W, BASE_H, camPxX, camPxY, windyMill(G.weather), light.DL);

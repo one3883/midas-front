@@ -9,6 +9,7 @@
 // 키보드: 방향키·WASD 걷기, 스페이스 기다리기/턴 종료, R 잠자기, E 밭일, T 말 걸기, F 공격, Z 이슬, X 변환, O 시간 흐르기, M 메뉴, Esc 닫기
 
 import { outOfSight } from '../map/cellars';
+import { watchFoes } from '../village/southwestPosts';
 import { dungeonThingAt, touchDungeonThing } from '../village/hallDungeon';
 import { eternalThingAt, touchEternal } from '../village/eternal';
 import { southwestThingAt, touchSouthwest } from '../village/southwest';
@@ -537,7 +538,7 @@ function gripStart(id: number, x: number, y: number) {
 export function watchTap(bx: number, by: number) {
   // 멀리서 보면 한 칸이 손끝보다 작다. 그려진 자리에서 가장 가까운 이를 고른다
   let best: Unit | null = null, gap = Math.max(cam.cell * 0.9, 8, fingerDots(16));
-  for (const u of [...G.npcs, ...G.foes] as Unit[]) {
+  for (const u of [...G.npcs, ...G.foes, ...watchFoes()] as Unit[]) {
     if (!inWatchView(u) || (isFoeUnit(u) ? outOfSight(u) : u.carriedBy !== undefined)) continue;
     const at = drawnPos(u);
     const d = Math.hypot((at.x + 0.5 - cam.camX) * cam.cell - cam.ox - bx, (at.y + 0.3 - cam.camY) * cam.cell - cam.oy - by);

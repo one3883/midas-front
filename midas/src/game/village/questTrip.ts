@@ -3,7 +3,7 @@
 //   08:30  게시판에서 한 장을 뗀다. 걸어서 닿는 자리만 고르고, 주인공이 맡은 것은 고르지 않는다. 품삯은 영주 금고에서 떼어 둔다
 //   7일에 하루는 의뢰 대신 크레이터 턱에 올라 아래의 보스에게 한 방만 쏘고 온다
 //   낮     그 자리 바로 밖까지 걸어가 낮 내내 싸운다. 저녁 6시에 여관에 닿도록 돌아서는 때를 길이로 정한다
-//   돌아설 때  폭발이 한 방을 쏘고 쓰러진다. 하늘이 번쩍인다. 그 뒤로는 동료가 들고 다닌다 (questCarry.ts)
+//   돌아설 때  폭발이 한 방을 쏘고 쓰러진다. 주인공이 가까이 있으면 화면이 번쩍인다. 그 뒤로는 동료가 들고 다닌다 (questCarry.ts)
 //             이겼으면 그 자리는 오늘만 빈다. 주인공이 먼저 비웠으면 허탕이다
 //   18:00  이긴 품삯을 나눈다. 숙소에 묵는 두 사람이 있으면 집값을 모으라고 그 둘이 다 갖는다
 //
@@ -37,6 +37,10 @@ const DUST = [255, 196, 96] as const;
 
 /** 하늘의 번쩍임 (화면 전용, render/render.ts). at = 터진 순간(performance.now), x·y = 터진 칸 */
 export const skyFlash = { at: -Infinity, x: 0, y: 0 };
+/** 번쩍임이 보이는 거리 (칸). 가장 넓은 크레이터의 가장자리에서 조금 더 물러선 데까지 */
+const FLASH_NEAR = 24;
+/** 주인공이 터진 곳 가까이 있나. 관전에는 주인공이 없어 화면을 덮지 않고 터진 자리의 빛만 남긴다 (render/render.ts) */
+export const flashNear = () => !P.gone && Math.max(Math.abs(P.x - skyFlash.x), Math.abs(P.y - skyFlash.y)) <= FLASH_NEAR;
 
 const living = () => G.npcs.filter(isPartyMember);
 const fit = (n: Npc) => !isDowned(n.body) && !isInjured(n, G.mins) && !(n.jailedUntil && G.mins < n.jailedUntil) && n.body.몸통.hp >= n.body.몸통.max * 0.6 && n.carriedBy === undefined;

@@ -14,6 +14,7 @@ import { ITEM_NAMES } from '../player/inventory';
 import { receive } from '../player/pickup';
 import { P, pMonster } from '../player/player';
 import { MAT_COLOR } from '../units/people';
+import { postFoeStep } from '../units/postFoes';
 import { postById, postSpec } from '../units/postZones';
 import { wornBy } from '../units/questFight';
 
@@ -41,10 +42,30 @@ export const makePostFoe = (p: Post, slot: number): Foe => {
   };
 };
 
+/**
+ * 관전에서만 보이는 구역 적. 주인공이 없어 세계에는 세우지 않고(보기만 해서는 마을의 일이 달라지지 않는다) 화면에만 둔다.
+ * G.foes에 없으므로 주민·저장·난수에 닿지 않는다. 토벌대가 이긴 자리는 본편처럼 그날 빈다.
+ */
+let shown: Foe[] = [];
+export const watchFoes = (): readonly Foe[] => (P.spectator ? shown : []);
+function watchPostsTurn() {
+  shown = POSTS.flatMap((p) => {
+    if (!postManned(p)) return [];
+    const here = shown.filter((f) => f.post === p.id);
+    return here.length ? here : p.foes.map((_, slot) => makePostFoe(p, slot));
+  });
+  if (G.sel && 'post' in G.sel && G.sel.post && !shown.includes(G.sel as Foe)) G.sel = null;
+  for (const f of shown) {
+    f.hp = postHp(f);
+    postFoeStep(f, shown);
+  }
+}
+
 /** 매 턴 (world.ts): 다가가면 적을 세우고 멀어지면 거둔다. 외출 길에는 정해진 싸움만 있으므로 세우지 않는다 */
 export function southwestPostsTurn() {
+  if (P.spectator) return watchPostsTurn();
   // 집 안·굴 방은 지도 아래쪽에 붙여 놓은 자리라 칸 거리로 재면 안 된다
-  const off = P.y >= OUTDOOR_H || P.gone || !!P.spectator || pMonster() || G.outing?.phase === 'out' || G.outing?.phase === 'back';
+  const off = P.y >= OUTDOOR_H || P.gone || pMonster() || G.outing?.phase === 'out' || G.outing?.phase === 'back';
   for (const p of POSTS) {
     const near = !!G.swPosts?.near.includes(p.id), d = off ? Infinity : away(p);
     if (!near && d <= NEAR) {
