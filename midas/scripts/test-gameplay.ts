@@ -16316,7 +16316,7 @@ console.log('TEST SUITE PASSED:', {
   }
   assert.equal(nearLut(new Map([[0x101010, 'a'], [0x101011, 'b']])).get(0x101010), 'a', '이웃한 두 색은 저마다 제 값을 갖는다');
 }
-// Mana Seed 사람 그림 (render/manaPeople.ts, manaCells.ts): 일하는 사람과 갑옷 입은 사람은 농부 그림, 영주·상인 등은 NPC 팩
+// Mana Seed 사람 그림 (render/manaPeople.ts, manaCells.ts): 일하는 사람과 갑옷 입은 사람은 농부 그림, 영주·상인·경비병·들러리 주민은 NPC 팩
 {
   const { ACTS, BOX, CELLS, FOLK_LIST, FX, FX_CELL, PARTS, sheetCells } = await import('../src/game/render/manaCells');
   const { hairTone, lookOf, shotOf, workPose } = await import('../src/game/render/manaPeople');
@@ -16339,7 +16339,18 @@ console.log('TEST SUITE PASSED:', {
   assert.equal(folk({ age: 200 }), null, '멈춘 몸은 오래 살아도 젊다');
   assert.equal(folk({ role: 'clara', age: 400 }), null, '클라라는 늘 농부 그림이다');
   assert.deepEqual(lookOf({ id: 1, job: '경비병' }), lookOf({ id: 2, job: '경비병' }), '경비병은 모두 같은 옷이다');
-  for (const job of ['기사', '경비대장', '경비병', '상단 호위']) {
+  assert.equal(folk({ job: '경비병', gender: 'F' }), 'guard', '경비병은 NPC 팩의 경비병이다');
+  assert.equal(folk({ job: '조리사', gender: 'M' }), 'chef');
+  assert.equal(folk({ job: '조리사', gender: 'F' }), null, '요리사 그림은 남자뿐이다');
+  assert.equal(folk({ job: '흙꾼', role: 'classmate' }), null, '주요 인물은 무슨 일을 해도 제 그림이다');
+  for (let id = 0; id < 24; id++) {
+    assert.match(folk({ id, job: '흙꾼', gender: 'M' }) ?? '', /^man[AB]$/, '들러리 주민은 NPC 팩의 마을 사람이다');
+    assert.match(folk({ id, job: '잡화점 안주인', gender: 'F' }) ?? '', /^woman[AB]$/);
+    const farmer = lookOf({ id, job: '농부', gender: id % 2 ? 'F' : 'M' });
+    assert.ok('wear' in farmer && farmer.wear.some(([p]) => ['straw', 'bandana', 'cowboy'].includes(p)), '농부는 늘 모자나 두건을 쓴다');
+  }
+  assert.notDeepEqual(lookOf({ id: 3, job: '흙꾼', hair: [24, 20, 18] }), lookOf({ id: 3, job: '흙꾼', hair: [160, 160, 160] }), '들러리도 타고난 머리색을 따른다');
+  for (const job of ['기사', '경비대장', '상단 호위']) {
     const look = lookOf({ id: 5, job });
     assert.ok('wear' in look && look.wear.filter(([p]) => PARTS[p].armor).length >= 5, `${job}은 갑옷 한 벌을 입고 모든 동작을 한다`);
   }
@@ -16347,7 +16358,7 @@ console.log('TEST SUITE PASSED:', {
   const jobs = [...new Set(G.npcs.map((n) => n.job)), '농부', '대장장이', '헌터', '의원', '재봉사', '낚시꾼', '마법사', '처음 보는 일'];
   for (const job of jobs) for (let id = 0; id < 24; id++) for (const gender of ['M', 'F'] as const) {
     const look = lookOf({ id, job, gender, hair: [24, 20, 18] });
-    if ('folk' in look) { assert.ok(FOLK_LIST.some((f) => f.name === look.folk && f.v === look.v), `${job} NPC 그림이 묶은 시트에 있다`); continue; }
+    if ('folk' in look) { assert.ok(FOLK_LIST.some((f) => f.name === look.folk && f.v === look.v), `${job} NPC 그림이 묶은 시트에 있다`); assert.equal(look.v === 0, !!look.dye, `${job} 0번 판만, 그리고 늘 물들인다`); continue; }
     const names = look.wear.map((p) => p[0]), order = names.map((p) => PARTS[p].order);
     assert.ok(names.includes('body') && names.some((p) => /^(pants|skirt|leatherPants)$/.test(p)) && names.some((p) => /^(shirt|tee|leatherShirt)/.test(p)), `${job} 옷을 다 입었다`);
     assert.deepEqual(order, [...order].sort((a, b) => a - b), `${job} 안에 입는 것부터 겹친다`);

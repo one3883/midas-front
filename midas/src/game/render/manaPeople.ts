@@ -1,11 +1,11 @@
-// Mana Seed 사람 그림. 일과가 있는 사람과 갑옷 입은 사람은 농부 그림(동작이 많다), 영주·상인·아이 등은 NPC 팩(걷기만 있다)으로 그린다.
+// Mana Seed 사람 그림. 주요 인물·농부·장인·학생과 갑옷 입은 사람은 농부 그림(동작이 많다), 영주·상인·아이·경비병과 들러리 주민은 NPC 팩(걷기만 있다)으로 그린다.
 // 누가 무엇을 입는지는 번호·직업·타고난 색으로만 정한다. 세계 난수를 쓰지 않고 게임 상태를 바꾸지 않는다.
 // 그림은 scripts/pack-mana.mjs가 묶은 midas/mana-seed/people/에서 온다. 동작표와 조각 목록은 render/manaCells.ts.
 
 import { hash01 } from '../core/random';
 import type { RGB } from '../core/types';
 import type { FieldDeed } from '../village/fieldDeeds';
-import { ACTS, BOX, CELLS, DYES, FOLK, FOLK_COLS, FOLK_LIST, FX_CELL, PACK_COLS, PARTS, PEOPLE_FILES, RAMPS, sheetCells, type Act, type ActName, type FolkName, type PartName, type Shot } from './manaCells';
+import { ACTS, BOX, CELLS, DYES, FOLK, FOLK_COLS, FOLK_DYES, FOLK_LIST, FX_CELL, PACK_COLS, PARTS, PEOPLE_FILES, RAMPS, sheetCells, type Act, type ActName, type FolkName, type PartName, type Shot } from './manaCells';
 import type { Anim } from './sprites';
 import { nearLut, packRgb } from './colorLut';
 import { canvas } from './world';
@@ -13,7 +13,7 @@ import { canvas } from './world';
 // ───────── 누가 무엇을 입나 ─────────
 /** 옷 조각 하나: 조각 이름, 색줄 번호, (색이 둘인 조각의) 둘째 색줄 번호 */
 export type Piece = readonly [part: PartName, tone: number, tone2?: number];
-export type Look = { folk: FolkName; v: number } | { wear: readonly Piece[] };
+export type Look = { folk: FolkName; v: number; /** 0번 판에 입힐 색줄: 피부, 머리, 옷, 덧옷 */ dye?: readonly [skin: number, hair: number, cloth: number, trim: number] } | { wear: readonly Piece[] };
 export interface Who { id: number; gender?: 'M' | 'F'; job: string; age?: number; hair?: RGB; skin?: RGB; role?: 'hero' | 'clara' | 'classmate' | 'knight'; /** 굳은 팔·다리의 재질 색줄 */ hard?: { arms?: number; legs?: number } }
 
 /** 일터 옷. 상의·바지·신발 색은 3색줄, 모자·숄은 4색줄 번호 (mana-seed 원본 palettes) */
@@ -83,24 +83,32 @@ const skinTone = (rgb?: RGB) => { const r = rgb?.[0] ?? 214; return r >= 225 ? 0
 const plate = (tone: number): Piece[] => [['leatherPants', 2], ['shirt', DARK], ['plateBoots', tone], ['plateGloves', tone], ['plateMail', tone], ['plateHelm', tone]];
 const leather = (tone: number, cap = tone): Piece[] => [['leatherPants', DARK], ['leatherShirt', tone], ['leatherBoots', LEATHER], ['leatherGloves', LEATHER], ['leatherCap', cap]];
 /** 싸우는 일을 하는 사람의 갑옷. 한 부대는 모두 같은 옷이고, 대장은 병사들과 한눈에 갈리게 금빛 판금이다 */
-export const ARMOR: Readonly<Record<string, readonly Piece[]>> = { 기사: plate(1), 경비대장: plate(33), 경비병: leather(5, 1), '상단 호위': leather(LEATHER, BROWN) };
+export const ARMOR: Readonly<Record<string, readonly Piece[]>> = { 기사: plate(1), 경비대장: plate(33), '상단 호위': leather(LEATHER, BROWN) };
 const PROLOGUE_KNIGHT = plate(4);
 /** 싸울 때 칼을 뽑는 사람. 나머지는 주먹으로 싸운다 (활은 combat/effects.ts가 따로 그린다) */
-const SWORDS = new Set([...Object.keys(ARMOR), '헌터']);
+const SWORDS = new Set([...Object.keys(ARMOR), '경비병', '헌터']);
 /** 싸우는 자세. phase가 있으면 지금 치는 중이고, 없으면 상대를 노려본다 */
 export const fightPose = (job: string | undefined, dir: number, phase?: number): Pose =>
   job && SWORDS.has(job) ? (phase === undefined ? { act: 'ready', dir } : { act: 'slash', dir, phase }) : { act: phase === undefined ? 'guard' : 'punch', dir };
 
+/** 손님이 찾아갈 가게도, 눈에 띄는 일 동작도 없는 들러리 주민. NPC 팩의 마을 사람으로 그려 농부·장인과 몸집부터 갈린다 */
+const EXTRAS = new Set(['흙꾼', '방앗간 일꾼', '농사 품꾼', '상인', '보온석 관리인', '이주민', '잡화점 안주인', '의수상점 안주인', '목수집 안주인']);
 /** NPC 팩으로 그리는 사람. 나머지는 모두 농부 그림이다 */
-function folkOf({ id, gender, job, age = 0, role }: Who): Look | null {
+function folkOf({ id, gender, job, age = 0, role, hair, skin }: Who): Look | null {
   const women = gender === 'F';
-  const as = (folk: FolkName, v = (Math.abs(id) % FOLK[folk].n) + 1): Look => ({ folk, v });
-  if (role === 'hero' || role === 'clara' || role === 'classmate') return null;
+  const as = (folk: FolkName, v = (Math.abs(id) % FOLK[folk].n) + (FOLK[folk].from ?? 1)): Look => ({ folk, v });
+  if (role) return null;
   if (job === '영주') return as(women ? 'queen' : 'king', 2);
   if (job === '아이') return as(women ? 'girl' : 'boy');
   if (job === '무역주 상인' || job === '외지 행상인') return as(pick(['merchantA', 'merchantB', 'merchantC'] as const, id, 3));
   if (job === '징세관' || job === '연방 관리') return as('dandy', job === '징세관' ? 2 : 1);
   if (age > 360 && job !== '현자') return as(women ? pick(['oldWomanA', 'oldWomanB', 'oldWomanC'] as const, id, 3) : pick(['oldManA', 'oldManB'] as const, id, 3)); // 옛 세대만 늙은 몸이다
+  if (job === '경비병') return as('guard'); // 모두 같은 옷이다
+  if (!women && (job === '조리사' || job === '제빵사')) return as('chef');
+  if (EXTRAS.has(job)) {
+    const folk = women ? pick(['womanA', 'womanB'] as const, id, 3) : pick(['manA', 'manA', 'manB'] as const, id, 3);
+    return { folk, v: 0, dye: [skinTone(skin), hairTone(hair, id), pick(TOWN_TOPS, id, 17), pick(TOWN_TOPS, id, 23)] };
+  }
   return null;
 }
 /** 한 사람의 겉모습. 같은 사람은 늘 같은 차림이다 */
@@ -121,7 +129,7 @@ export function lookOf(who: Who): Look {
     top: pick(field ? FIELD_TOPS : TOWN_TOPS, id, 17), legs: pick(WORK_LEGS, id, 11), feet: pick(FEET, id, 13), tee: pick([true, false], id, 19),
     over: pick<Piece | undefined>([undefined, ['suspenders', BROWN], ['overalls', pick(WORK_LEGS, id, 11)], ['vest', pick(TOWN_TOPS, id, 23)]], id, 29),
     skirt: pick([undefined, 5, 19, 28, 39, 42], id, 31),
-    hat: field ? pick<Piece | undefined>([undefined, ['straw', 30, 39], ['straw', 29, 5], ['bandana', 39], ['bandana', 5], ['cowboy', 36, 28]], id, 37) : undefined,
+    hat: field ? pick<Piece>([['straw', 28, 19], ['straw', 30, 39], ['straw', 29, 5], ['bandana', 39], ['bandana', 5], ['cowboy', 36, 28]], id, 37) : undefined,
   };
   const dressed = women && w.skirt !== undefined;
   const list: Piece[] = [['body', skinTone(who.skin)], ['shoes', w.feet], [w.tee ? (women ? 'teeF' : 'tee') : women ? 'shirtF' : 'shirt', w.top]];
@@ -189,6 +197,24 @@ function dyeOf([part, tone, tone2]: Piece) {
   DYES[PARTS[part].dye].forEach(([ramp, base], n) => base.forEach((from, k) => map.set(from, ramp === 'hair' && tone >= INKY ? rampColor(ramp, tone - INKY, Math.min(5, k + 2)) : rampColor(ramp, n ? tone2 ?? tone : tone, k))));
   return nearLut(map);
 }
+/** NPC 팩 0번 판의 기본 색 → 고른 색줄의 색 */
+function folkDye([skin, hair, cloth, trim]: readonly [number, number, number, number]) {
+  const map = new Map<number, [number, number, number]>();
+  FOLK_DYES.skin.forEach((from, k) => map.set(from, rampColor('skin', skin, k + 1)));
+  FOLK_DYES.hair.forEach((from, k) => map.set(from, hair >= INKY ? rampColor('hair', hair - INKY, k + 2) : rampColor('hair', hair, k + 1)));
+  FOLK_DYES.cloth.forEach((from, k) => map.set(from, rampColor('c3', cloth, k)));
+  FOLK_DYES.trim.forEach((from, k) => map.set(from, rampColor('c3', trim, k)));
+  return nearLut(map);
+}
+/** 그림의 색을 표대로 바꾼다 */
+function repaint(g: CanvasRenderingContext2D, w: number, h: number, dye: ReadonlyMap<number, readonly [number, number, number]>) {
+  const img = g.getImageData(0, 0, w, h), d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const to = d[i + 3] ? dye.get(packRgb(d[i], d[i + 1], d[i + 2])) : undefined;
+    if (to) [d[i], d[i + 1], d[i + 2]] = to;
+  }
+  g.putImageData(img, 0, 0);
+}
 /** 옷 조각들을 겹쳐 칸들을 한 줄로 늘어놓은 그림 */
 function compose(wear: readonly Piece[], cells: readonly number[]): HTMLCanvasElement {
   const [c, g] = canvas(cells.length * BOX.w, BOX.h);
@@ -199,13 +225,7 @@ function compose(wear: readonly Piece[], cells: readonly number[]): HTMLCanvasEl
       const k = CELLS.indexOf(cell);
       tg.drawImage(art.get(piece[0])!, (k % PACK_COLS) * BOX.w, Math.floor(k / PACK_COLS) * BOX.h, BOX.w, BOX.h, n * BOX.w, 0, BOX.w, BOX.h);
     });
-    const dye = dyeOf(piece);
-    const img = tg.getImageData(0, 0, t.width, t.height), d = img.data;
-    for (let i = 0; i < d.length; i += 4) {
-      const to = d[i + 3] ? dye.get(packRgb(d[i], d[i + 1], d[i + 2])) : undefined;
-      if (to) [d[i], d[i + 1], d[i + 2]] = to;
-    }
-    tg.putImageData(img, 0, 0);
+    repaint(tg, t.width, t.height, dyeOf(piece));
     g.drawImage(t, 0, 0);
   }
   return c;
@@ -246,6 +266,7 @@ function sheetOf(doll: Doll, act: ActName): HTMLCanvasElement {
       const k = folkAt(doll.look);
       const [cut, g] = canvas(128, 128);
       g.drawImage(art.get('folk')!, (k % FOLK_COLS) * 128, Math.floor(k / FOLK_COLS) * 128, 128, 128, 0, 0, 128, 128);
+      if (doll.look.dye) repaint(g, 128, 128, folkDye(doll.look.dye));
       c = cut;
     } else c = compose(doll.look.wear, sheetCells(slot));
     doll.sheets.set(slot, c);
@@ -340,6 +361,10 @@ function quiltPic() {
 }
 /** NPC 팩 사람(아이·노인·상인·영주)은 감정 동작이 없어 제자리에서 들썩인다: [높이(그림 점), 한 번 걸리는 시간(ms)] */
 const HOP: Partial<Record<ActName, readonly [number, number]>> = { laugh: [1.5, 320], stomp: [2, 320], shocked: [3, 420], wave: [1.5, 520], thumbs: [1.5, 640], sing: [1.5, 600] };
+/** NPC 팩 사람도 손에 드는 칼·연장·음표는 농부 그림의 것을 같은 자리에 겹쳐 그린다 */
+const HELD = new Set<ActName>(['slash', 'ready', 'hoe', 'mine', 'chop', 'sickle', 'water', 'seed', 'smith', 'cast', 'wait', 'bite', 'catch', 'sing']);
+/** 앉거나 쪼그리는 동작은 다리를 이만큼 감추고 몸을 낮춘다 (그림 점) */
+const LOW: Partial<Record<ActName, number>> = { chair: 4, barDrink: 4, slump: 6, floor: 6, weed: 5, gather: 4, pick: 4 };
 /** 물에 잠겨 보이지 않는 높이 (그림 점) */
 const SINK = 12;
 /** 칸 (X, Y) 위에 사람을 그린다. S = 화면에서 한 칸 크기 (그림 16점). sunk = 물속이라 허리 아래를 그리지 않는다 */
@@ -347,31 +372,39 @@ export function drawDoll(stage: Brush, doll: Doll, X: number, Y: number, S: numb
   const p = S / 16;
   const [ox, oy] = pose.shift ?? [0, 0];
   const left = X + S / 2 - (32 - ox) * p, top = Y + S - (46 + oy) * p; // 64점 칸의 왼쪽 위. 발끝(43째 줄)이 칸 바닥보다 두 점 위에 선다
+  /** 손에 든 도구. dx = 옆으로 옮기는 점 */
+  const held = (shot: Shot & { flip: boolean }, dx = 0) => {
+    if (shot.fx === undefined) return;
+    const { w, h, ox, oy, cols } = FX_CELL;
+    const x = shot.flip ? 64 - (w - ox) : -ox;
+    (stage.image(art.get('fx')!, left + (x + dx) * p, top - oy * p, w * p, h * p, (shot.fx % cols) * w, Math.floor(shot.fx / cols) * h, w, h) as Placed).setFlipX(shot.flip);
+  };
   if ('folk' in doll.look) {
     const im = sheetOf(doll, 'idle');
     const moving = pose.act === 'walk' || pose.act === 'carry';
     const f = moving ? Math.floor((now + seed * 137) / 150) % 4 : 0;
-    const h = sunk ? 32 - SINK : 32;
+    const low = LOW[pose.act] ?? 0;
+    const h = 32 - (sunk ? SINK : low);
+    const shot = !sunk && HELD.has(pose.act) ? shotOf(pose, now, seed) : undefined;
     if (pose.act === 'lie') {
       const lying = stage.image(im, X + S / 2, Y + S - 10 * p, 32 * p, 32 * p, 0, 0, 32, 32) as Placed;
       lying.setOrigin(0.5, 0.5).setRotation(Math.PI / 2);
       return;
     }
     const [hop, ms] = HOP[pose.act] ?? [0, 1];
-    stage.image(im, left + 16 * p, top + (12 + 32 - h - hop * Math.abs(Math.sin((Math.PI * now) / ms))) * p, 32 * p, h * p, f * 32, FOLK_ROW[pose.act === 'sleep' ? 0 : pose.dir] * 32, 32, h);
+    // 칼이나 연장을 내미는 순간에는 몸도 그쪽으로 나간다. 옆모습은 팔이 짧아 더 나가야 칼이 손에 닿는다
+    const push = shot && pose.phase !== undefined && pose.phase > 0.25 ? (pose.dir >= 2 ? 5 : 2) : 0;
+    const [px, py] = pose.dir === 0 ? [0, push] : pose.dir === 1 ? [0, -push] : [pose.dir === 2 ? -push : push, 0];
+    if (shot?.back) held(shot);
+    stage.image(im, left + (16 + px) * p, top + (12 + py + 32 - h - hop * Math.abs(Math.sin((Math.PI * now) / ms))) * p, 32 * p, h * p, f * 32, FOLK_ROW[pose.act === 'sleep' ? 0 : pose.dir] * 32, 32, h);
+    if (shot && !shot.back) held(shot, -px); // 팔이 짧은 만큼 도구를 몸 쪽으로 당긴다
   } else {
     const shot = shotOf(pose, now, seed);
-    const fx = () => {
-      if (shot.fx === undefined) return;
-      const { w, h, ox, oy, cols } = FX_CELL;
-      const x = shot.flip ? 64 - (w - ox) : -ox;
-      (stage.image(art.get('fx')!, left + x * p, top - oy * p, w * p, h * p, (shot.fx % cols) * w, Math.floor(shot.fx / cols) * h, w, h) as Placed).setFlipX(shot.flip);
-    };
-    if (shot.back) fx();
+    if (shot.back) held(shot);
     const [im, sx, sy, w, full] = frameOf(doll, pose.act, shot.cell);
     const h = sunk ? 44 - SINK - BOX.y : full;
     (stage.image(im, left + (shot.flip ? 64 - BOX.x - BOX.w : BOX.x) * p, top + (BOX.y + (sunk ? SINK : 0)) * p, w * p, h * p, sx, sy, w, h) as Placed).setFlipX(shot.flip);
-    if (!shot.back) fx();
+    if (!shot.back) held(shot);
   }
   if (pose.act === 'sleep' && !pose.quilted) stage.image(quiltPic(), left + 19 * p, top + 30 * p, 26 * p, 17 * p);
 }

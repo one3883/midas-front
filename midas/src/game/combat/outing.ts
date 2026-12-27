@@ -17,6 +17,7 @@ import type { ChoiceOption, Foe, Npc, Pos } from '../core/types';
 import { CROPS, CROP_IDS } from '../map/crops';
 import { W, epass, indoor, insideTownWalls } from '../map/map';
 import { D8, bfs, cheb } from '../map/path';
+import { PLAN_GATEWAY } from '../map/townPlan';
 import { FULL_PER_MEAL, eat } from '../player/hunger';
 import { addStoryItem, countItem, removeItem } from '../player/inventory';
 import { P, pMonster } from '../player/player';
@@ -95,13 +96,14 @@ export function outingBlocksEating(): boolean {
 let lastStep: Pos | null = null;
 
 /**
- * 방금 걸어서 남문을 나서고 있나. 성벽 첫 줄에는 성 안쪽에서 드나드는 오목한 칸이 있어서,
- * 성문만 뚫려 있는 둘째 줄을 아래로 밟는 걸음을 본다
+ * 방금 걸어서 남문을 다 나왔나. 문길 안에서는 주인공이 성벽에 가려 보이지 않으므로,
+ * 문길 맨 아랫줄에서 문 앞 첫 줄로 내려서는 걸음을 본다
  */
 function walkedOut(): boolean {
   const was = lastStep;
   lastStep = [P.x, P.y];
-  return !!was && P.y === was[1] + 1 && Math.abs(P.x - was[0]) <= 1 && !insideTownWalls(P.x, P.y - 1) && insideTownWalls(P.x, P.y - 2);
+  const [x, y, w, h] = PLAN_GATEWAY;
+  return !!was && P.y === y + h && was[1] === y + h - 1 && was[0] >= x && was[0] < x + w && Math.abs(P.x - was[0]) <= 1;
 }
 
 export function canAskOuting(): boolean {

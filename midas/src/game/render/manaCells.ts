@@ -224,18 +224,28 @@ export const DYES: Record<Dye, readonly (readonly [ramp: 'skin' | 'hair' | 'c3' 
 /** 색줄 그림: 색 하나가 2×2점, 줄 하나가 한 벌 */
 export const RAMPS = { skin: 'mana seed skin ramps', hair: 'mana seed hair ramps', c3: 'mana seed 3-color ramps', c4: 'mana seed 4-color ramps' } as const;
 
-/** NPC 팩에서 쓰는 사람. 걷기 4장 × 네 방향만 있다. n = 색 판 수 */
-export const FOLK = {
+/** NPC 팩에서 쓰는 사람. 걷기 4장 × 네 방향만 있다. n = 색 판 수, from = 첫 판 번호(없으면 1).
+ *  0번 판은 색을 갈아입히라고 만든 판이라 사람마다 물들인다 (FOLK_DYES). 새 사람은 뒤에 붙여 앞 사람의 자리를 지킨다 */
+export const FOLK: Record<FolkName, { file: string; n: number; from?: number }> = {
   king: { file: 'NPC Pack #1 3.0/npc king A', n: 4 }, queen: { file: 'NPC Pack #1 3.0/npc queen A', n: 4 },
   merchantA: { file: 'NPC Pack #1 3.0/npc merchant A', n: 3 }, merchantB: { file: 'NPC Pack #1 3.0/npc merchant B', n: 3 }, merchantC: { file: 'NPC Pack #1 3.0/npc merchant C', n: 3 },
   oldManA: { file: 'NPC Pack #1 3.0/npc old man A', n: 4 }, oldManB: { file: 'NPC Pack #1 3.0/npc old man B', n: 4 },
   oldWomanA: { file: 'NPC Pack #1 3.0/npc old woman A', n: 4 }, oldWomanB: { file: 'NPC Pack #1 3.0/npc old woman B', n: 4 }, oldWomanC: { file: 'NPC Pack #1 3.0/npc old woman C', n: 4 },
   boy: { file: 'NPC Pack #2 1.2b/npc boy', n: 4 }, girl: { file: 'NPC Pack #2 1.2b/npc girl', n: 4 },
   dandy: { file: 'NPC Pack #2 1.2b/npc dandy', n: 5 },
+  guard: { file: 'NPC Pack #2 1.2b/npc guard', n: 1 }, chef: { file: 'NPC Pack #2 1.2b/npc chef', n: 1, from: 4 },
+  manA: { file: 'NPC Pack #2 1.2b/npc man A', n: 1, from: 0 }, manB: { file: 'NPC Pack #2 1.2b/npc man B', n: 1, from: 0 },
+  womanA: { file: 'NPC Pack #1 3.0/npc woman A', n: 1, from: 0 }, womanB: { file: 'NPC Pack #1 3.0/npc woman B', n: 1, from: 0 },
+};
+export type FolkName = 'king' | 'queen' | 'merchantA' | 'merchantB' | 'merchantC' | 'oldManA' | 'oldManB' | 'oldWomanA' | 'oldWomanB' | 'oldWomanC' | 'boy' | 'girl' | 'dandy'
+  | 'guard' | 'chef' | 'manA' | 'manB' | 'womanA' | 'womanB';
+/** 0번 판의 기본 색 (밝은 색부터). 머리와 바지가 같은 색줄을 쓴다. trim = 조끼·저고리·보닛 */
+export const FOLK_DYES = {
+  skin: [0xf8d8b8, 0xd89878, 0x885848], hair: [0xa7d5e6, 0x5c99c6, 0x2d5191, 0x1f244a],
+  cloth: [0xf8a070, 0xd84848, 0x942132], trim: C3,
 } as const;
-export type FolkName = keyof typeof FOLK;
 /** 묶은 NPC 시트의 차례 (128×128씩, 한 줄에 8벌) */
-export const FOLK_LIST = (Object.keys(FOLK) as FolkName[]).flatMap((name) => Array.from({ length: FOLK[name].n }, (_, k) => ({ name, v: k + 1 })));
+export const FOLK_LIST = (Object.keys(FOLK) as FolkName[]).flatMap((name) => Array.from({ length: FOLK[name].n }, (_, k) => ({ name, v: (FOLK[name].from ?? 1) + k })));
 export const FOLK_COLS = 8;
 /** 게임이 불러오는 mana-seed/people/ 그림 이름. 배포 검사(scripts/check-plaza-assets.mjs)도 이 목록을 본다 */
 export const PEOPLE_FILES: readonly string[] = [...Object.keys(PARTS), ...Object.keys(RAMPS).map((r) => `ramp-${r}`), 'fx', 'folk', 'emoji'];

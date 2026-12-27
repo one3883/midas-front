@@ -198,7 +198,7 @@ const reach = walkFrom(...outside);
   const [x0, y0, w, h] = HALL_COURT;
   for (let x = x0; x < x0 + w; x++) assert.equal(tile[I(x, y0 + h - 1)], ROAD, `앞뜰 ${x}`);
   assert.ok(!LOGGING_TREES.some((t) => t.x >= x0 && t.x < x0 + w && t.y >= y0 && t.y < y0 + h), '앞뜰에 나무가 없다');
-  for (let x = 134; x < 141; x++) for (let y = GATE_YARD[1]; y < GATE_YARD[1] + GATE_YARD[3]; y++) assert.equal(tile[I(x, y)], ROAD, `남문 안뜰 ${x},${y}`);
+  for (let x = 134; x < 141; x++) for (let y = GATE_YARD[1]; y < GATE_YARD[1] + GATE_YARD[3]; y++) assert.equal(tile[I(x, y)], y < PLAN_GATEWAY[1] || (x >= 136 && x < 139) ? ROAD : WALL, `남문 안뜰 ${x},${y}`);
   // 여관 지붕 꼭대기 뒤의 언덕길을 지나갈 수 있다
   for (const x of [104, 105, 106, 107, 108]) assert.ok([91, 92, 93].every((y) => pass(x, y)), `여관 뒤 길 ${x}`);
   const pool = BIGS.find((b) => b.name === 'basin')!;
