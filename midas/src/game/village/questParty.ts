@@ -104,8 +104,8 @@ export function partyPlanFor(n: Npc, h: number): Plan | null {
   const trip = tripToday();
   if (trip) {
     const t = h * 60;
-    if (t < trip.arrive) return { key: 'questOut', label: '의뢰를 들고 남서쪽으로 걸어간다', zone: 'questField' };
-    if (t < trip.back) return { key: 'questFight', label: '의뢰받은 자리에서 싸우고 있다', zone: 'questField' };
+    if (t < trip.arrive) return { key: 'questOut', label: trip.rim ? '크레이터를 보러 남서쪽으로 걸어간다' : '의뢰를 들고 남서쪽으로 걸어간다', zone: 'questField' };
+    if (t < trip.back) return { key: 'questFight', label: trip.rim ? '크레이터 턱에서 구덩이를 내려다본다' : '의뢰받은 자리에서 싸우고 있다', zone: 'questField' };
     return { key: 'questBack', label: '토벌을 마치고 여관으로 돌아간다', zone: 'questBoard' };
   }
 
@@ -198,11 +198,18 @@ const TRIP_LINES: Record<QuestPartyRole, Record<'out' | 'won' | 'lost', string>>
 };
 const EMPTY_LINE = '[임시] 가 봤더니 누가 벌써 치워 놨더라. 하루를 걷기만 했어.';
 
+/** 크레이터에 가는 날 */
+const RIM_LINES = {
+  out: '[임시] 오늘은 의뢰가 없어. 크레이터 턱에 올라 한 방만 쏘고 올 거야.',
+  back: '[임시] 구덩이에 한 방 넣고 왔어. 그 밑에 있는 건 아직 멀쩡해.',
+};
+
 /** 오늘 토벌 이야기. 나가기 전과 쉬는 날에는 없다 */
 function tripLine(n: Npc): string | null {
   const trip = tripToday();
   if (!trip || !n.partyRole) return null;
-  return trip.result === 'empty' ? EMPTY_LINE : TRIP_LINES[n.partyRole][trip.result ?? 'out'];
+  if (trip.rim) return trip.result ? RIM_LINES.back : RIM_LINES.out;
+  return trip.result === 'empty' ? EMPTY_LINE : TRIP_LINES[n.partyRole][trip.result === 'won' || trip.result === 'lost' ? trip.result : 'out'];
 }
 
 /** 토벌대 네 사람에게 말을 걸었을 때의 대사 (세계 난수 미사용) */

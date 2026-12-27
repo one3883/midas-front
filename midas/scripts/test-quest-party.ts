@@ -21,8 +21,11 @@ import { ensureLifeRecords, ensureNpcRel, recordPlayerBond } from '../src/game/v
 import { maybeJealousy, stepConfront } from '../src/game/village/socialDrama';
 import { clearedToday, partyOut, questOf, takeQuest, todaysPapers, whyNot } from '../src/game/village/questBoard';
 import { partyRests, questTripEvents, tripRoute, WIN_CHANCE } from '../src/game/village/questTrip';
-import { postManned, southwestPostsTurn } from '../src/game/village/southwestPosts';
+import { carryTurn, isSpent } from '../src/game/village/questCarry';
+import { innSeats } from '../src/game/units/seats';
+import { makePostFoe, postLoot, postManned, southwestPostsTurn } from '../src/game/village/southwestPosts';
 import { POSTS } from '../src/game/map/southwestPosts';
+import { STONE_GATES } from '../src/game/map/southwestPlan';
 import { postCells } from '../src/game/units/postZones';
 import { senseThreatsFor, sensePeopleFor } from '../src/game/units/perception';
 import { forestKingOf, makeForestKing } from '../src/game/units/forestKing';
@@ -290,13 +293,26 @@ const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d,
   const four = G.npcs.filter(isPartyMember), pair = four.filter((n) => n.lodger), seen = new Set<string>(), results = new Set<string>();
   for (const id of ['altar', 'yard', 'ochre', 'crater']) assert.equal(tripRoute(questOf(id)!), null, `${id}: 돌문·다리 너머는 아직 못 간다`);
   const total = () => lordH.money + pair.reduce((a, n) => a + (n.purse ?? 0), 0);
-  let days = 0;
+  let days = 0, rims = 0;
   for (let d = 1; d <= 120; d++) {
     const before = total();
     at(d, 510);
     const trip = G.partyTrip;
     if (festivalOf(d)) { assert.equal(trip, null, '축제 날은 쉰다'); continue; }
     if (!trip) continue;
+    if (trip.rim) {
+      assert.equal(d % 7, 6, '크레이터는 7일에 하루');
+      assert.ok(trip.id === 'crater' && trip.pay === 0 && !partyOut('crater') && trip.arrive < trip.back - 60);
+      assert.ok(trip.spots.every(([x, y]) => pass(x, y) && !postCells(POSTS.find((p) => p.id === 'crater')!).has(I(x, y))), '턱에 설 뿐 구덩이에 들어가지 않는다');
+      assert.ok(trip.spots.every(([x]) => Math.abs(x - STONE_GATES.find((g) => g.id === 'crater')!.gate[0]) > 3), '돌문 앞을 막지 않는다');
+      at(d, trip.back);
+      assert.equal(trip.result, 'rim');
+      assert.ok(postManned(POSTS.find((p) => p.id === 'crater')!), '보스는 죽지 않는다');
+      at(d, 1080);
+      assert.equal(total(), before);
+      rims++;
+      continue;
+    }
     days++;
     const q = questOf(trip.id)!, post = POSTS.find((p) => p.id === trip.id);
     seen.add(trip.id);
@@ -318,6 +334,7 @@ const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d,
     assert.deepEqual(pair.map((n) => n.purse ?? 0), purse.map((p) => p + (trip.result === 'won' ? Math.floor(q.pay / 2) : 0)), '품삯은 한 번만, 숙소의 두 사람이 나눠 갖는다');
     assert.equal(total(), before, '돈이 새로 생기거나 사라지지 않는다');
   }
+  assert.ok(rims >= 10, `크레이터 ${rims}일`);
   assert.ok(days > 80 && seen.size === 6 && results.has('won') && results.has('lost'), `${days}일, ${[...seen]}`);
 
   // 쉬는 날
@@ -345,7 +362,7 @@ const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d,
     at(d, 510);
     assert.notEqual((G.partyTrip as typeof G.partyTrip)?.id, first.id);
   }
-  do { d++; G.partyTrip = G.questBoard = null; at(d, 510); } while (!G.partyTrip || G.partyTrip.id === 'forestKing');
+  do { d++; G.partyTrip = G.questBoard = null; at(d, 510); } while (!G.partyTrip || G.partyTrip.rim || G.partyTrip.id === 'forestKing');
   const trip = G.partyTrip, held = lordH.money;
   G.swPosts = { near: [], won: { [trip.id]: d } };
   at(d, trip.back);
@@ -386,8 +403,32 @@ const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d,
     }
   }
   for (const n of four) assert.ok(trip.spots.some(([x, y]) => Math.max(Math.abs(n.x - x), Math.abs(n.y - y)) <= 3), `${n.name}: 돌아서기 전에 자리에 닿아 있다 (${n.x},${n.y})`);
-  while (G.mins % 1440 < 1140) stepWorld();
+  // 돌아설 때 폭발이 한 방을 쏘고, 그 뒤로는 제 발로 걷지 않는다. 들려서만 자리를 옮긴다
+  const [blast, , , wit] = four;
+  let was = [blast.x, blast.y], held = blast.carriedBy !== undefined, carried = 0;
+  const watch = () => {
+    stepWorld();
+    const now = blast.carriedBy !== undefined, by = G.npcs.find((n) => n.id === blast.carriedBy);
+    if (now) { carried++; assert.ok(by && by.partyRole && by !== blast && by.x === blast.x && by.y === blast.y, '드는 사람과 같은 칸'); }
+    else if (!held) assert.deepEqual([blast.x, blast.y], was, '혼자서는 한 칸도 못 간다');
+    [was, held] = [[blast.x, blast.y], now];
+  };
+  watch();
+  assert.ok(trip.fired && isSpent(blast));
+  while (G.mins % 1440 < 1140) watch();
+  assert.ok(carried > 60 && wit.rescueId === undefined && innSeats().some((s) => s.pos[0] === blast.x && s.pos[1] === blast.y), '여관 의자에 앉혀 둔다');
   for (const n of four) assert.ok(n.key === 'tavern' && innH.floors.some(([x, y]) => x === n.x && y === n.y), `${n.name}: 저녁 7시 여관`);
+  // 밤에는 제 침대까지 들고 가고, 새벽 5시가 지나면 다시 제 발로 걷는다. 들고 가는 중에 저장해도 이어진다
+  while (blast.carriedBy === undefined) watch();
+  saveGame();
+  const mid = JSON.parse(store.get(saveKey)!), lifted = (mid.npcs ?? mid.G?.npcs)?.find((n: { partyRole?: string }) => n.partyRole === 'blast');
+  if (lifted) assert.equal(lifted.carriedBy, blast.carriedBy);
+  while (!(blast.key === 'sleep')) { watch(); assert.ok(G.mins < (trip.day + 1) * 1440 + 60, '새벽 1시 전에는 집에 눕는다'); }
+  assert.ok(blast.home.beds.some(([x, y]) => x === blast.x && y === blast.y));
+  while (G.mins < (trip.day + 1) * 1440 + 298) watch();
+  assert.ok(isSpent(blast));
+  while (G.mins < (trip.day + 1) * 1440 + 420) stepWorld();
+  assert.ok(!isSpent(blast) && blast.key === 'questBoard');
   P.gone = false;
 }
 
@@ -411,6 +452,57 @@ const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d,
     if (trip.result === 'won') break;
   }
   assert.ok(d < 400);
+}
+
+// 16) 크레이터 턱에서 쏜 날은 보스가 10% 깎여 있고 이튿날 성하다. 드는 사람은 꾀 → 견습 → 물
+{
+  initVillage();
+  G.weather = '맑음';
+  G.foes = [];
+  let d = 6;
+  while (festivalOf(d)) d += 7;
+  at(d, 510);
+  const trip = G.partyTrip!, boss = POSTS.find((p) => p.id === 'crater')!, hp = boss.foes[0].hp;
+  assert.ok(trip.rim);
+  const [blast, tank, water, wit] = G.npcs.filter(isPartyMember);
+  [P.x, P.y] = trip.spots[1];
+  southwestPostsTurn();
+  const foe = G.foes.find((f) => f.post === 'crater')!;
+  assert.equal(foe.hp, hp);
+  for (const [k, n] of [blast, tank, water, wit].entries()) { [n.x, n.y] = trip.spots[k]; n.key = 'questFight'; }
+  at(d, trip.back);
+  assert.ok(trip.fired && foe.hp === Math.round(hp * 0.9) && foe.max === hp);
+  assert.equal(makePostFoe(boss, 0).hp, foe.hp);
+  assert.equal(wit.rescueId, blast.id);
+  wit.rescueId = undefined;
+  wit.jailedUntil = Infinity;
+  carryTurn();
+  assert.equal(tank.rescueId, blast.id);
+  tank.rescueId = undefined;
+  tank.body.몸통.hp = 0;
+  carryTurn();
+  assert.equal(water.rescueId, blast.id);
+  G.mins = (d + 1) * 1440 + 600;
+  assert.equal(makePostFoe(boss, 0).hp, hp);
+  assert.ok(!isSpent(blast));
+}
+
+// 17) 보통 구역은 이긴 다음 날 다시 나오고, 핵은 전처럼 7일에 네 개·두 개쯤만 나온다
+{
+  initVillage();
+  const cores = (id: string, days: number) => {
+    const post = POSTS.find((p) => p.id === id)!, before = G.pknots;
+    for (let d = 1; d <= days; d++) { G.mins = d * 1440 + 600; post.foes.forEach((_, k) => postLoot(makePostFoe(post, k))); }
+    return (G.pknots - before) / days * 7;
+  };
+  for (const id of ['pitTop', 'pitMiddle', 'pitBottom', 'altar', 'yard']) {
+    const post = POSTS.find((p) => p.id === id)!;
+    G.mins = 5 * 1440;
+    G.swPosts = { near: [], won: { [id]: 5 } };
+    assert.ok(!postManned(post, 5) && postManned(post, 6), id);
+  }
+  const bottom = cores('pitBottom', 700), altar = cores('altar', 700);
+  assert.ok(bottom > 3 && bottom < 5.4 && altar > 1.4 && altar < 2.8, `7일에 ${bottom}, ${altar}`);
 }
 
 console.log('test-quest-party: OK');

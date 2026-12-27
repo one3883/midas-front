@@ -421,7 +421,9 @@ G.foes = roaming;
     assert.ok(G.questBoard.taken!.won, `${p.name} 이기면 맡은 의뢰가 끝난다`);
     G.questBoard = null;
     assert.equal(mine(p.id).length, 0, `${p.name} 비었다`);
-    assert.equal(G.pknots - cores, p.foes.filter((f) => f.loot.core).length, '핵');
+    // 보통 구역의 핵은 날마다 다시 나오는 만큼 드물다. 보스(확률 1)는 늘 나온다 (확률은 test-quest-party 17번)
+    const got = G.pknots - cores, sure = p.foes.filter((f) => f.loot.core === 1).length;
+    assert.ok(got >= sure && got <= p.foes.filter((f) => f.loot.core).length, `핵 ${got}`);
     assert.ok(G.money - cash >= p.foes.reduce((n, f) => n + (f.loot.money?.[0] ?? 0), 0), '닢');
     assert.equal(G.swPosts!.won[p.id], Math.floor(G.mins / DAY));
     leave();

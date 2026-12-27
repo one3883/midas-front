@@ -6,6 +6,7 @@
 
 import type { Npc } from '../core/types';
 import { G } from '../core/state';
+import { isDowned } from '../units/body';
 import { I, pass, roomSight } from '../map/map';
 import { manaBlackCat } from './manaPeople';
 import type { stage as StageObj } from './stage';
@@ -39,7 +40,7 @@ function beside(owner: Npc): [number, number] {
 /** 이번 프레임의 고양이 자리·방향·동작을 셈한다 (세계 상태는 읽지만 바꾸지 않는다) */
 export function syncBlackCat(now: number): { x: number; y: number; dx: number; dy: number; dir: number; moving: boolean; sleeping: boolean; cell: number } | null {
   const owner = G.npcs.find((n) => n.partyRole === 'blast');
-  if (!owner || owner.carriedBy !== undefined) return null;
+  if (!owner || (owner.carriedBy !== undefined && isDowned(owner.body))) return null;
 
   if (!cat || cat.ownerId !== owner.id || roomSight(cat.x, cat.y).bid !== roomSight(owner.x, owner.y).bid || Math.hypot(cat.x - owner.x, cat.y - owner.y) > 4) {
     const [bx, by] = beside(owner);

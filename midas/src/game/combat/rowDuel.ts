@@ -245,7 +245,7 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
   const battle = newBattle((Math.imul(G.mins | 0, 2654435761) ^ G.tick) | 0, party, foes.map((f) => f.p), {
     light: lightNow(),
     // 숲의 왕은 늘 성한 몸으로 맞는다 (조금씩 깎아 잡지 못한다)
-    foeHp: foes.map(({ ref }) => (isFoeUnit(ref) && (ref.forestKing || ref.gate) ? 1 : isFoeUnit(ref) ? ref.hp / ref.max : bodyRatio(ref.body))),
+    foeHp: foes.map(({ ref }) => (isFoeUnit(ref) && ref.forestKing ? 1 : isFoeUnit(ref) ? ref.hp / ref.max : bodyRatio(ref.body))),
     talk: script?.noParley ? undefined : talkOf(slots, spent),
     script: script && ruleOf(script),
   });

@@ -30,10 +30,12 @@ export function postManned(p: Post, day = dayOf()): boolean {
   if (G.partyTrip?.day === day && G.partyTrip.id === p.id && G.partyTrip.result === 'won') return false; // 토벌대가 이긴 자리는 그날만 빈다
   return p.chance === undefined || hash01(day, p.rect[0], 6151) < p.chance;
 }
+/** 이 적이 나올 때의 체력. 토벌대가 크레이터 턱에서 한 방을 쏜 날은 보스가 10% 깎인 채다 */
+export const postHp = (f: Pick<Foe, 'post' | 'max'>) => (G.partyTrip?.rim && G.partyTrip.fired && G.partyTrip.day === dayOf() && f.post === G.partyTrip.id ? Math.round(f.max * 0.9) : f.max);
 export const makePostFoe = (p: Post, slot: number): Foe => {
   const s = p.foes[slot];
   return {
-    kind: s.kind, name: s.name, mat: s.mat, color: s.mat ? MAT_COLOR[s.mat] : undefined, x: s.at[0], y: s.at[1], hp: s.hp, max: s.hp, armor: 0, dmg: 3, hit: 0.5, sleep: 0,
+    kind: s.kind, name: s.name, mat: s.mat, color: s.mat ? MAT_COLOR[s.mat] : undefined, x: s.at[0], y: s.at[1], hp: postHp({ post: p.id, max: s.hp }), max: s.hp, armor: 0, dmg: 3, hit: 0.5, sleep: 0,
     aggr: true, sight: p.gate ? 12 : 8, facing: [0, p.gate === 'rocks' ? 1 : -1], desc: s.desc, tr: s.kind === 'bandit' ? { ...TRAITS } : undefined, post: p.id, slot, gate: p.gate,
   };
 };
@@ -61,7 +63,7 @@ export function postFought(foes: readonly Foe[], won: boolean, calm: readonly Fo
   const id = foes.find((f) => f.post)?.post;
   if (!id) return;
   const rest = G.foes.filter((f) => f.post === id);
-  if (!won) { for (const f of rest) f.hp = f.max; return; }
+  if (!won) { for (const f of rest) f.hp = postHp(f); return; }
   const deep = ETERNAL_POSTS.find((p) => p.id === id);
   if (deep) (G.eternal ??= { won: {}, pressed: {}, open: [] }).won[deep.boss] = Math.floor(dayOf() / SEASON_DAYS); // 이터널 던전은 계절로 센다 (village/eternal.ts)
   else {
@@ -76,7 +78,7 @@ export function postFought(foes: readonly Foe[], won: boolean, calm: readonly Fo
 export function postLoot(f: Foe): string {
   const loot = postSpec(f)?.loot, got: string[] = [];
   if (!loot) return '';
-  if (loot.core) { G.pknots++; got.push(`${f.mat} 빛깔의 핵`); }
+  if (loot.core && hash01(dayOf(), f.slot ?? 0, postById(f.post)!.rect[1] + 77) < loot.core) { G.pknots++; got.push(`${f.mat} 빛깔의 핵`); }
   if (loot.money) {
     const n = loot.money[0] + Math.floor(hash01(dayOf(), f.slot ?? 0, postById(f.post)!.rect[0]) * (loot.money[1] - loot.money[0] + 1));
     G.money += n;

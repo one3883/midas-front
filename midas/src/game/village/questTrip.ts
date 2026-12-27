@@ -1,28 +1,42 @@
 // 토벌대 네 사람의 하루 토벌: 의뢰 고르기 → 남서로 나가기 → 결과 → 돌아와 품삯 나누기 (계획 docs/quest-board-party.md).
 //
 //   08:30  게시판에서 한 장을 뗀다. 걸어서 닿는 자리만 고르고, 주인공이 맡은 것은 고르지 않는다. 품삯은 영주 금고에서 떼어 둔다
+//   7일에 하루는 의뢰 대신 크레이터 턱에 올라 아래의 보스에게 한 방만 쏘고 온다
 //   낮     그 자리 바로 밖까지 걸어가 낮 내내 싸운다. 저녁 6시에 여관에 닿도록 돌아서는 때를 길이로 정한다
-//   돌아설 때  이겼으면 그 자리는 오늘만 빈다. 주인공이 먼저 비웠으면 허탕이다
+//   돌아설 때  폭발이 한 방을 쏘고 쓰러진다. 하늘이 번쩍인다. 그 뒤로는 동료가 들고 다닌다 (questCarry.ts)
+//             이겼으면 그 자리는 오늘만 빈다. 주인공이 먼저 비웠으면 허탕이다
 //   18:00  이긴 품삯을 나눈다. 숙소에 묵는 두 사람이 있으면 집값을 모으라고 그 둘이 다 갖는다
 //
 // 고르기와 결과는 날짜로 정하는 해시라 마을 난수(chance·rpick)를 건드리지 않는다. 걷는 일과는 questParty.ts partyPlanFor.
 import { hash01 } from '../core/random';
-import { G } from '../core/state';
-import type { Npc, Pos } from '../core/types';
+import { G, glowers } from '../core/state';
+import type { Npc, PartyTrip, Pos } from '../core/types';
 import { W, epass, lordH } from '../map/map';
 import { D4, roadPath } from '../map/path';
 import { POSTS } from '../map/southwestPosts';
+import { P } from '../player/player';
+import { playSfx } from '../ui/sfx';
 import { isDowned, isInjured } from '../units/body';
 import { postCells } from '../units/postZones';
+import { postHp, postManned } from './southwestPosts';
+import { carryTurn, SPENT_UNTIL } from './questCarry';
 import { addNpcLog } from './farmEconomy';
 import { festivalOf } from './festival';
-import { isPartyMember, questBoardSpots, tripToday, TRIP_HOME, TRIP_START } from './questParty';
+import { isPartyMember, questBoardSpots, onTrip, tripToday, TRIP_HOME, TRIP_START } from './questParty';
 import { LORD_RESERVE, playerCleared, questOf, todaysPapers, type Quest } from './questBoard';
 
 /** 해골 수마다 이길 확률 (임시값). 돌문 보스와 숲의 왕(4·5)에게는 늘 진다: 주인공이 잡을 몫이다 */
 export const WIN_CHANCE: readonly number[] = [0, 0.6, 0.5, 0.35, 0, 0];
 /** 한 턴(2분)에 네 칸 걷는다 (core/clock의 걸음 박자). 남과 부딪혀 멈추는 몫을 더 잡는다 */
 const CELLS_PER_MIN = 2, SLACK = 12;
+
+/** 크레이터에 가는 날: 7일에 하루. 안내판대로 돌문 옆 계단으로 올라 턱 위에 선다 (문 앞을 막지 않는다) */
+export const RIM_EVERY = 7, RIM_AT: Pos = [19, 221];
+/** 쏘기 전에 몸이 빛나는 시간(분)과 빛 색 */
+const GATHER = 20, DUST = [255, 196, 96] as const;
+
+/** 하늘의 번쩍임 (화면 전용, render/render.ts). at = 터진 순간(performance.now), x·y = 터진 칸 */
+export const skyFlash = { at: -Infinity, x: 0, y: 0 };
 
 const living = () => G.npcs.filter(isPartyMember);
 const fit = (n: Npc) => !isDowned(n.body) && !isInjured(n, G.mins) && !(n.jailedUntil && G.mins < n.jailedUntil) && n.body.몸통.hp >= n.body.몸통.max * 0.6 && n.carriedBy === undefined;
@@ -31,14 +45,14 @@ const fit = (n: Npc) => !isDowned(n.body) && !isInjured(n, G.mins) && !(n.jailed
 export const partyRests = (d: number) => G.weather === '폭풍' || G.weather === '눈' || !!festivalOf(d) || living().length < 2 || !living().every(fit);
 
 /** 그 의뢰 자리 바로 밖에 네 사람이 설 칸과 게시판에서 거기까지의 걸음 수. 걸어서 못 가면(돌문·다리 너머) null */
-export function tripRoute(q: Quest): { spots: Pos[]; steps: number } | null {
+export function tripRoute(q: Pick<Quest, 'id' | 'at'>): { spots: Pos[]; steps: number } | null {
   const [bx, by] = questBoardSpots()[0];
   const path = roadPath(bx, by, q.at[0], q.at[1]);
   if (!path) return null;
   const post = POSTS.find((p) => p.id === q.id), zone = post ? postCells(post) : null;
   const edge = zone ? path.findIndex((i) => zone.has(i)) : path.length;
-  const at = (zone ? edge : path.length) - 4;
-  if (edge < 0 || at < 0) return null;
+  const at = q.id === 'crater' ? path.length - 1 : (zone ? edge : path.length) - 4;
+  if ((edge < 0 && q.id !== 'crater') || at < 0) return null;
   // 걸어온 길 끝에서 가까운 칸부터 넷. 구역 안은 밟지 않는다
   const seen = new Set([path[at]]);
   const spots: Pos[] = [];
@@ -51,8 +65,23 @@ export function tripRoute(q: Quest): { spots: Pos[]; steps: number } | null {
   return null;
 }
 
+const walkOf = (steps: number) => Math.ceil(steps / CELLS_PER_MIN) + SLACK;
+function depart(d: number, id: string, pay: number, route: NonNullable<ReturnType<typeof tripRoute>>, more: Partial<PartyTrip> = {}) {
+  const walk = walkOf(route.steps);
+  lordH.money -= pay;
+  G.partyTrip = { day: d, id, pay, spots: route.spots, arrive: TRIP_START + walk, back: TRIP_HOME - walk, ...more };
+}
+
 function setOut(d: number) {
   if (partyRests(d)) return;
+  if (d % RIM_EVERY === RIM_EVERY - 1 && postManned(POSTS.find((p) => p.id === 'crater')!, d)) {
+    const rim = tripRoute({ id: 'crater', at: RIM_AT });
+    if (rim) {
+      depart(d, 'crater', 0, rim, { rim: true });
+      for (const n of living()) addNpcLog(n, '크레이터 턱으로 나섰다');
+      return;
+    }
+  }
   const papers = todaysPapers()
     .filter((q) => q.id !== G.questBoard?.taken?.id && !playerCleared(q.id) && lordH.money >= q.pay + LORD_RESERVE)
     .map((q) => ({ q, k: hash01(d, q.at[0], 8821) }))
@@ -60,17 +89,32 @@ function setOut(d: number) {
   for (const { q } of papers) {
     const route = tripRoute(q);
     if (!route) continue;
-    const walk = Math.ceil(route.steps / CELLS_PER_MIN) + SLACK;
-    lordH.money -= q.pay;
-    G.partyTrip = { day: d, id: q.id, pay: q.pay, spots: route.spots, arrive: TRIP_START + walk, back: TRIP_HOME - walk };
+    depart(d, q.id, q.pay, route);
     for (const n of living()) addNpcLog(n, `${q.name} 의뢰를 들고 나섰다`);
     return;
   }
 }
 
+/** 폭발이 하루치 빛가루를 한꺼번에 띄워 터뜨리고 쓰러진다 */
+function fire(trip: PartyTrip) {
+  const n = G.npcs.find((m) => m.partyRole === 'blast');
+  if (!n || isDowned(n.body) || !onTrip(n)) return;
+  trip.fired = true;
+  n.path = [];
+  const [x0, y0, x1, y1] = POSTS.find((p) => p.id === trip.id)?.rect ?? [n.x, n.y, n.x, n.y];
+  Object.assign(skyFlash, { at: performance.now(), x: (x0 + x1 + 1) / 2, y: (y0 + y1 + 1) / 2 });
+  if (!P.gone && Math.max(Math.abs(P.x - n.x), Math.abs(P.y - n.y)) <= 60) playSfx('cast_burst'); // 큰 소리는 60칸까지 들린다
+}
+
 /** 낮 싸움이 끝나 돌아선다 */
 function finish(d: number) {
   const trip = G.partyTrip!, q = questOf(trip.id)!;
+  fire(trip);
+  if (trip.rim) {
+    trip.result = 'rim';
+    if (trip.fired) for (const f of G.foes) if (f.post === 'crater') f.hp = Math.min(f.hp, postHp(f)); // 곁에서 보고 있었으면 서 있던 보스도 그 자리에서 깎인다
+    return;
+  }
   trip.result = playerCleared(trip.id, d) ? 'empty' : hash01(d, q.at[1], 8839) < WIN_CHANCE[q.skulls] ? 'won' : 'lost';
   if (trip.result !== 'won') {
     lordH.money += trip.pay; // 못 받은 품삯은 금고로 돌아간다
@@ -103,13 +147,18 @@ function sharePay() {
 /** 정시 사건 (village/events.ts timedEvents). d = 며칠째, t = 그날 몇 분째 */
 export function questTripEvents(d: number, t: number) {
   const old = G.partyTrip;
-  if (old && old.day !== d) {
+  if (old && (d - old.day > 1 || (d !== old.day && t >= SPENT_UNTIL))) { // 폭발은 다음 날 새벽까지 꼼짝 못 하므로 그때까지 남겨 둔다
     if (!old.result) lordH.money += old.pay; // 날을 건너뛴 판: 떼어 둔 품삯을 돌려준다
     G.partyTrip = null;
   }
+  carryTurn();
   if (t === TRIP_START) setOut(d);
   const trip = tripToday();
   if (!trip) return;
-  if (!trip.result && t >= trip.back) finish(d);
+  if (t === trip.back - GATHER) {
+    const n = G.npcs.find((m) => m.partyRole === 'blast');
+    if (n && onTrip(n)) glowers.push({ n, c: [...DUST], until: G.mins + GATHER });
+  }
+  if (!trip.result && t >= trip.back) { finish(d); carryTurn(); }
   if (trip.result && t >= TRIP_HOME) sharePay();
 }

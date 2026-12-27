@@ -65,8 +65,12 @@ export interface PartyTrip {
   spots: Pos[]; // 네 사람이 서는 칸 (역할 순서)
   arrive: number; // 닿는 때, 돌아서는 때 (그날 몇 분째)
   back: number;
-  /** 이겼다 / 졌다 / 주인공이 먼저 비워 허탕 */
-  result?: 'won' | 'lost' | 'empty';
+  /** 이겼다 / 졌다 / 주인공이 먼저 비워 허탕 / 크레이터 턱에서 쏘고 왔다 */
+  result?: 'won' | 'lost' | 'empty' | 'rim';
+  /** 의뢰 없이 크레이터 턱에 가는 날 */
+  rim?: true;
+  /** 폭발이 오늘 한 방을 쐈다 (village/questCarry.ts) */
+  fired?: true;
 }
 
 export interface ArtisanMood {
@@ -472,7 +476,7 @@ export interface Npc {
   overdue?: boolean; // 쉬는 일을 하는 중인데 일과는 일(또는 잠)로 바뀌었다. 새 이야기를 받지 않고 지금 이야기만 마친다 (units/npcAI.ts stepNpc, units/chat.ts)
   downSince?: number; // 머리나 몸통 체력이 0이 되어 쓰러진 날. 사흘 안에 의원이 약초로 일으키지 못하면 죽는다 (village/economy.ts stepDownedDeaths)
   carriedBy?: number; // 업혀 가는 중: 업은 주민 id (-1이면 주인공). 의원까지 데려간다 (village/downedHelp.ts)
-  rescueId?: number; // 쓰러진 이 사람을 업어 의원까지 데려가는 중 (village/downedHelp.ts, units/npcAI.ts rescueDuty)
+  rescueId?: number; // 쓰러진 이 사람을 업어 의원까지 데려가는 중 (village/downedHelp.ts, units/npcAI.ts rescueDuty). 토벌대는 한 방을 쏜 폭발을 이것으로 든다 (village/questCarry.ts)
   quirkKnown?: boolean; // 주인공이 겉과 속이 다른 걸 알게 됐다 (인물 기록에 보인다)
   transforming?: { until: number; fail: boolean; isEarth: boolean } | null;
   res?: JudgeResult;

@@ -13,6 +13,7 @@ import { R, chance, hash01 } from '../core/random';
 import { G } from '../core/state';
 import { dayOf, hourOf } from '../core/time';
 import type { Building, Foe, Npc, Pos } from '../core/types';
+import { bearTurn, inOwnBed, isSpent } from '../village/questCarry';
 import { onTrip } from '../village/questParty';
 import { isThreatFoe, remembers } from './perception';
 import { startCombat } from '../combat/combat';
@@ -130,7 +131,7 @@ function applyStepMove(n: Npc, c: number, keepFacing = false) {
   // 사람을 업었으면 업힌 사람도 같은 칸으로 옮기고, 걸음이 1.5배 무겁다 (village/downedHelp.ts)
   const carrying = n.rescueId !== undefined && isCarryingDowned(n);
   if (carrying) carryAlong(n);
-  const dur = pace * (dx && dy ? Math.SQRT2 : 1) * (legSlow(n.body) ? 2 : 1) * (carrying ? 1.5 : 1);
+  const dur = pace * (dx && dy ? Math.SQRT2 : 1) * (legSlow(n.body) ? 2 : 1) * (carrying && !n.partyRole ? 1.5 : 1); // 토벌대는 폭발을 드는 데 이골이 나서 느려지지 않는다
   const displayDuration = scheduleStep(n, dur);
   movementView.step?.(n, displayDuration);
 }
@@ -622,6 +623,7 @@ function corpseDuty(n: Npc): boolean {
  */
 function rescueDuty(n: Npc): boolean {
   const p = G.npcs.find((o) => o.id === n.rescueId);
+  if (p && isSpent(p) && !isDowned(p.body)) return bearTurn(n, p, stepTo); // 한 방을 쏜 폭발 (village/questCarry.ts)
   if (!p || !isDowned(p.body) || (p.carriedBy !== undefined && p.carriedBy !== n.id) || (p.carriedBy === undefined && inClinic(p))) {
     quitRescue(n);
     return false;
@@ -764,6 +766,16 @@ function stepNpcTurn(n: Npc, h: number) {
   if (isDowned(n.body)) {
     n.path.length = 0;
     n.label = n.carriedBy !== undefined ? '업혀서 의원으로 간다' : '쓰러져 있다';
+    return;
+  }
+  if (isSpent(n)) { // 한 방을 쏜 폭발은 누가 들어 옮겨 줄 때까지 꼼짝 못 한다
+    const at = plan(n, h), held = n.carriedBy !== undefined;
+    n.path.length = 0;
+    n.plan = at;
+    n.key = !held && at.key === 'tavern' && seatAt(n.x, n.y) ? 'tavern' : !held && at.key === 'sleep' && inOwnBed(n) ? 'sleep' : 'questBack';
+    n.label = held ? '동료의 머리 위에 들려 간다' : n.key === 'questBack' ? '한 방을 쏘고 쓰러져 꼼짝 못 한다' : at.label;
+    const seat = n.key === 'tavern' && seatAt(n.x, n.y);
+    if (seat) n.facing = [seat.face[0], seat.face[1]];
     return;
   }
   // 이미 의원 바닥에 도착했으면 환자를 먼저 내려놓는다. 부서진 문 대피는 다음 턴에 이어진다.

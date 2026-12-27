@@ -63,7 +63,7 @@ export const questOf = (id: string) => ALL.find((q) => q.id === id);
 /** 오늘 주인공(숲의 왕은 누구든)이 이미 치웠나 */
 export const playerCleared = (id: string, day = dayOf()) => (id === KING ? !forestKingOf() && G.forestKingDeadDay === day : G.swPosts?.won[id] === day);
 /** 토벌대가 오늘 들고 나간 의뢰인가 (village/questTrip.ts) */
-const partyHas = (id: string, day = dayOf()) => G.partyTrip?.day === day && G.partyTrip.id === id;
+const partyHas = (id: string, day = dayOf()) => G.partyTrip?.day === day && G.partyTrip.id === id && !G.partyTrip.rim;
 /** 토벌대가 들고 나가 아직 결과가 없다. 돌아서면 이겼을 때는 끝난 일이고, 졌으면 다시 맡을 수 있다 */
 export const partyOut = (id: string) => partyHas(id) && !G.partyTrip!.result;
 /** 오늘 이미 치워졌나 */

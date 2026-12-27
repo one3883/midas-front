@@ -32,6 +32,8 @@ import { drawDrift, skyTint, sunShadow } from './seasonLook';
 import { drawFall, drawLeaves, drawSplashes, drawSummonedBolt } from './weather';
 import { drawFoal, drawHorse, idleShot, rideShot } from './manaHorse';
 import { tellerReady } from '../village/fortune';
+import { isSpent } from '../village/questCarry';
+import { skyFlash } from '../village/questTrip';
 import { circleMage, summonedBolt } from '../units/lightningMage';
 import { drawLakeLife } from './lakeLook';
 import { drawBlackCat, syncBlackCat } from './blackCat';
@@ -225,6 +227,7 @@ function dollPose(u: { x: number; y: number; id?: number | string; key?: string 
       return { act: fishing.phase === 'none' ? 'catch' : fishing.phase === 'reel' ? 'bite' : fishing.phase, dir: at };
     }
   } else if ('body' in u && isDowned((u as Npc).body)) return { act: 'lie', dir: 0 };
+  if ('partyRole' in u && isSpent(u as Npc) && (u as Npc).key === 'questBack') return { act: 'lie', dir: 0 }; // 한 방을 쏘고 쓰러진 폭발
   if (CB) return;
   const seat = u === P && !moving && !blow ? playerSeat() : undefined;
   if (seat) return seatPose(null, dirOf(...seat.face, dir), now, 7);
@@ -251,6 +254,8 @@ function dollPose(u: { x: number; y: number; id?: number | string; key?: string 
   const face = u.key === 'fish1' || u.key === 'fish2' ? waterDir(u, dir) : dir;
   return (face < 0 ? null : workPose(u.key, face, now, seed)) ?? feelingPose(feeling, dir, now, seed, false) ?? (isUrgent(feeling) ? null : habitPose(u.key, dir, now, seed)) ?? undefined;
 }
+/** 폭발이 터진 빛의 세기 0~1: 확 밝았다가 1.4초에 걸쳐 스러진다 */
+const skyFlashAt = (now: number) => { const t = (now - skyFlash.at) / 1400; return t >= 0 && t < 1 ? (1 - t) ** 2 : 0; };
 /** 두 팔에 든 것: 나르는 짐, 또는 손님에게 가져가는 음식 */
 function loadOf(u: { id?: number | string; carry?: Npc['carry'] }): Pick<CarryBundle, 'cropId' | 'goodId' | 'cash'> | undefined {
   const dish = !u.carry && typeof u.id === 'number' ? dishCarriedBy(u.id)?.item ?? supperCarriedBy(u.id) : undefined;
@@ -430,6 +435,8 @@ export function render() {
     const sun = sunShadow(h);
     const bolt = manaOn ? summonedBolt(now)?.strike : null;
     if (bolt) drawSummonedBolt(stage, MAGIC_CIRCLE, bolt, { camX, camY, cols, rows, S });
+    const burst = skyFlashAt(now);
+    if (burst) stage.glow(0xffc870, 0.9 * burst, (skyFlash.x - camX) * S, (skyFlash.y - camY) * S, S * 26);
     if (manaOn && !sleepRunning()) drawSplashes(stage, G.weather, now, { camX, camY, cols, rows, S });
     stage.castShadows(camX, camY, cols, rows, S, sun.dx, sun.dy, sun.alpha * (isWet(G.weather) || G.weather === '눈' ? 0.35 : 1), standingShadows(camX, camY, cols, rows));
   }
@@ -1127,6 +1134,8 @@ export function render() {
     if (manaOn) drawFall(stage, G.weather, now, { camX, camY, cols, rows, S });
     else drawWeather(now);
   }
+  const flash = look && !sleepRunning() ? skyFlashAt(now) : 0; // 폭발의 한 방: 바깥 어디서나 하늘이 한 번 번쩍인다
+  if (flash) { ctx.fillStyle = `rgba(255,232,180,${0.55 * flash})`; ctx.fillRect(0, 0, BASE_W, BASE_H); }
   const leaves = look && manaOn && !sleepRunning() && !isWet(G.weather) && drawLeaves(stage, seasonOf(dayOf()), now, { camX, camY, cols, rows, S }, windyMill(G.weather), light.DL);
   if (look && !sleepRunning() && !isWet(G.weather) && !leaves) drawDrift(ctx, seasonOf(dayOf()), now, BASE_W, BASE_H, camPxX, camPxY, windyMill(G.weather), light.DL);
 
