@@ -10,6 +10,8 @@ import { BARN_ART, BARN_WIDTHS, bigFile, BIGS, HOUSE_PACKS, housePlan, LOT_HOUSE
 import { FOAL_CELLS, FOAL_COL, HORSE_CELL, HORSE_COATS, HORSE_ROWS, HORSE_SHEET, SHADE_COL } from '../src/game/render/manaHorse.ts';
 import { LAKE_CUTS, LAKE_SHEET } from '../src/game/render/manaLake.ts';
 import { BEAST_CUTS, BEAST_SHEET } from '../src/game/render/manaBeast.ts';
+import { FONT_CELL, FONT_ERASE, FONT_FILES, ICONS, ICON_AT, ICON_COLS, ICON_SHEET_H, UI_AT, UI_CUTS, UI_SHEET_H, UI_SHEET_W } from '../src/game/ui/manaUi.ts';
+import { pixelFont } from './ttf-pixels.mjs';
 import { manaSamples } from './mana-samples.mjs';
 import { townArt } from './town-props-art.mjs';
 import { BOX, CELLS, FOLK, FOLK_COLS, FOLK_LIST, FX, FX_CELL, PACK_COLS, PARTS, RAMPS } from '../src/game/render/manaCells.ts';
@@ -234,6 +236,35 @@ for (const b of BIGS) {
     put(file, [col * T + x0, 16 * T + y0, w, h], [lx + (k * 3 + n) * T + ((T - w) >> 1), ly + ((T - h) >> 1)]);
   }));
   save('weather', out, PLACE);
+}
+// 화면 창틀·버튼·막대, 16점 아이콘, 영문·숫자 글꼴 (ui/manaUi.ts)
+{
+  const out = blank(UI_SHEET_W, UI_SHEET_H);
+  for (const [name, { file, at: [sx, sy, w, h] }] of Object.entries(UI_CUTS)) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) dot(pack(file), sx + x, sy + y, out, UI_AT[name][0] + x, UI_AT[name][1] + y);
+  save('ui', out, PLACE);
+  const icons = blank(ICON_COLS * T, ICON_SHEET_H), beasts = read(join(PLACE, 'beasts.png'));
+  for (const [id, src] of Object.entries(ICONS)) {
+    const [from, sx, sy] = src[0] === '@' ? [place, ATLAS[src[1]][0] * T, ATLAS[src[1]][1] * T] : src[0] === '@beasts' ? [beasts, src[1], src[2]] : [pack(src[0]), src[1] * T, src[2] * T];
+    if (sx + T > from.width || sy + T > from.height) throw new Error(`${id} 아이콘이 원본 밖이다`);
+    let dots = 0;
+    for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) { dots += from.data[((sy + y) * from.width + sx + x) * 4 + 3] ? 1 : 0; dot(from, sx + x, sy + y, icons, ICON_AT[id][0] + x, ICON_AT[id][1] + y); }
+    if (!dots) throw new Error(`${id} 아이콘 칸이 비었다`);
+  }
+  save('icons', icons, PLACE);
+  const { w, h, base, from, to } = FONT_CELL, font = blank((to - from + 1) * w, FONT_FILES.length * h);
+  FONT_FILES.forEach((file, row) => {
+    const glyph = pixelFont(join(SEED, 'packs', `${file}.ttf`));
+    const on = (cp, x, y) => font.data.fill(255, ((row * h + y) * font.width + (cp - from) * w + x) * 4, ((row * h + y) * font.width + (cp - from) * w + x) * 4 + 4);
+    for (let cp = from; cp <= to; cp++) {
+      const g = glyph(cp);
+      if (!g) continue; // 글꼴에 없는 글자는 갈무리로 쓴다
+      if (g.xo < 0 || g.xo + g.w > w || g.dw > w || base - g.top < 1 || base - g.top + g.h > h) throw new Error(`${file}: '${String.fromCodePoint(cp)}'가 칸보다 크다`);
+      for (let x = 0; x < g.dw; x++) on(cp, x, 0);
+      const erased = FONT_ERASE[row][String.fromCodePoint(cp)] ?? [];
+      for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) if (g.on(x, y) && !erased.some(([a, b]) => a === x && b === y)) on(cp, g.xo + x, base - g.top + y);
+    }
+  });
+  save('font', font, PLACE);
 }
 console.log(`땅·소품 조각 ${Object.keys(CUTS).length}개, 집 ${MANA_HOUSES.length + WILD_HOUSES.length}채와 축사 × 2, 큰 건물 ${BIGS.length}개 × 2 → mana-seed/place/`);
 console.log(`사람 조각 ${Object.keys(PARTS).length}장, 동작 칸 ${CELLS.length}개, 도구·효과 ${FX.length}개, NPC ${FOLK_LIST.length}벌 → mana-seed/people/`);

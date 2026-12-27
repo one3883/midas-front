@@ -33,7 +33,7 @@ import { drawItemIcon, hasItemIcon } from './itemIcons';
 import { log } from './log';
 import { playSfx } from './sfx';
 import { BTN_H, button } from './widgets';
-import { clip, text, textWidth } from './text';
+import { GOLD, INK, clip, shortPrice, text, textWidth } from './text';
 import { receive } from '../player/pickup';
 
 const PARCH_TITLE = '#5c1e0c';
@@ -328,7 +328,7 @@ export function openWholesaleStore(n: Npc, greeting: string, discount = 0.7) {
 function money(rx: number, y: number, n: number, color = PARCH_GOLD) {
   const s = `${n}닢`;
   const w = textWidth(s, 9);
-  sprite('iconPurse', rx - w - 11, y + 2);
+  sprite('iconPurse', rx - w - 14, y + 2);
   text(s, rx - w, y, 9, color);
 }
 
@@ -357,7 +357,7 @@ export function drawStore() {
   addHit('st-bg', 0, 0, BASE_W, BASE_H, () => {});
   nine('classicPanel', x, y, W, H);
 
-  const purse = textWidth(`${G.money}닢`, 9) + 14;
+  const purse = textWidth(`${G.money}닢`, 9) + 20;
   const vault = cfg.vaultLabel ? ` (${cfg.vaultLabel()})` : '';
   text(clip(`${cfg.title}${vault}`, 9, W - 30 - purse), x + 13, y + 5, 9, PARCH_TITLE);
   money(x + W - 14, y + 5, G.money);
@@ -414,7 +414,7 @@ export function drawStore() {
   const S = 20;
   const GAP = 3;
   const gy = ty + BTN_H + 4;
-  const footY = y + H - 20;
+  const footY = y + H - 22;
   const cols = Math.max(1, Math.floor((W - 12 + GAP) / (S + GAP)));
   const visRows = Math.max(1, Math.floor((footY - 8 - gy + GAP) / (S + GAP)));
   const perPage = cols * visRows;
@@ -451,12 +451,13 @@ export function drawStore() {
     ctx.globalAlpha = 1;
 
     if (entry.badge) {
-      text(entry.badge, sx + 1, sy + 1, 7, PARCH_GOLD);
+      text(entry.badge, sx + 1, sy + 1, 7, GOLD, '#000000');
     }
-    const rightTxt = entry.countLabel ?? (entry.price !== null ? String(entry.price) : '');
+    const label = entry.countLabel ?? (entry.price !== null ? String(entry.price) : '');
+    const rightTxt = /^\d+$/.test(label) ? shortPrice(+label) : label;
     if (rightTxt) {
       const rw = textWidth(rightTxt, 7);
-      text(rightTxt, sx + S - 1 - rw, sy + S - 8, 7, PARCH_INK);
+      text(rightTxt, sx + S - 2 - rw, sy + S - 10, 7, INK, '#000000');
     }
     if (selected) {
       nine('selectGreen', sx - 1, sy - 1, S + 2, S + 2);

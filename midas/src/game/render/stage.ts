@@ -358,10 +358,10 @@ export class VillageStage {
     this.lightMaps.forEach(m => m.image.setVisible(false));
     this.used = 0;
     this.frame++;
-    this.hud.setSize(BASE_W, BASE_H);
+    this.hud.setSize(BASE_W * DENSITY, BASE_H * DENSITY);
     // 카메라는 캔버스 한가운데를 기준으로 확대한다. 기준 좌표의 왼쪽 위가 그대로 왼쪽 위에 오게 그만큼 당긴다
     const pullX = (BASE_W * (DENSITY - 1)) / 2, pullY = (BASE_H * (DENSITY - 1)) / 2;
-    this.hudImage.setSizeToFrame().setPosition(pullX, pullY);
+    this.hudImage.setSizeToFrame().setScale(1 / DENSITY).setPosition(pullX, pullY);
     this.tiles.forEach(layer => layer.setScale(cam.zoom));
     this.scene.cameras.main.setZoom(DENSITY).setScroll(cam.camX * cam.cell + cam.ox - pullX, cam.camY * cam.cell + cam.oy - pullY);
   }

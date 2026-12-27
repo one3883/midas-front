@@ -1,13 +1,13 @@
-// 버튼 하나 그리기 (Grim UI 버튼 3-slice, 높이 16) + 누르기 등록.
+// 버튼 하나 그리기 (높이 16) + 누르기 등록.
 
 import { ctx } from '../render/screen';
-import { type SpriteName, nine, sprite } from './assets';
+import { type SpriteName, nine, sprite, uiDressed } from './assets';
 import { addHit, press } from './hits';
 import { playSfx } from './sfx';
-import { type FontKey, INK, clip, clipRect, text, textWidth, lineH } from './text';
+import { type FontKey, DARK, INK, clip, clipRect, text, textWidth, lineH } from './text';
 
 export interface ButtonOpts {
-  icon?: SpriteName; // 왼쪽 8×8 아이콘
+  icon?: SpriteName; // 왼쪽 아이콘 (16×16)
   disabled?: boolean;
   on?: boolean; // 골라 둔 상태
   font?: FontKey;
@@ -15,10 +15,12 @@ export interface ButtonOpts {
   maxW?: number; // 지정하면 버튼 최대 폭을 이 값으로 제한
   lines?: string[]; // 긴 글을 여러 줄로 나눠 쓴다 (label 대신 그린다). 버튼 높이는 linesHeight
   quiet?: true; // 누르는 소리를 내지 않는다: 행동 버튼(땅 갈기·공격)은 그 행동의 소리만 난다
-  dark?: boolean; // 지도 위 HUD 버튼: 나무 테두리 안쪽에 반투명 검은 바탕을 깔아 글자를 읽기 쉽게
+  dark?: boolean; // 지도 위 HUD 버튼: 옛 그림일 때만 테두리 안쪽에 반투명 검은 바탕을 깐다
 }
 
 export const BTN_H = 16;
+/** 아이콘이 글자 앞에서 차지하는 폭 */
+const ICON_W = 17;
 
 /** 글이 n줄인 버튼의 높이 */
 export const linesHeight = (n: number) => BTN_H + (Math.max(1, n) - 1) * (lineH(9) + 2);
@@ -26,7 +28,7 @@ export const linesHeight = (n: number) => BTN_H + (Math.max(1, n) - 1) * (lineH(
 /** 버튼 폭 (그리기 전에 줄 맞추기용) */
 export function buttonWidth(label: string, o: ButtonOpts = {}): number {
   const tw = label ? textWidth(label, o.font ?? 9) : 0;
-  const raw = Math.max(o.minW ?? 0, tw + (o.icon ? 12 : 0) + (label ? 10 : 8) + (o.icon && !label ? 0 : 0));
+  const raw = Math.max(o.minW ?? 0, tw + (o.icon ? ICON_W : 0) + (label ? 10 : 5));
   return o.maxW ? Math.min(raw, o.maxW) : raw;
 }
 
@@ -39,22 +41,23 @@ export function button(id: string, x: number, y: number, label: string, fn: () =
   const down = press.id === id && !o.disabled;
   const bh = linesHeight(o.lines?.length ?? 1);
   nine(down ? 'buttonDown' : o.on ? 'buttonOn' : 'button', x, y, bw, bh);
-  if (o.dark) {
+  if (o.dark && !uiDressed()) {
     ctx.fillStyle = 'rgba(0,0,0,.62)';
     ctx.fillRect(Math.round(x) + 2, Math.round(y) + 2, Math.max(0, bw - 4), bh - 4);
   }
   if (o.disabled) ctx.globalAlpha = 0.45;
   let tx = x + 5;
   if (o.icon) {
-    sprite(o.icon, x + 4, y + 4);
-    tx = x + 14;
+    sprite(o.icon, label ? x + 6 : x + bw / 2 - 4, y + (bh - 8) / 2);
+    tx = x + 3 + ICON_W;
   }
   if (label) {
     const f = o.font ?? 9;
     const availW = Math.max(4, bw - (tx - x) - 3);
     const shown = (o.lines ?? [label]).map((l) => clip(l, f, availW));
+    if (!o.icon && !o.lines) tx = x + Math.max(5, Math.round((bw - textWidth(shown[0], f)) / 2)); // 폭을 정해 준 단추는 글자를 가운데에
     clipRect(x + 2, y + 1, bw - 4, bh - 2, () => {
-      shown.forEach((l, i) => text(l, tx, y + (f === 7 ? 4 : 3) + i * lineH(f), f, INK));
+      shown.forEach((l, i) => text(l, tx, y + (f === 7 ? 4 : 3) + i * lineH(f), f, uiDressed() ? DARK : INK));
     });
   }
   ctx.globalAlpha = 1;

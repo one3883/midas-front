@@ -6,7 +6,7 @@
 // 쓰는 법: key에 그 조각의 모양을 바꾸는 값을 모두 넣는다. 빠뜨리면 옛 그림이 남는다.
 // 좌표는 화면 좌표 그대로 쓰면 된다 (x, y, w, h는 그 조각이 차지하는 자리).
 
-import { BASE_H, BASE_W, ctx, drawOn } from '../render/screen';
+import { BASE_H, BASE_W, DENSITY, ctx, drawOn } from '../render/screen';
 import { late } from './assets';
 import { type Hit, recordHits, replayHits } from './hits';
 
@@ -19,7 +19,7 @@ interface Part {
 const parts = new Map<string, Part>();
 
 export function cached(name: string, key: string, x: number, y: number, w: number, h: number, draw: () => void) {
-  const full = `${BASE_W}x${BASE_H}|${key}`;
+  const full = `${BASE_W}x${BASE_H}x${DENSITY}|${key}`;
   let p = parts.get(name);
   if (!p || p.key !== full) {
     if (!p) {
@@ -28,14 +28,15 @@ export function cached(name: string, key: string, x: number, y: number, w: numbe
       parts.set(name, p);
     }
     const { canvas, g } = p;
-    canvas.width = w; // 크기를 넣으면 그림과 설정이 모두 비워진다
-    canvas.height = h;
+    canvas.width = w * DENSITY; // 크기를 넣으면 그림과 설정이 모두 비워진다
+    canvas.height = h * DENSITY;
     g.imageSmoothingEnabled = false;
+    g.scale(DENSITY, DENSITY);
     g.translate(-x, -y);
     const before = late.count;
     p.hits = recordHits(() => drawOn(g, draw));
     p.key = late.count === before ? full : ''; // 아직 못 불러온 그림이 있었으면 다음 장면에 다시 그린다
   }
-  ctx.drawImage(p.canvas, x, y);
+  ctx.drawImage(p.canvas, x, y, w, h);
   replayHits(p.hits);
 }

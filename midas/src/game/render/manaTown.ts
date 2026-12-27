@@ -429,4 +429,4 @@ export const TOWN_GROUND = [[69, 67, 138, 118], [120, 46, 35, 21]] as const;
 export const BARN_ART = { 5: 'coopL', 7: 'coopW', 15: 'stv4' } as const;
 export const BARN_WIDTHS = [5, 7, 15] as const;
 /** 게임이 불러오는 mana-seed/place/ 그림 이름. 배포 검사(scripts/check-plaza-assets.mjs)도 이 목록을 본다 */
-export const PLACE_FILES: readonly string[] = ['place', 'wheel', 'weather', 'horses', 'lake', 'beasts', ...[...new Set([...MANA_HOUSES.map((_, k) => `house${k}`), ...WILD_HOUSES.map((_, k) => `wild${k}`), ...LOT_HOUSES.map((_, k) => `lot${k}`), ...BARN_WIDTHS.map((n) => `barn${n}`), ...BIGS.map(bigFile)])].flatMap((n) => [n, `${n}-snow`])];
+export const PLACE_FILES: readonly string[] = ['place', 'wheel', 'weather', 'horses', 'lake', 'beasts', 'ui', 'icons', 'font', ...[...new Set([...MANA_HOUSES.map((_, k) => `house${k}`), ...WILD_HOUSES.map((_, k) => `wild${k}`), ...LOT_HOUSES.map((_, k) => `lot${k}`), ...BARN_WIDTHS.map((n) => `barn${n}`), ...BIGS.map(bigFile)])].flatMap((n) => [n, `${n}-snow`])];

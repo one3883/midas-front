@@ -1,9 +1,10 @@
-// Minifantasy UI 에셋 불러오기와 그리기 도우미.
+// 화면 그림 그리기 도우미. 새 그림(Mana Seed Menu UI, 조각표 ui/manaUi.ts)이 있으면 그것을, 없으면 옛 Minifantasy UI를 그린다.
 // 어떤 그림을 어디서 잘라 쓰는지는 assets.json (프로젝트 루트)에 모두 적혀 있다.
 // 그림 파일은 npm run assets 가 public/assets/minifantasy/로 복사해 둔다.
 
 import cfg from '../../../assets.json';
 import { ctx } from '../render/screen';
+import { ICON_AT, UI_AT, UI_LOOK, type UiLook } from './manaUi';
 
 const BASE = '/assets/minifantasy/';
 
@@ -71,8 +72,63 @@ function getSheetImage(key: string): HTMLImageElement | undefined {
   return undefined;
 }
 
-/** 조각 하나를 그대로 그린다 */
+// ───────── 새 화면 그림 (Mana Seed Menu UI · 16점 아이콘, 조각표 ui/manaUi.ts) ─────────
+let skin: { ui: CanvasImageSource; icons: CanvasImageSource } | null = null;
+/** 묶은 그림을 입힌다. main.ts가 다 불러온 뒤 한 번 부른다. 부르지 않으면 옛 그림 그대로다 */
+export function dressUi(ui: CanvasImageSource, icons: CanvasImageSource) {
+  skin = { ui, icons };
+}
+/** 새 화면 그림을 쓰는 중인가 (칸·줄 간격이 옛 8점 그림과 다르다) */
+export const uiDressed = () => !!skin;
+
+/** 16점 아이콘을 옛 8점 자리 (x, y)의 한가운데에 맞춰 원본 크기로 그린다. 그리지 못하면 false */
+export function icon16(id: string, x: number, y: number): boolean {
+  const at = ICON_AT[id];
+  if (!skin || !at) return false;
+  ctx.drawImage(skin.icons, at[0], at[1], 16, 16, Math.round(x) - 4, Math.round(y) - 4, 16, 16);
+  return true;
+}
+
+const cutOf = (look: UiLook): [number, number, number, number] => {
+  const [x, y, w, h] = UI_AT[look.cut];
+  return look.part ? [x + look.part[0], y + look.part[1], look.part[2], look.part[3]] : [x, y, w, h];
+};
+/** 조각을 늘리지 않고 되풀이해 칸을 채운다. 무늬가 뭉개지지 않는다 */
+function tile(sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number) {
+  for (let y = 0; y < dh; y += sh) for (let x = 0; x < dw; x += sw) {
+    const w = Math.min(sw, dw - x), h = Math.min(sh, dh - y);
+    ctx.drawImage(skin!.ui, sx, sy, w, h, dx + x, dy + y, w, h);
+  }
+}
+/** 인연 하트 한 칸 (0 빈 것 ~ 4 꽉 찬 것), 9×9점 */
+export function heart9(step: number, x: number, y: number): boolean {
+  if (!skin) return false;
+  const [sx, sy] = UI_AT.hearts;
+  ctx.drawImage(skin.ui, sx + step * 16 + 3, sy + 4, 9, 9, Math.round(x), Math.round(y), 9, 9);
+  return true;
+}
+function dressedNine(look: UiLook, x: number, y: number, w: number, h: number) {
+  const [sx, sy, sw, sh] = cutOf(look), c = look.slice ?? 0;
+  const cx = Math.min(c, w >> 1), cy = Math.min(c, h >> 1);
+  if (look.fill) {
+    const inset = look.inset ?? 0;
+    ctx.fillStyle = look.fill;
+    ctx.fillRect(x + inset, y + inset, Math.max(0, w - inset * 2), Math.max(0, h - inset * 2));
+  }
+  const cols = [[0, cx, 0, cx], [c, sw - c * 2, cx, w - cx * 2], [sw - cx, cx, w - cx, cx]];
+  const rows = [[0, cy, 0, cy], [c, sh - c * 2, cy, h - cy * 2], [sh - cy, cy, h - cy, cy]];
+  for (const [py, ph, dy, dh] of rows) for (const [px, pw, dx, dw] of cols) if (pw > 0 && ph > 0) tile(sx + px, sy + py, pw, ph, x + dx, y + dy, dw, dh);
+}
+
+/** 조각 하나를 그대로 그린다. 새 그림에서 폭·높이를 주면 그만큼 되풀이해 채운다 (막대 속) */
 export function sprite(name: SpriteName, x: number, y: number, w?: number, h?: number) {
+  if (icon16(name, x, y)) return;
+  const look = skin ? UI_LOOK[name] : undefined;
+  if (look) {
+    const [sx, sy, sw, sh] = cutOf(look);
+    tile(sx, sy, sw, sh, Math.round(x), Math.round(y), w ?? sw, h ?? sh);
+    return;
+  }
   const d = SPRITES[name];
   const im = getSheetImage(d.image);
   if (!im) return;
@@ -95,6 +151,8 @@ export function spriteRegion(name: SpriteName) {
  * (h가 조각 높이와 같으면 가로 3-slice로 그려진다)
  */
 export function nine(name: SpriteName, x: number, y: number, w: number, h: number) {
+  const look = skin ? UI_LOOK[name] : undefined;
+  if (look) return dressedNine(look, Math.round(x), Math.round(y), Math.round(w), Math.round(h));
   const d = SPRITES[name];
   const im = getSheetImage(d.image);
   if (!im) return;
@@ -129,6 +187,13 @@ export function nine(name: SpriteName, x: number, y: number, w: number, h: numbe
 
 /** 네 모서리 표시 (지금 차례, 노릴 대상 등) */
 export function corners(color: 'White' | 'Red', x: number, y: number, w: number, h: number) {
+  if (skin) { // 새 모서리는 6점짜리라 바깥선만 옛 자리에 맞춘다
+    sprite(`corner${color}TL` as SpriteName, x - 1, y - 1);
+    sprite(`corner${color}TR` as SpriteName, x + w - 5, y - 1);
+    sprite(`corner${color}BL` as SpriteName, x - 1, y + h - 5);
+    sprite(`corner${color}BR` as SpriteName, x + w - 5, y + h - 5);
+    return;
+  }
   sprite(`corner${color}TL` as SpriteName, x - 1, y - 1);
   sprite(`corner${color}TR` as SpriteName, x + w - 3, y - 1);
   sprite(`corner${color}BL` as SpriteName, x - 1, y + h - 3);

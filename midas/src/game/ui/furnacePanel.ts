@@ -127,10 +127,10 @@ export function drawFurnace() {
       ctx.fillRect(lx, ry, 2, ROW - 2);
     }
     if (!enough) ctx.globalAlpha = 0.55;
-    drawItemIcon(id, lx + 5, ry + 3);
-    text(ITEM_NAMES[id] ?? id, lx + 17, ry + 2, 9, enough ? GOLD : INK);
-    wrap(parts.map((p) => `${p.name} ${p.have}/${p.need}`).join(' · '), 7, lw - 10).slice(0, 2)
-      .forEach((l, k) => text(l, lx + 5, ry + 13 + k * 8, 7, INK));
+    drawItemIcon(id, lx + 8, ry + 6);
+    text(ITEM_NAMES[id] ?? id, lx + 23, ry + 2, 9, enough ? GOLD : INK);
+    wrap(parts.map((p) => `${p.name} ${p.have}/${p.need}`).join(' · '), 7, lw - 26).slice(0, 2)
+      .forEach((l, k) => text(l, lx + 23, ry + 13 + k * 8, 7, INK));
     ctx.globalAlpha = 1;
     addHit(`fn-row-${id}`, lx, ry, lw, ROW - 2, () => { playSfx('click'); pickRow(id); });
   });

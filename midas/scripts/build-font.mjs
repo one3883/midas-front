@@ -1,4 +1,4 @@
-// 갈무리 비트맵 글꼴(BDF)을 게임용 작은 바이너리로 바꾼다 → public/fonts/Galmuri{7,9,11}.bin
+// 갈무리 비트맵 글꼴(BDF)을 게임용 작은 바이너리로 바꾼다 → public/fonts/Galmuri{7,9,11,14}.bin
 //
 // 왜? 벡터 글꼴(woff2)을 10px처럼 작게 그리면 획이 반 픽셀에 걸려 뭉개진다 ('례', '계' 같은 글자).
 // BDF에는 글자마다 픽셀이 정해져 있어서 그대로 찍으면 언제나 또렷하다.
@@ -31,7 +31,7 @@ const RANGES = [
 ];
 const keep = (cp) => RANGES.some(([a, b]) => cp >= a && cp <= b);
 
-for (const name of ['Galmuri7', 'Galmuri9', 'Galmuri11']) {
+for (const name of ['Galmuri7', 'Galmuri9', 'Galmuri11', 'Galmuri14']) {
   const lines = readFileSync(join(src, `${name}.bdf`), 'utf8').split('\n');
   const descent = +lines.find((l) => l.startsWith('FONT_DESCENT')).split(' ')[1];
   const glyphs = [];

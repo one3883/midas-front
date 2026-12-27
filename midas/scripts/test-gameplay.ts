@@ -50,7 +50,7 @@ import { MINIMAP_SEASON_COLORS } from '../src/game/render/seasons';
 import { existsSync, readFileSync } from 'node:fs';
 import { D8, bfs, canStep, cheb, roadPath } from '../src/game/map/path';
 import { buildOverheadMap } from '../src/game/render/overhead';
-import { clip, textWidth, wrap } from '../src/game/ui/text';
+import { clip, shortPrice, textWidth, wrap } from '../src/game/ui/text';
 import { selectionSpeechLine } from '../src/game/ui/hud';
 import { calmFrameIndices, layersOf } from '../src/game/render/sprites';
 import { OUTDOOR_H, TRUNK_IDS, indoor, outsideOf, structBid, workFloors } from '../src/game/map/map';
@@ -72,7 +72,7 @@ import { furnaceKey, furnaceOpen, furnacePicked, smeltParts } from '../src/game/
 import { SMELT, collectSmelt, smeltBlockReason, smeltState, startSmelt } from '../src/game/rules/smelting';
 import { HOME_REACH, PLACEABLES, heldPlaceable, openMachineMenu, pickUpChest, pickUpMachine, placeAnchor, placeBlockReason, placedChestAt, placedMachineAt, tryPlaceableAction } from '../src/game/player/placeables';
 import { wheelFrame, windyMill } from '../src/game/render/watermill';
-import { WHEEL } from '../src/game/render/manaTown';
+import { PLACE_FILES, WHEEL } from '../src/game/render/manaTown';
 import { PLAN_GATEWAY } from '../src/game/map/townPlan';
 import { BOULDERS, GRASS_NODES, abandonedFields, BARN_LOTS, homePlot, BARN_ROOM, VILLAGE_BARN_ROOMS, VILLAGE_BARN_SPOTS, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, warpIn, warpOut, MANOR_DUNGEON, DUNGEON_ROOMS, VIKING_CABINS, outdoorSpot, moatCells } from '../src/game/map/map';
 import { CARPENTER_BUYS, FIBER_PRICES, GATHER_INFO, HERB_PRICES, LOG_PRICES, ORE_PRICES, TAILOR_BUYS, applyGather, boulderCoal, gatherCount, hitsNeeded, gatherTargetAt, herbsWithered, isDepleted, regrowGathered } from '../src/game/rules/gathering';
@@ -132,6 +132,7 @@ import { pocketCashOf } from '../src/game/village/storage';
 import { DRAWER_FULL_MSG, nearAnyStorage, openAnyStorageMenu, openStorageMenu } from '../src/game/player/storageMenu';
 import { smithyH, tailorShopH } from '../src/game/map/map';
 import { hasItemIcon } from '../src/game/ui/itemIcons';
+import { FONT_CELL, ICONS, ICON_AT, ICON_COLS, ICON_SHEET_H, UI_AT, UI_CUTS, UI_LOOK, UI_SHEET_H, UI_SHEET_W } from '../src/game/ui/manaUi';
 import { EMOTION_COORDS, foeBubbleOf, iconFor, npcBubbleOf } from '../src/game/render/sprites';
 import { clearPortraitCache, portraitOf } from '../src/game/ui/portrait';
 import { bandageLine, IRON_KNIGHT, LINES, memoryLine, talkLine } from '../src/game/units/dialogue';
@@ -146,7 +147,7 @@ import { noteRecent, RECENT_DAYS, villageTopics } from '../src/game/village/rece
 import { addBond } from '../src/game/units/relations';
 import { emitSlander, emitWitnessedRumor, globalRumorSelection, idleRumor, morningGossipFor, notePlayerHeard, overhearRumor, rumor, rumorForNpc, rumorLineForNpc, rumorOf, rumors, spreadRumorOnMeet } from '../src/game/village/rumor';
 import { addLifeTie, ensureLifeRecords, ensureNpcRel, getNpcRelScore, stepNpcSocial } from '../src/game/village/lifeStories';
-import { cam, initScreen } from '../src/game/render/screen';
+import { cam, denseFor, initScreen } from '../src/game/render/screen';
 import chatterJson from '../data/dialogue/chatter.json';
 import { addChronicle, chainOf, chronicleLines, findTheftCause, hungerCause, npcHistoryLines, pendingTheftLoss, stepScars } from '../src/game/village/chronicle';
 import { CHRONICLE_TEMPLATES, entryText, playerEntryText, RELATION_WORDS, relationBetween } from '../src/game/village/chronicleText';
@@ -368,6 +369,26 @@ const allIds = [
   ...Object.keys(GOODS),
 ];
 for (const id of allIds) assert.equal(hasItemIcon(id), true, `아이콘 누락: ${id}`);
+// 새 화면 그림의 조각표 (ui/manaUi.ts): 모든 물건에 16점 아이콘이 있고, 조각이 묶은 그림 안에 겹치지 않게 놓인다
+{
+  for (const id of [...allIds, ...Object.keys(ITEM_NAMES)]) assert.ok(ICON_AT[id], `16점 아이콘 누락: ${id} (ui/manaUi.ts ICONS)`);
+  for (const name of Object.keys(assetCfg.sprites).filter((n) => ['Heart', 'Purse', 'Book', 'Bag', 'Body', 'Gear', 'Scroll', 'MapScroll', 'Map', 'Message', 'Swords', 'Shield', 'Stamina', 'Sleep', 'Food', 'Check', 'Cross', 'Skip', 'Spark', 'Water', 'Lightning', 'ArrowLeft', 'Craft', 'Sound', 'Gamepad', 'Save', 'Load', 'Play'].includes(n.slice(4)))) assert.ok(ICON_AT[name], `단추 아이콘 누락: ${name}`);
+  assert.equal(new Set(Object.values(ICON_AT).map(String)).size, Object.keys(ICONS).length, '아이콘 자리는 서로 겹치지 않음');
+  for (const [x, y] of Object.values(ICON_AT)) assert.ok(x + 16 <= ICON_COLS * 16 && y + 16 <= ICON_SHEET_H, '아이콘은 시트 안에 있음');
+  const rects = Object.values(UI_AT);
+  rects.forEach(([x, y, w, h], i) => {
+    assert.ok(x + w <= UI_SHEET_W && y + h <= UI_SHEET_H, '창틀 조각은 시트 안에 있음');
+    for (const [a, b, c, d] of rects.slice(i + 1)) assert.ok(x + w <= a || a + c <= x || y + h <= b || b + d <= y, '창틀 조각은 서로 겹치지 않음');
+  });
+  for (const [name, look] of Object.entries(UI_LOOK)) {
+    assert.ok(name in assetCfg.sprites, `${name}은 옛 조각에도 있어야 묶음이 없을 때 그린다`);
+    const [, , w, h] = UI_CUTS[look.cut].at, c = look.slice ?? 0;
+    assert.ok(c * 2 < w && c * 2 < h, `${name}의 귀퉁이는 조각의 절반보다 작음`);
+    if (look.part) assert.ok(look.part[0] + look.part[2] <= w && look.part[1] + look.part[3] <= h, `${name}은 조각 안을 가리킴`);
+  }
+  for (const sheet of ['ui', 'icons', 'font']) assert.ok(PLACE_FILES.includes(sheet), `${sheet}.png는 불러오기·배포 검사 목록에 있음`);
+  assert.ok(FONT_CELL.w <= 16 && FONT_CELL.base < FONT_CELL.h, '글자 칸은 두 바이트 안에 들어감');
+}
 assert.ok((innH.goods?.bread ?? 0) > 0, '여관 초기 빵 재고가 있어야 함');
 
 const storeMoney0 = generalStore.money;
@@ -15853,6 +15874,18 @@ console.log('TEST SUITE PASSED:', {
     assert.ok(faced[1].h > faced[0].h, '긴 선택지는 두 줄 단추가 된다');
     assert.ok(faced[1].y + faced[1].h <= faced[2].y, '두 줄 단추가 아래 단추와 겹치지 않는다');
     assert.ok(open(['짧다', '그만'], '나레이션').every((b) => b.x < 92), '초상화가 없으면 왼쪽부터 놓인다');
+    // 초상화를 읽는 중에 연 대화창: 그림이 다 읽혀도 단추가 옮겨 가지 않는다 (느린 폰에서 왼쪽 끝에 떴다가 오른쪽으로 튀던 것)
+    const villager = G.npcs[0];
+    const face = portraitOf(villager) as unknown as FakeImage;
+    face.complete = false;
+    choose('시험', ['짧다', '그만'].map((label) => ({ label, fn: () => {} })), villager);
+    const loading = optionBoxes().map((b) => [b.x, b.y]);
+    assert.equal(portraitOf(villager), null, '그림을 아직 읽는 중이다');
+    face.complete = true;
+    assert.ok(portraitOf(villager), '그림을 다 읽었다');
+    assert.deepEqual(optionBoxes().map((b) => [b.x, b.y]), loading, '초상화가 뒤늦게 떠도 단추 자리는 그대로다');
+    assert.ok(loading.length === 2 && loading.every(([x]) => x >= 4 + 92), '읽는 동안에도 초상화 자리를 비워 둔다');
+    pickLastChoice();
     const crowded = open([long, long, long, long, long], '엄마 · 시험');
     assert.equal(crowded.length, 5, '모두 길어도 다섯 개가 다 눌린다');
     assert.ok(crowded.every((b) => b.h === faced[0].h && b.y + b.h <= 118), '다 쌓아 넘치면 한 줄로 줄인다');
@@ -16548,6 +16581,10 @@ console.log('TEST SUITE PASSED:', {
   [plantKind[i], plantStage[i], plantDry[i]] = cell;
 }
 
+assert.deepEqual([7, 9999, 10000, 12900].map(shortPrice), ['7', '9999', '1만', '1.2만'], '상점 칸의 값은 옆 칸으로 넘치지 않게 줄인다');
+// 글씨 촘촘함: 캔버스 한 점이 실제 화면의 정수 점이라 어느 배율에서도 글씨가 고르다 (render/screen.ts denseFor)
+for (let s = 1; s <= 12; s++) assert.equal(s % denseFor(s), 0, `배율 ${s}에서 글씨 한 점이 정수 점`);
+assert.deepEqual([2, 3, 4, 6, 8].map(denseFor), [2, 3, 2, 2, 2], '보통 창에서는 두 배, 세 배로 키운 작은 창에서는 세 배로 촘촘하게');
 // 화면 배율 (render/screen.ts layoutScreen): 그림 한 점이 늘 실제 화면의 정수 점이고, 8점 그림은 예전 배율 그대로다
 {
   const { layoutScreen } = await import('../src/game/render/screen');
@@ -16621,7 +16658,7 @@ console.log('TEST SUITE PASSED:', {
   const browser = globalThis as Record<string, unknown>;
   const was = { document: browser.document };
   let copies = 0;
-  browser.document = { createElement: () => ({ getContext: () => ({ translate() {}, drawImage() { copies++; } }) }) };
+  browser.document = { createElement: () => ({ getContext: () => ({ scale() {}, translate() {}, drawImage() { copies++; } }) }) };
   try {
     screen.initScreen();
     const main = screen.ctx;

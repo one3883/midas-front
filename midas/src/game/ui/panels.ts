@@ -171,9 +171,9 @@ function drawMenu() {
     ['지도', 'iconMap', run(() => openTownMap())],
     [zoomEnlarged() ? '지도 작게' : '지도 크게', 'iconMap', run(toggleZoom)],
     [joystickOn() ? '십자 버튼 끄기' : '십자 버튼 켜기', 'iconGamepad', run(toggleJoystick)],
-    [isSfxMuted() ? '효과음: 끔' : '효과음: 켜짐', 'iconInfo', () => toggleSfx()],
+    [isSfxMuted() ? '효과음: 끔' : '효과음: 켜짐', 'iconSound', () => toggleSfx()],
     ['소지품', 'iconBag', () => { playSfx('panel_open'); panel.kind = 'bag'; bagView.craft = false; }],
-    ['제작 (C)', 'iconGear', openCraft],
+    ['제작 (C)', 'iconCraft', openCraft],
     ['내 정보', 'iconBody', openStats],
     ['기록', 'iconBook', openLog],
     ...(P.notes?.length ? ([['수첩', 'iconBook', () => { playSfx('panel_open'); panel.kind = 'notes'; panel.page = 0; }]] as [string, SpriteName, () => void][]) : []),
@@ -210,10 +210,10 @@ function drawMenu() {
   const matTxt = clip(P.mat ? `${P.mat} ${P.stage}단계` : `${P.age}세`, 7, cardW);
   text(matTxt, cardX + Math.floor((cardW - textWidth(matTxt, 7)) / 2), cardY + pSize + 24, 7, DIM);
   const moneyTxt = `${G.money}닢`;
-  const mw = 10 + textWidth(moneyTxt, 7);
+  const mw = 18 + textWidth(moneyTxt, 7);
   const mx = cardX + Math.floor((cardW - mw) / 2);
-  sprite('iconPurse', mx, cardY + pSize + 34);
-  text(moneyTxt, mx + 10, cardY + pSize + 33, 7, GOLD);
+  sprite('iconPurse', mx + 4, cardY + pSize + 34);
+  text(moneyTxt, mx + 18, cardY + pSize + 33, 7, GOLD);
 
   // 오른쪽: 2열 메뉴 버튼
   const gx = x + leftW + 4;

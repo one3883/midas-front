@@ -441,6 +441,15 @@ export function familyPortrait(speaker: string) {
   return image.complete && image.naturalWidth ? image : null;
 }
 
+/**
+ * 초상화가 나올 사람인가. 그림을 아직 읽는 중이어도 true다 (portraitOf는 다 읽기 전까지 null).
+ * 대화창이 이 값으로 자리를 잡아야, 그림이 뒤늦게 떠도 선택지 단추가 옮겨 가지 않는다
+ */
+export function hasPortrait(who: Npc | Player | Foe | string): boolean {
+  if (typeof who === 'string') return who === '철의 기사' || (who.includes(' · ') && !!familyUrls['./family-portraits/' + who.split(' · ')[0] + '.png']);
+  return !('kind' in who) || !!who.life;
+}
+
 let ironKnightFallbackSeed: number | null = null;
 
 /** 캐릭터·직업·성별에 맞는 초상화를 돌려준다 (철의 기사는 art/portraits 기사 풀 무작위, 1장 노란 장군은 픽셀 합성, 적은 인간 시절 기록 기준). */

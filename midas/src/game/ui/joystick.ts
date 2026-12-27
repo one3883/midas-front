@@ -142,20 +142,20 @@ export function drawJoystick() {
       ctx.fillRect(cx - h + inset, cy - r + inset + down, ARM - inset * 2, (r - inset) * 2);
       ctx.fillRect(cx - r + inset, cy - h + inset + down, (r - inset) * 2, ARM - inset * 2);
     };
-    // 나무 십자: 그림자, 짙은 테두리, 금빛 줄, 나무 바탕
+    // 단추(ui/manaUi.ts)와 같은 빛깔의 십자: 그림자, 짙은 테두리, 밝은 줄, 바탕
     cross('rgba(0,0,0,.4)', 0, 1);
-    cross('#2a1812', 0);
-    cross('#a8763e', 1);
-    cross('#6b4228', 2);
+    cross('#281808', 0);
+    cross('#e8d0b0', 1);
+    cross('#a08868', 2);
     for (const [ax, ay] of ARMS) {
       const on = (ax !== 0 && ax === px) || (ay !== 0 && ay === py);
       const len = r - h - 2; // 가운데 네모를 뺀 팔 길이
       const x = ax > 0 ? cx + h : ax < 0 ? cx - r + 2 : cx - h + 2, y = ay > 0 ? cy + h : ay < 0 ? cy - r + 2 : cy - h + 2;
       const w = ax ? len : ARM - 4, t = ay ? len : ARM - 4;
-      ctx.fillStyle = on ? '#c98f4a' : '#80522f';
+      ctx.fillStyle = on ? '#cd9217' : '#b8a080';
       ctx.fillRect(x, y, w, t);
       // 화살표: 바깥쪽으로 갈수록 좁아지는 세모
-      ctx.fillStyle = on ? '#fff3cf' : '#e8ce96';
+      ctx.fillStyle = '#403020';
       const mx = cx + ax * (r - 11), my = cy + ay * (r - 11);
       for (let k = 0; k < 6; k++) {
         const wide = 12 - k * 2;
@@ -163,7 +163,7 @@ export function drawJoystick() {
         else ctx.fillRect(cx - wide / 2, ay > 0 ? my + k : my - k - 1, wide, 1);
       }
     }
-    ctx.fillStyle = '#4e2f1e'; // 가운데 오목한 곳
+    ctx.fillStyle = '#786850'; // 가운데 오목한 곳
     ctx.fillRect(cx - 2, cy - 2, 4, 4);
   });
 }

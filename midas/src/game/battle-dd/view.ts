@@ -317,7 +317,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     const card = (g: Icon, name: string, rank: number | undefined, it?: { id: string; name: string }) => `<div><small>${icon(g)}${rank ?? ''}</small><span>${it && opts.world?.icon ? cell(it.id) : icon(g)}<b>${T(it?.name ?? name)}</b></span></div>`;
     return card('blade', '무기', u.profile.forge?.[0], k.weapon) + card('shield', '갑옷', u.profile.forge?.[1], k.armor) + (u.gear.length ? `<ul>${u.gear.map((t) => `<li>${T(t.name)}</li>`).join('')}</ul>` : '');
   }
-  const cell = (id: string) => `<canvas width="10" height="10" data-icon="${id}"></canvas>`;
+  const cell = (id: string) => `<canvas width="16" height="16" data-icon="${id}"></canvas>`;
   function paintIcons(box: HTMLElement) {
     for (const cv of box.querySelectorAll('canvas')) opts.world?.icon?.(cv.dataset.icon!, cv);
   }

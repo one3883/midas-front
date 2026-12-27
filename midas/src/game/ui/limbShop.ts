@@ -128,11 +128,11 @@ export function buyPickedLimb(): { ok: boolean; msg: string } {
 // ───────── 그림 ─────────
 
 /** 큰 글씨: 비트맵 글꼴을 정수배로 키워 찍는다 (픽셀이 뭉개지지 않게) */
-function bigText(s: string, x: number, y: number, f: FontKey, scale: number, color: string, shadow = '#000000') {
+function bigText(s: string, x: number, y: number, f: FontKey, scale: number, color: string, shadow: string | null = '#000000') {
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y));
   ctx.scale(scale, scale);
-  text(s, 1, 1, f, shadow);
+  if (shadow) text(s, 1, 1, f, shadow);
   text(s, 0, 0, f, color);
   ctx.restore();
 }
@@ -372,7 +372,7 @@ function bigButton(id: string, x: number, y: number, w: number, h: number, label
   if (o.disabled) ctx.globalAlpha = 0.45;
   const scale = h >= 24 && textWidth(label, 9) * 2 + 12 <= w ? 2 : 1;
   const tw = textWidth(label, 9) * scale;
-  bigText(label, x + (w - tw) / 2, y + (h - 9 * scale) / 2 - (scale === 1 ? 2 : 0), 9, scale, o.hot ? '#5c1e0c' : '#2c180c', 'rgba(0,0,0,0)');
+  bigText(label, x + (w - tw) / 2, y + (h - 9 * scale) / 2 - (scale === 1 ? 2 : 0), 9, scale, o.hot ? '#5c1e0c' : '#2c180c', null);
   ctx.globalAlpha = 1;
   if (!o.disabled) addHit(id, x, y, w, h, () => { playSfx('click'); fn(); });
 }

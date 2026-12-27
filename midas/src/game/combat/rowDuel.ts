@@ -360,12 +360,12 @@ function talkOf(slots: FoeSlot[], spent: RowDuel['spent']): Talk {
 // ───────── 화면 ─────────
 
 type RowView = (row: RowDuel, onDone: () => void) => { destroy: () => void };
-/** 물건 그림을 전투 화면의 작은 캔버스(10×10)에 그린다 */
+/** 물건 그림을 전투 화면의 작은 캔버스(16×16)에 그린다 */
 const itemIcon = (id: string, cv: HTMLCanvasElement) => {
   const g = cv.getContext('2d')!;
   g.imageSmoothingEnabled = false;
   g.clearRect(0, 0, cv.width, cv.height);
-  drawOn(g, () => drawItemIcon(id, 1, 1));
+  drawOn(g, () => drawItemIcon(id, 4, 4));
 };
 /** 주인공이 든 무기와 입은 방어구. 동료의 것은 세계에 물건으로 있지 않아 단계만 보인다 */
 const kitOf = (row: RowDuel, id: string): Kit => {

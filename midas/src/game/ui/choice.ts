@@ -13,10 +13,10 @@ import { CB } from '../combat/combat';
 import { BASE_H, BASE_W, ctx } from '../render/screen';
 import { nine, sprite } from './assets';
 import { endingOpen } from './endings';
-import { drawHearts } from './hearts';
+import { HEARTS_W, drawHearts } from './hearts';
 import { addHit } from './hits';
 import { stopObserve } from './observe';
-import { familyPortrait, portraitOf } from './portrait';
+import { familyPortrait, hasPortrait, portraitOf } from './portrait';
 import { DIM, GOLD, INK, clip, clipRect, lineH, text, textWidth, wrap } from './text';
 import { button, buttonWidth, linesHeight } from './widgets';
 import { playSfx } from './sfx';
@@ -230,15 +230,15 @@ function placeArtOverlay(art: StoryArt | undefined, bottom: number, left = PX) {
   image.hidden = false;
 }
 
-/** 대화창 판과 그 위에 선 초상화. 초상화가 없는 사람이면 false */
+/** 대화창 판과 그 위에 선 초상화. 초상화가 없는 사람이면 false. 그림을 읽는 중이면 빈 액자를 먼저 세워 선택지 자리를 지킨다 */
 function drawFrame(speaker?: Speaker): boolean {
   nine('panel', PX, D.PY, D.PW, D.PH);
   const sp = speaker && (typeof speaker !== 'string' || speaker === '철의 기사') ? portraitOf(speaker) : typeof speaker === 'string' ? familyPortrait(speaker) : null;
   const overlaid = placePortraitOverlay(!endingOpen() && sp instanceof HTMLImageElement ? sp : undefined);
-  if (!sp) return false;
+  if (!speaker || !hasPortrait(speaker)) return false;
   const top = D.PY - PORTRAIT_FRAME;
   nine('panel', PX, top, PORTRAIT_FRAME, PORTRAIT_FRAME);
-  if (!overlaid) ctx.drawImage(sp, PX + 4, top + 4, PORTRAIT_SIZE, PORTRAIT_SIZE);
+  if (sp && !overlaid) ctx.drawImage(sp, PX + 4, top + 4, PORTRAIT_SIZE, PORTRAIT_SIZE);
   return true;
 }
 /** 대화창 첫 줄의 이름. 이름을 아는 주민이면 옆에 인연 하트를 띄운다 (스타듀밸리 대화창처럼) */
@@ -248,7 +248,7 @@ function drawName(who?: Speaker) {
   text(name, TX, D.PY + 5, 11, GOLD);
   if (!who || typeof who === 'string' || who.isPlayer || !(who as Npc).met) return;
   const nx = TX + textWidth(name, 11) + 6;
-  if (nx + 40 <= TX + D.TW) drawHearts(nx, D.PY + 8, (who as Npc).bond || 0);
+  if (nx + HEARTS_W <= TX + D.TW) drawHearts(nx, D.PY + 8, (who as Npc).bond || 0);
 }
 
 // ───────── 상점 ─────────

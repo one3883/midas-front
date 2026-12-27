@@ -15,7 +15,7 @@ import { G } from './core/state';
 import { BASE_W, BASE_H, initScreen, resize } from './render/screen';
 import { createStage, preloadTown } from './render/stage';
 import { clockFrame, startClock } from './clock';
-import { loadUiAssets } from './ui/assets';
+import { dressUi, loadUiAssets } from './ui/assets';
 import { setupBackgroundMusic } from './ui/music';
 import { openingOpen, playOpening } from './ui/opening';
 import { worldMusicTrack } from './ui/worldMusic';
@@ -27,7 +27,7 @@ import { limbShopOpen } from './ui/limbShop';
 import { panel } from './ui/panels';
 import { fishingMinigameOpen, tickFishing } from './player/fishingMini';
 import { die } from './ui/endings';
-import { loadFonts } from './ui/text';
+import { dressFonts, loadFonts } from './ui/text';
 import { autoWalkTick, keyWalk, setupInput } from './ui/input';
 import { farmWorkTick } from './player/farming';
 import { gatherWorkTick } from './player/gathering';
@@ -40,7 +40,7 @@ import { attackCommand, move } from './player/actions';
 import { moveHint, render } from './render/render';
 import { movementView } from './units/npcAI';
 import { loadWorldAssets } from './render/world';
-import { loadMana } from './render/mana';
+import { loadMana, manaArt, manaOn } from './render/mana';
 import { sixleg, wandBandit } from './units/foes';
 import { testScript } from './combat/scriptTest';
 import { chapter2 } from './prologue/ch1';
@@ -71,6 +71,10 @@ playOpening(new Promise<void>((done) => { stageReady = done; }), (test) => {
 
 // 화면: 글꼴과 UI 그림을 불러온 뒤 매 프레임 그린다
 await Promise.all([loadFonts(), loadUiAssets(), loadWorldAssets(), loadMana()]);
+if (manaOn) {
+  dressUi(manaArt('ui'), manaArt('icons'));
+  dressFonts(manaArt('font'));
+}
 function update() {
   try {
     // 멈춤(G.paused)은 대화창·잡화점 진열대·전투·낚시 미니게임이 열렸을 때뿐이다. 모두 아닌데 멈춰 있으면(이벤트를 놓쳐 남은 경우) 푼다.

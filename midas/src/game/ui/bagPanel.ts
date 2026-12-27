@@ -303,7 +303,7 @@ export function drawBag(close: () => void, onTab?: (tab: GrimTab) => void) {
       else text((relic ? RELICS[relic]?.name : ITEM_NAMES[icon] ?? icon)?.slice(0, 1) ?? '', sx + 6, sy + 5, 9, INK); // 그림이 없는 물건은 첫 글자
       if (n !== 1) {
         const c = n > 999 ? '999+' : String(n);
-        text(c, sx + S - 1 - textWidth(c, 7), sy + S - 8, 7, INK, '#000000');
+        text(c, sx + S - 1 - textWidth(c, 7), sy + S - 10, 7, INK, '#000000');
       }
       ctx.globalAlpha = 1;
       if (picked === icon) {
@@ -326,7 +326,7 @@ export function drawBag(close: () => void, onTab?: (tab: GrimTab) => void) {
   for (let k = 0; k < HOTBAR_SLOTS; k++) {
     const sx = gx + k * (S + GAP);
     slot(k, sx, hy);
-    text(slotKey(k), sx + 2, hy + 1, 7, DIM);
+    text(slotKey(k), sx + 2, hy + 1, 7, INK, '#000000');
   }
 
   // 칸 밖 소지품: 단검·핵·끼우지 않은 유물·바꾼 머리카락·의수 (가방 칸을 쓰지 않는다). 오른쪽에 세 줄로 놓는다. 유물만 끌어서 아이템 줄에 끼운다
@@ -438,12 +438,12 @@ function drawRelicCard(id: string) {
   corners('White', px, py, ps, ps);
   const shown = !dialogOpen() && !endingOpen() && placePortraitOverlay('relic', relicArtImage(id), px + 3, py + 3, ps - 6, ps - 6, 6);
   if (!shown) {
-    // 그림이 없는 유물(또는 읽는 중): 8×8 아이콘을 여덟 배로
+    // 그림이 없는 유물(또는 읽는 중): 아이콘을 여섯 배로
     placePortraitOverlay('relic', null, 0, 0, 0, 0);
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    ctx.translate(px + (ps - 64) / 2, py + (ps - 64) / 2);
-    ctx.scale(8, 8);
+    ctx.translate(px + ps / 2 - 24, py + ps / 2 - 24);
+    ctx.scale(6, 6);
     drawItemIcon(id, 0, 0);
     ctx.restore();
   }
@@ -472,12 +472,12 @@ function drawCraftList(x: number, y: number, w: number, h: number, bx: number, b
     rows.slice(page * per, page * per + per).forEach((r, i) => {
       const ry = y + i * ROW;
       if (!r.ready) ctx.globalAlpha = r.known ? 0.6 : 0.4;
-      if (hasItemIcon(r.item)) drawItemIcon(r.item, x, ry + 2);
-      text(r.name, x + 12, ry + 1, 9, r.ready ? GOLD : INK);
+      if (hasItemIcon(r.item)) drawItemIcon(r.item, x + 4, ry + 5);
+      text(r.name, x + 20, ry, 9, r.ready ? GOLD : INK);
       const side = r.known ? (r.count > 0 ? `지금 ${r.count}개 만들 수 있다` : '') : r.learn[0];
-      if (side) text(clip(side, 7, w - 60 - textWidth(r.name, 9) - 18), x + 18 + textWidth(r.name, 9), ry + 3, 7, r.known ? DIM : INK);
+      if (side) text(clip(side, 7, w - 60 - textWidth(r.name, 9) - 26), x + 26 + textWidth(r.name, 9), ry + 1, 7, r.known ? DIM : INK);
       const tail = r.known ? r.lacks : r.learn.slice(1);
-      text(clip(r.parts.join(', ') + (tail.length ? ` · ${tail.join(', ')}` : ''), 7, w - 60), x + 12, ry + 10, 7, r.known && r.lacks.length ? '#ff9070' : DIM);
+      text(clip(r.parts.join(', ') + (tail.length ? ` · ${tail.join(', ')}` : ''), 7, w - 68), x + 20, ry + 11, 7, r.known && r.lacks.length ? '#ff9070' : DIM);
       ctx.globalAlpha = 1;
       if (r.known) {
         button(`bag-make-${r.id}`, x + w - 44, ry + 1, '만들기', () => {

@@ -15,7 +15,7 @@ import { corners, nine, sprite } from './assets';
 import { dialogOpen } from './choice';
 import { endingOpen } from './endings';
 import { type GrimTab, drawGrimTabs } from './grimTabs';
-import { drawHearts } from './hearts';
+import { HEARTS_W, drawHearts } from './hearts';
 import { addHit } from './hits';
 import { placePortraitOverlay, portraitOf } from './portrait';
 import { openRecord } from './recordPanel';
@@ -135,7 +135,7 @@ function drawCard(n: Npc, slot: string, cx: number, cy: number, cw: number, ch: 
   const tx = px + ps + 5;
   const tw = cx + cw - tx - 3;
   // 좁은 화면이라 인연 이름 옆에 버튼이 안 들어가면 이름 옆으로 올린다
-  const beside = tx + 43 + textWidth(bondLabel(n.bond), 7) + 4 + visitWidth() <= cx + cw - 3;
+  const beside = tx + HEARTS_W + 4 + textWidth(bondLabel(n.bond), 7) + 4 + visitWidth() <= cx + cw - 3;
   const nameW = beside ? tw : tw - visitWidth() - 3;
   text(clip(n.name, 9, nameW), tx, cy + 3, 9, GOLD);
   text(clip(n.job, 7, nameW), tx, cy + 14, 7, DIM);

@@ -1,6 +1,7 @@
-// 아이템 아이콘 (8×8) 한 곳에서 그린다. 핫바, 잡화점 진열대, 소지품 창이 같이 쓴다.
+// 아이템 아이콘을 한 곳에서 그린다. 핫바, 잡화점 진열대, 소지품 창이 같이 쓴다.
+// 새 그림(묶은 icons.png)은 16×16이고 표는 ui/manaUi.ts ICONS다. 새 물건을 더하면 그 표에도 한 줄 넣는다.
 //
-// 어디서 오나:
+// 아래는 묶음이 없을 때 쓰는 옛 8×8 그림이다. 어디서 오나:
 //   - 도구(괭이·낫·물뿌리개), 유물, 핵, 단검, 돈: assets.json sprites (Minifantasy UI·Crafting 시트)
 //   - 씨앗: Farm 작물 시트의 씨앗 봉투. 작물 줄마다 다 자란 아이콘에서 56px 왼쪽에 있다
 //   - 거둔 작물: Farm 작물 시트의 다 자란 아이콘 (harvestX)
@@ -10,7 +11,7 @@ import { CROP_IDS, CROPS } from '../map/crops';
 import { ctx } from '../render/screen';
 import { FISH_MAP } from '../village/fishing';
 import { SHEET, canvas, recolor } from '../render/world';
-import { lazyImage, sprite, type SpriteName } from './assets';
+import { icon16, lazyImage, sprite, uiDressed, type SpriteName } from './assets';
 import { hasPixelIcon, pixelIcon } from './pixelIcons';
 import { P } from '../player/player';
 import { TOOL_TIERS, isTierTool, toolTier } from '../rules/tools';
@@ -146,17 +147,22 @@ function tierDot(id: string, x: number, y: number) {
   if (!isTierTool(id)) return;
   const color = TOOL_TIERS[toolTier(P, id)].color;
   if (!color) return;
-  const X = Math.round(x) + 5;
-  const Y = Math.round(y) + 5;
+  const off = uiDressed() ? 8 : 5;
+  const X = Math.round(x) + off;
+  const Y = Math.round(y) + off;
   ctx.fillStyle = '#1a1410';
   ctx.fillRect(X, Y, 4, 4);
   ctx.fillStyle = color;
   ctx.fillRect(X + 1, Y + 1, 2, 2);
 }
 
-/** 아이템 아이콘을 (x, y)에 8×8로 그린다. 그림이 없으면 아무것도 그리지 않는다 */
+/** 아이템 아이콘을 8점 칸 (x, y)의 한가운데에 맞춰 16×16으로 그린다 (칸 밖으로 사방 4점 나간다). 그림이 없으면 아무것도 그리지 않는다 */
 export function drawItemIcon(id: string, x: number, y: number) {
   if (id === 'wateringCan' && P.endlessCan) id = 'endlessCan';
+  if (icon16(id, x, y)) {
+    tierDot(id, x, y);
+    return;
+  }
   if (SPRITE_OF[id]) {
     sprite(SPRITE_OF[id], x, y);
     tierDot(id, x, y);

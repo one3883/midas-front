@@ -12,11 +12,15 @@ import { W as MAP_W, H as MAP_H } from '../map/town';
 export let BASE_W = 320;
 export let BASE_H = 180;
 /**
- * 기준 1점을 게임 캔버스 몇 점으로 그리나. 보통 1이다.
- * 한 칸 16점 그림(setArtCell)을 '지도 작게'로 볼 때만 2가 된다. 이때 캔버스는 BASE_W×2, BASE_H×2이고
+ * 기준 1점을 게임 캔버스와 화면 표시 캔버스 몇 점으로 그리나 (denseFor). 보통 2다.
+ * 그림은 그대로 두고 글씨를 16점 글꼴로 또렷하게 찍으려고 촘촘하게 그린다. 이때 캔버스는 BASE_W×2, BASE_H×2이고
  * Phaser 카메라가 두 배로 비춘다(stage.ts begin). 그래서 그리기·누르기·화면 배치는 이 값을 몰라도 된다.
  */
 export let DENSITY = 1;
+/** 배율 s에서 쓸 촘촘함. 캔버스 한 점이 실제 화면의 정수 점이어야 하므로 s를 나누어떨어지게 하는 값만 쓴다 */
+export const denseFor = (s: number) => (s % 2 === 0 ? 2 : s % 3 === 0 ? 3 : 1);
+/** 화면 표시 캔버스의 좌표를 기준 점으로 맞춘다. 창 크기가 바뀌면 캔버스 설정이 비워지므로 매 장면 부른다 */
+export const resetView = (dx = 0, dy = 0) => ctx.setTransform(DENSITY, 0, 0, DENSITY, dx * DENSITY, dy * DENSITY);
 /** 꽉 채우기: 손가락으로 누르는 기기(휴대폰·태블릿) */
 const FILL = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 
@@ -142,9 +146,10 @@ export function resize(scale: Phaser.Scale.ScaleManager) {
   if (aw <= 0 || ah <= 0) return;
   const fit = layoutScreen(aw, ah, FILL, enlarged, artCell);
   const s = fit.s;
-  BASE_W = fit.w;
-  BASE_H = fit.h;
-  DENSITY = fit.density;
+  DENSITY = Math.max(fit.density, denseFor(s));
+  // 촘촘하게 그릴 때 크기가 홀수면 카메라가 반 점 어긋난다
+  BASE_W = DENSITY > 1 ? fit.w - (fit.w % 2) : fit.w;
+  BASE_H = DENSITY > 1 ? fit.h - (fit.h % 2) : fit.h;
   if (scale.width !== BASE_W * DENSITY || scale.height !== BASE_H * DENSITY) scale.resize(BASE_W * DENSITY, BASE_H * DENSITY);
   cam.zoom = fit.zoom;
   cam.cell = TILE * cam.zoom;

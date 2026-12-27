@@ -57,7 +57,7 @@ import { deedOf } from '../village/fieldDeeds';
 import { drawFestivalProps } from './festivalProps';
 import { actorGlow, actorTint, computeLight, cornerTint, drawLightMap, light, litBids, overheadTintOf, windowGlow } from './light';
 import { stage, type StandShadow } from './stage';
-import { BASE_H, BASE_W, cam, ctx } from './screen';
+import { BASE_H, BASE_W, cam, ctx, resetView } from './screen';
 import { type Anim, type BubbleContent, EMOTION_COORDS, ICONS, carriedImg, corpseImg, drawUnit, emotionFallbackImg, fishRippleImg, foeBubbleOf, foeSprite, livestockSprite, furnImg, groundItemImg, machineImg, npcBubbleOf, personSprite, playerMonsterSprite, playerSwimSprite, SIT_CUT, twistedCorpseImg } from './sprites';
 import { isSeated, playerSeat } from '../units/seats';
 import { dishCarriedBy, dishHeldBy, INN_MENU } from '../village/dishes';
@@ -370,12 +370,12 @@ export function render() {
   const { camX, camY } = cam;
 
   stage.begin();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  resetView();
   ctx.imageSmoothingEnabled = false; // 픽셀 그림이 흐려지지 않게
   ctx.globalAlpha = 1;
   ctx.clearRect(0, 0, BASE_W, BASE_H);
   clearHits(); // 누를 수 있는 곳은 매 화면 새로 등록한다
-  ctx.setTransform(1, 0, 0, 1, -cam.ox, -cam.oy); // 지도 그리기 시작: 칸 사이에 걸친 만큼 밀어 그린다
+  resetView(-cam.ox, -cam.oy); // 지도 그리기 시작: 칸 사이에 걸친 만큼 밀어 그린다
   const z = cam.zoom;
   // 화면 밖 한 칸까지 그린다 (큰 소품이 화면 가장자리에서 잘리지 않게)
   const each = (fn: (x: number, y: number, i: number, X: number, Y: number) => void) => {
@@ -1110,7 +1110,7 @@ export function render() {
     const d = drawnPos(sel, now);
     corners('White', Math.round((d.x - camX) * S), Math.round((d.y - camY) * S), S, S);
   }
-  ctx.setTransform(1, 0, 0, 1, 0, 0); // 지도 그리기 끝: 여기부터 화면에 붙는 것 (HUD, 창)
+  resetView(); // 지도 그리기 끝: 여기부터 화면에 붙는 것 (HUD, 창)
   if (look && !sleepRunning()) { // 바깥이면 빗줄기·눈송이·번개
     if (manaOn) drawFall(stage, G.weather, now, { camX, camY, cols, rows, S });
     else drawWeather(now);
