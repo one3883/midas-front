@@ -16692,6 +16692,7 @@ assert.deepEqual([2, 3, 4, 6, 8].map(denseFor), [2, 3, 2, 2, 2], '보통 창에�
   assert.equal(seer.job, '점술사', '맨 뒤에 만들어 다른 사람의 번호를 밀지 않는다');
   assert.ok(baseNpcs.every((n) => n === seer || n.id < seer.id));
   assert.ok(seer.outsider && seer.home.visitor && seer.gender === 'F');
+  assert.equal(seer.mat, '미래를 보는 눈');
   assert.equal(G.npcs.filter((n) => n.name === seer.name).length, 1, '이름이 겹치지 않는다');
   // 드나들 길이 있고, 장터를 거니는 사람은 그 자리에 서지 않는다
   assert.ok(TELLER_NOOK.every(([x, y]) => pass(x, y)) && pass(147, 120), '천막 앞에서 광장으로 나온다');
@@ -16740,6 +16741,13 @@ assert.deepEqual([2, 3, 4, 6, 8].map(denseFor), [2, 3, 2, 2, 2], '보통 창에�
   localStorage.setItem('midas-deungjan-v16', JSON.stringify(raw));
   loadGame();
   assert.equal(G.npcs.filter((n) => n.job === '점술사').length, 1, '옛 저장에는 채워 넣는다');
+  // 아무 재질이나 뽑던 옛 저장은 재질만 고치고, 다른 재질은 건드리지 않는다
+  for (const [old, now] of [['모래', '미래를 보는 눈'], ['금', '금']]) {
+    G.npcs.find((n) => n.job === '점술사')!.mat = old;
+    saveGame();
+    loadGame();
+    assert.equal(G.npcs.find((n) => n.job === '점술사')!.mat, now);
+  }
 }
 
 // 여관 말: 사기 → 타기 → 빨라진 걸음 → 물·건물 앞에서 내리기 → 새벽에 집으로 (village/horses.ts)

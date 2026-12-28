@@ -28,6 +28,7 @@
 | 맞을수록 단단해지는 쇠 | `beatenIron` |
 | 낫게 하는 물 | `healingWater` |
 | 기력 | `vigor` |
+| 미래를 보는 눈 | `futureEye` |
 
 ## 유물 그림 이름 (`art/relics/`)
 

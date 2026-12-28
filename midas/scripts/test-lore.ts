@@ -35,6 +35,8 @@ assert.ok(materialLines('뼈').some((l) => l.startsWith('[사회의 평가]')));
 const party = G.npcs.filter((n) => n.partyRole);
 assert.equal(party.length, 4);
 for (const n of party) assert.ok(materialLines(n.mat).length >= 6 && materialLines(n.mat)[1].startsWith('[대가·약점]'), n.name);
+const seer = G.npcs.find((n) => n.job === '점술사')!;
+assert.ok(materialLore(seer.mat)?.light && materialLines(seer.mat).length >= 6, '점술사의 재질도 자세한 글이 있다');
 
 // 유물: 주민이 지닐 수 있는 것은 모두 설명과 그림(또는 아이콘)이 있고, 소지품의 같은 유물과 이름·등급이 같다
 for (const name of ABROAD_RELICS) assert.ok(RELIC_LORE.some((r) => r.name === name), name);
