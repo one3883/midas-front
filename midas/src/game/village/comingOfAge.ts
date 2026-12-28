@@ -1,8 +1,8 @@
 // 반 친구의 스무 살: 각자 갈 길 (docs/classmate-paths.md, 2026-12-17 사용자 결정).
 //
 // 새해에 스무 살이 된 반 친구마다 한 번 갈 길을 정한다.
-//   1) 전쟁 재질 → 연방에 가서 2년 동안 2단계를 배운다. 서쪽 교역로로 떠났다가 240일 뒤 같은 길로 돌아와
-//      기사가 되고, 플레이어가 얻을 수 없는 유물을 들고 와서 주인공에게 먼저 말을 건다
+//   1) 전쟁 재질 → 무상 학교에서 철의 기사에게 무료로 2단계를 배워 기사가 된다 (knightSchool.ts, 2026-12-28 사용자 결정).
+//      철의 기사가 없으면 배울 길이 없어 2)·3)으로 간다. 연방 유학은 없앴고, 옛 저장에서 이미 떠난 사람만 예전대로 돌아온다
 //   2) 토석 재질 + 가난한 집 → 문턱을 넘으면 그날 밤 왼손을 돌로 굳혀 강꾼이 된다
 //   3) 그 밖 → 부모 직업을 잇는다 (연방 직위는 물려받지 못한다)
 // 반 친구는 직업이 바뀌어도 그림은 학생 그대로다(Npc.lookJob).
@@ -25,15 +25,13 @@ import { addBond } from '../units/relations';
 import { awareOf } from './awareness';
 import { addChronicle } from './chronicle';
 import { beginTransform } from './economy';
-import { WAR } from './judgment';
+import { isWarMat, joinSchool, teacherOf } from './knightSchool';
 import { addLifeEvent } from './lifeStories';
 import { emitWitnessedRumor } from './rumor';
 import { isPartyMember } from './questParty';
 
 /** 연방에서 2단계를 배우는 날 수 (한 해 120일 × 2년) */
 export const ABROAD_DAYS = 240;
-/** 새해 며칠 뒤 아침에 떠나는지 */
-const LEAVE_AFTER = 3;
 /** 떠나고 돌아오는 시각 (그날 몇 분째) */
 const LEAVE_AT = 8 * 60;
 /** 연방 직위라 물려받지 못하는 직업 (세계관 22번) */
@@ -48,7 +46,6 @@ const RIVER_DOOR: Partial<Record<string, number>> = { 하: 0.5, 중하: 0.25 };
  */
 export const ABROAD_RELICS = ['방벽 유리판', '약점 자', '천리 신발'] as const;
 
-const isWar = (mat: string | undefined) => !!mat && WAR.some(([m]) => m === mat);
 const outdoors = () => P.y < OUTDOOR_H && !indoor(P.x, P.y);
 
 /** 연방으로 떠나는 시각 (분) */
@@ -59,9 +56,12 @@ export function leaveMins(n: Npc): number | undefined {
 /** 이번에 갈 길을 정할 반 친구인가 */
 function due(k: Npc): boolean {
   return (
-    k !== G.students[0] && // 클라라: 프롤로그에서 오른팔이 되었다
+    (k !== G.students[0] || !!P.spectator) && // 클라라: 프롤로그에서 오른팔이 되었다. 관전에서는 남들처럼 산다
+    !(k.plannedClassmate && P.story === 'ch6') && // 샤를로트: 동료로 다니는 6장이 끝나면(새해) 정한다
     G.npcs.includes(k) && // 뒤틀렸거나 죽었거나 떠난 아이는 없다
     k.adultPath === undefined &&
+    !k.school && // 배우는 중이다. 다 배우면 기사가 된다
+    k.backDay === undefined &&
     k.job === '학생' &&
     k.age >= 20 &&
     !!k.mat &&
@@ -82,19 +82,17 @@ export function riverDoor(k: Npc): number {
 /** 이어받을 부모 (같은 집 어른 가운데 연방 직위가 아닌 사람). 없으면 undefined */
 export function heirParent(k: Npc, year: number): Npc | undefined {
   const parents = family(k.home)
-    .filter((m) => m !== k && m.job !== '학생' && m.job !== '아이' && !m.outsider && !isPartyMember(m) && !NO_INHERIT.has(m.job))
+    .filter((m) => m !== k && m.job !== '학생' && !m.outsider && !isPartyMember(m) && !NO_INHERIT.has(m.job))
     .sort((a, b) => a.id - b.id);
   if (!parents.length) return undefined;
   return parents[Math.floor(hash01(k.id, year, 41) * parents.length)];
 }
 
 /** 한 아이의 갈 길을 정한다. 강꾼은 집 안에 있을 때만 시작하므로 정하지 못하면 다음 정시에 다시 본다 (테스트도 부른다) */
-export function decideAdultPath(k: Npc, year: number, d: number) {
-  if (isWar(k.mat)) {
-    k.adultPath = year;
+export function decideAdultPath(k: Npc, year: number) {
+  if (isWarMat(k.mat) && teacherOf()) {
     k.lookJob = '학생';
-    k.backDay = d + LEAVE_AFTER + ABROAD_DAYS;
-    addLifeEvent(k, `스무 살이 되어 2단계를 배우러 연방 기관으로 떠난다.`, 'abroad');
+    joinSchool(k, 'war');
     return;
   }
   if (EARTH.includes(k.mat) && hash01(k.id, year, 53) < riverDoor(k)) {
@@ -124,7 +122,7 @@ export function comingOfAgeTurn(d: number, t: number) {
   // 1) 갈 길 정하기: 정시마다 본다. 새해 자정에 모두 스무 살이 되고, 옛 저장도 불러온 뒤 첫 정시에 정한다
   if (t % 60 === 0) {
     const year = calOf(d).year;
-    for (const k of G.students) if (due(k)) decideAdultPath(k, year, d);
+    for (const k of G.students) if (due(k)) decideAdultPath(k, year);
   }
   for (const k of G.students) {
     if (k.backDay === undefined) continue;

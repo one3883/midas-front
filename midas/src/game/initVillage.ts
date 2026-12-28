@@ -1,3 +1,4 @@
+import { addSamuelSword } from './village/familyDevotion';
 import './map/map';
 import './map/traces';
 import './map/furniture';
@@ -5,7 +6,7 @@ import { resetDynamicBuildings } from './map/map';
 import { resetDynamicFurniture } from './map/furniture';
 import { hourOf } from './core/time';
 import { initPlayer } from './player/player';
-import { crimeHook, deathHook, addFortuneTeller, addQuestParty, dress, initPeople } from './units/people';
+import { crimeHook, deathHook, addFortuneTeller, addLoner, addQuestParty, applyResidentMats, dressAll, initPeople } from './units/people';
 import { dropCorpse } from './map/corpses';
 import { onPlayerMurder } from './village/federation';
 import { G } from './core/state';
@@ -46,6 +47,8 @@ export function initVillage() {
   G.artisanMood = null;
   G.lastMoodDay = -99;
   G.craftedRelics = {};
+  G.wholePressure = {};
+  G.familyRelics = [];
   G.festival = null;
   G.restore = null;
   G.outing = null;
@@ -54,6 +57,7 @@ export function initVillage() {
   G.questBoard = null;
   G.questErrands = null;
   G.partyTrip = null;
+  G.knightTrip = null;
   G.partyCore = undefined;
   G.partyTale = undefined;
   G.eternal = null;
@@ -87,9 +91,12 @@ export function initVillage() {
   initLivestock();
   spawnWildlife(true);
   spawnLakeLife(true); // 서쪽 호수의 생물 (units/lakeLife.ts)
-  for (const n of G.npcs) dress(n);
+  dressAll();
   addFortuneTeller(); // 맨 뒤에: 다른 사람의 번호와 난수를 밀지 않는다
   addQuestParty(); // 토벌대 네 사람 (village/questParty.ts). 역시 난수를 밀지 않는다
+  addLoner(); // 라그나 (village/loner.ts)
+  applyResidentMats(); // 범인을 뽑은(initMysteryCase) 뒤에: 주민 재질표로 덮어쓴다
+  addSamuelSword(); // 번호도 난수도 쓰지 않는다
 
   // 모두 지금 시각의 일과와 목표·경로로 시작
   initNpcPlans(hourOf());

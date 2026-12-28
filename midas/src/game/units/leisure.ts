@@ -128,7 +128,7 @@ export function choosePastime(n: Npc, h: number, day: number, slot: string, free
   if (free.zone !== 'square') add({ key: 'square', label: evening ? '광장에 나가 오늘 소식을 듣는다' : '광장 우물가에서 볕을 쬐며 쉰다', zone: 'square', wander: 1 }, false, sum(evening ? 12 : 16, [tr(n, '사교성', 0.3)]));
 
   // ── 여관 모임 (드워프 포트리스식 선술집): 일 후 저녁·비 오는 날 모여 먹고 이야기한다 ──
-  if (n.home !== innH && n.job !== '아이' && n.job !== '현자' && free.zone !== 'inn') {
+  if (n.home !== innH && n.job !== '현자' && free.zone !== 'inn') {
     const reckless = isRecklessTavernGoer(n);
     const reserve = tavernCashReserve(day, home);
     const hasSurplus = home.money >= reserve + 4;
@@ -249,7 +249,7 @@ export function choosePastime(n: Npc, h: number, day: number, slot: string, free
       home.money -= 4;
       best.plan.to.money += 4;
     }
-    const receiver = family(best.plan.to).find((m) => m.job !== '아이') ?? family(best.plan.to)[0];
+    const receiver = family(best.plan.to)[0];
     if (receiver && n.life && receiver.life) {
       recordMutualAction(n, receiver, {
         aText: `${houseName(best.plan.to)} 집에 먹을 것을 직접 가져다주었다.`,

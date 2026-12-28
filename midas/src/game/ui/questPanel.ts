@@ -7,7 +7,7 @@ import { J } from '../core/korean';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import { render } from '../render/render';
-import { clearedToday, collectPay, dropQuest, partyOut, takeQuest, todaysPapers, turnInGoods, whyNot, type Quest } from '../village/questBoard';
+import { clearedToday, collectPay, dropQuest, partyOut, playerShare, takeQuest, todaysPapers, turnInGoods, whyNot, type Quest } from '../village/questBoard';
 import { goodsHeld } from '../village/questErrands';
 import { paintItem } from './itemIcons';
 import { log } from './log';
@@ -77,7 +77,7 @@ export function openQuestBoard() {
     const days = t ? t.until - dayOf() + 1 : q.days;
     const buttons = el('nav', '');
     if (q.goods) { if (!no) buttons.append(act('물건을 넘긴다', () => { const got = turnInGoods(q.id); if (got) log(`게시판에 ${J(q.foes, '을', '를')} 넘기고 ${got}닢을 받았다.`); }, 'coin')); }
-    else if (t?.won) buttons.append(act(`품삯 ${t.pay}닢을 받는다`, () => { const got = collectPay(); log(`게시판에서 의뢰 품삯 ${got}닢을 받았다.`); }, 'coin'));
+    else if (t?.won) buttons.append(act(`품삯 ${playerShare(t)}닢을 받는다`, () => { const got = collectPay(); log(`게시판에서 의뢰 품삯 ${got}닢을 받았다.`); }, 'coin'));
     else if (t) buttons.append(act('의뢰를 놓는다', dropQuest));
     else if (!no) buttons.append(act('맡는다', () => { if (takeQuest(q.id)) log(`${q.name} 의뢰를 맡았다.`); }));
     const back = act('덮는다', () => {});

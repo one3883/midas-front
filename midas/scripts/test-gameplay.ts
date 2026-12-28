@@ -189,6 +189,7 @@ import { objectiveJournal } from '../src/game/ui/objective';
 import { CROP_GOAL, CROP_GOAL_REWARD, noteHarvest } from '../src/game/prologue/cropGoal';
 import { FIRST_STEPS, stepFirstSteps } from '../src/game/prologue/firstSteps';
 import { saveGame, loadGame } from '../src/game/save';
+import { shownPlace } from '../src/game/rules/shownNames';
 import { isHome, mapPlaceLabel } from '../src/game/rules/wayfinding';
 import { family } from '../src/game/units/people';
 import { BREAK_DISTRESS, COPING_RELIEF, DISTRESS_QUIET, DRIFT_CEIL, DISTRESS_RISE, QUIET_RELIEF, breakdownOf, copingOf, copingReliefToday, dazedToday, distressDrift, withdrawnToday } from '../src/game/units/coping';
@@ -2326,7 +2327,7 @@ assert.ok(fishHouse, '낚시꾼의 집 건물이 존재해야 함');
 assert.equal(fishHouse.name, '낚시꾼의 집');
 const fisherFam = G.npcs.filter((n) => n.home === fishHouse);
 assert.equal(fisherFam.filter((n) => n.job === '낚시꾼').length, 2, '낚시꾼의 집에 낚시꾼 어른 2명이 새로 추가되어야 함');
-assert.equal(fisherFam.filter((n) => n.job === '아이').length, 1, '낚시꾼의 집에 아이 1명이 새로 추가되어야 함');
+assert.equal(fisherFam.length, 2, '게임에 아이는 없다: 낚시꾼의 집에는 어른 둘뿐이다');
 addItem(P.inv, RODS[0].id, 1);
 addItem(P.inv, 'bait', 2);
 payFisherHouse(RODS[0].price, '대나무 낚싯대 테스트 판매');
@@ -4501,7 +4502,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
 
   const journal = objectiveJournal();
   assert.equal(journal.main.title, '엠버리에서 살아가기');
-  assert.ok(journal.side.some((goal) => goal.title.includes('현자의 집')));
+  assert.ok(journal.side.some((goal) => goal.title.includes('내려온 마법사의 집')));
   assert.ok(journal.personal[0].includes('77닢') && journal.personal[0].includes('점토') && journal.personal[0].includes('수첩 1줄'));
   assert.equal(journal.news.length, 0, '아직 듣지 못한 연대기와 소문은 목표 장부에 나오지 않는다');
   assert.equal(JSON.stringify(journal).includes('기둥'), false, '[목표] 안내 문구에 기둥이라는 단어가 노출되지 않아야 함');
@@ -4688,7 +4689,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(G.introVisitorDone, true, 'introVisitorDone=true 저장 후 불러오기 시 유지되어야 함');
 }
 
-// 50. 등잔주 현자 살해 미스터리: 판마다 달라지는 범인 · 0~4단계 꼬리물기 수사 · [목표] 연동 · 비살상 자백 · 3가지 결말 · 구 세이브 호환
+// 50. 등잔주 마법사 살해 미스터리: 판마다 달라지는 범인 · 0~4단계 꼬리물기 수사 · [목표] 연동 · 비살상 자백 · 3가지 결말 · 구 세이브 호환
 {
   const closeAll = () => {
     for (let i = 0; i < 40 && dialogOpen(); i++) {
@@ -4727,10 +4728,10 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   // (3) 0단계 유입 -> 1단계 현장 감식 -> 2단계 대장간/창고 & 저녁 여관 알리바이 -> 3단계 동요 & 추궁 -> 4단계 결말
   P.gone = false;
   P.form = 'human';
-  assert.ok(!objectiveJournal().side.some((goal) => goal.id === 'mystery'), '발견하기 전에는 현자 사건을 표시하지 않는다');
+  assert.ok(!objectiveJournal().side.some((goal) => goal.id === 'mystery'), '발견하기 전에는 마법사 사건을 표시하지 않는다');
   stepMysteryProximity();
-  assert.equal(G.mystery!.nearNoticed, true, '현자의 빈집 근처에서 문단속 이상 징후가 떠야 함');
-  assert.ok(objectiveJournal().side.some((goal) => goal.id === 'mystery' && goal.next.includes('0단계')), '발견한 현자 사건은 서브 목표로 표시한다');
+  assert.equal(G.mystery!.nearNoticed, true, '빈집 근처에서 문단속 이상 징후가 떠야 함');
+  assert.ok(objectiveJournal().side.some((goal) => goal.id === 'mystery' && goal.next.includes('0단계')), '발견한 마법사 사건은 서브 목표로 표시한다');
   closeAll();
 
   // 문 앞 [말 걸기] -> 방 안 감식 (1단계 완료 -> 2단계)
@@ -5821,14 +5822,14 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   if (cap) assert.equal(cap.home, lodgeGuardH, '경비대장 식구는 경비 초소에 산다');
   const savedLord = lordH.money;
   lordH.money = 0; // 품삯 없이 방값만 빠지게 한다
-  const a = mkNpc('흙꾼', VISIT_H, 30), k = mkNpc('아이', VISIT_H, 9);
-  a.purse = LODGE_NIGHT * 2 - 1; // 이틀 밤은 못 버틴다
+  const a = mkNpc('흙꾼', VISIT_H, 30), k = mkNpc('농부', VISIT_H, 25);
+  a.purse = LODGE_NIGHT * 4 - 1; // 두 사람 몫. // 이틀 밤은 못 버틴다
   assert.ok(checkInMigrants([a, k]), '첫날 밤 방값이 있으면 방을 잡는다');
   assert.ok(a.lodger && k.lodger && a.lodgeGroup === k.lodgeGroup && !a.nomad);
   assert.equal(planOf(a, 22).zone, 'lodge', '밤에는 숙소 객실에서 잔다');
   assert.equal(planOf(a, 10).key, 'lodgerWork', '낮에는 품일을 찾는다');
   stepLodging();
-  assert.equal(a.purse, LODGE_NIGHT - 1, '아이 몫은 받지 않고 어른 방값만 낸다');
+  assert.equal(a.purse, LODGE_NIGHT * 2 - 1, '두 사람 방값을 함께 낸다');
   stepLodging();
   assert.ok(!a.lodger && !k.lodger && a.nomad && k.nomad, '방값이 모자라면 방을 빼고 떠돈다');
   G.npcs = G.npcs.filter((n) => n !== a && n !== k);
@@ -6345,7 +6346,7 @@ function awaitWaitForMoveReset() {
   assert.ok(G.rumorFeed.at(-1)?.t.includes(student.name));
   look(student.x, student.y);
   runJudgment(JDAY, 516);
-  assert.equal(last()?.t, `심판관이 머리카락을 자른다. “${student.mat}.” 현자가 될 빛은 아니다. 한숨이 흩어진다.`);
+  assert.equal(last()?.t, `심판관이 머리카락을 자른다. “${student.mat}.” 마법사가 될 빛은 아니다. 한숨이 흩어진다.`);
 
   const culprit = G.npcs.find((n) => n.id === G.mystery!.culpritId)!;
   culprit.key = 'noon';
@@ -10122,17 +10123,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.ok(kinN.alarm !== 'wary' && !tw.hunted, '식구는 알리지 않아야 함');
   undo();
 
-  // 아이는 가까운 건물로 숨는다
-  const child = G.npcs.find((n) => n.job === '아이');
-  if (child) {
-    tw = mkTw(false);
-    G.foes = [tw];
-    undo = setUp(child, 50);
-    senseTurn();
-    stepNpc(child, noon);
-    assert.ok(child.key === 'flee2' && child.plan?.zone === 'to', '아이는 건물로 숨으러 가야 함: ' + child.key);
-    undo();
-  }
+  assert.ok(!G.npcs.some((n) => n.job === '아이'), '집으로 숨던 아이는 이제 없다');
 
   // 사나운 뒤틀린 자는 이 갈래가 아니라 기존 비명·대피가 맡는다
   tw = mkTw(true);
@@ -14653,7 +14644,10 @@ console.log('TEST SUITE PASSED:', {
   const kids = G.students.slice();
   const clara = kids[0];
 
-  // 1) 판정: 클라라를 뺀 아이 하나만 전쟁 재질. 난수를 부르는 수는 예전 judge()와 같다
+  // 1) 판정: 주민 재질표(units/residentMats.ts)에서 전쟁 재질인 멜라니만 전쟁 재질. 난수를 부르는 수는 예전 judge()와 같다.
+  // 여기는 여러 번째 마을이라 이름이 실제 게임과 다르므로 한 아이에게 그 이름을 준다. 표에 없는 이름은 전처럼 뽑는다
+  assert.equal(warKid(), undefined, '표에 전쟁 재질인 아이가 없으면 아무도 아니다');
+  kids[1].name = '멜라니';
   const wk = warKid()!;
   assert.ok(wk && wk !== clara, '전쟁 재질 아이는 클라라가 아닌 반 친구 하나');
   seedEvents(77); const plain = judge(); const after1 = eventRandom();
@@ -14662,7 +14656,7 @@ console.log('TEST SUITE PASSED:', {
   assert.equal(after2, after1, '다른 아이 판정 뒤 난수 흐름이 같다');
   seedEvents(77); const war = judgeKid(wk); const after3 = eventRandom();
   assert.equal(war.kind, 'war');
-  assert.ok(WAR.some(([m]) => m === war.mat), '전쟁 재질은 불·강철·전기 가운데 하나');
+  assert.ok(WAR.some(([m]) => m === war.mat), '전쟁 재질은 불·강철·전기·폭약 가운데 하나');
   assert.equal(after3, after1, '전쟁 재질 아이도 난수를 똑같이 쓴다');
 
   // 2) 그림: lookJob이 있으면 직업이 바뀌어도 학생 옷 그대로
@@ -14699,22 +14693,24 @@ console.log('TEST SUITE PASSED:', {
   assert.ok(riverYear > 0 && stayYear > 0);
   poor.mat = '화강암'; poor.job = '학생'; poor.adultPath = undefined; poor.transforming = null;
   [poor.x, poor.y] = poor.home.floors[0];
-  decideAdultPath(poor, stayYear, dayOf());
+  decideAdultPath(poor, stayYear);
   assert.notEqual(poor.job, '강꾼', '문턱을 못 넘으면 부모 직업을 잇는다');
   assert.ok(!poor.transforming);
   poor.job = '학생'; poor.adultPath = undefined;
-  decideAdultPath(poor, riverYear, dayOf());
+  decideAdultPath(poor, riverYear);
   assert.ok(poor.transforming && !poor.transforming.fail && poor.transforming.isEarth, '돌손 몸 바꾸기를 시작한다 (실패 판정 없음)');
   finishTransform(poor);
   assert.equal(poor.job, '강꾼');
   assert.ok(poor.body.trans?.왼팔, '왼손이 돌로 굳었다');
   assert.equal(poor.lookJob, '학생', '강꾼이 되어도 그림은 학생');
 
-  // 5) 전쟁 재질: 새해 사흘 뒤 아침 떠나 240일 동안 마을에 없다가 기사가 되어 돌아와 주인공을 찾아온다
+  // 5) 전쟁 재질은 이제 무상 학교에서 배운다(scripts/test-knight-school.ts). 옛 저장에서 이미 유학이 정해진 사람은 예전대로 떠났다가 240일 뒤 기사가 되어 돌아와 주인공을 찾아온다
   wk.mat = war.mat; wk.job = '학생'; wk.adultPath = undefined; wk.backDay = undefined; wk.abroad = false; wk.greetedBack = false;
   const d0 = dayOf();
-  decideAdultPath(wk, year, d0);
-  assert.equal(wk.backDay, d0 + 3 + ABROAD_DAYS);
+  decideAdultPath(wk, year);
+  assert.ok(wk.school?.kind === 'war' && wk.backDay === undefined && wk.job === '학생', '새로 정하는 사람은 유학을 떠나지 않고 철의 기사에게 배운다');
+  delete wk.school;
+  Object.assign(wk, { adultPath: year, backDay: d0 + 3 + ABROAD_DAYS });
   assert.equal(abroadPlan(wk), null, '떠나는 날 아침 전에는 일과 그대로');
   G.mins = leaveMins(wk)!;
   assert.equal(abroadPlan(wk)?.key, 'abroad', '떠나는 날 아침 서쪽 교역로로 걷는다');
@@ -16064,7 +16060,7 @@ console.log('TEST SUITE PASSED:', {
   const folk = (o: Partial<Parameters<typeof lookOf>[0]>) => { const l = lookOf({ id: 3, job: '농부', ...o }); return 'folk' in l ? l.folk : null; };
   assert.equal(folk({ job: '영주' }), 'king');
   assert.equal(folk({ job: '영주', gender: 'F' }), 'queen');
-  assert.equal(folk({ job: '아이', gender: 'F' }), 'girl');
+  assert.equal(folk({ age: 20, gender: 'F' }), null, '아이 그림은 쓰지 않는다');
   assert.match(folk({ age: 400, gender: 'M' }) ?? '', /^oldMan/, '옛 세대는 늙은 몸이다');
   assert.equal(folk({ age: 200 }), null, '멈춘 몸은 오래 살아도 젊다');
   assert.equal(folk({ role: 'clara', age: 400 }), null, '클라라는 늘 농부 그림이다');
@@ -16435,7 +16431,7 @@ assert.deepEqual([2, 3, 4, 6, 8].map(denseFor), [2, 3, 2, 2, 2], '보통 창에�
         watch.openRoom(f.cell);
         assert.deepEqual(watch.watchFloors().filter((o) => o.on).map((o) => o.label), [f.label], `${b.name} ${f.label}로 옮긴다`);
       }
-      assert.equal(watch.watchTitle(), b.name);
+      assert.equal(watch.watchTitle(), shownPlace(b.name));
       assert.deepEqual(watch.viewSpot(), [...b.door], '방 안을 보면 지도에는 그 집 문이 찍힌다');
       watch.leaveClose();
       assert.ok(!watch.lookingClose() && roomSight(...b.door).bid === -1, '물러나면 바깥이고, 문 칸은 아직 바깥이다');
@@ -16628,7 +16624,7 @@ assert.deepEqual([2, 3, 4, 6, 8].map(denseFor), [2, 3, 2, 2, 2], '보통 창에�
   G.students = G.students.filter((n) => n !== kid);
   removeNpc(kid);
   const plain = mkNpc('농부', VISIT_H, 30, { lodger: true, lodgeGroup: 9, purse: 3 });
-  const child = mkNpc('아이', VISIT_H, 9, { lodger: true, lodgeGroup: 9 });
+  const child = mkNpc('떠돌이', VISIT_H, 20, { lodger: true, lodgeGroup: 9 });
   while (migrantTrade(plain) === trade.job) plain.id = G.nextId++;
   stepSuccession();
   assert.equal(plain.job, '농부', '기술이 없는 이주민은 잇지 못한다');
@@ -16687,7 +16683,7 @@ assert.deepEqual([2, 3, 4, 6, 8].map(denseFor), [2, 3, 2, 2, 2], '보통 창에�
   const { LODGE_GUEST_JOBS, LODGE_NIGHT } = await import('../src/game/rules/lodging');
   initVillage();
   P.story = 'free';
-  const baseNpcs = G.npcs.filter((n) => !n.partyRole);
+  const baseNpcs = G.npcs.filter((n) => !n.partyRole && !n.loner);
   const seer = baseNpcs.at(-1)!;
   assert.equal(seer.job, '점술사', '맨 뒤에 만들어 다른 사람의 번호를 밀지 않는다');
   assert.ok(baseNpcs.every((n) => n === seer || n.id < seer.id));
@@ -16742,7 +16738,7 @@ assert.deepEqual([2, 3, 4, 6, 8].map(denseFor), [2, 3, 2, 2, 2], '보통 창에�
   loadGame();
   assert.equal(G.npcs.filter((n) => n.job === '점술사').length, 1, '옛 저장에는 채워 넣는다');
   // 아무 재질이나 뽑던 옛 저장은 재질만 고치고, 다른 재질은 건드리지 않는다
-  for (const [old, now] of [['모래', '미래가 보이는 수정'], ['미래를 보는 눈', '미래가 보이는 수정'], ['기력', '기력을 품는 밀랍'], ['금', '금']]) {
+  for (const [old, now] of [['모래', '미래가 보이는 수정'], ['미래를 보는 눈', '미래가 보이는 수정'], ['기력', '잔재주를 부리는 가루'], ['기력을 품는 밀랍', '잔재주를 부리는 가루'], ['금', '금']]) {
     G.npcs.find((n) => n.job === '점술사')!.mat = old;
     saveGame();
     loadGame();

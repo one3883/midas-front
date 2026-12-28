@@ -35,7 +35,7 @@ export interface Crop {
   /** 다 자라면 거두지 않고 타고 올라 하늘섬으로 간다 (player/skyIsland.ts) */
   sky?: boolean;
   /**
-   * 씨앗창고 현자가 버린 실패작 씨앗. 가게에서 팔지 않고, NPC 농가가 심지 않으며, 취향·축제 목록에 넣지 않는다.
+   * 씨앗창고 마법사가 버린 실패작 씨앗. 가게에서 팔지 않고, NPC 농가가 심지 않으며, 취향·축제 목록에 넣지 않는다.
    * merge: 다 익은 2×2가 자정에 큰 하나로 합쳐진다 (mergeRipePlants)
    */
   special?: 'merge';

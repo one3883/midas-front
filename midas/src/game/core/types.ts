@@ -95,6 +95,19 @@ export interface PartyTrip {
   foeState?: Record<number, { hp: number; at: number; slowHeal?: true }>;
 }
 
+/** 철의 기사와 계약한 사람들이 돌린 판의 결과 (village/knightTrip.ts). after 0 = 숨이 끊어졌다 */
+export interface KnightFight { seed: number; won: boolean; rounds: number; crew: { id: number; from: number; after: number; /** 쥔 유물이 쓴 힘 */ relic?: number }[] }
+/** 철의 기사와 계약한 사람들의 오늘 의뢰. crew의 첫째가 철의 기사이고 spots는 그 순서로 서는 칸이다. arrive·back = 닿는 때와 돌아서는 때 (그날 몇 분째) */
+export interface KnightTrip {
+  day: number; id: string; pay: number; crew: number[]; spots: Pos[]; arrive: number; back: number;
+  /** 돌아오는 때 (그날 몇 분째). 없으면 자정 (철의 기사) */
+  home?: number;
+  /** crew와 같은 순서의 집 번호. 죽은 사람 몫이 갈 곳 */
+  homes?: number[];
+  fight?: KnightFight;
+  result?: 'won' | 'lost' | 'empty';
+}
+
 /** 토벌대가 물러날 때 본 마지막 싸움. 말을 고를 때만 읽는다. */
 export interface PartyTale {
   day: number;
@@ -131,6 +144,40 @@ export interface CraftedRelic {
   mat: string;
   /** 이 유물에 이르기까지의 마을 연대기 사슬 (village/chronicle.ts) */
   history?: string[];
+}
+
+export interface WholePressure {
+  personId: number;
+  pressers: number[];
+  since?: number;
+  hunger?: number;
+  refused?: true;
+}
+
+export interface FamilyRelic {
+  /** 바뀐 사람의 번호가 유물의 고유 번호다 */
+  origin: { id: number; name: string; day: number };
+  homeId: number;
+  grade: '영웅';
+  form: 'sword' | 'shield' | 'bow';
+  habit: 'cautious' | 'ambitious' | 'loyal' | 'unloyal' | 'kind' | 'sociable';
+  relation?: { kind: 'love' | 'grudge' | 'gratitude'; targets: number[] };
+  /** 사지로 몰아넣은 상대. 관계 버릇과 별도로 굳힌다 */
+  grudges: number[];
+  grievance: 'family' | 'contract' | 'blocked' | 'familyAndContract';
+  silentKin: number[];
+  protectedKin: number[];
+  causeId?: number;
+  /** 지금까지 쓴 힘 (combat/familyArms.ts). 다 쓰면 잠든다 */
+  used?: number;
+  asleep?: true;
+  /** 쥐려다 손을 다친 사람 */
+  burned?: number[];
+  state:
+    | { kind: 'body'; x: number; y: number; look: Corpse['look'] }
+    | { kind: 'home'; makerId: number }
+    | { kind: 'held'; makerId: number; holderId: number }
+    | { kind: 'sold'; makerId: number; day: number; brokerId: number };
 }
 
 export interface RescueNpcSnapshot {
@@ -328,6 +375,10 @@ export interface Plan {
 
 // ───────── 심판 ─────────
 
+/** 철의 기사에게 배우는 사람의 기록 (village/knightSchool.ts). war = 기사 재질이라 무료, paid = 500닢, bond = 노예계약.
+ *  n = 들은 수업 수, since = 시작한 날, lastDay = 마지막으로 들은 날, done = 다 배웠다(계약만 남는다) */
+export interface Schooling { kind: 'war' | 'paid' | 'bond'; n: number; since: number; lastDay?: number; done?: true }
+
 export interface JudgeResult {
   mat: string;
   c: RGB;
@@ -468,7 +519,7 @@ export interface Npc {
   why?: string; // 그 일을 고른 이유 (예: '유대 82 → 이웃집에 들른다')
   otDay?: number; // 쉬는 시간에도 일한 날 (그날 품삯 +2)
   alarm?: 'foe' | 'tw' | 'corpse' | 'wary' | null; // 비상: 초소로 달려가는 중 (foe = 적이 왔다, tw = 뒤틀린 너를 봤다, corpse = 시체 발견, wary = 순한 위험을 봤다: units/npcAI.ts waryTurn)
-  alarmPos?: Pos; // alarm 'wary': 알린 위험을 마지막으로 본 자리
+  alarmPos?: Pos; // 초소에 알릴 위험을 마지막으로 본 자리
   alarmCorpse?: number; // 경비병에게 알리러 가는 시체 번호 (units/npcAI.ts)
   path: number[]; // 앞으로 밟을 칸 번호들
   wait: number;
@@ -485,6 +536,9 @@ export interface Npc {
   romanceDone?: boolean; // 플레이어와의 핵심 관계 장면 진행 여부
 
   // 직업별 정보
+  loner?: true; // 혼자 다니는 싸움꾼 라그나 (고정 인물, village/loner.ts)
+  ventureDay?: number; // 주인공과 외곽에 가기로 한 날 (village/classmateCompanion.ts)
+  ventureOut?: true; // 그날 주인공과 성 밖에 나섰다
   partyRole?: QuestPartyRole; // 여관 의뢰 게시판 토벌대 네 사람 (고정 인물, village/questParty.ts)
   shift?: 'dawn' | 'day' | 'night'; // 경비병은 day/night, 잡화점 식구는 셋 다
   item?: string;
@@ -498,6 +552,8 @@ export interface Npc {
   leaving?: boolean;
   leavingWest?: boolean;
   jailedUntil?: number;
+  /** 올리버가 알림을 받은 자리. 바로 못 가면 until까지 다시 해 본다 (units/npcAI.ts answerCall) */
+  rescueCall?: { x: number; y: number; until: number };
   scaredUntil?: number;
   threat?: ThreatMemory; // 알아챈 위험 (units/perception.ts). 1단계는 기억만 하고 행동은 바꾸지 않는다
   trauma?: number; // 누적 트라우마·분노 (0~100, 높으면 여관 난동·우발 뒤틀림 연쇄 위험)
@@ -521,7 +577,7 @@ export interface Npc {
   carriedBy?: number; // 업혀 가는 중: 업은 주민 id (-1이면 주인공). 의원까지 데려간다 (village/downedHelp.ts)
   rescueId?: number; // 쓰러진 이 사람을 업어 의원까지 데려가는 중 (village/downedHelp.ts, units/npcAI.ts rescueDuty). 토벌대는 한 방을 쏜 폭발을 이것으로 든다 (village/questCarry.ts)
   quirkKnown?: boolean; // 주인공이 겉과 속이 다른 걸 알게 됐다 (인물 기록에 보인다)
-  transforming?: { until: number; fail: boolean; isEarth: boolean } | null;
+  transforming?: { until: number; fail: boolean; isEarth: boolean; wholeBody?: { pressers: number[]; teacherId?: number } } | null;
   res?: JudgeResult;
   fetch?: boolean;
   arrest?: boolean;
@@ -544,6 +600,7 @@ export interface Npc {
   companionOff?: number; // 6장 동료에게 '오늘은 집에 가 있어'라고 한 날
   lookJob?: string; // 그림(초상화·걷는 모습)만 이 직업으로 그린다. 반 친구는 직업이 바뀌어도 '학생' (village/comingOfAge.ts)
   adultPath?: number; // 스무 살 갈 길을 정한 해 (village/comingOfAge.ts). 있으면 다시 정하지 않는다
+  school?: Schooling; // 철의 기사에게 2단계를 배우거나 노예계약에 매여 있다 (village/knightSchool.ts)
   backDay?: number; // 연방에서 2단계를 배우고 마을로 돌아올 날 (village/comingOfAge.ts)
   mateDay?: number; // 본편: 주인공과 함께 다니기로 한 날 (village/classmateCompanion.ts). 그날 저녁 8시까지 뒤를 따른다
   wagon?: true; // 광장에 짐수레를 세워 둔 무역주 상인 (village/wagon.ts). 옛 저장에는 없다
@@ -613,6 +670,8 @@ export interface Player {
   stage: number; // 변환 단계 (1, 2)
   skill: number; // 수련도 0~10
   form: 'human' | 'twisted';
+  /** 뒤틀린 몸으로 경비의 눈에 잡혀 있고 올리버가 이미 왔다 (units/npcAI.ts guardSighting) */
+  captainRescue?: 'answered';
   pilgrim: boolean;
   nameless: boolean;
   gone: boolean; // 이야기가 끝났다 (세계는 계속 돈다)
@@ -667,6 +726,7 @@ export interface Player {
   chaseTurn?: number; // 4장 추격이 시작된 뒤 흐른 세계 턴 (골목 풍경 순서)
   notes?: string[]; // 수첩 '변환' 쪽: 3장 수업에서 배운 것 (prologue/ch3.ts)
   tags?: string[]; // 3장 방과 후에 고른 태그: '이론숙지'(변환 실수 ↓), '전투감각'(이니셔티브·명중 ↑)
+  school?: { n: number; lastDay?: number }; // 철의 기사에게 돈을 내고 2단계를 배우는 중: 들은 수업 수와 마지막 날 (village/knightSchool.ts)
   partnerId?: number; // 플레이어의 연인 NPC id
   romanceStage?: RomanceStage;
   workDay?: number;
@@ -714,6 +774,8 @@ export type Person = Npc | Player;
 // ───────── 적 ─────────
 
 export interface Foe {
+  /** 경비의 눈에 잡혀 있고 올리버가 이미 왔다. 모두 놓치면 지운다 (units/npcAI.ts guardSighting) */
+  captainRescue?: 'answered';
   /** 이 돌문 안을 지키는 적 (map/southwestPlan.ts StoneGate.id). 살아 있으면 안에서 문이 열리지 않는다 */
   gate?: string;
   // tw = 뒤틀린 자, sixleg = 여섯다리 짐승(무리, 경계), wandbandit = 번개 지팡이 도적(원거리)
@@ -1110,7 +1172,7 @@ export interface MysteryState {
   stage3At?: number;
   agitated: boolean;
   evidenceName?: string;
-  /** 현자 사건 누명 소문을 주인공이 거슬러 올라 찾아낸 퍼뜨린 사람 (village/rumorTruth.ts). 진행 단계는 바꾸지 않는다 */
+  /** 마법사 사건 누명 소문을 주인공이 거슬러 올라 찾아낸 퍼뜨린 사람 (village/rumorTruth.ts). 진행 단계는 바꾸지 않는다 */
   slanderSourceId?: number;
   foreignPlotClue: boolean;
   confessedInCombat?: boolean;

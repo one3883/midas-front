@@ -26,7 +26,7 @@ export interface Story {
 export const STORY_TITLES: Record<StoryKind, string> = {
   grudge: '{a:과/와} {b} 사이의 원한',
   hardship: '{house} 집이 기운 일',
-  mystery: '현자가 죽은 밤',
+  mystery: '마법사가 죽은 밤',
   other: '{a}의 일',
 };
 export const STORY_ENDED = '(지난 일)';

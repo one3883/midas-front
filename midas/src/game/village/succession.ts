@@ -53,7 +53,7 @@ export function migrantTrade(n: Npc): string | undefined {
 }
 
 const free = (n: Npc) => !n.outsider && !n.fugitive && !n.leaving && !n.follow && !isPartyMember(n) && n !== G.captain && n.backDay === undefined && !BOUND.has(n.job) && !TRADE_JOBS.has(n.job);
-const adult = (n: Npc) => n.job !== '아이' && n.job !== '학생' && n.age >= 20;
+const adult = (n: Npc) => n.job !== '학생' && n.age >= 20;
 const migrant = (n: Npc) => (!!n.lodger && n.lodgeGroup !== undefined) || !!n.nomad;
 
 /** 지금 이 일을 물려받을 사람. 없으면 undefined */

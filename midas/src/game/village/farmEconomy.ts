@@ -21,6 +21,7 @@ import { closeSupper } from './supper';
 import { consumeEdibleGoodsForDinner, edibleGoodsMealsOf, formatGoodsStock, GOODS } from './goods';
 import { defaultLockOf } from './storage';
 import { noteDeed } from './fieldDeeds';
+import { boundNow } from './knightSchool';
 
 export const PLOT_SIZE = 24;
 export const LABOR_RATE = 1; // 완료한 밭일 1칸당 품삯(닢)
@@ -112,7 +113,7 @@ export function addNpcLog(n: Npc, msg: string) {
 
 function houseLabel(h: Building): string {
   const f = family(h);
-  const a = f.find((n) => n.job !== '아이') || f[0];
+  const a = f[0];
   return a ? `${a.name}네` : h.lastName || '그';
 }
 
@@ -166,12 +167,12 @@ function fieldDirectionLabel(h: Building): string {
   return '마을 밭';
 }
 
-/** 가구가 하루에 필요한 식량 끼니 수 (어른·학생 2, 아이 1, 동거 중인 주인공 1) */
+/** 가구가 하루에 필요한 식량 끼니 수 (한 사람에 2, 동거 중인 주인공 1) */
 export function dailyMealsOf(h: Building): number {
   const fam = family(h);
   if (!fam.length) return 0;
   const withP = h === P.home && !P.gone && !P.nameless && !P.fugitive ? 1 : 0;
-  return fam.reduce((s, n) => s + (n.job === '아이' ? 1 : 2), 0) + withP;
+  return fam.length * 2 + withP;
 }
 
 /** 창고 맵(pantry/forSale/seeds)에 들어 있는 총 작물 끼니 수 */
@@ -445,7 +446,7 @@ export function inSeasonSeedCount(h: Building, season: Season): number {
 /** 일할 수 있는 건강한 주민인지 */
 export function canWorkNpc(n: Npc): boolean {
   if (!G.npcs.includes(n) || n.outsider || n.home.visitor) return false;
-  if (n.job === '아이' || n.job === '학생' || n.job === '현자' || n.job === '경비대장') return false;
+  if (n.job === '학생' || n.job === '현자' || n.job === '경비대장') return false;
   if (n.jailedUntil && G.mins < n.jailedUntil) return false;
   if (n.injuredUntil !== undefined && G.mins < n.injuredUntil) return false;
   if (n.transforming || n.fugitive || n.leavingWest || n.leaving) return false;
@@ -842,6 +843,7 @@ export function isFreeForLabor(n: Npc, hour: number, day: number): boolean {
   if (n.carry || activeLaborJobOf(n)) return false;
   if (hour < 5 || hour >= 18.5) return false;
   if (n.job === '농부') return false; // 농부는 자기 집 밭일을 먼저 본다
+  if (boundNow(n, hour)) return false; // 무상 학교 수업이나 철의 기사의 의뢰에 매인 때
   // 점심 시간대에 자기 집이 당장 굶고 장터에 살 곡식이 있으면 먼저 장을 보게 둔다
   if (hour >= 11 && hour < 14 && pantryMealsOf(n.home) < dailyMealsOf(n.home) && marketOffersFor(n.home).some((o) => o.price <= n.home.money)) {
     return false;

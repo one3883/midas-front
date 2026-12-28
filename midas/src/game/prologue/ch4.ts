@@ -25,7 +25,7 @@ import { P, PROLOGUE_NAME } from '../player/player';
 import { choose, say } from '../ui/choice';
 import { log } from '../ui/log';
 import { canSee } from '../units/awareness';
-import { FEMALE_NAMES, family, removeNpc, settleGender, syncFighterBody, usedNames, who } from '../units/people';
+import { FEMALE_NAMES, KNIGHT_MAT, family, removeNpc, settleGender, syncFighterBody, usedNames, who } from '../units/people';
 import { addBond } from '../units/relations';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { plan } from '../units/schedule';
@@ -49,23 +49,25 @@ export { FRIEND_NAME };
 export const knightOf = (): Npc | undefined => G.npcs.find((n) => n.job === '교사');
 const knightHome = () => houses[3];
 
-/** 아버지: 남자 식구 가운데 가장 나이 든 어른 (setupPrologue가 한 사람을 옛 세대로 정해 둔다) */
+/** 아버지: 남자 식구 가운데 가장 나이 든 어른 (setupPrologue가 부모를 옛 세대로 정해 둔다) */
 export function fatherOf(): Npc | undefined {
   return family(P.home)
-    .filter((n) => n.job !== '아이')
     .sort((a, b) => Number(b.gender === 'M') - Number(a.gender === 'M') || b.age - a.age || a.id - b.id)[0];
 }
 
 /** 연방이 서기 전(미다스 52년 전)에 이미 예순 살이던 옛 세대. 지금은 미다스 412년이다 */
-const FATHER_AGE = 424;
-/** 미카의 아버지는 옛 세대라 늙은 몸이다 (CLAUDE.md 핵심 규칙 63). 초상화·전투 그림은 나이를 보고 노인 것을 쓴다 */
-function setupFather() {
+const ELDER_AGE = 424;
+/** 미카의 부모는 둘 다 옛 세대라 늙은 몸이다 (CLAUDE.md 핵심 규칙 63·67). 초상화·전투 그림은 나이를 보고 노인 것을 쓴다 */
+function setupParents() {
   const fa = fatherOf();
-  if (!fa) return;
-  // 식구의 성별은 무작위라 둘 다 여자일 수 있다. 그러면 한 사람을 아버지로 바꾼다
-  settleGender(fa, 'M');
-  fa.age = FATHER_AGE;
-  fa.hair = [170, 166, 160]; // units/people.ts dress의 옛 세대 흰머리
+  const ma = family(P.home).find((n) => n !== fa);
+  // 식구의 성별은 무작위라 둘 다 같은 성별일 수 있다. 한 사람은 아버지, 한 사람은 어머니로 정한다
+  for (const [n, gender] of [[fa, 'M'], [ma, 'F']] as const) {
+    if (!n) continue;
+    settleGender(n, gender);
+    n.age = ELDER_AGE;
+    n.hair = [170, 166, 160]; // units/people.ts dress의 옛 세대 흰머리
+  }
 }
 
 /** {친구}의 심판 결과: 하늘빛이 번지지만 심판관은 흔한 "점토"로 적는다 */
@@ -91,12 +93,14 @@ export function setupPrologue() {
   P.name = PROLOGUE_NAME;
   P.gender = 'M';
   P.story = 'ch4';
-  setupFather();
+  setupParents();
   const k = knightOf();
   if (k) {
+    // 사람 소개는 옛 이름으로 이미 지어져 있다
+    if (k.life) k.life.backstory = k.life.backstory.replaceAll(J(k.name, '은', '는'), J(IRON_KNIGHT, '은', '는')).replaceAll(k.name, IRON_KNIGHT);
     k.name = IRON_KNIGHT; // 마을 사람 이름 대신 늘 "철의 기사"
     k.gender = 'M';
-    k.mat = '쇠 (전직 기사)';
+    k.mat = KNIGHT_MAT;
     syncFighterBody(k);
     k.body['왼다리'].hp = 0; // 한쪽 다리가 없다
     k.met = true;

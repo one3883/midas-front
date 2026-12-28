@@ -18,6 +18,7 @@
 import { J } from '../core/korean';
 import { R, chance } from '../core/random';
 import { G } from '../core/state';
+import { isPrecious } from '../rules/materials';
 import { inDungeon } from './secretWall';
 import { dayOf, hourOf } from '../core/time';
 import type { Corpse, Foe, Npc } from '../core/types';
@@ -48,15 +49,12 @@ const ROT_DAYS = [1, 3, 8];
 
 let nextCorpseId = 1;
 
-/** 귀금속 재질인가 (연방이 금광인으로 등록해 거두는 재질) */
-const precious = (m?: string) => !!m && /금|은|백금|루비|보석|진주/.test(m) && !/심판관/.test(m);
-
 // ───────── 생기기 ─────────
 
 /** 식구 가운데 시신을 거둘 수 있는 어른 */
 const kin = (c: Corpse) =>
   c.home && !c.home.visitor
-    ? family(c.home).filter((n) => n.job !== '아이' && !n.outsider && !n.fugitive && (n.jailedUntil ?? 0) <= G.mins && lostParts(n.body).length < 2)
+    ? family(c.home).filter((n) => !n.outsider && !n.fugitive && (n.jailedUntil ?? 0) <= G.mins && lostParts(n.body).length < 2)
     : [];
 
 /**
@@ -77,7 +75,7 @@ function addCorpse(c: Omit<Corpse, 'id' | 'plan' | 'claimAt'>, twistedKinChance 
   nextCorpseId = Math.max(nextCorpseId, ...G.corpses.map((o) => o.id + 1));
   const full: Corpse = { ...c, id: nextCorpseId++, plan: 'none', claimAt: 0 };
   const hasKin = kin(full).length > 0;
-  if (full.kind === 'twisted' && precious(full.mat)) full.plan = 'collect'; // 걸어다니던 금광은 연방이 거둔다. 황무지에 있어도 찾아간다
+  if (full.kind === 'twisted' && isPrecious(full.mat)) full.plan = 'collect'; // 걸어다니던 금광은 연방이 거둔다. 황무지에 있어도 찾아간다
   else if (full.x < 8) full.plan = 'none'; // 황무지까지 시신을 찾으러 가는 사람은 없다
   else if (full.kind === 'twisted') full.plan = hasKin && chance(twistedKinChance) ? 'bury' : unclaimedPlan(full);
   else full.plan = hasKin ? 'bury' : 'burn';
@@ -364,7 +362,7 @@ export function buryCorpse(c: Corpse, by: Npc | null) {
     by.key = null;
     by.wait = 20;
     const witnessed = c.home === P.home || by.home === P.home || awareOf(...(c.dest ?? [by.x, by.y]), 'sight');
-    if (witnessed) log(`${J(who(by), '이', '가')} ${J(corpseName(c), '을', '를')} 현자의 흙에 묻었다. 분지 서쪽에 무덤이 하나 늘었다.`);
+    if (witnessed) log(`${J(who(by), '이', '가')} ${J(corpseName(c), '을', '를')} 마법사의 흙에 묻었다. 분지 서쪽에 무덤이 하나 늘었다.`);
     if (c.plan === 'guardBury') rumor(`경비병이 ${J(corpseName(c), '을', '를')} 갑옷째 무덤 터에 묻었대.`);
     else if (c.kind === 'twisted') rumor(`${c.name}네 식구가 그걸 묻어 줬대. 갑옷째로.`);
     else if (!witnessed) rumor(`${corpseName(c)}의 시신을 분지 서쪽에 묻었대.`);
@@ -515,8 +513,8 @@ export function buryCarriedCorpse(act: (n: number) => void): boolean {
   buryCorpse(c, null);
   log(
     c.kind === 'twisted'
-      ? `${J(corpseName(c), '을', '를')} 분지 서쪽 현자의 흙에 갑옷째 묻었다.`
-      : `${J(corpseName(c), '을', '를')} 분지 서쪽 현자의 흙에 묻었다.`,
+      ? `${J(corpseName(c), '을', '를')} 분지 서쪽 마법사의 흙에 갑옷째 묻었다.`
+      : `${J(corpseName(c), '을', '를')} 분지 서쪽 마법사의 흙에 묻었다.`,
   );
   for (const m of c.home ? family(c.home) : []) addBond(m, 15);
   if (c.home && family(c.home).length) rumorOf('playerBuried', { who: c.name }, P.fugitive ? ' 팔에 뭘 단 그 애였다나.' : '');

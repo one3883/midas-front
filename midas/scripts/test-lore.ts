@@ -7,20 +7,27 @@ import { seedEvents } from '../src/game/core/random';
 import type { Foe } from '../src/game/core/types';
 import { RELICS } from '../src/game/player/relics';
 import { materialLines, materialLore, materialPower } from '../src/game/rules/materials';
+import { heldFamilyRelic } from '../src/game/combat/familyArms';
 import { RELIC_LORE, relicLines, relicsOf } from '../src/game/rules/relicLore';
 import { hasItemIcon } from '../src/game/ui/itemIcons';
 import { closeRecord, openRecord, recordKey, recordOpen, recordTabs } from '../src/game/ui/recordPanel';
 import { MATS } from '../src/game/units/people';
+import { RESIDENT_MATS } from '../src/game/units/residentMats';
 import { ABROAD_RELICS } from '../src/game/village/comingOfAge';
 
 seedEvents(7);
 initVillage();
 const read = (f: string) => readFileSync(`data/lore/${f}.json`, 'utf8');
-const mats = JSON.parse(read('materials')) as Record<string, { art: string; kind: string; line: string; cost?: string; more?: string[][] }>;
+const mats = JSON.parse(read('materials')) as Record<string, { art: string; kind: string; line: string; cost?: string; more?: string[][]; borrowed?: boolean }>;
 
-// 글: 화면에 쓰지 않는 말이 없고, 그림 이름이 겹치지 않는다
+// 글: 화면에 쓰지 않는 말이 없다. 자리표시 [임시]도 남아 있지 않다
 for (const f of ['materials', 'relics']) assert.ok(!/변환|기둥|\[임시\]/.test(read(f)), f);
-assert.equal(new Set(Object.values(mats).map((m) => m.art)).size, Object.keys(mats).length);
+const tableMats = new Set(Object.values(RESIDENT_MATS).map((r) => r.mat));
+for (const mat of tableMats) if (mats[mat]?.borrowed) assert.ok(mats[mat].cost && mats[mat].more?.some(([head]) => head === '바꾸는 자리'), `${mat}: 약점과 바꾸는 자리를 적는다`);
+// 그림 이름은 겹치지 않는다. 빌린 것(borrowed)은 제 그림이 있는 재질의 것이어야 한다
+const own = Object.values(mats).filter((m) => !m.borrowed).map((m) => m.art);
+assert.equal(new Set(own).size, own.length);
+for (const [name, m] of Object.entries(mats)) assert.ok(own.includes(m.art), name);
 for (const m of Object.values(mats)) for (const row of m.more ?? []) assert.ok(row.length === 2 && row.every(Boolean));
 // 넣어 둔 그림은 모두 주인이 있다 (이름을 잘못 적으면 여기서 걸린다)
 const arts = new Set(Object.values(mats).map((m) => m.art));
@@ -46,7 +53,7 @@ for (const r of RELIC_LORE) {
   if (RELICS[r.id]) assert.deepEqual([r.name, r.grade], [RELICS[r.id].name, RELICS[r.id].grade]);
   assert.equal(relicLines(r).length, 3);
 }
-for (const n of G.npcs) if (n.item) assert.equal(relicsOf(n).length, 1, `${n.name}: ${n.item}`);
+for (const n of G.npcs) if (n.item) assert.equal(relicsOf(n).length, heldFamilyRelic(n) ? 2 : 1, `${n.name}: ${n.item}`); // 사무엘은 어머니의 검도 쥐고 있다
 const foe = (more: Partial<Foe>): Foe => ({ kind: 'dog', name: '들개', x: 0, y: 0, hp: 1, max: 1, armor: 0, dmg: 1, hit: 1, sleep: 0, aggr: true, sight: 5, desc: '', ...more });
 assert.deepEqual(recordTabs(foe({})).map((t) => t.id), ['info']);
 assert.deepEqual(recordTabs(foe({ kind: 'tw', mat: '뼈' })).map((t) => t.id), ['info', 'mat']);

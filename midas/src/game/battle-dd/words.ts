@@ -1,6 +1,8 @@
 // 기술·상태를 짧은 말로 풀어 쓴다. 전투 화면과 편성 화면이 함께 쓴다.
+import { HEIRLOOM } from './heirloom';
 import { isIdle, lightOf, type Cond, type GearFx } from './gear';
-import { LONG, type Buffs, type Fx, type Kind, type Skill, type Stat } from './roster';
+import { shockOf } from './elements';
+import { LONG, type Buffs, type Element, type Fx, type Kind, type Skill, type Stat } from './roster';
 
 /** 나중에 새로 넣는 임시 문장은 표시를 떼고 보여 준다 */
 export const T = (s: string) => s.replace(/\[임시\]\s*/g, '');
@@ -57,6 +59,8 @@ export function lightText(light: number): string {
     ['적을 덮칠 확률', 10 + l.foeSurprised, '%'], ['기습당할 확률', 10 + l.usSurprised, '%']];
   return out.filter(([, n]) => n).map(([k, n, u], i, all) => `${k} ${i < all.length - 2 ? '+' : ''}${n}${u}`).join(' · ');
 }
+/** 속성 기술의 설명 끝에 붙는 말 */
+const EL: Record<Exclude<Element, 'spark'>, string> = { fire: '불', cold: '냉기 (젖은 상대는 기절)', blast: '폭약 (젖은 상대에게는 터지지 않음)' };
 const ON = { mark: '표식', stun: '기절', blight: '중독' } as const;
 function fxText(f: Fx): string {
   const n = f.n ?? 0;
@@ -67,6 +71,9 @@ function fxText(f: Fx): string {
     case 'stun': return `기절 ${f.chance ?? 100}%`;
     case 'bleed': return `출혈 ${n}${last}${odds}`;
     case 'blight': return `중독 ${n}${last}`;
+    case 'burn': return `불붙음 ${n}${last}`;
+    case 'wet': return `젖음${last}`;
+    case 'drowsy': return `[임시] ${f.turns}차례 뒤 잠듦 (한 차례)`;
     case 'dread': return `불안 ${n}${last}`;
     case 'shove': return `${Math.abs(n)}칸 ${n > 0 ? '밀기' : '끌기'}${odds}`;
     case 'shuffle': return '자리 뒤섞기';
@@ -103,12 +110,13 @@ export function skillText(s: Skill): string[] {
   if (s.also) out.push(`${ON[s.also.on]}에 피해 +${s.also.dmg}%`);
   if (s.vsKind) out.push(`${KIND[s.vsKind.kind]}에 피해 +${s.vsKind.dmg}%`);
   if (s.pierce) out.push('방어 무시');
+  if (s.el) out.push(s.el === 'spark' ? `전기${shockOf(s) ? ` (젖은 상대에게 피해 +${shockOf(s)}%)` : ''}` : EL[s.el]);
   out.push(...s.fx.map(fxText));
   if (s.step) out.push(`${Math.abs(s.step)}칸 ${s.step < 0 ? '앞으로' : '뒤로'}`);
   if (s.all) out.push('한꺼번에');
   if (s.random) out.push('아무에게나');
   if (s.free) out.push('차례를 쓰지 않음');
-  if (s.limit) out.push(`한 싸움에 ${s.limit}번`);
+  if (s.limit) out.push(s.id === HEIRLOOM ? `[임시] 이 싸움을 시작할 때 남은 힘 ${s.limit}번` : `한 싸움에 ${s.limit}번`); // 유물의 힘은 다음 싸움에 다시 차지 않는다
   return out;
 }
 /** 쓰는 칸 → 닿는 칸 점 그림 */

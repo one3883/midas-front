@@ -116,7 +116,6 @@ function folkOf({ id, gender, job, age = 0, role }: Who): Look | null {
   const as = (folk: FolkName, v = (Math.abs(id) % FOLK[folk].n) + (FOLK[folk].from ?? 1)): Look => ({ folk, v });
   if (role) return null;
   if (job === '영주') return as(women ? 'queen' : 'king', 2);
-  if (job === '아이') return as(women ? 'girl' : 'boy');
   if (job === '무역주 상인') return as('merchantD'); // 고양이 탈과 꼬리를 단 사람
   if (job === '점술사') return as('mysticA', 1);
   if (age > 360 && job !== '현자') return as(women ? pick(['oldWomanA', 'oldWomanB', 'oldWomanC'] as const, id, 3) : pick(['oldManA', 'oldManB'] as const, id, 3)); // 옛 세대만 늙은 몸이다

@@ -30,6 +30,7 @@
 .dd-fig.corpse .dd-corpse { display: block; }
 .dd-fig.gone { opacity: 0; filter: brightness(0); pointer-events: none; }
 .dd-odds { position: absolute; top: -5%; left: 50%; translate: -50% 0; font-weight: 700; color: #ffb9ac; text-shadow: 0 0 .6cqh #000, 0 0 .6cqh #000; }
+.dd-el { position: absolute; top: 4%; left: 50%; translate: -50% 0; width: max-content; max-width: 16cqw; text-align: center; font: 700 1.7cqh sans-serif; color: #9fd4ff; text-shadow: 0 0 .5cqh #000, 0 0 .5cqh #000; pointer-events: none; }
 
 .dd-plate { position: absolute; top: 104%; left: 50%; width: 9cqw; translate: -50% 0; }
 .dd-hp { position: relative; height: 1.7cqh; background: #1d0d0b; border: 1px solid #000; }
@@ -43,7 +44,7 @@
 .dd-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: .2cqw; margin-top: .4cqh; font: 700 1.5cqh sans-serif; }
 .dd-tags span { padding: 0 .4cqw; background: #000a; border-radius: 2px; white-space: nowrap; }
 .dd-tags .bad { color: #ff8274; } .dd-tags .good { color: #ffe08a; } .dd-tags .stun { color: #ffe36b; } .dd-tags .bleed { color: #ff5b4d; }
-.dd-tags .blight { color: #a9d64a; } .dd-tags .mark { color: #ff9d3c; } .dd-tags .dim { color: #aaa; }
+.dd-tags .blight { color: #a9d64a; } .dd-tags .burn { color: #ff8a3c; } .dd-tags .wet { color: #7cc4ff; } .dd-tags .mark { color: #ff9d3c; } .dd-tags .dim { color: #aaa; }
 
 .dd-floats { position: absolute; left: 50%; top: 20%; z-index: 40; }
 .dd-float { position: absolute; translate: -50% 0; white-space: nowrap; font-weight: 700; font-size: 2.8cqh; text-shadow: 0 0 .5cqh #000, 0 0 .5cqh #000, 0 .2cqh 0 #000; animation: dd-float 1.5s forwards; }
@@ -57,10 +58,13 @@
 .cine .dd-bg { filter: brightness(.22) blur(3px); transform: scale(1.12); }
 .cine .dd-field { transform: scale(1.05); }
 .cine .dd-fig:not(.acting, .target) { filter: brightness(.28); }
-.cine .dd-plate, .cine .dd-odds { opacity: 0; }
+.cine .dd-plate, .cine .dd-odds, .cine .dd-el { opacity: 0; }
 .cine .dd-fig { transition: filter .15s, left .2s cubic-bezier(.2,.8,.3,1); }
 .cine .dd-fig.now::before, .cine .dd-fig.can::after { opacity: 0; }
 .dd-fig.acting, .dd-fig.target { z-index: 30 !important; }
+.dd-fig.flash { animation: dd-flash .45s ease-out; }
+.dd-fig.reflect { --flash-core: #fffacd; --flash-halo: #ffc870; }
+@keyframes dd-flash { 20% { filter: brightness(1.9) drop-shadow(0 0 1.6cqh var(--flash-core, #ff8f7a)) drop-shadow(0 0 3cqh var(--flash-halo, #ff5442)); } }
 .dd-fig.acting.pose .idle { opacity: 0; } .dd-fig.acting.pose .attack { opacity: 1; }
 /* 깨어난 팔일 때는 맞는 그림(평소 팔)을 쓰지 않는다 */
 .dd-fig.hurt:not(.awake, .pose) .idle:has(~ .hit) { opacity: 0; } .dd-fig.hurt:not(.awake, .pose) .hit { opacity: 1; }
@@ -142,10 +146,10 @@
 .dd-fig.hiding .dd-body { opacity: .45; }
 /* 짐승은 옆으로 길고 왼쪽을 본다. 큰 적은 두 칸에서 네 칸을 차지한다 */
 .dd-fig.beast .dd-body img { height: 35%; } .dd-fig.beast.size2 .dd-body img { height: 58%; } .dd-fig.beast.size3 .dd-body img { height: 78%; }
-.dd-fig.beast .dd-odds { top: 55%; } .dd-fig.beast .dd-floats { top: 45%; }
+.dd-fig.beast .dd-odds { top: 55%; } .dd-fig.beast .dd-el { top: 47%; } .dd-fig.beast .dd-floats { top: 45%; }
 .dd-fig.big { width: 20cqw; } .dd-fig.big .dd-body { inset: -14% 0 0; } .dd-fig.big .dd-plate { width: 16cqw; }
 .dd-fig.size3 { width: 31cqw; } .dd-fig.size4 { width: 42cqw; } .dd-fig.size4 .dd-body { inset: -20% 0 0; }
-.dd-fig.beast.big .dd-odds { top: 25%; } .dd-fig.beast.big .dd-floats { top: 15%; }
+.dd-fig.beast.big .dd-odds { top: 25%; } .dd-fig.beast.big .dd-el { top: 17%; } .dd-fig.beast.big .dd-floats { top: 15%; }
 .dd-fig.aimed .dd-plate::after { content: '찍힌 자리'; display: block; text-align: center; font: 700 1.6cqh sans-serif; color: #ff6656; }
 .dd-light { padding: .2cqh .7cqw; background: #000a; color: var(--gold); }
 

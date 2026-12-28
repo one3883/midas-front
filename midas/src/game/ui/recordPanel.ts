@@ -113,7 +113,7 @@ export function npcBodyLines(n: Npc): string[] {
   for (const [part] of PARTS) {
     const p = n.body[part];
     if (lost.includes(part) && part !== '머리' && part !== '몸통') hurt.push(`${part}(잃음)`);
-    else if (tr[part]) hurt.push(`${part}(${n.mat} 굳음 ${Math.max(0, p.hp)}/${p.max})`);
+    else if (tr[part]) hurt.push(`${part}(${plainMat(n.mat)} 굳음 ${Math.max(0, p.hp)}/${p.max})`);
     else if (p.hp < p.max) hurt.push(`${part}(${Math.max(0, p.hp)}/${p.max})`);
   }
   if (!hurt.length) return ['[몸 상태] 상처 없이 멀쩡하다.'];
@@ -304,7 +304,7 @@ function drawLore(who: Npc | Foe, x: number, y: number, W: number, H: number) {
   const items = loreItems(who);
   const sheets = items.flatMap((item) => {
     const all = item.lines.flatMap((l) => wrap(l, 9, tw));
-    return Array.from({ length: Math.ceil(all.length / per) }, (_, i) => ({ item, lines: all.slice(i * per, i * per + per) }));
+    return Array.from({ length: Math.max(1, Math.ceil(all.length / per)) }, (_, i) => ({ item, lines: all.slice(i * per, i * per + per) }));
   });
   page = Math.max(0, Math.min(page, sheets.length - 1));
   const sheet = sheets[page];

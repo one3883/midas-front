@@ -58,9 +58,9 @@ export const CHRONICLE_TEMPLATES: Record<string, readonly [named: string, heard?
   twist: ['{actor:이/가} 뒤틀렸다. {cause}'],
   scar: ['{actor:이/가} {part:을/를} 잃었다.'],
   relic: ['{actor:이/가} 전설 유물 [{relic}]{relicObj} 빚었다.'],
-  // 현자 살해 미스터리
-  mysteryCaught: ['{actor:이/가} 현자 살해 진범 {target:을/를} 밝혀 경비대에 넘겼다.'],
-  mysteryFled: ['현자 사건의 진범으로 몰리던 {actor:이/가} 잿빛 하류로 자취를 감췄다.'],
+  // 마법사 살해 미스터리
+  mysteryCaught: ['{actor:이/가} 마법사 살해 진범 {target:을/를} 밝혀 경비대에 넘겼다.'],
+  mysteryFled: ['마법사 사건의 진범으로 몰리던 {actor:이/가} 잿빛 하류로 자취를 감췄다.'],
   mysterySpy: ['{house} 사건의 진실 뒤편에서 이웃 주 밀정의 그림자가 드러났다.'],
 };
 

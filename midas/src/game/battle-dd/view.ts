@@ -12,6 +12,7 @@ import { HEROES, type Skill } from './roster';
 import { mountSetup } from './setup';
 import { playSfx, unlockSfx } from '../ui/sfx';
 import { castSound, hitSound, swingSound, voiceOf, wakesArm } from './sound';
+import { elementNote } from './elements';
 import { T, buffSign, dots, fallenWord, skillText } from './words';
 
 const el = (cls: string, html = '', tag = 'div') => {
@@ -74,7 +75,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     f.dataset.look = u.profile.key;
     f.style.setProperty('--tint', `${tintOf(u.profile)}deg`);
     f.innerHTML = `<div class="dd-body"><img class="idle" src="${idleUrl(u.profile, u.awake)}" alt=""><img class="attack" src="${attackUrl(u.profile)}" alt="">${hitUrl(u.profile) ? `<img class="hit" src="${hitUrl(u.profile)}" alt="">` : ''}</div>
-      <div class="dd-corpse"></div><div class="dd-odds"></div>
+      <div class="dd-corpse"></div><div class="dd-odds"></div><div class="dd-el"></div>
       <div class="dd-plate"><div class="dd-hp"><i></i><b></b></div><div class="dd-stress"></div><div class="dd-tags"></div></div><div class="dd-floats"></div>`;
     // 기술 그림을 미리 읽어 둔다. 처음 쓸 때 비지 않게
     for (const url of [...Object.values(skillUrls(u.profile)), idleUrl(u.profile, true), ...u.skills.flatMap((s) => sceneUrl(u.profile, s.id) ?? [])]) new Image().src = url;
@@ -138,9 +139,12 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     if (u.mind) list.push([u.mind.good ? 'good' : 'bad', T(u.mind.name)]);
     if (u.awake) list.push(['bad', '깨어난 팔']);
     if (u.door) list.push(['bad', '문턱']);
-    if (u.stunned) list.push(['stun', '기절']);
+    if (u.stunned) list.push(['stun', u.asleep ? '잠듦' : '기절']);
+    if (u.drowsy > 0) list.push(['stun', `졸음 ${u.drowsy}`]);
     if (sum('bleed')) list.push(['bleed', `출혈 ${sum('bleed')}`]);
     if (sum('blight')) list.push(['blight', `중독 ${sum('blight')}`]);
+    if (sum('burn')) list.push(['burn', `불붙음 ${sum('burn')}`]);
+    if (u.wet > 0) list.push(['wet', '젖음']);
     if (sum('dread')) list.push(['dim', '불안']);
     if (u.mark > 0) list.push(['mark', '표식']);
     if (u.guard) list.push(['good', '지켜짐']);
@@ -177,7 +181,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
       case 'turn': draw(e.snap); return wait(e.id.startsWith('foe') ? 450 : 120);
       case 'strike': return strike(e);
       case 'dot':
-        float(e.id, `${e.kind === 'bleed' ? '출혈' : '중독'} ${e.dmg}`, e.kind);
+        float(e.id, `${e.kind === 'bleed' ? '출혈' : e.kind === 'burn' ? '불붙음' : '중독'} ${e.dmg}`, e.kind);
         playSfx(e.kind === 'blight' ? 'poison' : 'hurt');
         draw(e.snap);
         return wait(700);
@@ -247,6 +251,8 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
       f.style.left = e.hostile ? `${50 + (left ? away : -away) * (11 + i * 11)}%` : `${54 + i * 11}%`;
     });
     await wait(260);
+    if (e.flash || (actor?.profile.flash && e.hostile)) me?.classList.add('flash');
+    if (e.flash) me?.classList.add('reflect');
     if (me && actor && stand(me, actor)) stage.classList.add('quake');
     const crit = e.hits.some((h) => h.crit);
     for (const h of e.hits) {
@@ -264,7 +270,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     if (e.hostile && crit) { playSfx('hit_heavy'); shout('치명타!', 'crit'); stage.classList.add('quake'); }
     await wait(crit ? 950 : 700);
     stage.classList.remove('cine', 'fight', 'care', 'quake');
-    me?.classList.remove('acting', 'pose');
+    me?.classList.remove('acting', 'pose', 'flash', 'reflect');
     hit.forEach((f) => f.classList.remove('target', 'hurt'));
     draw(e.snap);
     await wait(280);
@@ -297,6 +303,8 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
       f.classList.toggle('foe-can', t?.side === 'foe');
       const odds = !t || !u ? undefined : choice?.kind === 'skill' ? (choice.s.side === 'enemy' ? hitChance(u, t, choice.s) : undefined) : choice?.kind === 'offer' ? offerOn(t)!.chance * 100 : undefined;
       f.querySelector('.dd-odds')!.textContent = odds === undefined ? '' : `${Math.round(odds)}%`;
+      // 젖음·불붙음 때문에 달라지는 일을 그 상대 곁에 미리 적는다
+      f.querySelector('.dd-el')!.textContent = T((t && choice?.kind === 'skill' && elementNote(t, choice.s)) || '');
     }
     // 연출 중에는 마지막 모습을 흐리게 남겨 둔다. 체력과 긴장은 draw가 따라 바꾼다
     const me = u ?? (shown ? null : b.heroes.find((x) => x.id === 'hero0') ?? b.heroes[0]);
@@ -319,7 +327,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     if (shown !== u.id) {
       shown = u.id;
       $('.dd-face').innerHTML = watch ? `<img class="bust" src="${watch.face(u.id)}" alt="">` : `<img src="${idleUrl(u.profile)}" alt="">`;
-      const job = watch ? undefined : HEROES.find((h) => h.key === u.profile.key)?.name;
+      const job = watch ? undefined : u.profile.job ?? HEROES.find((h) => h.key === u.profile.key)?.name;
       $('.dd-name').innerHTML = `<b>${T(u.profile.name)}</b>${job && job !== u.profile.name ? `<span>${T(job)}</span>` : ''}<em></em>`;
       $('.dd-kit').innerHTML = kit(u);
       paintIcons($('.dd-kit'));

@@ -7,8 +7,7 @@ import type { Pos } from '../core/types';
 import { B, H, I, W, pass } from '../map/map';
 import { NEW_ROOMS } from '../map/roomPlan';
 import { place, places } from '../map/town';
-
-const displayPlaceName = (raw: string) => (raw === '기둥의 집' ? '현자의 집' : raw);
+import { FALLEN_HOUSE, shownPlace } from './shownNames';
 
 /** 이름이 붙은 곳: 건물 문, 광장, 장터, 승강장, 마을 출구, 우물, 바깥 탐험 구역 입구(type dungeon, 지금 지도에는 없다) */
 export interface Landmark { name: string; kind: string; pos: Pos }
@@ -17,8 +16,8 @@ export const LANDMARKS: Landmark[] = [
   ...places
     .filter((p) => LANDMARK_KINDS.includes(p.type))
     .map((p) => {
-      const name = displayPlaceName(p.name);
-      return { name, kind: p.type, pos: B.find((b) => b.name === name)?.door ?? place(p.name) };
+      const name = shownPlace(p.name);
+      return { name, kind: p.type, pos: B.find((b) => shownPlace(b.name) === name)?.door ?? place(p.name) };
     }),
 ];
 export const landmark = (name: string) => LANDMARKS.find((l) => l.name === name);
@@ -31,7 +30,7 @@ const SIGN_PER_WAY = 3;
 
 /** 가게·공방·학교·관공서·창고처럼 자체 기능이 있는 건물 (이름 그대로 적는다) */
 const FUNCTIONAL_BUILDINGS = new Set([
-  '무상 학교', '현자의 집', '경비 초소', '보온석 창고', '마을 회관', '바이킹 회관',
+  '무상 학교', FALLEN_HOUSE, '경비 초소', '보온석 창고', '마을 회관', '바이킹 회관',
   '잡화점', '빵집', '직물점', '대장간', '의수상점', '의원',
   '방앗간', '낚시꾼의 집', '중앙 여관',
 ]);
@@ -43,7 +42,7 @@ export const isHome = (name: string) =>
 /** 집에 사는 사람들의 직업에서 지도 표기용 이름('<직업>의 집')을 정한다 */
 export function residentHouseLabel(residents: readonly { job: string }[]): string | null {
   if (!residents.length) return null;
-  const adults = residents.filter((r) => r.job !== '아이' && r.job !== '학생');
+  const adults = residents.filter((r) => r.job !== '학생');
   const pool = adults.length ? adults : residents;
   const counts = new Map<string, number>();
   for (const r of pool) counts.set(r.job, (counts.get(r.job) ?? 0) + 1);
@@ -66,11 +65,11 @@ export function mapPlaceLabel(
   type: string,
   opts: { myHomeName?: string; parentsHomeName?: string; residents?: readonly { job: string }[] } = {},
 ): MapLabelResult | null {
-  const labelName = displayPlaceName(name);
+  const labelName = shownPlace(name);
   if (type !== 'door') return { text: labelName, kind: 'public' };
   const mine = !!opts.myHomeName && labelName === opts.myHomeName;
   if (mine) return { text: '우리 집', kind: 'mine' };
-  if (opts.parentsHomeName && labelName === displayPlaceName(opts.parentsHomeName)) return { text: '부모님 집', kind: 'mine' };
+  if (opts.parentsHomeName && labelName === shownPlace(opts.parentsHomeName)) return { text: '부모님 집', kind: 'mine' };
   if (labelName === '주인공 집') return { text: '부모님 집', kind: 'mine' };
   if (!isHome(labelName)) return { text: labelName, kind: 'public' };
   const jobHome = residentHouseLabel(opts.residents ?? []);

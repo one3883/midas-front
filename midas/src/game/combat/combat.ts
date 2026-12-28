@@ -45,6 +45,7 @@ import { noteFightLoss, noteLimbLoss } from '../units/limbStory';
 import { LIMBS, breakLimbAt, holdingIronLeg, limbTargets, springMoveBonus, wearDown, type LimbId } from '../player/limbs';
 import { missingLegs } from '../player/limbLoss';
 import { equipped } from '../player/relics';
+import { plainMat } from '../rules/materials';
 import { FIGHTERS, MAT_COLOR, crimeHook, family, npcDie, who } from '../units/people';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { addBond } from '../units/relations';
@@ -244,7 +245,7 @@ function canFight(u: Unit): boolean {
   if (isFoeUnit(u)) return u.hp > 0;
   // 곁을 따라 걷는 동료도 싸울 줄 몰라도 함께 선다
   const companion = isCompanion(u);
-  return (FIGHTERS.includes(u.job) || u.name === IRON_KNIGHT || companion) && u.body.몸통.hp > 4 && lostParts(u.body).length < 2 && !u.fugitive && u.key !== 'jail';
+  return (FIGHTERS.includes(u.job) || u.name === IRON_KNIGHT || companion || !!u.loner) && u.body.몸통.hp > 4 && lostParts(u.body).length < 2 && !u.fugitive && u.key !== 'jail';
 }
 
 // ───────── 전투 시작 ─────────
@@ -321,7 +322,7 @@ export function combatSides(participants: Unit[], script?: ScriptOpts) {
     if (isFoeUnit(u) && u.aquatic && !swimming) continue;
     if (!isFoeUnit(u) && lakeFight) continue;
     // 초반(프롤로그 + 본편 첫 해)에는 반 친구와 경비병이 아닌 마을 사람을 싸움에서 뺀다 (docs/combat.md 8장 "4단계 균형")
-    if (!isFoeUnit(u) && early && !isEarlyAlly(u)) continue;
+    if (!isFoeUnit(u) && early && !isEarlyAlly(u) && !u.loner) continue;
     const a = attitudeOf(u);
     const guard = !isFoeUnit(u) && !villageFight && !pMonster() && a !== '적대';
     if (a === '우호' || guard) {
@@ -493,7 +494,7 @@ export const needsCharge = (f: Fighter, a: Attack) => !!a.charge && !skilled(f) 
 function glowColor(f: Fighter): number[] {
   if (f.isP && P.story === 'ch1') return [255, 214, 70]; // 1장 장군의 노란 섬광
   const mat = f.isP ? P.mat : f.isFoe ? (f.ref as Foe).mat : (f.ref as Npc).mat;
-  return MAT_COLOR[mat ?? ''] || (f.isFoe ? (f.ref as Foe).color : undefined) || [220, 220, 255];
+  return MAT_COLOR[plainMat(mat ?? '')] || (f.isFoe ? (f.ref as Foe).color : undefined) || [220, 220, 255];
 }
 
 /** 숙련자·본능의 변환: 쓰는 순간 잠깐 반짝이고 끝 (빛 + 번쩍임 이펙트) */

@@ -6,13 +6,16 @@
 // 직업 그대로 싸운다: 강꾼은 돌손, 기사는 기사 기술, 연방에서 돌아온 기사는 들고 온 유물을 한 번 쓴다(duel.ts allyRelicsOf).
 // 한 번에 셋까지(대열 전투의 남은 칸 수). 화면 5장(코드 ch6)에서는 클라라의 반 친구가 동료가 된 뒤부터 부를 수 있고,
 // 그 친구도 셋 가운데 한 자리를 차지한다. [오늘은 여기까지 하자고 한다]로 돌려보낸다. 다음 날 다시 부르면 또 온다.
+//
+// 외곽을 도는 주민(venture.ts ROAMERS)은 저녁에 중앙 여관에서 [내일 같이 외곽에 가자고 한다]로 부른다(2026-12-28).
+// 이튿날 아침 7시부터 같은 길로 따라다니고, 성 밖에 나갔다가 마을에 돌아오거나 저녁 8시가 되면 헤어진다.
 // 새 chance()·rpick()을 쓰지 않는다.
 
 import { J } from '../core/korean';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { ChoiceOption, Npc } from '../core/types';
-import { indoor } from '../map/map';
+import { I, bidA, indoor, innH, insideTownWalls } from '../map/map';
 import { cheb } from '../map/path';
 import { P, pMonster } from '../player/player';
 import { COMPANION_FROM, COMPANION_TO, besidePlayer } from '../prologue/classmate';
@@ -20,6 +23,7 @@ import { say } from '../ui/choice';
 import { log } from '../ui/log';
 import { isDowned } from '../units/body';
 import { isPartyMember } from './questParty';
+import { isRoamer, refusal } from './venture';
 
 /** 함께 다니자고 할 수 있는 인연 ('아는 사이'부터, units/relations.ts bondLabel) */
 export const MATE_BOND = 10;
@@ -72,6 +76,8 @@ function startFollowing(n: Npc) {
 
 function stopFollowing(n: Npc) {
   n.mateDay = undefined;
+  delete n.ventureDay;
+  delete n.ventureOut;
   n.follow = false;
   n.attitude = undefined;
   n.label = undefined;
@@ -91,6 +97,16 @@ export function mateOptions(n: Npc): ChoiceOption[] {
       },
     }];
   }
+  if (canAskVenture(n)) {
+    return [{
+      label: '[임시] 내일 같이 외곽에 가자고 한다',
+      fn: () => {
+        const no = refusal(n, (n.bond ?? 0) >= MATE_BOND);
+        if (!no) n.ventureDay = dayOf() + 1;
+        say(n, no ? NO[no] : '[임시] “좋아. 내일 아침 7시에 찾아갈게.”');
+      },
+    }];
+  }
   if (!canInvite(n)) return [];
   return [{
     label: '오늘 같이 다니자고 한다',
@@ -99,6 +115,33 @@ export function mateOptions(n: Npc): ChoiceOption[] {
       say(n, '“그래. 오늘은 같이 다니자.”');
     },
   }];
+}
+
+const NO = {
+  bound: '[임시] “못 가. 난 철의 기사한테 매인 몸이야.”',
+  tired: '[임시] “지쳤어. 이 몸으로는 못 나가.”',
+  stranger: '[임시] “너랑? 등을 맡기기엔 널 잘 몰라.”',
+  afraid: '[임시] “무서워. 거기서 못 돌아온 사람을 알아.”',
+};
+const storyReady = () => (P.story === 'ch6' ? G.claraStage >= 2 : P.story === 'main' || P.story === 'free');
+const inInn = (u: { x: number; y: number }) => bidA[I(u.x, u.y)] === innH.id;
+/** 저녁에 여관에 와 있는 외곽 도는 주민에게 내일 같이 가자고 물을 수 있나. 응할지는 venture.ts refusal이 정한다 */
+function canAskVenture(n: Npc): boolean {
+  const d = dayOf();
+  return isRoamer(n) && n.ventureDay !== d + 1 && !n.follow && !P.gone && !pMonster() && storyReady() && minuteOfDay() >= 18 * 60 && inInn(n) && inInn(P)
+    && G.npcs.filter((m) => m.ventureDay === d + 1).length < MATE_MAX;
+}
+
+/** 약속한 날 아침: 곁으로 온다. 그사이 다쳤거나 자리가 없으면 오지 않는다 */
+function ventureMorning(n: Npc, d: number) {
+  if (refusal(n, true) === 'bound' || refusal(n, true) === 'tired' || matesNow().length >= MATE_MAX || P.gone || pMonster()) {
+    delete n.ventureDay;
+    return log(`[임시] 같이 가기로 한 ${J(n.name, '이', '가')} 나오지 않았다.`);
+  }
+  startFollowing(n);
+  n.ventureDay = d;
+  besidePlayer(n);
+  log(`[임시] 약속대로 ${J(n.name, '이', '가')} 찾아왔다. 오늘은 함께 외곽에 나간다.`);
 }
 
 /** 매 턴 (world.ts) */
@@ -110,6 +153,10 @@ export function mateTurn(d: number, t: number) {
       stopFollowing(n);
       continue;
     }
+    if (n.ventureDay !== undefined && n.mateDay === undefined) {
+      if (n.ventureDay < d) delete n.ventureDay; // 날을 건너뛴 판
+      else if (n.ventureDay === d && t >= COMPANION_FROM) ventureMorning(n, d);
+    }
     if (n.mateDay === undefined) continue;
     // 저녁 8시가 되거나 날이 바뀌었거나, 쓰러졌거나 주인공이 뒤틀렸으면 돌아간다
     if (n.mateDay !== d || !daytime(t) || isDowned(n.body) || pMonster() || P.gone) {
@@ -119,6 +166,15 @@ export function mateTurn(d: number, t: number) {
       continue;
     }
     if (!n.follow) continue;
+    // 외곽에 가기로 한 사람: 성 밖에 나갔다가 마을에 돌아오면 헤어진다
+    if (n.ventureDay === d && !indoor(P.x, P.y)) {
+      if (!insideTownWalls(P.x, P.y)) n.ventureOut = true;
+      else if (n.ventureOut) {
+        stopFollowing(n);
+        log(`[임시] 마을에 돌아왔다. ${J(n.name, '이', '가')} 손을 들어 보이고 제 갈 길로 간다.`);
+        continue;
+      }
+    }
     // 집에 들어가거나 길이 끊겨 멀어지면 곁으로 건너온다
     if (cheb(n, P) > MATE_LEASH || indoor(n.x, n.y) !== indoor(P.x, P.y)) besidePlayer(n);
   }

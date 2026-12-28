@@ -45,7 +45,7 @@ function currentMoments(): (Omit<LifeMoment, 'day'> & { key: string; day?: numbe
   }
   if (P.revealed && P.mat) out.push({ key: 'revealed', kind: 'self', text: fill('심판관이 몰랐던 재질이 드러났다. {mat:이었다/였다}.', { mat: P.mat }) });
   if (P.registered) out.push({ key: 'gold', kind: 'self', text: '금광인으로 등록되었다.' });
-  if (P.stage >= 2) out.push({ key: 'stage2', kind: 'self', text: '중앙주 연방 기관에서 2단계를 익히고 돌아왔다.' });
+  if (P.stage >= 2) out.push({ key: 'stage2', kind: 'self', text: '2단계를 익혔다.' });
   for (const part of lostParts(P.body)) if (part !== '머리' && part !== '몸통') out.push({ key: `lost:${part}`, kind: 'body', text: fill('{part:을/를} 잃었다.', { part }) });
   if (P.arm) out.push({ key: `arm:${P.arm.name}`, kind: 'body', text: fill('잘린 오른팔 자리에 뒤틀린 {name:이/가} 묶였다.', { name: P.arm.name }) });
   const turns = G.playerLife.filter((m) => m.key?.startsWith('twist:')).length; // 홀수면 지금 뒤틀린 채로 적혀 있다

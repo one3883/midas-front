@@ -12,7 +12,7 @@ import type { EternalState } from '../village/eternal';
 import type { QuestBoard } from '../village/questBoard';
 import type { QuestErrands } from '../village/questErrands';
 import type { SouthwestPosts } from '../village/southwestPosts';
-import type { ArtisanMood, Expedition, PartyTrip, PartyTale, FestivalState, BarnSite, HomeOrder, ChronicleEntry, LifeMoment, ConstructionSite, Corpse, CraftedRelic, Dish, HomeSupper, FarmAnimal, Foe, PlacedChest, PlacedMachine, Glow, Item, LaborJob, MonthRun, MysteryState, Npc, PendingGrave, Person, RecentEvent, SupplyCrisis, VillageRumor, VillageSecret } from './types';
+import type { ArtisanMood, Expedition, KnightTrip, PartyTrip, PartyTale, FestivalState, BarnSite, HomeOrder, ChronicleEntry, LifeMoment, ConstructionSite, Corpse, CraftedRelic, Dish, HomeSupper, FarmAnimal, Foe, PlacedChest, PlacedMachine, Glow, Item, LaborJob, MonthRun, MysteryState, Npc, PendingGrave, Person, RecentEvent, SupplyCrisis, VillageRumor, VillageSecret } from './types';
 
 export const G = {
   partyCore: undefined as {
@@ -88,11 +88,10 @@ export const G = {
   forestKingDeadDay: -99, // 숲의 왕이 마지막으로 쓰러진 날 (units/forestKing.ts, 10일 뒤 다시 선다)
   reportUntil: -1, // 이 시각까지 경비·기사가 뒤틀린 너를 멀리서도 쫓는다 (누가 초소에 신고했다)
 
-  // ── 현자 살해 사건 (village/mystery.ts) ──
-  heir: null as unknown as Npc, // 현자의 손자 (현자 가문)
+  // ── 마법사 살해 사건 (village/mystery.ts) ──
   culprit: null as unknown as Npc, // 진범 NPC
   clues: [] as string[], // 모은 단서: start, scene, grudge, chisel, erased
-  mysteryEnd: '', // 결말: told(경비대장 고발) | revenge(손자) | silent(도주 방조) | blackmail(약점 거래·배후 추적) | gone(범인이 먼저 사라짐)
+  mysteryEnd: '', // 결말: told(경비대장 고발) | revenge(옛 저장에만 있다) | silent(도주 방조) | blackmail(약점 거래·배후 추적) | gone(범인이 먼저 사라짐)
   eraseDay: -1, // 이 날 아침 중앙주가 "없던 일"로 만든다
   mystery: null as MysteryState | null, // 판마다 달라지는 범인·단서·4단계 수사 상태
 
@@ -122,10 +121,15 @@ export const G = {
   artisanMood: null as ArtisanMood | null, // 장인 변환 충동 · 유물 제작 상태 머신
   lastMoodDay: -99,
   craftedRelics: {} as Record<string, CraftedRelic>,
+  wholePressure: {} as Record<number, import('./types').WholePressure>,
+  familyRelics: [] as import('./types').FamilyRelic[],
   restore: null as RestoreState | null, // 본편 클라라 되돌리기: 학자의 계절 주문과 바친 개수 (prologue/restore.ts)
   hallDungeon: null as HallDungeon | null, // 회관 비밀 벽과 던전: 쓰러뜨린 적과 비운 궤짝 (village/hallDungeon.ts). 옛 저장에는 없다
   swPosts: null as SouthwestPosts | null, // 남서 구역의 적: 곁이라 살펴본 자리와 이긴 날 (village/southwestPosts.ts). 옛 저장에는 없다
   partyTrip: null as PartyTrip | null, // 토벌대 네 사람의 오늘 토벌 (village/questTrip.ts). 옛 저장에는 없다
+  crewTrip: null as KnightTrip | null, // 주민 파티의 오늘 의뢰 (village/venture.ts). 옛 저장에는 없다
+  loneTrip: null as KnightTrip | null, // 라그나의 오늘 의뢰 (village/venture.ts). 옛 저장에는 없다
+  knightTrip: null as KnightTrip | null, // 철의 기사와 계약한 사람들의 오늘 의뢰 (village/knightTrip.ts). 옛 저장에는 없다
   partyTale: undefined as PartyTale | undefined, // 마지막 싸움의 대화용 기록 (village/questTrip.ts)
   questErrands: null as QuestErrands | null, // 오늘 게시판에 붙은 심부름 (village/questErrands.ts). 옛 저장에는 없다
   questBoard: null as QuestBoard | null, // 여관 게시판에서 맡은 의뢰 (village/questBoard.ts). 옛 저장에는 없다

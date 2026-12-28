@@ -205,7 +205,7 @@ export const HOUSEHOLDS: HouseholdSpec[] = [
     initialMoney: 26,
     foodDays: 6,
     livestock: {},
-    adults: [{ job: '경비대장', captain: true }, { job: '교사' }, { job: '농부' }],
+    adults: [{ job: '경비대장', captain: true }, { job: '농부' }, { job: '농부' }],
   },
 ];
 

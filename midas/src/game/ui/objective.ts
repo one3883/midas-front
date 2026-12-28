@@ -3,7 +3,7 @@ import { outingObjective } from '../combat/outing';
 import { J } from '../core/korean';
 import { G } from '../core/state';
 import { JDAY, SEASONS, dayOf } from '../core/time';
-import { pillarH } from '../map/map';
+import { FALLEN_HOUSE } from '../rules/shownNames';
 import { artisanShortages } from '../player/gathering';
 import { fullBand } from '../player/hunger';
 import { P, pMonster } from '../player/player';
@@ -17,6 +17,7 @@ import { MATERIAL_GROUP_NAME, type MaterialGroup } from '../rules/gathering';
 import { dailyMealsOf, pantryMealsOf } from '../village/farmEconomy';
 import { mysteryObjective } from '../village/mystery';
 import { questObjective } from '../village/questBoard';
+import { schoolObjective } from '../village/knightSchool';
 import { foodInfoOf } from '../village/storage';
 
 export interface JournalGoal {
@@ -31,7 +32,7 @@ export interface JournalGoal {
 
 const MYSTERY_END_LABELS: Record<string, string> = {
   told: '진범을 경비대장에게 고발해 초소에 구금했다',
-  revenge: '범인을 현자 손자에게 알렸다',
+  revenge: '범인을 경비대가 아닌 사람에게 알렸다',
   silent: '진범이 잿빛 하류로 도주하도록 눈감아 주었다',
   blackmail: '약점 거래로 이웃 주 밀정 배후 단서를 손에 넣었다',
   gone: '범인이 먼저 사라져 진실이 묻혔다',
@@ -47,9 +48,9 @@ const DELIVERY_STEPS: Record<MaterialGroup, string> = {
 
 function materialAdvice(): string | undefined {
   if (P.registered || P.matKind === 'gold') return '등갑을 지켰다. 집에서 내림을 뿌리며 거둘 날과 2단계를 대비하라.';
-  if (P.matKind === 'war') return '수련을 쌓고 경비대장이나 등갑 길드를 통해 2단계를 배울 길을 찾아라.';
+  if (P.matKind === 'war') return '수련을 쌓고 철의 기사에게 2단계를 배워라.';
   if (P.matKind === 'unknown' && !P.revealed) return '집이나 학교에서 몸 바꾸기 수련을 6 이상 쌓아 진짜 재질을 밝혀라.';
-  if (P.revealed || P.matKind === 'rare') return '수련을 이어 가고 경비대장에게 2단계를 물어보라.';
+  if (P.revealed || P.matKind === 'rare') return '수련을 이어 가고 철의 기사에게 2단계를 물어보라.';
   if (P.matKind === 'sell') return '농사·일·장터 납품으로 밑천을 모아 2단계 수련을 노려보라.';
   if (P.mat) return '밭일과 장터 거래로 집에 내림을 뿌리고 2단계를 배울 돈을 모아라.';
 }
@@ -135,7 +136,7 @@ function mainGoal(): JournalGoal {
     } else {
       title = '엠버리에서 살아가기';
       next = P.hiddenMat && !P.revealed ? '집이나 학교에서 수련해 진짜 재질을 찾아라'
-        : P.mat && P.stage < 2 ? '2단계를 배울 길을 찾아라 (경비대장에게 묻기)'
+        : P.mat && P.stage < 2 ? '2단계를 배울 길을 찾아라 (철의 기사에게 묻기)'
         : '엠버리에서 살아남아라';
       detail = materialAdvice();
     }
@@ -174,6 +175,8 @@ function sideGoals(): JournalGoal[] {
   if (!townLife) return goals;
   const quest = questObjective();
   if (quest) goals.push({ id: 'quest', ...quest }); // 여관 게시판에서 맡은 의뢰
+  const lessons = schoolObjective();
+  if (lessons) goals.push({ id: 'school', ...lessons });
   if (!P.fugitive && (P.wantedLevel ?? 0) > 0) {
     goals.push({
       id: 'wanted', title: '지명수배 피하기', urgent: true,
@@ -199,7 +202,7 @@ function sideGoals(): JournalGoal[] {
   const steps = firstStepsEntry();
   if (steps) goals.push(steps);
   const mystery = mysteryObjective();
-  if (mystery) goals.push({ id: 'mystery', title: `${pillarH.name} 사건 조사하기`, next: mystery });
+  if (mystery) goals.push({ id: 'mystery', title: `${FALLEN_HOUSE} 사건 조사하기`, next: mystery });
   const known = P.knownArtisanShortages;
   if (known) {
     for (const npc of G.npcs) {
@@ -236,7 +239,7 @@ function knownNews(): string[] {
   const lines = G.chronicle.filter((e) => e.playerHeard).slice(-1).map((e) => e.text);
   lines.push(...G.rumorFeed.filter((r) => r.playerHeard).slice(-2).reverse().map((r) => r.t));
   if (G.mysteryEnd && (G.clues.includes('start') || G.mystery?.nearNoticed)) {
-    lines.unshift(`${pillarH.name}: ${MYSTERY_END_LABELS[G.mysteryEnd] ?? '사건이 마무리되었다'}`);
+    lines.unshift(`${FALLEN_HOUSE}: ${MYSTERY_END_LABELS[G.mysteryEnd] ?? '사건이 마무리되었다'}`);
   }
   return lines;
 }

@@ -240,14 +240,14 @@ const reach = walkFrom(...outside);
   const texts = (more: Partial<TownNow> = {}) => townLabels({ ...now, ...more }).map((l) => l.text);
   const doors = [...PLAN_HOUSES.map((h) => h.name), ...OTHER_DOORS.map(([n]) => n)];
   const base = texts();
-  const renamed: Record<string, string> = { '기둥의 집': '현자의 집', '수레 공방': '상인의 집', '주인공 집': '우리 집' };
+  const renamed: Record<string, string> = { '기둥의 집': '내려온 마법사의 집', '수레 공방': '상인의 집', '주인공 집': '우리 집' };
   for (const h of PLAN_HOUSES) {
     if (h.lord) renamed[h.name] = '빈집';
     assert.ok(!h.art.startsWith('ruin'), `${h.name}은 멀쩡한 집이다`);
   }
   for (const name of doors) assert.ok(base.includes(renamed[name] ?? name), `${name} 이름표`);
   assert.equal(base.filter((t) => t === '빈집').length, 6);
-  assert.ok(!base.some((t) => t.includes('기둥')), '화면에는 현자로 적는다');
+  assert.ok(!base.some((t) => /기둥|현자/.test(t)), '화면에는 마법사로 적는다');
   const moved = texts({ residents: (h) => (h === '재봉사 집' ? [{ job: '농부' }] : []), forSale: (h) => h !== '재봉사 집' });
   assert.equal(moved.filter((t) => t === '빈집').length, 5);
   assert.ok(moved.includes('농부의 집'), '이주민이 든 집');

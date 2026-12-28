@@ -3,6 +3,7 @@
 // 성 밖에는 아무도 살지 않는다(2026-12-27 결정). 새 식구는 영주 소유 빈집을 사거나 정거장 숙소에 묵고, 그럴 돈도 없으면
 // 거리를 떠돌다 다른 고장으로 떠나거나 뒤틀린 자가 된다. 새집 짓기는 2026-12-28에 없앴다.
 
+import { TWISTED_BODY } from '../units/twistedBody';
 import { J } from '../core/korean';
 import { awareOf } from './awareness';
 import { P } from '../player/player';
@@ -81,15 +82,13 @@ export function stepNomads() {
     if (G.tick % 180 === 0) addTrauma(n, 10, 'hunger');
     if (G.mins < n.nomad.leaveAt) continue;
     if (chance(0.45) || n.tr.자기보호 < 45) {
+      R(12); // 옛 체력 굴림. 난수 순서를 지키려고 남긴다
       G.foes.push({
         kind: 'tw',
         name: `${n.name}이었던 것`,
         x: Math.max(2, Math.min(n.x, n.x)),
         y: n.y,
-        hp: 26 + R(12),
-        max: 38,
-        armor: 2,
-        dmg: 6,
+        ...TWISTED_BODY,
         hit: 0.72,
         sleep: 0,
         aggr: true,

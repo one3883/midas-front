@@ -38,6 +38,9 @@ import { IRON_KNIGHT } from '../units/dialogue';
 import { npcDie, who } from '../units/people';
 import { gearEndLine, allyFighterKey, applyForestKing, applyOther, duelFoeId, npcCastId, ownCast, personFate, tallyFoes, type DuelScript, type FoeEnd } from './duel';
 import { duelBackdrop } from './duelBackdrop';
+import { HEIRLOOM } from '../battle-dd/heirloom';
+import { withCraft } from './materialSkills';
+import { relicSpent, spendFamilyRelic, withFamilyRelic } from './familyArms';
 import { postById, postSpec } from '../units/postZones';
 import { syncPostFoeState } from '../village/southwestPosts';
 import { baitInBag, isNamedTwisted, negotiateFoodName, negotiateFoodsInBag } from './pacify';
@@ -56,11 +59,13 @@ const JOB: Record<string, string> = {
 };
 /** 싸우는 일을 하는 사람의 의지 단계. 나머지는 갓 나선 사람(0) */
 const TRAINED: Record<string, number> = { 기사: 3, 교사: 3, 경비대장: 3, 헌터: 2, '상단 호위': 2, 경비병: 1, '숲 사냥꾼': 1 };
-export const levelOf = (n: Npc) => (n.name === IRON_KNIGHT ? 5 : TRAINED[n.job] ?? 0);
+export const levelOf = (n: Npc) => (n.name === IRON_KNIGHT || n.loner ? 5 : TRAINED[n.job] ?? 0);
 /** 주인공의 무기 → 직업과 무기 등급. 묶인 친구의 팔이 움직이면 무기와 상관없이 미카의 싸움을 한다 */
 const WEAPON: Record<string, [string, number]> = {
   staff: ['captain', 1], handAxe: ['hunter', 2], flail: ['captain', 2], longsword: ['knight', 3], spear: ['guard', 3], battleAxe: ['guard', 3], greatsword: ['smith', 3],
 };
+/** 주인공이 들 수 있는 가장 센 무기의 등급. 식구로 만든 유물이 빌린다 */
+const BEST_WEAPON = Math.max(...Object.values(WEAPON).map(([, rank]) => rank));
 const levelFor = (rank: number) => [0, 1, 2, 3, 4, 5, 6].find((l) => capOf(l) >= rank)!;
 
 const DOLPHIN: Record<string, string> = {
@@ -74,6 +79,21 @@ export const heroOf = (key: string, tier: Tier, name: string, art: string | unde
   return { ...p, name, art: art ?? p.art, forge: forgeOf(tier) };
 };
 
+/** 우리 편으로 싸우는 마을 사람: 직업마다 정해 둔 기술과 수치 */
+const captainArt = 'knight-m-01';
+const captainSword = (p: Profile): Profile => ({ ...p, skills: renamed(p.skills, { thrust: '칼 베기' }) });
+export function mateProfile(n: Npc, art?: string): Profile {
+  const tier = fullTier(levelOf(n));
+  const captain = n === G.captain && n.job === '경비대장';
+  const portrait = art ?? (captain ? captainArt : ownCast(n) ?? npcCastId(n));
+  const p = withFamilyRelic(withCraft(heroOf(JOB[allyFighterKey(n)] ?? 'scout', tier, who(n), portrait), n, tier), n, BEST_WEAPON);
+  if (captain) {
+    const riposte = HEROES.find((h) => h.key === 'captain')!.riposte;
+    return { ...captainSword(p), lethalGuard: true, riposte };
+  }
+  return n.loner ? { flash: true, job: n.job, ...p } : p;
+}
+
 /** 칸마다 쓸 수 있는 자리로 본, 서기 좋은 칸 */
 export const likes = (p: Profile) => {
   const all = p.skills.filter((s) => s.side === 'enemy').flatMap((s) => s.launch);
@@ -81,8 +101,8 @@ export const likes = (p: Profile) => {
 };
 /** 자리가 정해진 적(남서 구역)은 자료에 적힌 차례대로 선다 */
 export const slotOf = (u: Unit) => (isFoeUnit(u) && u.post ? u.slot ?? 0 : 0);
-/** 그 칸에서 쓸 수 있는 기술부터 넷. 오른팔을 쓰는 사람은 모두 들고 나간다 */
-export const pickSkills = (p: Profile, rank: number) => (p.key === 'mika' ? p.skills : [...p.skills].sort((x, y) => Number(y.launch.includes(rank)) - Number(x.launch.includes(rank))).slice(0, 4));
+/** 그 칸에서 쓸 수 있는 기술부터 넷. 쥔 유물은 늘 든다. 오른팔을 쓰는 사람은 모두 들고 나간다 */
+export const pickSkills = (p: Profile, rank: number) => (p.key === 'mika' ? p.skills : [...p.skills].sort((x, y) => Number(y.id === HEIRLOOM) - Number(x.id === HEIRLOOM) || Number(y.launch.includes(rank)) - Number(x.launch.includes(rank))).slice(0, 4));
 
 // ───────── 세계 적 → 원작 적 ─────────
 
@@ -101,10 +121,11 @@ const LOOK: Partial<Record<FoeId, { base: string; art?: string; names?: Record<s
   forestKing: { base: 'unclean_giant_B', art: 'forest-king', names: { club_smack: '내려찍기', confusion_spores: '땅울림', poison_spores: '이끼 뿌리기' } },
   frogfolk: { base: 'fishman_harpoon_A', art: 'frogfolk', names: { fish_cutlass: '앞발로 후려치기', fish_harpoon: '혀로 낚아채기' } },
 };
-/** 지팡이 도적은 얼음 마법사의 기술을 번개로 부린다 */
+/** 지팡이 도적은 얼음 마법사의 기술을 번개로 부린다. 젖은 상대에게는 25% 더 아프다 (2026-12-28 사용자 결정) */
 const WAND = { freeze: '상처 지져 막기', shard: '지팡이로 지지기', hail: '번개 흩뿌리기', chill: '겁주는 속삭임', rime: '번개로 찍기', grip: '번개로 굳히기', drag: '번개로 끌기' };
 /** 뒤틀린 자는 갑옷 계열로 나눈다: 단단함·무름·쏘기 */
-const TWISTED = { hard: 'ghoul_A', soft: 'fungal_bloat_A', ranged: 'skeleton_arbalist_A' } as const;
+/** 갑옷 계열마다 빌리는 원작 적의 2단계 수치 (2026-12-28 사용자 결정) */
+const TWISTED = { hard: 'ghoul_B', soft: 'fungal_bloat_B', ranged: 'skeleton_arbalist_B' } as const;
 const TWISTED_NAMES = { rend: '갑옷 손으로 찢기', skull_toss: '갑옷 조각 던지기', howl: '울부짖기' };
 /** 도적 무리: 몇 번째 도적인지에 따라 직업이 갈린다. 혼자면 첫째다 [직업, 그림] */
 const BANDITS: [job: string, art: string][] = [['scout', 'hunter-m-03'], ['archer', 'scout-m-02'], ['hunter', 'hunter-m-01']];
@@ -126,7 +147,11 @@ export function foeOf(u: Unit, script?: DuelScript, i = 0, nth = 0): Profile {
     const p = ROW_FOES.brigand_cutthroat_A;
     return { ...p, name: script.foeName, art: [script.foeCast, ...script.packCasts ?? []][i] ?? p.art, tint: 0 };
   }
-  if (!isFoeUnit(u)) return rival(JOB[allyFighterKey(u)] ?? 'scout', levelOf(u), who(u), npcCastId(u));
+  if (!isFoeUnit(u)) {
+    const captain = u === G.captain && u.job === '경비대장';
+    const p = withFamilyRelic(withCraft(rival(JOB[allyFighterKey(u)] ?? 'scout', levelOf(u), who(u), captain ? captainArt : npcCastId(u)), u, fullTier(levelOf(u))), u, BEST_WEAPON);
+    return { ...(captain ? captainSword(p) : p), person: u.id };
+  }
   // 남서 구역의 적: 수치는 원작 적, 이름과 그림은 우리 자료 (map/southwestPosts.ts)
   const post = postSpec(u);
   if (post) {
@@ -139,7 +164,7 @@ export function foeOf(u: Unit, script?: DuelScript, i = 0, nth = 0): Profile {
     const [job, art] = BANDITS[nth % BANDITS.length];
     return rival(script?.foeJob?.[0] ?? job, script?.foeJob?.[1] ?? 0, u.name, art);
   }
-  if (info.id === 'wandBandit') { const p = rival('frost', 0, u.name, 'wandMage-m-01'); return { ...p, skills: renamed(p.skills, WAND) }; }
+  if (info.id === 'wandBandit') { const p = rival('frost', 0, u.name, 'wandMage-m-01'); return { ...p, skills: renamed(p.skills, WAND).map((s) => (s.el ? { ...s, el: 'spark', shock: 25 } : s)) }; }
   if (info.twisted) {
     const p = ROW_FOES[TWISTED[info.twisted.family]];
     return { ...p, name: u.name, art: `twisted/${twistedArtKey(u.mat, info.twisted.family)}`, tint: 0, skills: renamed(p.skills, TWISTED_NAMES) };
@@ -207,7 +232,7 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
   const me = bare ? { ...self, skills: renamed(self.skills.filter((s) => s.id in BARE), BARE) } : self;
 
   const crew: { ref: Npc | Foe | null; p: Profile; from: number }[] = [{ ref: null, p: me, from: bodyRatio(P.body, friendArm) }];
-  for (const n of mates) crew.push({ ref: n, p: heroOf(JOB[allyFighterKey(n)] ?? 'scout', fullTier(levelOf(n)), who(n), script?.allyCast ?? ownCast(n) ?? npcCastId(n)), from: bodyRatio(n.body) });
+  for (const n of mates) crew.push({ ref: n, p: mateProfile(n, script?.allyCast), from: bodyRatio(n.body) });
   if (beast) {
     const p = heroOf('guard', fullTier(0), beast.name, 'dolphin');
     crew.push({ ref: beast, p: { ...p, kinds: ['beast'], skills: renamed(p.skills, DOLPHIN) }, from: Math.min(1, beast.hp / beast.max) });
@@ -422,7 +447,9 @@ export function applyRow(row: RowDuel) {
 
   // 동료: 숨이 끊어졌으면 세계에서도 죽는다. 살았으면 다친 몸으로 일과에 돌아간다
   const alive: Npc[] = [];
+  const leftBehind = fell || row.mates.some((m) => !b.heroes.includes(m.unit));
   for (const m of row.mates) {
+    if (!isFoeUnit(m.ref)) spendFamilyRelic(m.ref, relicSpent(b, m.unit, leftBehind));
     const dead = !b.heroes.includes(m.unit);
     const part = m.unit.hp / m.unit.max;
     if (isFoeUnit(m.ref)) {
@@ -479,6 +506,7 @@ export function applyRow(row: RowDuel) {
       }
       return;
     }
+    spendFamilyRelic(f, relicSpent(b, row.foes[i].unit, false));
     if (e.over !== 'win') hurtBody(f.body, bodyRatio(f.body) - e.ratio);
     const by = b.slain[row.foes[i].unit.id];
     const mate = row.mates.find((m) => m.unit.id === by)?.ref;

@@ -104,7 +104,7 @@ export function isFestivalJudge(n: Npc): boolean {
 /** 마을 사람 몇이 제 물건을 낸다 (11:00) */
 function npcEntries(d: number, f: FestivalInfo): FestivalEntry[] {
   const judges = festivalJudges();
-  const pool = G.npcs.filter((n) => !n.outsider && !n.home.visitor && !n.fugitive && n.job !== '아이' && n !== judges.lord && n !== judges.artisan);
+  const pool = G.npcs.filter((n) => !n.outsider && !n.home.visitor && !n.fugitive && n !== judges.lord && n !== judges.artisan);
   const skilled = pool.filter((n) => f.jobs.includes(n.job));
   const others = pool.filter((n) => !f.jobs.includes(n.job));
   const byHash = (a: Npc, b: Npc) => hash01(d, a.id, 7) - hash01(d, b.id, 7);

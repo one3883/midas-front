@@ -1,6 +1,7 @@
 // 메뉴 [지도]: 손으로 그린 마을 지도. 주인공이 선 자리에 붉은 점("지금 여기")을 찍는다.
 // 보기가 둘이다: [엠버리]는 성 안만 크게 잘라 모든 건물과 자리 이름을 적고(rules/townLabels.ts), [등잔주]는 성 밖까지 다 보여 준다.
 // 그림은 scripts/build-paper-map.mjs가 tmx에서 만든다. 광장 안내판에서 열면 안내판 자리에 점을 찍는다(village/wayfinding.ts).
+import { FALLEN_HOUSE } from '../rules/shownNames';
 import paperUrl from '../../../../등잔주-Tiled/등잔주-광장마을-지도.png?url';
 import type { Pos } from '../core/types';
 import { G } from '../core/state';
@@ -37,8 +38,8 @@ const MAP_SHOWN = new Set(['마법사 저택']);
 const LABEL_GAP = 4;
 /** 가까이 붙어 서로 겹치던 이름표: 여백을 더 넓게 잡고 더 먼 후보 자리까지 본다 */
 const WIDE_GAP: Record<string, number> = { '경비 초소': 12, '약초 온실': 12 };
-/** 남의 살림집 이름('~의 집')은 숨긴다. 현자의 집처럼 이야기에 나오는 집은 남긴다 */
-const ordinaryHome = (name: string) => /의 집$/.test(name) && !/현자|기둥/.test(name);
+/** 남의 살림집 이름('~의 집')은 숨긴다. 내려온 마법사의 집처럼 이야기에 나오는 집은 남긴다 */
+const ordinaryHome = (name: string) => /의 집$/.test(name) && name !== FALLEN_HOUSE;
 /** 성벽 안(마을 구역 + 성벽 두께). 성 밖 지대 이름이 이 안에 걸치면 그 자리는 쓰지 않는다 */
 const inTownBox = ([x, y]: [number, number]) => {
   const [dx, dy, dw, dh] = PLAN_DISTRICT, pad = 6;

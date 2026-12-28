@@ -79,10 +79,10 @@ assert.equal(blast.home, wizardH, '폭발은 마법사 저택에 산다');
 assert.equal(tank.home, lordH, '견습은 마을 회관에 산다');
 assert.ok((wizardH?.beds?.length ?? 0) >= family(wizardH!).length, '마법사 저택 침대가 모자라지 않다');
 assert.ok((lordH.beds?.length ?? 0) >= family(lordH).length, '마을 회관 침대가 모자라지 않다');
-assert.equal(blast.mat, '터지는 빛가루');
+assert.equal(blast.mat, '터지는 빛가루 (3단계)'); // 2026-12-28 사용자 결정: 메이브도 3단계다
 assert.equal(tank.mat, '맞을수록 단단해지는 쇠');
 assert.equal(water.mat, '낫게 하는 물');
-assert.equal(wit.mat, '기력을 품는 밀랍');
+assert.equal(wit.mat, '잔재주를 부리는 가루');
 
 // 2) 골목 서쪽 집은 영주 소유 빈집 목록에서 빠져 있다
 const alleyWest = partyHouse();
@@ -232,7 +232,7 @@ assert.ok(innH && lodgeH);
 
 // 9) 실제로 세계를 돌려, 아침 7시부터 8시 20분까지 네 사람이 게시판 앞에 함께 있다
 for (const housed of [false, true]) {
-  seedEvents(777);
+  seedEvents(778); // 777은 카스퍼가 밀수로 잡혀가는 아침이다 (라그나가 생기며 난수 차례가 바뀌었다)
   initVillage();
   P.gone = true;
   G.paused = false;

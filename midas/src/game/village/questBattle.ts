@@ -5,6 +5,7 @@
 // - 시드는 날짜와 의뢰 자리로 hash01에서 만든다. 밝기는 낮 100으로 고정한다. 세계 난수(chance·rpick)를 부르지 않는다.
 // - 순환 import를 피하려고 파일 맨 바깥에서는 다른 모듈의 값을 읽지 않는다.
 
+import { watery } from '../battle-dd/elements';
 import { act, actor, autoAct, canFlee, mkUnit, newBattle, whyNot, type Battle, type BattleEvent, type Outcome, type Unit as Fighter } from '../battle-dd/engine';
 import { fullTier } from '../battle-dd/growth';
 import type { Profile, Skill } from '../battle-dd/roster';
@@ -126,13 +127,15 @@ export function buildQuestFoes(questId: string): { at: Pos; foes: { slot: number
   return { at: [top.at[0], top.at[1]], foes };
 }
 
+/** 아리아의 물(우리 편을 낫게 하는 물도 적신다)과 카스퍼의 얼음 (battle-dd/elements.ts) */
+const WETS = ['mend', 'mendAll', 'glare', 'vial', 'expose'], ICY = ['upper', 'caltrop'];
 /** 토벌대 한 사람의 대열 전투 프로필 */
 export function partyProfile(n: Npc): Profile {
   const role = n.partyRole!;
   const lv = levelOf(n);
   const base = heroOf(ROLE_JOB[role], fullTier(lv), who(n), ROLE_ART[role]);
   if (role === 'blast') return { ...base, skills: blastSkills(lv) };
-  const skills = renamed(base.skills, ROLE_SKILL_NAMES[role]);
+  const skills = renamed(base.skills, ROLE_SKILL_NAMES[role]).map((s) => (WETS.includes(s.id) && role === 'water' ? watery(s) : ICY.includes(s.id) && role === 'wit' ? { ...s, el: 'cold' as const } : s));
   // 카스퍼는 이 기술에 활을 쏜다. 수치는 그대로이고, 먼 공격 표시는 소리와 기술 그림에만 쓰인다(토벌대는 장신구가 없다)
   if (role === 'wit') return { ...base, skills: skills.map((s) => (s.id === 'collect' ? { ...s, ranged: true } : s)) };
   // 아리아의 주먹은 셋째 칸에서도 뛰쳐나가 치고, 친 뒤 한 칸 앞에 선다. 피해와 명중은 그대로다 (2026-12-28 사용자 결정)
@@ -168,6 +171,22 @@ export interface FoughtOut { fight: PartyFight; events: BattleEvent[]; outcome: 
 export const simulateQuestBattle = (seed: number, members: readonly Member[], rawFoes: readonly Rival[], light = QUEST_BATTLE_LIGHT): PartyFight =>
   fightOut(seed, members, rawFoes, light).fight;
 
+/** 의뢰 자리의 적을 대열에 세운다: 자리 순서, 네 칸을 넘으면 한 칸씩, 직업으로 싸우는 적은 칸에 맞는 기술 넷 (knightTrip.ts도 쓴다) */
+export function foeLine(rawFoes: readonly Rival[]): (Rival & { p: Profile })[] {
+  const bandits = rawFoes.filter((f) => f.ref.kind === 'bandit');
+  let foes = rawFoes
+    .map((f, i) => ({ ...f, p: foeOf(f.ref, undefined, i, Math.max(0, bandits.indexOf(f))) }))
+    .sort((x, y) => slotOf(x.ref) - slotOf(y.ref) || likes(x.p) - likes(y.p));
+  if (foes.reduce((n, f) => n + f.p.size, 0) > 4) foes = foes.map((f) => ({ ...f, p: { ...f.p, size: 1 } }));
+
+  let rank = 1;
+  for (const f of foes) {
+    if (f.p.foe?.job) f.p = { ...f.p, skills: pickSkills(f.p, rank) };
+    rank += f.p.size;
+  }
+  return foes;
+}
+
 /** 결과를 정할 때(simulateQuestBattle)도 다시 볼 때(replayQuestFight)도 이 하나로 돌린다 */
 function fightOut(seed: number, members: readonly Member[], rawFoes: readonly Rival[], light: number): FoughtOut {
   const crewInput = members.map((m) => ({ role: m.role, from: m.from }));
@@ -199,17 +218,7 @@ function fightOut(seed: number, members: readonly Member[], rawFoes: readonly Ri
   line.forEach((c) => heroByRole.set(c.role, allHeroes.find((u) => u.id === `hero${c.i}`)!));
   const blastUnit = heroByRole.get('blast') ?? null;
 
-  const bandits = rawFoes.filter((f) => f.ref.kind === 'bandit');
-  let foes = rawFoes
-    .map((f, i) => ({ ...f, p: foeOf(f.ref, undefined, i, Math.max(0, bandits.indexOf(f))) }))
-    .sort((x, y) => slotOf(x.ref) - slotOf(y.ref) || likes(x.p) - likes(y.p));
-  if (foes.reduce((n, f) => n + f.p.size, 0) > 4) foes = foes.map((f) => ({ ...f, p: { ...f.p, size: 1 } }));
-
-  let rank = 1;
-  for (const f of foes) {
-    if (f.p.foe?.job) f.p = { ...f.p, skills: pickSkills(f.p, rank) };
-    rank += f.p.size;
-  }
+  const foes = foeLine(rawFoes);
 
   const b: Battle = newBattle(seed, party, foes.map((f) => f.p), {
     light,

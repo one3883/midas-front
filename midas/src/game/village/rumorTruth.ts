@@ -1,7 +1,7 @@
 // 소문 ⑤ 거짓 소문 드러내기.
 // 주인공이 들은 부풀린 소문(VillageRumor.distortion 1·2)을 당사자나 처음 본 사람에게 물으면 아니라고 한다.
 // 그 뒤로는 소문을 전해 준 사람에게 "누구에게 들었는지" 물어 toldBy 사슬을 한 사람씩 거슬러 오른다.
-// 부풀린 사람(distortedBy)에 닿으면 기록이 남고, 그 소문이 현자 사건 누명이면 미스터리 단서가 하나 생긴다(village/mystery.ts).
+// 부풀린 사람(distortedBy)에 닿으면 기록이 남고, 그 소문이 마법사 사건 누명이면 미스터리 단서가 하나 생긴다(village/mystery.ts).
 // 난수를 쓰지 않는다. 대사는 고정 문장이다.
 
 import { J } from '../core/korean';

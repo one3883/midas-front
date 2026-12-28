@@ -125,15 +125,16 @@ export function recordMutualAction(
 // ───────── 직업별 사연 템플릿 ({name}, {home} 치환) ─────────
 
 const JOB_STORIES: Record<string, string[]> = {
+  '모험가': ['[임시] {name}은(는) 의뢰 종이를 떼어 성 밖으로 나가고, 받은 품삯으로 산다.'],
   '농부': [
-    '{name}은(는) {home}의 밭고랑을 쥐고 평생을 버텨 왔다. 현자가 살았을 때는 흙이 마르지 않았지만, 이제는 손톱 밑에 남은 흙마저 아껴 쓴다.',
+    '{name}은(는) {home}의 밭고랑을 쥐고 평생을 버텨 왔다. 마법사가 살았을 때는 흙이 마르지 않았지만, 이제는 손톱 밑에 남은 흙마저 아껴 쓴다.',
     '{name}은(는) 새벽 우물물 길어 나르는 소리로 하루를 연다. 풍년에도 큰소리 한 번 못 내고 곳간 자루만 헤아리는 버릇이 배었다.',
   ],
   '농사 품꾼': [
     '{name}은(는) 제 밭 한 평 없이 남의 밭 품일을 돌며 산다. 해가 지고 품삯 몇 닢을 손에 쥐어야 그제야 숨을 고른다.',
   ],
   '흙꾼': [
-    '{name}은(는) 현자의 집 앞마당에서 기름진 흙을 퍼 나르던 일꾼이었다. 현자가 칼에 찔린 뒤부터는 버려진 밭 가장자리를 긁어 근근이 버틴다.',
+    '{name}은(는) 내려온 마법사의 집 앞마당에서 기름진 흙을 퍼 나르던 일꾼이었다. 마법사가 칼에 찔린 뒤부터는 버려진 밭 가장자리를 긁어 근근이 버틴다.',
     '몇 달 전까지 {name}의 수레에는 늘 검은 기름진 흙이 차 있었다. 요즘은 빈 수레를 닦는 날이 더 많다.',
   ],
   '방앗간 주인': [
@@ -173,7 +174,7 @@ const JOB_STORIES: Record<string, string[]> = {
     '{name}은(는) 닳아빠진 괭이와 경비대의 이 빠진 칼날을 두드리며 살아왔다. 불꽃이 튀는 모루 앞에서는 아무 생각도 하지 않는다.',
   ],
   '목수 겸 수레공': [
-    '{name}은(는) 대농 집 바퀴와 낡은 문짝을 고치며 손마디가 굵어졌다. 현자 사후 빈집이 늘어갈수록 고칠 문짝보다 닫힌 문이 많아졌다.',
+    '{name}은(는) 대농 집 바퀴와 낡은 문짝을 고치며 손마디가 굵어졌다. 마법사 사후 빈집이 늘어갈수록 고칠 문짝보다 닫힌 문이 많아졌다.',
   ],
   '의수상점 안주인': ['{name}은(는) 의수상점의 장부를 맡는다. 손님의 남은 팔 길이를 끈으로 재면서 어쩌다 잃었는지는 묻지 않는다.'],
   '의수 장인 제자': ['{name}은(는) 의수 장인 밑에서 쇠 마디 깎는 법을 배운다. 아직 온전한 손 하나를 완성해 본 적은 없다.'],
@@ -192,16 +193,16 @@ const JOB_STORIES: Record<string, string[]> = {
     '{name}은(는) 밤마다 서쪽 황무지의 번쩍이는 빛을 쫓는다. 뒤틀린 자의 갑옷 속에서 핵을 꺼내는 일만이 이 마을에서 한 번에 큰돈을 만지는 길이다.',
   ],
   '영주': [
-    '{name}은(는) 연방이 등잔주에 내려보낸 노검사다. 현자를 잃고 서서히 메말라 가는 주를 세금과 칼끝으로 간신히 붙들고 있다.',
+    '{name}은(는) 연방이 등잔주에 내려보낸 노검사다. 마법사를 잃고 서서히 메말라 가는 주를 세금과 칼끝으로 간신히 붙들고 있다.',
   ],
   '세금 실무자': [
     '{name}은(는) 영주 곁에서 집집마다의 밭과 식구 수를 장부에 적는다. 굶는 집을 보면 붓끝이 망설여지지만, 경비대 봉급 날짜는 기다려 주지 않는다.',
   ],
   '교사': [
-    '{name}은(는) 무상 학교에서 열다섯부터 열아홉까지 아이들에게 손끝 감각을 가르친다. 심판 날이면 늘 뒷줄 끝까지 남는 아이들을 지켜본다.',
+    '{name}은(는) 무상 학교에서 2단계를 가르친다. 심판 날이면 늘 뒷줄 끝까지 남는 학생들을 지켜본다.',
   ],
   '경비대장': [
-    '{name}은(는) 중앙주가 임명한 경비대장이다. 주가 뽑은 병사들과 거리를 둔 채 도둑과 금광인 도주, 현자 사건 장부를 혼자 쥔다.',
+    '{name}은(는) 중앙주가 임명한 경비대장이다. 주가 뽑은 병사들과 거리를 둔 채 도둑과 금광인 도주, 마법사 사건 장부를 혼자 쥔다.',
   ],
   '경비병': [
     '{name}은(는) 하루 종일 성문과 들판 경계를 순찰한다. 밤만 되면 서쪽 황무지 쪽에서 들려오는 들개 울음소리에 칼자루를 고쳐 쥔다.',
@@ -273,13 +274,13 @@ function fillTokens(tpl: string, n: Npc): string {
 
 function buildNpcIntro(n: Npc, isPlayerHost: boolean): string {
   if (n.name === IRON_KNIGHT || (n.job === '교사' && n.home.name === '철의 기사 집')) {
-    return `${J(n.name, '은', '는')} 한쪽 다리를 잃고 중앙주 기사단에서 물러난 전직 교사다. 지금은 엠버리 무상 학교에서 아이들이 처음 머리카락을 바꾸는 날을 지켜본다.`;
+    return `${J(n.name, '은', '는')} 한쪽 다리를 잃고 중앙주 기사단에서 물러난 전직 교사다. 지금은 엠버리 무상 학교에서 2단계를 가르친다.`;
   }
   if (n === G.students[0]) {
     return `${J(n.name, '은', '는')} 늘 교실 앞줄에서 주인공 곁을 지키던 같은 반 친구다. 겉으로는 흔한 흙 재질처럼 보이지만 손끝에 숨은 비밀이 있다.`;
   }
   if (n.job === '보온석 관리인') {
-    return `${J(n.name, '은', '는')} 여름내 보온석에 볕을 먹여 겨울밤 집마다 돌리는 관리인이다. 몇 해 전 마차 사고로 어린 딸을 잃은 뒤, 현자의 집 앞을 지날 때마다 발걸음이 느려진다.`;
+    return `${J(n.name, '은', '는')} 여름내 보온석에 볕을 먹여 겨울밤 집마다 돌리는 관리인이다. 몇 해 전 마차 사고로 어린 딸을 잃은 뒤, 내려온 마법사의 집 앞을 지날 때마다 발걸음이 느려진다.`;
   }
   if (isPlayerHost) {
     const pName = P?.name ?? PROLOGUE_NAME;
@@ -293,8 +294,9 @@ function buildNpcIntro(n: Npc, isPlayerHost: boolean): string {
         ? ' 약값이 없는 집에는 외상 장부 한 줄만 적고 먼저 붕대를 감아 주곤 한다.'
         : ' 약재 값이 모자라면 냉정히 문을 닫아걸고 정가만 받는다.';
   }
+  if (n.name === '브루노' && n.job === '운반꾼') base += ' 500닢을 들여 2단계를 배웠지만 그다지 쓸모 있지는 않았다.';
   const mates = family(n.home).filter((m) => m !== n);
-  const younger = mates.find((m) => m.job === '학생' || m.job === '아이' || m.age < n.age - 3);
+  const younger = mates.find((m) => m.job === '학생' || m.age < n.age - 3);
   const isOfficial = ['영주', '세금 실무자', '교사', '경비대장'].includes(n.job) || n.home === lordH;
   const affluent = n.home.tier === '상' || n.home.tier === '최상';
   const kinNote =
@@ -324,16 +326,16 @@ export function initLifeStories() {
   const startDay = dayOf();
 
   for (const n of G.npcs) {
-    const isHost = n.home === playerHome && n.job !== '학생' && n.job !== '아이';
+    const isHost = n.home === playerHome && n.job !== '학생';
     const ties: LifeTie[] = [];
     const rels: Record<number, NpcRel> = {};
     for (const mate of family(n.home)) {
-      if (mate === n) continue;
+      if (mate === n || n.loner || mate.loner) continue; // 같은 숙소에 묵을 뿐 식구가 아니다
       const officialMate = n.home === lordH && mate.job !== '학생' && n.job !== '학생';
       const tieKind = officialMate ? ('동료' as const) : ('가족' as const);
       const roleNote = officialMate
         ? mate.job
-        : mate.age < n.age - 3 || mate.job === '학생' || mate.job === '아이'
+        : mate.age < n.age - 3 || mate.job === '학생'
           ? `동생 · ${mate.job}`
           : mate.job;
       const mem = officialMate
@@ -362,7 +364,6 @@ export function initLifeStories() {
   const pool = G.npcs.filter(
     (n) =>
       n.job !== '학생' &&
-      n.job !== '아이' &&
       n.job !== '영주' &&
       n !== G.culprit &&
       n.name !== IRON_KNIGHT &&
@@ -491,7 +492,7 @@ export function avoidingNow(n: Npc, otherId: number): boolean {
 export function canSocializeNow(n: Npc): boolean {
   if (!n.life || n.outsider || n.fugitive || n.jailedUntil || n.transforming) return false;
   if (isDowned(n.body)) return false; // 쓰러진 사람은 일과 이름(여관 모임 등)이 남아 있어도 어울리지 못한다
-  if (n.job === '아이' || n.job === '현자') return false;
+  if (n.job === '현자') return false;
   if (['sleep', 'hurt', 'fight', 'flee', 'flee2'].includes(n.key ?? '')) return false;
   return true;
 }
@@ -602,6 +603,9 @@ export function giveToNeighbor(a: Npc, b: Npc, place: string, item: string, caus
   recordNeighborAid(a, b, item, causeId);
 }
 
+export const REFUSAL_RELATION_LOSS = 4;
+export const ROMANCE_COMMITMENT = 60;
+
 /**
  * 어려운 날 b의 청을 a가 물리쳤다. 약한 원한으로 남는다: 혼자로는 앙갚음 문턱(-22)에 못 미치고, 다른 일과 겹칠 때 무게가 된다.
  * 연대기 줄이 없는 일이라 원인(causeId)은 두지 않는다. 가까운 사이면 물리친 쪽도 뉘우칠 수 있다. 난수를 쓰지 않는다
@@ -610,7 +614,7 @@ export function refuseNeighbor(a: Npc, b: Npc, place: string, day: number) {
   recordMutualAction(a, b, {
     aText: `${place}에서 ${J(b.name, '이', '가')} 도움을 청했지만 자기 집 사정상 거절했다.`,
     bText: `곤란한 날 ${place}에서 ${a.name}에게 사정해 보았으나 냉정히 거절당했다.`,
-    tag: 'refusal', deltaA: 0, deltaB: -4,
+    tag: 'refusal', deltaA: 0, deltaB: -REFUSAL_RELATION_LOSS,
   });
   if (privateParticipant(a.id) || privateParticipant(b.id)) return;
   const [refused, days] = THOUGHT_VALUES.refused;
@@ -824,8 +828,8 @@ export function stepNpcSocial(t: number) {
 
     // 성인·다른 집·미혼 쌍의 연애 발전 (일부 쌍만 연애로, 나머지는 친구로 남는다)
     const adults =
-      !['학생', '아이', '영주', '현자'].includes(a.job) &&
-      !['학생', '아이', '영주', '현자'].includes(partner.job) &&
+      !['학생', '영주', '현자'].includes(a.job) &&
+      !['학생', '영주', '현자'].includes(partner.job) &&
       a.home !== partner.home;
     if (!adults) {
       showEncounter(a, partner, place);
@@ -839,7 +843,7 @@ export function stepNpcSocial(t: number) {
     ) {
       a.life.romance.score += 18;
       partner.life.romance.score += 18;
-      if (a.life.romance.score >= 60) {
+      if (a.life.romance.score >= ROMANCE_COMMITMENT) {
         a.life.romance.stage = '연인';
         partner.life.romance.stage = '연인';
         addLifeTie(a.life, { targetId: partner.id, name: partner.name, kind: '연인', note: partner.job });
@@ -899,13 +903,13 @@ export function recordPlayerBond(n: Npc, text: string, romanceStage?: RomanceSta
 // ───────── 뒤틀림 · 황무지 적 사연 연결 ─────────
 
 /** 마을 사람이 뒤틀렸을 때 인간 시절 기록을 Foe로 옮기고 가족·연인에게 흔적을 남긴다 */
-export function transferLifeToTwisted(npc: Npc, foe: Foe, causeText: string) {
+export function transferLifeToTwisted(npc: Npc, foe: Foe, causeText: string, witnessed?: boolean) {
   ensureLifeRecords();
   const life = npc.life!;
   life.events.push({ day: dayOf(), text: causeText, tag: 'twist' });
   const homeIdx = B.indexOf(npc.home);
   const causeId = findPersonalCause(npc.id, homeIdx)?.id;
-  const entry = addChronicle({ kind: 'twist', tpl: 'twist', roles: { actor: npc.id }, vars: { cause: causeText, actor: npc.name }, text: `${J(npc.name, '이', '가')} 뒤틀렸다. ${causeText}`, who: [npc.id], houses: [homeIdx], causeId });
+  const entry = addChronicle({ kind: 'twist', tpl: 'twist', roles: { actor: npc.id }, vars: { cause: causeText, actor: npc.name }, text: `${J(npc.name, '이', '가')} 뒤틀렸다. ${causeText}`, who: [npc.id], houses: [homeIdx], causeId, witnessed });
   const copiedRels: Record<number, NpcRel> | undefined = life.rels
     ? Object.fromEntries(Object.entries(life.rels).map(([k, v]) => [k, { ...v, memories: [...v.memories] }]))
     : undefined;

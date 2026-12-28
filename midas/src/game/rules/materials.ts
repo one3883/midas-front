@@ -5,6 +5,7 @@ import book from '../../../data/lore/materials.json';
 
 export interface MaterialLore {
   art: string; // 그림 파일 이름
+  borrowed?: true; // 제 그림이 없어 비슷한 재질의 그림을 빌려 쓴다
   kind: string; // 계열
   line: string; // 한 줄
   cost?: string; // 대가·약점
@@ -24,6 +25,10 @@ const KIND_VIEW: Readonly<Record<string, string>> = {
 
 /** 재질 이름에서 뒤의 괄호(단계·등록 표시)를 뗀다: '전기 (2단계)' → '전기' */
 export const plainMat = (mat: string) => mat.replace(/ \(.*$/, '');
+
+const PRECIOUS = new Set(['금', '은', '백금', '보석', '루비', '진주']);
+/** 귀금속 재질인가 (연방이 금광인으로 등록해 거두는 재질). 이름을 통째로 견준다: '소금'은 귀금속이 아니다 */
+export const isPrecious = (mat: string | undefined): boolean => !!mat && PRECIOUS.has(plainMat(mat));
 
 const untried = (mat: string | null | undefined) => !mat || mat.startsWith('아직');
 export const materialLore = (mat: string | null | undefined): MaterialLore | undefined => (untried(mat) ? undefined : LORE[plainMat(mat!)]);

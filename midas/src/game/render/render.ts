@@ -151,6 +151,11 @@ export function moveHint(u: object, start: number, end: number) {
   hints.set(u, { start, end });
 }
 
+export function snapMotion(u: object) {
+  motion.delete(u);
+  hints.delete(u);
+}
+
 /** 그려진 자리 (칸 단위, 소수) */
 function drawnOf(m: Motion, now: number) {
   const t = Math.max(0, Math.min(1, (now - m.at) / m.dur));
@@ -437,6 +442,14 @@ export function render() {
     const X = (c.x - camX) * S;
     const Y = (c.y - camY) * S;
     stage.image(im, X + S / 2 - 16 * z, Y + S - 22 * z, 32 * z, 32 * z);
+  }
+  for (const relic of G.familyRelics) {
+    const body = relic.state;
+    if (body.kind !== 'body' || body.x < camX - 1 || body.y < camY - 1 || body.x > camX + cols || body.y > camY + rows + 1) continue;
+    const room = roomSight(body.x, body.y);
+    if (room.bid !== inside || room.rect !== warpRoom) continue;
+    const im = corpseImg(body.look, 0);
+    if (im) stage.image(im, (body.x - camX) * S + S / 2 - 16 * z, (body.y - camY) * S + S - 22 * z, 32 * z, 32 * z);
   }
   // ── 1¾) 목수가 짓는 외양간. 새 그림은 다 지은 집이 아래에서부터 올라온다 (mana.ts manaBuilding) ──
   if (inside < 0 && SHEET.buildersBuilding) {
@@ -1082,7 +1095,11 @@ export function render() {
   drawAwareness();
   drawCombatOverlay();
   drawCombatEffects(ctx, camX, camY, S, now, SHEET.bowArrow);
-  drawBursts(ctx, camX, camY, S, now); // 한순간 변환의 번쩍임 (전투 밖에서도)
+  drawBursts(ctx, camX, camY, S, now, ({ x, y }) => {
+    if (P.gone || x < camX || y < camY || x > camX + cols || y > camY + rows) return false;
+    const room = roomSight(x, y);
+    return room.bid === inside && room.rect === warpRoom;
+  });
 
   // ── 클릭 이동 표시 (ui/moveMark.ts): 누른 칸이 갈 수 있으면 녹색, 갈 수 없으면 붉은색 ──
   if (!CB && !G.dead && !P.gone && !G.paused && !dialogOpen() && !panelOpen() && !endingOpen()) {

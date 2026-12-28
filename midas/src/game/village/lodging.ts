@@ -17,7 +17,7 @@ import { dayOf, seasonOf } from '../core/time';
 import { P } from '../player/player';
 import { log } from '../ui/log';
 import { family, who } from '../units/people';
-import { LODGER_WAGE, LODGE_GUEST_JOBS, LORD_HOUSE_PRICE, canPayNight, nightFee } from '../rules/lodging';
+import { LODGER_WAGE, LODGE_GUEST_JOBS, LORD_HOUSE_PRICE, LODGE_NIGHT, canPayNight } from '../rules/lodging';
 import { addHouseLog, addNpcLog, assignHousePlot, dailyMealsOf, ensureHouseFields, seasonCropId } from './farmEconomy';
 import { isPartyMember, PARTY_LODGER_WAGE, partyHouse, tripToday } from './questParty';
 import { rumor } from './rumor';
@@ -37,7 +37,7 @@ function keeper() {
 /** 이주민 식구를 숙소에 들인다 (village/visitors.ts: 집 살 돈이 없을 때). 첫날 밤 방값을 못 내면 false */
 export function checkInMigrants(members: Npc[]): boolean {
   if (!lodgeH) return false;
-  const fees = members.map((m) => nightFee(m.job));
+  const fees = members.map(() => LODGE_NIGHT);
   if (!canPayNight(members.map((m) => m.purse ?? 0), fees)) return false;
   const group = G.mins * 10 + members[0].id;
   for (const m of members) {
@@ -148,7 +148,7 @@ export function stepLodging() {
   // 1) 외지인 손님: 바깥 돈으로 낸다
   for (const n of G.npcs) {
     if (!isGuest(n)) continue;
-    const fee = nightFee(n.job);
+    const fee = LODGE_NIGHT;
     if (!n.lodger) addNpcLog(n, '정거장 숙소에 방을 잡았다');
     n.lodger = true;
     earned += fee;
@@ -165,26 +165,26 @@ export function stepLodging() {
   for (const members of groups.values()) {
     const isParty = members.some(isPartyMember);
     // 숙소에 묵으며 모은 돈으로 영주 빈집을 살 수 있으면 오늘 밤 옮겨 간다
-    if (buyLordHouse(members)) continue;
+    const loner = members.some((m) => m.loner); // 라그나는 집을 사지도 품일을 하지도 않는다
+    if (!loner && buyLordHouse(members)) continue;
     const wage = isParty ? PARTY_LODGER_WAGE : LODGER_WAGE;
     for (const m of members) {
-      if (m.job === '아이') continue;
-      if (isPartyMember(m) && tripToday()) continue; // 토벌 나간 날은 품일을 하지 않았다
+      if (loner || (isPartyMember(m) && tripToday())) continue; // 토벌 나간 날은 품일을 하지 않았다
       // 품삯은 영주 금고에서 나온다 (흙 나르기·밭 거들기 품일). 금고가 비면 못 받는다
       if (lordH.money >= wage) {
         lordH.money -= wage;
         m.purse = (m.purse ?? 0) + wage;
       }
     }
-    const fee = members.reduce((a, m) => a + nightFee(m.job), 0);
+    const fee = members.length * LODGE_NIGHT;
     if (canPayNight(members.map((m) => m.purse ?? 0), [fee])) {
       payFromPurses(members, fee);
       earned += fee;
       for (const m of members) addNpcLog(m, `정거장 숙소 방값을 냈다 (남은 돈 ${m.purse ?? 0}닢)`);
       continue;
     }
-    // 토벌대 고정 인물은 방값이 모자라도 마을 밖으로 쫓겨나지 않고 숙소에 남는다
-    if (isParty) continue;
+    // 토벌대와 라그나는 고정 인물이라 방값이 모자라도 마을 밖으로 쫓겨나지 않고 숙소에 남는다
+    if (isParty || loner) continue;
     // 방값이 모자라면 방을 빼고 바깥을 떠돈다. 하루 이틀 뒤 떠나거나 끝내 뒤틀린다 (construction.ts stepNomads)
     const leaveAt = G.mins + (1 + R(2)) * 1440;
     for (const m of members) {

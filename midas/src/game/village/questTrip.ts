@@ -46,14 +46,16 @@ const FLASH_NEAR = 24;
 /** 주인공이 터진 곳 가까이 있나. 관전에는 주인공이 없어 화면을 덮지 않고 터진 자리의 빛만 남긴다 (render/render.ts) */
 export const flashNear = () => !P.gone && Math.max(Math.abs(P.x - skyFlash.x), Math.abs(P.y - skyFlash.y)) <= FLASH_NEAR;
 
-const fit = (n: Npc) => !isDowned(n.body) && !isInjured(n, G.mins) && !(n.jailedUntil && G.mins < n.jailedUntil) && n.body.몸통.hp >= n.body.몸통.max * 0.6 && n.carriedBy === undefined;
+/** 의뢰에 나설 만큼 성한가 (철의 기사 쪽도 같은 기준이다: knightTrip.ts) */
+export const fit = (n: Npc) => !isDowned(n.body) && !isInjured(n, G.mins) && !(n.jailedUntil && G.mins < n.jailedUntil) && n.body.몸통.hp >= n.body.몸통.max * 0.6 && n.carriedBy === undefined;
 
 /** 쉬는 날인가: 폭풍·눈, 축제, 누가 다친 날 */
 export const partyRests = (d: number) => G.weather === '폭풍' || G.weather === '눈' || !!festivalOf(d) || living().length < 2 || !living().every(fit);
 
 /** 그 의뢰 자리 바로 밖에 네 사람이 설 칸과 게시판에서 거기까지의 걸음 수. 걸어서 못 가면(돌문·다리 너머) null */
-export function tripRoute(q: Pick<Quest, 'id' | 'at'>): { spots: Pos[]; steps: number } | null {
-  const [bx, by] = questBoardSpots()[0];
+export const tripRoute = (q: Pick<Quest, 'id' | 'at'>) => routeFrom(q, questBoardSpots()[0]);
+/** 게시판이 아닌 데서 나서는 길 (철의 기사: knightTrip.ts) */
+export function routeFrom(q: Pick<Quest, 'id' | 'at'>, [bx, by]: Pos): { spots: Pos[]; steps: number } | null {
   const path = roadPath(bx, by, q.at[0], q.at[1]);
   if (!path) return null;
   const post = POSTS.find((p) => p.id === q.id), zone = post ? postCells(post) : null;
@@ -72,7 +74,7 @@ export function tripRoute(q: Pick<Quest, 'id' | 'at'>): { spots: Pos[]; steps: n
   return null;
 }
 
-const walkOf = (steps: number) => Math.ceil(steps / CELLS_PER_MIN) + SLACK;
+export const walkOf = (steps: number) => Math.ceil(steps / CELLS_PER_MIN) + SLACK;
 function depart(d: number, id: string, pay: number, route: NonNullable<ReturnType<typeof tripRoute>>, more: Partial<PartyTrip> = {}) {
   const walk = walkOf(route.steps);
   lordH.money -= pay;

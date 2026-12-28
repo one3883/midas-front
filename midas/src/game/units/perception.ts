@@ -133,7 +133,7 @@ export const SHOUT_RANGE = 8;
 /** 같은 위험을 두고 기록창에 고함을 다시 남기기까지 (분) */
 const SHOUT_LOG_GAP = 30;
 const HOSTILE_SHOUTS = ['안으로 들어가! 어서!', '저기 온다! 문 닫아!', '피해! 이쪽으로 오지 마!'];
-const CALM_SHOUTS = ['저쪽에 뭐가 있어. 가까이 가지 마.', '조심해, 저기 뭔가 어슬렁거려.', '애들 붙잡아. 저쪽은 가지 마.'];
+const CALM_SHOUTS = ['저쪽에 뭐가 있어. 가까이 가지 마.', '조심해, 저기 뭔가 어슬렁거려.', '다들 붙잡아. 저쪽은 가지 마.'];
 
 /** 둘이 같은 공간에 있나: 둘 다 바깥이거나 같은 건물 안 */
 function sameSpace(a: { x: number; y: number }, b: { x: number; y: number }): boolean {

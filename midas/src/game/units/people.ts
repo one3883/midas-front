@@ -6,6 +6,8 @@ import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Building, Gender, GriefCause, Npc, Person } from '../core/types';
 import { B, firstOpenFloor, fishHouse, generalStore, houses, lodgeH, lordH, NEW_HOMES, parentsH, pass, pillarH, prostheticH, VISIT, wizardH } from '../map/map';
+import { migrantPurse } from '../rules/lodging';
+import { LONER_LODGE_GROUP, LONER_MAT, LONER_NAME } from '../village/loner';
 import { PARTY_HOME_NAME, PARTY_LODGE_GROUP, PARTY_NAMES, PARTY_START_PURSE } from '../village/questParty';
 import { addChronicle, findPersonalCause } from '../village/chronicle';
 import { addLifeMoment } from '../village/playerLife';
@@ -17,6 +19,7 @@ import { makeBody, upgradeBody, type BodyTier } from './body';
 import { rememberAlone } from './thoughts';
 import { P } from '../player/player';
 import { heldRelic } from '../player/relics';
+import { RESIDENT_MATS, matLabel, residentMat } from './residentMats';
 import { awareOf } from '../village/awareness';
 
 // ───────── 이름 ─────────
@@ -102,10 +105,14 @@ export const MATS = ['화강암', '모래', '진흙', '석회석', '이끼 낀 �
 
 /** 교사의 재질. 교사는 연방이 능력을 따져 임명하므로 2단계까지 익힌 전쟁 재질이다 (사용자 결정 2026-12-27) */
 export const TEACHER_MAT = '전기 (2단계)';
+/** 철의 기사의 재질. 이름은 본편을 시작할 때 붙으므로(prologue/ch4.ts) 여기서는 사는 집으로 안다 */
+export const KNIGHT_MAT = matLabel(RESIDENT_MATS['철의 기사']);
 /** 점술사의 재질. 구슬이 아니라 수정으로 바꾼 두 눈으로 앞일을 본다 (사용자 결정 2026-12-28, 글은 data/lore/materials.json) */
 export const TELLER_MAT = '미래가 보이는 수정';
+/** 토벌대 카스퍼의 재질 (사용자 결정 2026-12-28) */
+export const TRICK_MAT = '잔재주를 부리는 가루';
 /** 이름을 바꾼 재질: 옛 이름 → 지금 이름 (save.ts가 옛 저장에 쓴다) */
-export const RENAMED_MATS: Readonly<Record<string, string>> = { '미래를 보는 눈': TELLER_MAT, '기력': '기력을 품는 밀랍' };
+export const RENAMED_MATS: Readonly<Record<string, string>> = { '미래를 보는 눈': TELLER_MAT, '기력': TRICK_MAT, '기력을 품는 밀랍': TRICK_MAT };
 
 /** 재질별 빛깔 (변환할 때 나는 빛, 뒤틀린 자의 갑옷 색) */
 export const MAT_COLOR: Record<string, number[]> = {
@@ -113,10 +120,19 @@ export const MAT_COLOR: Record<string, number[]> = {
   '진흙': [160, 110, 70], '석회석': [225, 225, 210], '이끼 낀 돌': [120, 170, 110], '기름': [130, 110, 60], '연기': [175, 175, 185],
   '근육': [210, 90, 90], '뼈': [235, 225, 200], '소금': [240, 240, 240], '잿가루': [150, 150, 150], '점토': [200, 140, 100],
   '심판관도 몰랐다는 무언가': [170, 140, 255], '금': [255, 210, 80], '쇠': [170, 120, 90], '제트점토': [120, 200, 255],
+  // 주민 재질표에서 온 재질 (units/residentMats.ts)
+  '썩지 않는 나무': [150, 110, 70], '바람을 가두는 수정': [170, 225, 225], '벌레가 꺼리는 연기': [165, 180, 150], '물을 끌어당기는 모래': [190, 190, 160],
+  '빛을 모으는 유리': [245, 240, 205], '꺼지지 않는 잿가루': [205, 130, 95], '무게를 바꾸는 돌': [150, 155, 175], '끊어지지 않는 실': [225, 215, 225],
+  '불에 터지는 밀가루': [245, 235, 205], '허기를 달래는 꿀': [240, 185, 70], '열': [235, 130, 100], '짝을 부르는 자석쇠': [150, 120, 140],
+  '소리를 가두는 조개껍데기': [240, 205, 195], '식지 않는 쇠': [220, 105, 65], '냄새를 지우는 이끼': [110, 150, 95], '거미줄': [215, 220, 230],
+  '단단한 것을 녹이는 식초': [205, 190, 90], '피를 멎게 하는 이끼': [125, 165, 125], '졸음이 오는 가시': [135, 115, 165], '지워지지 않는 먹': [80, 80, 120],
+  '불이 붙지 않는 솜': [240, 235, 225], '빛': [255, 250, 205], '물에 뜨는 돌': [185, 205, 215], '폭약': [205, 130, 60],
+  '물에 젖지 않는 비늘': [130, 190, 200], '빛을 휘는 유리': [200, 215, 250], '냉기': [215, 240, 255], '모양을 기억하는 점토': [205, 155, 125],
+  '떨림을 전하는 구리': [205, 125, 80], '참나무': [165, 125, 80], '떨어지지 않는 아교': [200, 165, 105],
 };
 
 /** 토석 계열: 손을 굳히면 강꾼이 될 수 있다 */
-export const EARTH = ['화강암', '모래', '진흙', '석회석', '이끼 낀 돌', '점토'];
+export const EARTH = ['화강암', '모래', '진흙', '석회석', '이끼 낀 돌', '점토', '무게를 바꾸는 돌'];
 /** 굳힌 몸을 잘라 팔 수 있는 재질 */
 export const SELLABLE = ['기름', '소금', '뼈', '근육'];
 /** 싸울 줄 아는 직업 */
@@ -182,17 +198,35 @@ export function settleGender(n: Npc, gender: Gender) {
   usedNames.add(n.name);
 }
 
+/** 경비대장 올리버는 마을 사람 편이다 (사용자 결정 2026-12-28, docs/residents.md) */
+const CAPTAIN_LOYALTY = 92;
+
+/** 게임에 아이는 없다 (2026-12-28 사용자 결정). 예전에 아이를 만들던 자리에서 주사위만 굴리고 버린 사람들. dress도 자리를 지켜야 해서 남겨 둔다 */
+const unborn: Npc[] = [];
+function rollUnborn(home: Building, age: number): Npc[] {
+  const n = mk('아이', home, age);
+  removeNpc(n);
+  unborn.push(n);
+  return [];
+}
+/** 새 판의 머리색·피부색 (initVillage.ts). 버린 사람 몫의 주사위도 제 차례에 굴려, 뒤에 만든 사람의 모습이 바뀌지 않는다 */
+export function dressAll() {
+  for (const n of [...G.npcs, ...unborn].sort((a, b) => a.id - b.id)) dress(n);
+  unborn.length = 0;
+}
+
 /** 어른 나이 22~61 */
 const ad = () => 22 + R(40);
 
 /**
  * 게임 시작 때 16가구 59명(어른 43명 + 학생 15명 + 주인공 1명)을 만든다.
- * 기둥의 집은 기둥 일가가 살해된 빈집으로 비워 둔다.
+ * '현자의 집'은 마법사가 살해된 빈집으로 비워 둔다.
  */
 export function initPeople() {
   const byName = new Map(houses.map((h) => [h.name, h]));
   const students: Npc[] = [];
   let friendKid: Npc | null = null;
+  unborn.length = 0;
   G.captain = null;
   G.culprit = null as unknown as Npc;
 
@@ -213,10 +247,13 @@ export function initPeople() {
       if (a.shift) extra.shift = a.shift;
       if (a.item) extra.item = a.item;
       if (a.captain) extra.mat = '강철 (2단계)';
-      if (a.job === '교사') extra.mat = TEACHER_MAT; // 프롤로그 담임은 뒤에 쇠로 바뀐다 (ch4.ts setupPrologue)
+      if (a.job === '교사') extra.mat = spec.buildingName === '철의 기사 집' ? KNIGHT_MAT : TEACHER_MAT;
       const n = mk(a.job, h, age, extra);
       if (a.culprit) G.culprit = n;
-      if (a.captain) G.captain = n;
+      if (a.captain) {
+        G.captain = n;
+        n.tr.의리 = CAPTAIN_LOYALTY; // 뽑은 값을 덮는다. 난수 순서는 그대로다
+      }
     }
 
     if (!spec.playerAsStudent) {
@@ -226,13 +263,11 @@ export function initPeople() {
     }
   }
 
-  // 현자 일가는 심판 몇 달 전 살해당했다. 현자와 손자 기록은 남기되 빈집(0명)으로 둔다
+  // 마법사는 심판 몇 달 전 살해당했다. 혼자 살던 사람이라 빈집(0명)으로 둔다
   G.pillar = mk('현자', pillarH, 298, { mat: '기름진 흙' });
   removeNpc(G.pillar);
-  digGrave(`현자 ${G.pillar.name}`);
-  G.heir = mk('현자 가문', pillarH, 74 + R(40));
-  removeNpc(G.heir);
-  digGrave(`현자 가문 ${G.heir.name}`);
+  digGrave(`마법사 ${G.pillar.name}`);
+  removeNpc(mk('현자 가문', pillarH, 74 + R(40))); // 없던 사람이다. 뒤에 만드는 주민의 이름과 번호가 바뀌지 않게 부르고 버린다
   pillarH.money = 0;
   pillarH.hunger = 0;
   pillarH.householdLabel = '현자 일가 빈집';
@@ -261,9 +296,21 @@ export function initPeople() {
 }
 
 /**
+ * 새 판: 재질표에 있는 어른의 재질을 표대로 덮어쓴다. 학생은 심판 날 안다 (village/judgment.ts judgeKid).
+ * mk가 뽑은 재질을 버리는 것은 씨앗 난수 순서를 지키기 위해서다. 마법사 살해범은 뽑힌 재질도 보고 고르므로
+ * (village/mystery.ts initMysteryCase) 그 뒤에 불러야 범인이 전과 같다 (initVillage.ts). 옛 저장에는 부르지 않는다
+ */
+export function applyResidentMats() {
+  for (const n of G.npcs) {
+    const spec = n.mat.startsWith('아직') || n.outsider || n.partyRole ? undefined : residentMat(n.name);
+    if (spec) n.mat = matLabel(spec);
+  }
+}
+
+/**
  * 새 판: 식구 없는 빈집은 영주 소유다 (가게로 옮겨 간 네 일가의 옛 집 등). 이주민이 영주에게 값을 치르고 산다
  * (village/lodging.ts buyLordHouse). 주인공 집, 6장에 부모가 옮겨 갈 부모님 집,
- * 현자의 집, 외지인 숙소는 빼고, 남은 돈은 0으로 둔다.
+ * 내려온 마법사의 집, 외지인 숙소는 빼고, 남은 돈은 0으로 둔다.
  */
 export function markLordHouses() {
   const keep = new Set<Building | null>([parentsH, pillarH, lodgeH]);
@@ -298,7 +345,7 @@ export function addShopFamily(): Npc[] {
 }
 
 /**
- * 성 안 주인공 집 오른쪽 낚시꾼의 집에 사는 낚시꾼 가족(아빠·엄마·아이. 성 안 호수에서 고기를 잡는다) (기존 16가구 60명과 별도).
+ * 성 안 주인공 집 오른쪽 낚시꾼의 집에 사는 낚시꾼 부부(성 안 호수에서 고기를 잡는다) (기존 16가구 60명과 별도).
  * 새 판(initPeople)과 이 식구가 생기기 전 저장 파일을 불러올 때(save.ts) 부른다.
  */
 export function addFisherFamily(): Npc[] {
@@ -310,13 +357,22 @@ export function addFisherFamily(): Npc[] {
   return [
     mk('낚시꾼', fishHouse, 34 + R(12), { gender: 'M', name: newName(MALE_NAMES) }),
     mk('낚시꾼', fishHouse, 30 + R(12), { gender: 'F', name: newName(FEMALE_NAMES) }),
-    mk('아이', fishHouse, 10 + R(3)),
-  ];
+  ].concat(rollUnborn(fishHouse, 10 + R(3)));
+}
+
+/** 저택 사람의 재질에 단계를 적는다: 마법사는 3단계, 제자는 2단계. 토벌대 메이브도 3단계다(2026-12-28 사용자 결정). 옛 저장에도 쓴다 (save.ts) */
+export function raiseMage(n: Npc): Npc {
+  if ((n.home === wizardH || n.partyRole === 'blast') && !n.mat.includes('단계)')) {
+    if (n.job === '마법사') n.mat += ' (3단계)';
+    else if (n.job === '마법사 제자') n.mat += ' (2단계)';
+  }
+  return n;
 }
 
 /**
  * 영주 저택 동쪽 마법사 저택의 마법사 가족 (기존 16가구 60명과 별도).
- * 마을 사람들이 '마법사'라 부를 뿐, 실제로는 재질과 유물을 파고드는 학자 집안이다. 남편은 전기 재질이라
+ * 3단계를 익힌 사람을 마법사라 부른다. 부부는 3단계, 제자는 2단계를 할 줄 알고 3단계를 배우는 중이다(2026-12-28).
+ * 세금을 내지 않고 심부름도 품일도 하지 않는 기득권이다. 남편은 전기 재질이라
  * 앞마당 마법진에 번개를 떨어뜨리고(units/lightningMage.ts), 아내는 심판관도 모르는 재질이다.
  * 새 판(initPeople)과 이 식구가 생기기 전 저장 파일을 불러올 때(save.ts) 부른다.
  */
@@ -324,14 +380,13 @@ export function addWizardFamily(): Npc[] {
   if (!wizardH) return [];
   wizardH.money = Math.max(wizardH.money, 160);
   wizardH.hunger = 0;
-  wizardH.tier = '상';
+  wizardH.tier = '최상';
   wizardH.householdLabel = '첨탑의 마법사 저택';
   return [
     mk('마법사', wizardH, 90 + R(200), { gender: 'M', name: newName(MALE_NAMES), mat: '전기 (3단계)' }),
     mk('마법사', wizardH, 60 + R(120), { gender: 'F', name: newName(FEMALE_NAMES), mat: '심판관도 몰랐다는 무언가' }),
     mk('마법사 제자', wizardH, 21 + R(4)),
-    mk('아이', wizardH, 11 + R(3)),
-  ];
+  ].map(raiseMage).concat(rollUnborn(wizardH, 11 + R(3)));
 }
 
 /**
@@ -390,10 +445,10 @@ export function addQuestParty(): Npc[] {
   let k = 0;
   const roll = (n: number) => Math.floor(hash01(412, ++k, 1229) * n);
   const specs: readonly { role: 'blast' | 'tank' | 'water' | 'wit'; job: string; home: Building; gender: Gender; mat: string; hair: [number, number, number]; lodger?: boolean }[] = [
-    { role: 'blast', job: '마법사', home: wizardH ?? lordH, gender: 'F', mat: '터지는 빛가루', hair: [46, 32, 22] },
+    { role: 'blast', job: '마법사', home: wizardH ?? lordH, gender: 'F', mat: '터지는 빛가루 (3단계)', hair: [46, 32, 22] },
     { role: 'tank', job: '기사 견습', home: lordH, gender: 'F', mat: '맞을수록 단단해지는 쇠', hair: [210, 175, 80] },
     { role: 'water', job: '모험가', home: VISIT, gender: 'F', mat: '낫게 하는 물', hair: [90, 170, 230], lodger: true },
-    { role: 'wit', job: '모험가', home: VISIT, gender: 'M', mat: '기력을 품는 밀랍', hair: [56, 40, 28], lodger: true },
+    { role: 'wit', job: '모험가', home: VISIT, gender: 'M', mat: TRICK_MAT, hair: [56, 40, 28], lodger: true },
   ];
   return specs.map((s) => {
     const name = PARTY_NAMES[s.role];
@@ -417,6 +472,20 @@ export function addQuestParty(): Npc[] {
     if (floors.length) [n.x, n.y] = floors[roll(floors.length)];
     return n;
   });
+}
+
+/** 혼자 다니는 싸움꾼 라그나 (village/loner.ts). 토벌대처럼 맨 끝에 넣고 해시만 쓴다. 지갑은 다른 이주민처럼 시작한다 */
+export function addLoner(): Npc {
+  let k = 0;
+  const roll = (n: number) => Math.floor(hash01(412, ++k, 1230) * n);
+  usedNames.add(LONER_NAME);
+  const n = mk('모험가', VISIT, 20, {
+    gender: 'M', name: LONER_NAME, mat: LONER_MAT, loner: true, outsider: true, lodger: true, lodgeGroup: LONER_LODGE_GROUP,
+    purse: migrantPurse(hash01(412, 1, 1230)), hair: [24, 20, 18], skin: [214, 170, 128],
+  }, roll);
+  const floors = lodgeH ? lodgeH.floors.filter(([x, y]) => pass(x, y)) : [];
+  if (floors.length) [n.x, n.y] = floors[roll(floors.length)];
+  return n;
 }
 
 /** 옛 저장의 토벌대를 지금 이름으로 고친다. 같은 이름을 쓰던 주민에게는 성씨를 붙여 가른다 (2026-12-28 이름 바꿈) */
@@ -499,12 +568,10 @@ export function npcDie(n: Npc, cause: string, besidePlayer = false) {
   G.lastDeadName = n.name;
   if (witnessed) log(`${n.job} ${J(n.name, '이', '가')} ${cause} 숨이 멎었다.`);
   if (n.job === '경비병') G.guardLostDay = dayOf();
-  for (const m of family(n.home)) addTrauma(m, 35, 'death', n.name);
   const homeIdx = B.indexOf(n.home);
   const causeId = findPersonalCause(n.id, homeIdx)?.id;
   const entry = addChronicle({ kind: 'death', tpl: 'death', roles: { actor: n.id }, vars: { job: n.job, cause, actor: n.name }, text: `${n.job} ${J(n.name, '이', '가')} ${cause} 죽었다.`, who: [n.id], houses: [homeIdx], causeId, at: [n], witnessed: witnessed ? true : undefined }); // 이미 지도에서 빠졌으므로 쓰러진 자리를 넘긴다. 위에서 알린 죽음(곁·식구)은 본 것으로 둔다
-  // 가까운 사람의 죽음은 주인공의 인생에도 남는다. 아직 모르는 죽음이면 알게 될 때까지 보이지 않는다
-  if ((n.bond ?? 0) >= CLOSE_BOND || n.home === P.home || n.home === parentsH) addLifeMoment({ kind: 'loss', text: '', ref: entry.id });
+  mournDeath(n, entry.id);
   // 이 사람이 빚은 유물을 주인공이 지니고 있으면, 손에 쥔 유물이 무겁게 느껴진다
   const held = heldRelic();
   const relic = held === 'excalibur' || held === 'skyCloak' ? G.craftedRelics[held] : undefined;
@@ -512,17 +579,24 @@ export function npcDie(n: Npc, cause: string, besidePlayer = false) {
     const weight = `손에 쥔 [${relic.name}]${J(relic.name, '이', '가').slice(relic.name.length)} 문득 무겁다.`;
     log(witnessed ? `${weight} 이것을 빚은 ${J(n.name, '은', '는')} 이제 없다.` : weight);
   }
+  return entry;
+}
+
+/** 이미 마을에서 빠진 사람을 잃은 슬픔. 보통 죽음과 온몸 바꾸기(village/familyDevotion.ts)가 함께 쓴다 */
+export function mournDeath(n: Npc, entryId: number) {
+  // 가까운 사람의 죽음은 주인공의 인생에도 남는다. 아직 모르는 죽음이면 알게 될 때까지 보이지 않는다
+  if ((n.bond ?? 0) >= CLOSE_BOND || n.home === P.home || n.home === parentsH) addLifeMoment({ kind: 'loss', text: '', ref: entryId });
+  for (const m of family(n.home)) addTrauma(m, 35, 'death', n.name);
   for (const other of G.npcs) {
     if (other.home === n.home) continue;
     const closeRel = (n.life?.rels?.[other.id]?.score ?? 0) >= 40 || other.life?.romance.partnerId === n.id;
     if (closeRel) {
       addTrauma(other, 25, 'friendDeath', n.name);
-      rememberAlone(other, 'grief', dayOf(), entry.id);
+      rememberAlone(other, 'grief', dayOf(), entryId);
     }
   }
   // 식구를 잃은 슬픔: 상대 없는 기억 (감정 넓히기). 트라우마와 함께 남는다
-  for (const m of family(n.home)) rememberAlone(m, 'grief', dayOf(), entry.id);
-  return entry;
+  for (const m of family(n.home)) rememberAlone(m, 'grief', dayOf(), entryId);
 }
 
 // ───────── 겉모습 ─────────

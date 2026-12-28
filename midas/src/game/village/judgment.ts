@@ -6,9 +6,9 @@
 import { noteLimbLoss } from '../units/limbStory';
 import { judgmentSpot } from '../map/map';
 import { J } from '../core/korean';
-import { eventRandom, hash01, rpick } from '../core/random';
+import { eventRandom, rpick } from '../core/random';
 import { G } from '../core/state';
-import { JDAY } from '../core/time';
+import { JDAY, dayOf, hourOf, pickWeather } from '../core/time';
 import type { JudgeResult, Npc } from '../core/types';
 import { B, EXIT_W } from '../map/map';
 import { cheb } from '../map/path';
@@ -18,13 +18,15 @@ import { choose } from '../ui/choice';
 import { log } from '../ui/log';
 import { EARTH, MAT_COLOR, SELLABLE, family } from '../units/people';
 import { addBond } from '../units/relations';
+import { residentMat } from '../units/residentMats';
 import { FRIEND_RES, GOLD_RES, friendJudged, friendOf, goldNight, inPrologue, playerTurn, startRumorTutorial } from '../prologue/ch4';
+import { FRIEND_NAME } from '../prologue/appearance';
 import { awareOf } from './awareness';
 import { emitWitnessedRumor, rumor } from './rumor';
 
 const JMATS: [string, number[]][] = [['모래', [230, 210, 150]], ['진흙', [160, 110, 70]], ['석회석', [225, 225, 210]], ['화강암', [175, 170, 165]], ['잿가루', [150, 150, 150]], ['기름', [110, 95, 60]], ['점토', [200, 140, 100]]];
 /** 전쟁 재질 (기사 후보) */
-export const WAR: [string, number[]][] = [['불', [255, 120, 40]], ['강철', [180, 200, 220]], ['전기', [240, 245, 170]]];
+export const WAR: [string, number[]][] = [['불', [255, 120, 40]], ['강철', [180, 200, 220]], ['전기', [240, 245, 170]], ['폭약', [205, 130, 60]]];
 /** 심판관이 못 알아본 진짜 재질 후보 */
 const RARE = ['바람을 머금는 수정', '생각을 하는 금속', '무게를 바꾸는 쇠'];
 
@@ -37,30 +39,41 @@ export function judge(): JudgeResult {
   return { mat: m, c, kind: 'common' };
 }
 
-/**
- * 반에서 전쟁 재질이 나올 한 아이 (docs/classmate-paths.md).
- * 클라라(G.students[0])는 빼고, 아이 id로 정한 고정 값이 가장 큰 아이를 고른다. 새 난수를 쓰지 않는다.
- * 마을 사람은 판마다 같으므로(씨앗 412) 늘 같은 아이가 뽑힌다.
- */
-export function warKid(): Npc | undefined {
-  let best: Npc | undefined;
-  let bestV = -1;
-  for (const k of G.students.slice(1)) {
-    const v = hash01(k.id, 412, 31);
-    if (v > bestV) [best, bestV] = [k, v];
-  }
-  return best;
-}
+const warMat = (mat: string | undefined) => WAR.find(([m]) => m === mat);
+
+/** 주민 재질표(units/residentMats.ts)에서 전쟁 재질을 받은 반 친구 (docs/classmate-paths.md). 클라라(G.students[0])는 뺀다 */
+export const warKid = (): Npc | undefined => G.students.slice(1).find((k) => warMat(residentMat(k.name)?.mat));
 
 /**
- * 같은 반 아이 한 명의 판정. 전쟁 재질로 뽑힌 아이도 judge()를 똑같이 불러 버린다.
- * 그래야 난수를 부르는 수와 순서가 예전과 같다 (체크리스트 1).
+ * 같은 반 아이 한 명의 판정. 주민 재질표의 재질이 나온다. 표에 없는 아이는 전처럼 뽑는다.
+ * 표에 있어도 judge()를 똑같이 불러 버린다. 그래야 난수를 부르는 수와 순서가 예전과 같다 (체크리스트 1).
  */
 export function judgeKid(kid: Npc): JudgeResult {
   const r = judge();
-  if (kid !== warKid()) return r;
-  const [m, c] = WAR[Math.floor(hash01(kid.id, 412, 37) * WAR.length)];
-  return { mat: m, c, kind: 'war' };
+  const mat = residentMat(kid.name)?.mat;
+  if (!mat) return r;
+  return { mat, c: warMat(mat)?.[1] ?? MAT_COLOR[mat], kind: mat === '금' ? 'gold' : warMat(mat) ? 'war' : 'common' };
+}
+
+/**
+ * 심판이 끝난 뒤로 시작하는 판(본편 prologue/ch6.ts, 관전 ui/watchMode.ts)의 반 친구: 재질이 정해져 있고 모두 스무 살이다.
+ * 갈 길(직업)은 시작한 뒤 첫 정시에 정해진다 (village/comingOfAge.ts)
+ */
+export function settleClassmates(kids: Npc[]) {
+  for (const kid of kids) {
+    const r = kid.name === FRIEND_NAME && kid === friendOf() ? FRIEND_RES : judgeKid(kid);
+    kid.res = r;
+    kid.age = 20;
+    kid.met = true;
+    kid.mat = r.kind === 'gold' ? '금 (금광인 등록)' : r.kind === 'unknown' ? '알 수 없음 (쓸모없음으로 기록)' : r.mat;
+  }
+}
+
+/** 심판 다음 날 아침 6시로 맞춘다. 본편과 관전이 같은 때 시작한다 */
+export function startMorningAfter() {
+  G.mins = (JDAY + 1) * 1440 + 6 * 60;
+  G.lastHour = Math.floor(hourOf());
+  G.weather = pickWeather(dayOf(), eventRandom());
 }
 
 /** 플레이어의 판정: 전쟁 10%, 금 8%, 알 수 없음 18%, 팔 수 있는 재질 14%, 토석 50% */
@@ -120,7 +133,7 @@ export function runJudgment(d: number, t: number) {
       if (isFriend) friendJudged(kid);
       else if (r.kind === 'common') {
         kid.mat = r.mat;
-        if (witnessed) log(`심판관이 머리카락을 자른다. “${r.mat}.” 현자가 될 빛은 아니다. 한숨이 흩어진다.`);
+        if (witnessed) log(`심판관이 머리카락을 자른다. “${r.mat}.” 마법사가 될 빛은 아니다. 한숨이 흩어진다.`);
         else emitWitnessedRumor({
           x: kid.x, y: kid.y, topic: 'other', houseIdx: B.indexOf(kid.home), seedIds: [kid.id],
           t: `심판에서 ${kid.name}의 재질은 ${J(r.mat, '이라고', '라고')} 했대.`,
@@ -136,7 +149,7 @@ export function runJudgment(d: number, t: number) {
         // 전쟁 재질: 연방이 2단계 코스로 데려간다. 스무 살이 되는 새해에 떠난다 (village/comingOfAge.ts)
         kid.mat = r.mat;
         if (witnessed) log(`심판관이 ${kid.name}의 머리카락을 들여다보고 “${r.mat}”${J(r.mat, '이라', '라').slice(r.mat.length)} 부른다. 전쟁 재질이다. 연방 모집관이 ${J(kid.name, '을', '를')} 눈여겨본다.`);
-        rumor(`${kid.name}에게서 ${J(r.mat, '이', '가')} 나왔대. 해가 바뀌면 연방 기관에 들어가 2단계를 배운다더군.`);
+        rumor(`${kid.name}에게서 ${J(r.mat, '이', '가')} 나왔대. 철의 기사한테 2단계를 배운다더군.`);
       } else {
         kid.mat = '금 (금광인 등록)'; // 끌려가지 않는다. 연방이 지키고 제 집에서 산다
         if (witnessed) log(`금빛이다. 학교 앞이 술렁인다. ${J(kid.name, '은', '는')} 금광인으로 등록된다.`);
@@ -193,7 +206,7 @@ export function runJudgment(d: number, t: number) {
     if (r.kind === 'war') {
       // 현상 재질(불·전기)은 자르는 순간 흩어진다. 심판관은 그 찰나만 보고 판정한다
       const flash = r.mat === '불' ? '심판관이 가위를 대는 순간 머리카락이 불꽃으로 확 타올랐다 꺼진다. ' : r.mat === '전기' ? '심판관이 가위를 대는 순간 머리카락이 튀는 불똥으로 흩어진다. ' : '';
-      log(`${flash}“${r.mat}!” 심판관이 장부를 덮고 일어선다. 학교 앞이 술렁인다. 현자는 아니어도 기사 후보다. 연방 모집관이 너를 본다.`);
+      log(`${flash}“${r.mat}!” 심판관이 장부를 덮고 일어선다. 학교 앞이 술렁인다. 마법사는 아니어도 기사 후보다. 연방 모집관이 너를 본다.`);
       choose(`“전쟁 재질이다. 중앙주 기관에서 2단계를 무료로 가르친다. 2년 뒤 기사 후보로 돌아올 수 있다.”`, [
         { label: '엘리트 코스로 간다 (2년이 흐른다)', fn: () => twoYears('elite') },
         {
@@ -209,7 +222,7 @@ export function runJudgment(d: number, t: number) {
       P.mat = '금';
       P.registered = true;
       if (inPrologue()) {
-        log('화면이 금빛으로 물든다. 학교 앞이 조용해졌다가, 한꺼번에 술렁인다. 현자는 아니다. 그러나 금이다.');
+        log('화면이 금빛으로 물든다. 학교 앞이 조용해졌다가, 한꺼번에 술렁인다. 마법사는 아니다. 그러나 금이다.');
         log('심판관이 장부에 네 이름을 적는다. “금광인으로 등록한다. 이제 연방이 너를 지킨다. 집에서 하던 대로 살면 된다. 머리카락과 손톱은 정해진 날 관리가 거두러 온다.”');
       } else log('금빛이다. 학교 앞이 술렁인다. 심판관이 장부에 네 이름을 적는다. 너는 금광인으로 등록된다. 연방이 지키고, 너는 집에서 그대로 산다.');
       rumor(`${J(P.name, '이', '가')} 금이래. 그 집 형편이 피겠어.`);
@@ -217,7 +230,7 @@ export function runJudgment(d: number, t: number) {
     }
     for (const m of family(P.home)) if (r.kind !== 'gold') m.met = true;
   }
-  if (t === 11 * 60 + 20) log('심판이 끝났다. 올해도 현자가 될 빛은 없었다. 사람들이 말없이 흩어진다.'); // ※ 위 return 때문에 나오지 않는다
+  if (t === 11 * 60 + 20) log('심판이 끝났다. 올해도 마법사가 될 빛은 없었다. 사람들이 말없이 흩어진다.'); // ※ 위 return 때문에 나오지 않는다
 }
 
 /**
@@ -226,7 +239,7 @@ export function runJudgment(d: number, t: number) {
  * 다만 형편이 어려운 집은 목돈을 바라고 손을 내놓으라 한다. 빈민층 금광인이 도망치는 까닭이다
  */
 export function goldEvening() {
-  const fam = family(P.home).filter((n) => n.job !== '아이');
+  const fam = family(P.home);
   if (P.home.money >= 25 || !fam.length) {
     log('밤, 연방 관리가 다녀간다. 집 앞에 경비병이 하나 선다. 이제 너를 납치하거나 해치면 연방이 처벌한다. 사는 곳도 하는 일도 그대로다.');
     return;
@@ -273,17 +286,15 @@ export function goldEvening() {
 
 /**
  * 중앙주 연방 기관에서 2단계를 배우고 돌아온다 (2년이 한 번에 흐른다).
- * kind: 'elite'(전쟁 재질 무료), 'paid'(학비), 'contract'(헌터 복무 계약)
+ * 자유 시작에서 심판 날 엘리트로 뽑힌 주인공만 쓴다. 본편은 철의 기사에게 배운다 (knightSchool.ts)
  */
-export function twoYears(kind: 'elite' | 'paid' | 'contract') {
+export function twoYears(kind: 'elite') {
   const days = 720;
   G.mins += days * 1440;
   P.age += 2;
   P.stage = 2;
   for (const n of G.npcs) n.age += 2;
   if (kind === 'elite') P.title = '기사 후보';
-  if (kind === 'paid') P.title = '2단계 수료';
-  if (kind === 'contract') P.title = '복무 계약 헌터';
   P.x = EXIT_W[0] + 2;
   P.y = EXIT_W[1];
   for (const n of G.npcs) {

@@ -4,15 +4,18 @@
 // 저장할 때는 번호로 바꾸고(hIdx) 불러올 때 다시 객체로 찾는다(hOf).
 // ※ 나중에 CLAUDE.md 계획대로 IndexedDB(Dexie)로 바꿀 자리.
 
+import { renameSavedText } from './rules/shownNames';
+import { FUGITIVE_JOB } from './village/visitors';
 import { stableTurn } from './village/horses';
 import { wagonTurn } from './village/wagon';
 import { CB } from './combat/combat';
 import { G, glowers } from './core/state';
+import { hash01 } from './core/random';
 import { finishTurn } from './core/turn';
 import { dateStr, dayOf, hourOf } from './core/time';
 import { legacyThoughts } from './units/thoughts';
 import type { Building, Corpse, Foe, Npc, PendingGrave, Traits } from './core/types';
-import { abandonedFields, B, crematoriumSpot, guardH, lodgeH, pass, resetDynamicBuildings, VISIT, tile } from './map/map';
+import { abandonedFields, B, crematoriumSpot, fishHouse, guardH, lodgeH, pass, resetDynamicBuildings, VISIT, tile, wizardH } from './map/map';
 import { resetDynamicFurniture } from './map/furniture';
 import { moveSavedRooms, roomRects } from './map/roomMoves';
 import { clearBarnLots } from './player/placeables';
@@ -39,7 +42,8 @@ import { makeBody } from './units/body';
 import { IRON_KNIGHT } from './units/dialogue';
 import { spawnWildlife } from './units/foes';
 import { clearOldLakeLife, spawnLakeLife } from './units/lakeLife';
-import { MATS, RENAMED_MATS, TEACHER_MAT, TELLER_MAT, addFisherFamily, addFortuneTeller, addProstheticMaker, addQuestParty, addShopFamily, addWizardFamily, claimNewHomes, dress, inferGender, renameQuestParty, syncFighterBody, usedNames } from './units/people';
+import { MAT_COLOR, MATS, RENAMED_MATS, TEACHER_MAT, TELLER_MAT, addFisherFamily, addFortuneTeller, addLoner, addProstheticMaker, addQuestParty, addShopFamily, addWizardFamily, claimNewHomes, dress, inferGender, raiseMage, renameQuestParty, syncFighterBody, usedNames } from './units/people';
+import { plainMat } from './rules/materials';
 import { isPartyMember, partyHouse } from './village/questParty';
 import { ensureEconomyInitialized } from './village/farmEconomy';
 import { ensureLifeRecords } from './village/lifeStories';
@@ -70,7 +74,18 @@ const hIdx = (h: Building | null | undefined) => (h === VISIT ? 'V' : h ? B.inde
 const hOf = (i: number | 'V' | null) => (i === 'V' ? VISIT : i === null ? null : B[i]);
 
 /** G에서 그대로 저장하는 숫자·참거짓 값들 */
-const G_KEYS = ['partyCore', 'partyTale', 'gameSeed', 'questErrands', 'partyTrip', 'questBoard', 'eternal', 'swPosts', 'hallDungeon', 'mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'crematorUntil', 'reportUntil', 'cmDay', 'cmStage', 'claraDay', 'claraStage', 'scholarStage', 'scholarId', 'scholarDay', 'forestKingDeadDay', 'nextId', 'nextSiteId', 'constructions', 'barns', 'homeOrder', 'dishes', 'suppers', 'innServed', 'depleted', 'placedChests', 'placedMachines', 'animals', 'nextAnimalId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay', 'lastMoodDay', 'nextSecretId', 'rumorFeed', 'nextRumorId', 'smuggleFavor', 'confidants', 'confidantStart', 'careDay', 'careGives', 'lastRemarkMins', 'morningGossipDay', 'lastRoadEncounterMins', 'lastRoadEncounterKind', 'lastRoadVisitorDay', 'lastRoadTraceMins', 'recent', 'introVisitorDone', 'chronicle', 'nextChronicleId', 'chronicleArchive', 'playerLife', 'festival', 'restore', 'outing', 'expedition', 'lastExpeditionDay', 'outerGathered'] as const;
+const G_KEYS = ['crewTrip', 'loneTrip', 'knightTrip', 'partyCore', 'partyTale', 'gameSeed', 'questErrands', 'partyTrip', 'questBoard', 'eternal', 'swPosts', 'hallDungeon', 'mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'crematorUntil', 'reportUntil', 'cmDay', 'cmStage', 'claraDay', 'claraStage', 'scholarStage', 'scholarId', 'scholarDay', 'forestKingDeadDay', 'nextId', 'nextSiteId', 'constructions', 'barns', 'homeOrder', 'dishes', 'suppers', 'innServed', 'depleted', 'placedChests', 'placedMachines', 'animals', 'nextAnimalId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay', 'lastMoodDay', 'nextSecretId', 'rumorFeed', 'nextRumorId', 'smuggleFavor', 'confidants', 'confidantStart', 'careDay', 'careGives', 'lastRemarkMins', 'morningGossipDay', 'lastRoadEncounterMins', 'lastRoadEncounterKind', 'lastRoadVisitorDay', 'lastRoadTraceMins', 'recent', 'introVisitorDone', 'chronicle', 'nextChronicleId', 'chronicleArchive', 'playerLife', 'festival', 'restore', 'outing', 'expedition', 'lastExpeditionDay', 'outerGathered'] as const;
+
+/** 게임에 아이는 없다 (2026-12-28). 옛 저장의 '아이'는 스무 살 어른으로 바꾼다. 반 친구는 먼저 '학생'이 되어 여기 오지 않는다 */
+function growKids() {
+  for (const n of G.npcs) {
+    if (n.job !== '아이') continue;
+    n.job = n.fugitive ? FUGITIVE_JOB : n.home === fishHouse ? '낚시꾼' : n.home === wizardH ? '마법사 제자' : '농사 품꾼';
+    n.age = Math.max(20, n.age);
+    delete n.cloth;
+    if (n.mat.startsWith('아직')) n.mat = MATS[Math.floor(hash01(n.id, 20, 1228) * MATS.length)];
+  }
+}
 
 export function saveGame() {
   finishTurn(); // 턴의 반만 돈 세계를 저장하지 않는다
@@ -102,6 +117,7 @@ export function saveGame() {
     st.wizardFamily = true; // 마법사 가족이 있는 판
     st.prostheticMaker = true; // 의수상점 주인이 있는 판
     st.fortuneTeller = true; // 광장 점술사가 있는 판
+    st.loner = true; // 라그나가 있는 판
     st.questParty = true; // 토벌대 네 사람이 있는 판
     st.crop = [...crop];
     st.clearedFields = [...abandonedFields.keys()].filter((i) => tile[i] === HOME_FIELD);
@@ -146,6 +162,8 @@ export function saveGame() {
     st.crisis = G.crisis ? { ...G.crisis, goods: [...G.crisis.goods] } : null;
     st.artisanMood = G.artisanMood ? { ...G.artisanMood } : null;
     st.craftedRelics = { ...G.craftedRelics };
+    st.wholePressure = G.wholePressure;
+    st.familyRelics = G.familyRelics;
     st.secrets = G.secrets.map((s) => ({ ...s, clues: [...s.clues], feedPos: s.feedPos ? [...s.feedPos] : undefined }));
     st.doorHp = { ...G.doorHp };
     st.npcs = G.npcs.map(ser);
@@ -171,7 +189,6 @@ export function saveGame() {
     st.students = G.students.map(ser);
     st.ids = G.students.map((k) => k.id);
     st.pillar = ser(G.pillar);
-    st.heir = ser(G.heir);
     st.culprit = ser(G.culprit);
     st.clues = G.clues;
     st.mystery = G.mystery ? { ...G.mystery, suspectIds: [...G.mystery.suspectIds] } : null;
@@ -237,6 +254,8 @@ export function loadGame() {
     return;
   }
   moveSavedRooms(st);
+  st.graves = st.graves.filter(([, name]: [number, string]) => !/^(현자|기둥) 가문 /.test(name)); // 마법사의 손자는 없던 사람이 됐다 (2026-12-28)
+  renameSavedText(st); // 기록에 남은 옛 호칭 '현자'
   G.cmDay = -1;
   G.cmStage = 0;
   G.claraDay = -1;
@@ -249,6 +268,7 @@ export function loadGame() {
   G.questBoard = null; // 옛 저장에는 없다
   G.questErrands = null; // 옛 저장에는 없다
   G.gameSeed = undefined;
+  G.knightTrip = G.crewTrip = G.loneTrip = null;
   G.partyCore = undefined;
   G.partyTale = undefined;
   G.partyTrip = null; // 옛 저장에는 없다
@@ -283,6 +303,8 @@ export function loadGame() {
   G.crisis = st.crisis ? { ...st.crisis, goods: [...(st.crisis.goods ?? [])] } : null;
   G.artisanMood = st.artisanMood ? { ...st.artisanMood } : null;
   G.craftedRelics = st.craftedRelics ? { ...st.craftedRelics } : {};
+  G.wholePressure = st.wholePressure ?? {};
+  G.familyRelics = st.familyRelics ?? [];
   G.secrets = Array.isArray(st.secrets) ? st.secrets.map((s: any) => ({ ...s, clues: [...(s.clues ?? [])], feedPos: Array.isArray(s.feedPos) ? [s.feedPos[0], s.feedPos[1]] : undefined })) : [];
   G.doorHp = st.doorHp ? { ...st.doorHp } : {};
   G.laborJobs = [];
@@ -444,7 +466,7 @@ export function loadGame() {
   G.npcs = (st.npcs as any[]).map(de);
   for (const n of G.npcs) n.thoughts = legacyThoughts(n, dayOf());
   // 숙소에 묵는 토벌대의 집을 정거장 숙소로 적어 둔 판(2026-12-28 하루)을 고친다. 아래의 경비대장 식구 옮기기보다 먼저 한다
-  for (const n of G.npcs) if (isPartyMember(n) && n.lodger) n.home = VISIT;
+  for (const n of G.npcs) if ((isPartyMember(n) || n.loner) && n.lodger) n.home = VISIT;
   // 정거장 숙소가 외지인 숙소가 되기 전 판: 거기 살던 경비대장 식구는 경비 초소로 옮긴다 (village/lodging.ts)
   if (lodgeH && G.npcs.some((n) => n.home === lodgeH)) {
     const from = lodgeH as unknown as Record<string, unknown>, to = guardH as unknown as Record<string, unknown>;
@@ -507,7 +529,13 @@ export function loadGame() {
     if (ph && !G.npcs.some((n) => n.home === ph)) ph.lordOwned = undefined;
     addQuestParty();
   }
+  if (!st.loner && !G.npcs.some((n) => n.loner)) addLoner();
   renameQuestParty();
+  // 저택 마법사는 3단계, 제자는 2단계이고 집 형편은 최상이다 (2026-12-28)
+  if (wizardH) wizardH.tier = '최상';
+  G.npcs.forEach(raiseMage);
+  // 2단계를 가르치는 사람은 철의 기사 하나다. 경비대장 집의 둘째 교사는 농부가 된다 (2026-12-28)
+  for (const n of G.npcs) if (n.job === '교사' && n.name !== IRON_KNIGHT && n.home.name !== '철의 기사 집') n.job = '농부';
   // 교사도 아무 재질이나 뽑던 판 (2026-12-27)
   for (const n of G.npcs) if (n.job === '교사' && MATS.includes(n.mat)) n.mat = TEACHER_MAT;
   // 점술사도 아무 재질이나 뽑던 판 (2026-12-28)
@@ -522,7 +550,6 @@ export function loadGame() {
   const residents = new Map(G.npcs.map((n) => [n.id, n]));
   const restoreRole = (record: any): Npc => residents.get(record.id) ?? de(record);
   G.pillar = restoreRole(st.pillar);
-  G.heir = restoreRole(st.heir);
   G.culprit = restoreRole(st.culprit);
   // 옛 저장에서 마을을 떠난 대장은 마을 밖에 둔다.
   G.captain = st.captain ? restoreRole(st.captain)
@@ -537,6 +564,7 @@ export function loadGame() {
   for (const student of G.students) {
     if (student.job === '아이') student.job = '학생';
   }
+  growKids();
   G.pendingGraves = st.pendingGraves as PendingGrave[];
   G.foes = (st.foes as any[]).map((f) => ({ ...f, originHome: hOf(f.originHome) }) as Foe);
   // 길목 도적은 없앴다 (2026-12-27). 첫날 대본의 도적(ambusher)은 ambush.ts가 치운다
@@ -645,6 +673,10 @@ export function loadGame() {
   clearPersonCache();
   clearPortraitCache();
   glowers.length = 0;
+  for (const n of G.npcs) {
+    const tf = n.transforming;
+    if (tf?.wholeBody && tf.until > G.mins) glowers.push({ n, c: MAT_COLOR[plainMat(n.mat)] ?? [200, 200, 200], until: tf.until });
+  }
   G.glowKid = G.students.find((n) => n.glow && G.npcs.includes(n)) ?? (st.playerJudgedNow ? P : null);
   G.sel = null;
   resetView(); // 관전에서 따라가던 이는 옛 판의 사람이다

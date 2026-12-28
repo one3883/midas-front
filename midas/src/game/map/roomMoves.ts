@@ -47,7 +47,7 @@ export function moveSavedRooms(st: any) {
   const me = spot(st.px, st.py);
   if (me) [st.px, st.py] = me;
   for (const list of [st.npcs, st.students, st.foes, st.corpses, st.items]) for (const u of list ?? []) move(u);
-  for (const u of [st.captain, st.pillar, st.heir, st.culprit]) move(u);
+  for (const u of [st.captain, st.pillar, st.culprit]) move(u);
   // 바닥 흔적은 칸 번호로 적혀 있다
   if (Array.isArray(st.decals)) st.decals = st.decals.map(([i, d]: [number, unknown]) => { const p = spot(i % W, Math.floor(i / W)); return [p ? I(p[0], p[1]) : i, d]; });
   // 주인공이 놓은 작업대(세 칸)와 상자: 서로 겹치지 않고, 침대·출구·문 앞을 막지 않는 빈 바닥으로 옮긴다. 자리를 넓게 먹는 작업대가 먼저다

@@ -6,7 +6,7 @@ import { R, chance, rpick } from '../core/random';
 import { G, glowers } from '../core/state';
 import { dayOf, hourOf } from '../core/time';
 import type { Building, Npc } from '../core/types';
-import { familyHouse, EXIT_W, B, I, VISIT, bidA, depot, guardH, houses, indoor, jailSpot, lordH, outsideOf, pillarH, school } from '../map/map';
+import { familyHouse, EXIT_W, B, I, VISIT, bidA, depot, guardH, houses, indoor, jailSpot, lordH, outsideOf, pillarH, school, wizardH } from '../map/map';
 import { cheb } from '../map/path';
 import { P, pMonster } from '../player/player';
 import { render } from '../render/render';
@@ -21,18 +21,20 @@ import { awareOf } from './awareness';
 import { WAR } from './judgment';
 import { rumor, rumorOf } from './rumor';
 import { shopVisit } from './shops';
+import { plainMat } from '../rules/materials';
 import { shopOf } from '../rules/shops';
 import { assessHouseTax } from './tradeEconomy';
 
 /** 기사가 변환하면 빛이 마을 끝에서도 보인다 */
 export function knightGlow(n: Npc) {
-  glowers.push({ n, c: MAT_COLOR[n.mat] || [220, 220, 255], until: G.mins + 4 });
+  glowers.push({ n, c: MAT_COLOR[plainMat(n.mat)] || [220, 220, 255], until: G.mins + 4 });
   if (!n.glowLogged) {
     n.glowLogged = true;
+    const mat = plainMat(n.mat);
     // 빛은 멀리서도 보이지만(바깥이면 60칸), 누가 바꾸는지는 눈앞에서 봐야 안다
-    if (awareOf(n.x, n.y, 'sight')) log(`${J(who(n), '이', '가')} 몸을 바꾼다. ${n.mat} 빛이 마을 끝에서도 보일 만큼 번진다.`);
-    else if (awareOf(n.x, n.y, 'light')) log(`멀리서 ${n.mat} 빛이 크게 번진다. 누군가 몸을 바꾸고 있다.`);
-    else rumor(`${J(who(n), '이', '가')} 몸을 바꿨는데 ${n.mat} 빛이 마을 끝에서도 보였대.`);
+    if (awareOf(n.x, n.y, 'sight')) log(`${J(who(n), '이', '가')} 몸을 바꾼다. ${mat} 빛이 마을 끝에서도 보일 만큼 번진다.`);
+    else if (awareOf(n.x, n.y, 'light')) log(`멀리서 ${mat} 빛이 크게 번진다. 누군가 몸을 바꾸고 있다.`);
+    else rumor(`${J(who(n), '이', '가')} 몸을 바꿨는데 ${mat} 빛이 마을 끝에서도 보였대.`);
   }
 }
 
@@ -69,7 +71,7 @@ export function collectTax() {
   let taken = 0;
   let totalCash = 0;
   for (const h of houses) {
-    if (h === lordH || !family(h).length) continue;
+    if (h === lordH || h === wizardH || !family(h).length) continue; // 마법사 저택은 세금을 내지 않는다
     const due = Math.max(2, assessHouseTax(h));
     if (h.money >= due) {
       h.money -= due;
@@ -247,7 +249,7 @@ const hostsIn = (bl: Building): Npc[] => {
 /** 누구나 드나드는 건물 (제 집·학교 등) */
 const openHouse = (bl: Building) => bl === familyHouse || bl === P.home || bl === school || bl === depot;
 
-/** 낮(7~20시)에 아는 사람이 깨어 있는 집에는 손님으로 들어간다. 현자의 집과 초소는 아니다 */
+/** 낮(7~20시)에 아는 사람이 깨어 있는 집에는 손님으로 들어간다. 내려온 마법사의 집과 초소는 아니다 */
 const isGuest = (bl: Building, hosts: Npc[]) =>
   bl !== pillarH && bl !== guardH && hourOf() >= 7 && hourOf() < 20 && hosts.some((n) => n.key !== 'sleep' && (n.bond ?? 0) >= GUEST_BOND);
 
@@ -299,9 +301,9 @@ export function checkIntrusion() {
   if (awake.length) {
     const n = awake[0];
     if (bl === pillarH) {
-      log(`${who(n)}: “현자의 집에 함부로 들어오다니.” 너는 문밖으로 쫓겨난다.`);
+      log(`${who(n)}: “내려온 마법사의 집에 함부로 들어오다니.” 너는 문밖으로 쫓겨난다.`);
       out();
-      noteMinorCrime(`${J(P.name, '이', '가')} 현자의 집에 함부로 들어갔대.`);
+      noteMinorCrime(`${J(P.name, '이', '가')} 내려온 마법사의 집에 함부로 들어갔대.`);
       return;
     }
     if (bl === guardH) {

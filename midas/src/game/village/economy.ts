@@ -4,6 +4,7 @@
 // 돈이 모자라면 굶고(hunger), 굶은 집은 밤 23시 desperate()에서 몸을 팔거나 도둑질한다.
 // 몸을 바꾸다 실수하면 뒤틀린다 → twistNpc(). "형편 → 사건"이 살아있는 마을의 핵심이다.
 
+import { TWISTED_BODY } from '../units/twistedBody';
 import { noteLimbLoss } from '../units/limbStory';
 import { J } from '../core/korean';
 import { R, chance, rpick } from '../core/random';
@@ -16,6 +17,7 @@ import { hideSpot } from '../map/cellars';
 import { FLOOR } from '../map/tiles';
 import { D8, bfs, cheb } from '../map/path';
 import { onTheRun, P, pMonster } from '../player/player';
+import { plainMat } from '../rules/materials';
 import { choose } from '../ui/choice';
 import { log } from '../ui/log';
 import { playSfx } from '../ui/sfx';
@@ -50,6 +52,7 @@ import { awareOf } from './awareness';
 import { transferMoney } from './tradeEconomy';
 import { reopenOldWound } from './oldWounds';
 import { DESPERATE_HUNGER, hardUp, WASTING_COLD, WASTING_HUNGER } from '../rules/hardship';
+import { finishWholeBody } from './familyDevotion';
 import { paceOf } from './storyteller';
 
 export const INJURY_FEE = 2;
@@ -204,7 +207,7 @@ export function settle() {
     if (d % 7 === 0) {
       for (const m of fam) {
         if (copingOf(m) !== '일에 몰두' || traumaBand(m) < 2 || !m.life) continue;
-        const kin = fam.find((k) => k !== m && k.life && k.job !== '아이');
+        const kin = fam.find((k) => k !== m && k.life);
         if (!kin) continue;
         recordMutualAction(m, kin, {
           aText: `괴로움을 잊으려 일에만 매달리다 ${kin.name}의 얼굴을 며칠째 제대로 보지 못했다.`,
@@ -221,7 +224,7 @@ export function settle() {
 /** "알릭네" 처럼 집을 부르는 이름 */
 export const houseName = (h: Building) => {
   const f = family(h);
-  const a = f.find((n) => n.job !== '아이') || f[0];
+  const a = f[0];
   return a ? `${a.name}네` : h.lastName || '그';
 };
 
@@ -248,12 +251,15 @@ export const means = (h: Building | null | undefined) => {
  * - 그 밖: 도둑질
  * force = 사흘째 밤에 한 번은 반드시 일어나게 한다 (첫 사건 보장)
  */
+export const DESPERATE_CASH = 6;
+export const DESPERATE_TWIST_CHANCE = 0.15;
+export const DESPERATE_AGGRESSION = 0.4;
+
 export function desperate(force: boolean, reserved?: Npc) {
   const candidates = (h: Building) =>
     family(h).filter(
       (n) =>
         n !== reserved &&
-        n.job !== '아이' &&
         n.job !== '강꾼' &&
         n !== G.culprit &&
         !lostParts(n.body).length &&
@@ -261,9 +267,10 @@ export function desperate(force: boolean, reserved?: Npc) {
         !n.scholar && // 모아 둔 돈으로 사는 사람이다 (prologue/scholar.ts scholarUpkeep)
         n.key !== 'jail' &&
         !n.theft &&
+        !n.transforming?.wholeBody && // 온몸을 바꾸는 중이면 다른 일을 시작하지 못한다
         !n.carry,
     );
-  let cands = houses.filter((h) => h.hunger >= DESPERATE_HUNGER && h.money < 6 && candidates(h).length);
+  let cands = houses.filter((h) => h.hunger >= DESPERATE_HUNGER && h.money < DESPERATE_CASH && candidates(h).length);
   if (force && !cands.length)
     cands = houses
       .filter((h) => h !== P.home && candidates(h).some((n) => n.job !== '경비병'))
@@ -274,7 +281,7 @@ export function desperate(force: boolean, reserved?: Npc) {
     // 식구를 지키려는 의리와 자기 생계 위기감이 큰 어른이 나선다
     const a = adults.sort((x, y) => y.tr.의리 + y.tr.자기보호 - (x.tr.의리 + x.tr.자기보호))[0];
     if (!force && !chance(0.35 + (a.tr.의리 + a.tr.자기보호) / 400)) continue;
-    const m = a.mat;
+    const m = plainMat(a.mat);
     const isEarth = EARTH.includes(m);
     const isSell = SELLABLE.includes(m);
     if (!isEarth && !isSell) {
@@ -282,7 +289,7 @@ export function desperate(force: boolean, reserved?: Npc) {
       continue;
     }
     if (!indoor(a.x, a.y)) continue;
-    beginTransform(a, force ? chance(0.5) : chance(0.15), isEarth);
+    beginTransform(a, force ? chance(0.5) : chance(DESPERATE_TWIST_CHANCE), isEarth);
   }
 }
 
@@ -290,11 +297,12 @@ export function desperate(force: boolean, reserved?: Npc) {
  * 집 안에서 몸을 바꾸기 시작한다. 40분 동안 빛이 창틈으로 새고, 결과는 finishTransform에서.
  * 굶는 집 어른(desperate)과 스무 살에 강꾼이 되는 반 친구(village/comingOfAge.ts)가 함께 쓴다
  */
-export function beginTransform(a: Npc, fail: boolean, isEarth: boolean) {
+export function beginTransform(a: Npc, fail: boolean, isEarth: boolean, wholeBody?: NonNullable<Npc['transforming']>['wholeBody']) {
   const h = a.home;
-  const m = a.mat;
-  a.transforming = { until: G.mins + 40, fail, isEarth };
+  const m = plainMat(a.mat);
+  a.transforming = { until: G.mins + 40, fail, isEarth, ...(wholeBody && { wholeBody }) };
   glowers.push({ n: a, c: MAT_COLOR[m] || [200, 200, 200], until: G.mins + 40 });
+  if (wholeBody) return; // 이 경로의 조짐은 집 형편·부탁·소문에 남긴다
   if (h === P.home || awareOf(a.x, a.y, 'light')) {
     log(`한밤중, ${houseName(h)} 집 창틈으로 ${m} 빛이 샌다. 누군가 몸을 바꾸고 있다.`);
   } else {
@@ -309,8 +317,13 @@ const BODY_GIVEN = ['stoneHand', 'armSold'] as const;
 /** 변환이 끝났다: 성공하면 강꾼이 되거나 팔을 팔고, 실패하면 뒤틀린다 */
 export function finishTransform(a: Npc) {
   const tf = a.transforming!;
+  const mat = plainMat(a.mat);
   a.transforming = null;
   if (!G.npcs.includes(a)) return;
+  if (tf.wholeBody) {
+    finishWholeBody(a, tf, tf.wholeBody);
+    return;
+  }
   if (tf.fail) {
     twistNpc(a);
     return;
@@ -319,7 +332,7 @@ export function finishTransform(a: Npc) {
   if (tf.isEarth) (a.body.trans ??= {}).왼팔 = true;
   else {
     a.body.왼팔.hp = 0;
-    noteLimbLoss(a.body, '왼팔', { how: 'hungrySale', mat: a.mat });
+    noteLimbLoss(a.body, '왼팔', { how: 'hungrySale', mat });
   }
   const witnessed = a.home === P.home || awareOf(a.x, a.y, 'sight') === 'seen';
   // 굶주림 끝에 몸을 내놓은 일은 연대기에 남는다. 같은 집의 굶주림 → 체납 → 부상 순으로 원인을 잇는다
@@ -330,10 +343,10 @@ export function finishTransform(a: Npc) {
     kind: tf.isEarth ? 'stoneHand' : 'armSold',
     tpl: tf.isEarth ? 'stoneHand' : 'armSold',
     roles: { actor: a.id },
-    vars: { mat: a.mat },
+    vars: { mat },
     text: tf.isEarth
       ? `${J(a.name, '이', '가')} 식구를 먹이려고 왼손을 돌로 굳혀 강꾼이 되었다.`
-      : `${J(a.name, '이', '가')} 식구를 먹이려고 ${J(a.mat, '으로', '로')} 굳힌 왼팔을 잘라 40닢에 팔았다.`,
+      : `${J(a.name, '이', '가')} 식구를 먹이려고 ${J(mat, '으로', '로')} 굳힌 왼팔을 잘라 40닢에 팔았다.`,
     who: [a.id],
     houses: [homeIdx],
     causeId: findHouseChronicle(homeIdx, 'hunger', 'noStone', 'injury')?.id,
@@ -349,12 +362,12 @@ export function finishTransform(a: Npc) {
     });
   } else {
     a.home.money += 40;
-    if (witnessed) log(`${J(a.name, '이', '가')} ${J(a.mat, '으로', '로')} 굳힌 왼팔을 잘라 상인에게 넘겼다는 말이 돈다. 40닢.`);
+    if (witnessed) log(`${J(a.name, '이', '가')} ${J(mat, '으로', '로')} 굳힌 왼팔을 잘라 상인에게 넘겼다는 말이 돈다. 40닢.`);
     emitDoorstepRumor({
       house: a.home,
       actorId: a.id,
       chronicleId: bodyEntry?.id,
-      t: `${J(a.name, '이', '가')} 팔을 팔았대. ${a.mat} 팔은 무역주에서 쓸 데가 있다나.`,
+      t: `${J(a.name, '이', '가')} 팔을 팔았대. ${mat} 팔은 무역주에서 쓸 데가 있다나.`,
     });
   }
 }
@@ -711,7 +724,7 @@ export function stepTheft(n: Npc, stepTo: (npc: Npc, cell: number) => void, wake
   if (th.phase === 'work') {
     // 나무 빗장을 비트는 동안 매 턴, 그 집에서 자는 어른이 소리를 듣고 깰 수 있다 (주인공 잠은 끊지 않는다)
     if (th.target === 'chest' && v.lock === 1) {
-      const sleepers = family(v).filter((m) => m !== n && m.job !== '아이' && m.key === 'sleep');
+      const sleepers = family(v).filter((m) => m !== n && m.key === 'sleep');
       for (const m of sleepers) {
         const wakeProb = wakeChanceOverride !== undefined ? wakeChanceOverride : m.tr.의리 >= 60 ? WAKE_CHANCE_LOYAL : WAKE_CHANCE_BASE;
         if (chance(wakeProb)) {
@@ -833,10 +846,10 @@ export function stepTheft(n: Npc, stepTo: (npc: Npc, cell: number) => void, wake
 }
 
 /** 마을 사람이 뒤틀린다 (배고픔 변환 실패 또는 여관 난동 우발 폭주). 식구가 플레이어에게 도움을 청한다 */
-export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome' = 'desperate'): Foe {
+export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome' | { wholeBody: true; aggr: boolean } = 'desperate'): Foe {
   if (!G.monthRun && seen(a.x, a.y)) playSfx('twist_roar');
   const h = a.home;
-  const m = a.mat.replace(/ \(.+\)$/, ''); // '전기 (2단계)'의 꼬리말은 갑옷 재질이 아니다
+  const m = plainMat(a.mat); // '전기 (2단계)'의 꼬리말은 갑옷 재질이 아니다
   const c = MAT_COLOR[m] || [200, 200, 200];
   const hn = houseName(h);
   h.lastName = hn;
@@ -845,13 +858,15 @@ export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome'
   // 무너져서 뒤틀린 경우(여관·집): 쌓인 괴로움을 못 이겨 팔을 굳히려다 빛 속에서 제어를 놓친다.
   // 뒤틀림은 감정 때문이 아니라 변환 중 신경 제어에 실패해서 일어난다(세계관 3장)
   const isTantrum = reason === 'tantrum' || reason === 'tantrumHome';
+  const wholeBody = typeof reason === 'object' ? reason : undefined;
+  const wholeWitnessed = wholeBody ? awareOf(a.x, a.y, 'sight') === 'seen' : undefined;
   const brokeAtHome = reason === 'tantrumHome';
   const placeName = brokeAtHome ? `${hn} 집` : innH.name;
-  const pos = isTantrum ? [a.x, a.y] : indoor(a.x, a.y) ? [h.door[0], h.door[1] + 1] : [a.x, a.y];
+  const pos = isTantrum || wholeBody ? [a.x, a.y] : indoor(a.x, a.y) ? [h.door[0], h.door[1] + 1] : [a.x, a.y];
   const f: Foe = {
-    kind: 'tw', name: '뒤틀린 자', mat: m, x: pos[0], y: pos[1], hp: 26, max: 26, armor: 2, dmg: 4, hit: 0.5, color: c, sleep: 0,
-    aggr: isTantrum ? true : chance(0.4), sight: 6, slow: true, origin: a.name, originHome: h, born: G.mins, needTier: 0,
-    desc: isTantrum
+    kind: 'tw', name: '뒤틀린 자', mat: m, x: pos[0], y: pos[1], ...TWISTED_BODY, hit: 0.5, color: c, sleep: 0,
+    aggr: wholeBody ? wholeBody.aggr : isTantrum ? true : chance(DESPERATE_AGGRESSION), sight: 6, slow: true, origin: a.name, originHome: h, born: G.mins, needTier: 0,
+    desc: wholeBody ? '[임시] 온몸을 바꾸다 뒤틀린 사람이다.' : isTantrum
       ? `${placeName}에서 쌓인 괴로움을 못 이겨 팔을 굳히려다 신경 제어를 놓친 ${a.name}. ${J(m, '이', '가')} 팔과 가슴을 덮었다.`
       : `어제까지 ${J(a.job, '이었던', '였던')} ${a.name}. ${J(m, '이', '가')} 왼팔에서부터 뒤틀려 온몸을 덮었다.`,
   };
@@ -859,9 +874,10 @@ export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome'
   const twist = transferLifeToTwisted(
     a,
     f,
-    isTantrum
+    wholeBody ? '[임시] 온몸을 바꾸는 도중 뒤틀렸다.' : isTantrum
       ? `${placeName}에서 괴로움을 못 이겨 팔을 굳히려다 빛 속에서 신경 제어를 놓쳐 ${m} 갑옷으로 뒤틀렸다.`
       : `굶주림 끝에 몸을 바꾸다 실수해 ${m} 갑옷이 온몸을 뒤덮고 뒤틀렸다.`,
+    wholeWitnessed,
   );
   const fam = family(h);
   const awareness = h === P.home ? 'seen' : awareOf(a.x, a.y, 'sound');
@@ -889,7 +905,7 @@ export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome'
     );
     return f;
   }
-  const pleader = fam.find((n) => n.job !== '아이') || fam[0];
+  const pleader = fam[0];
   // 4번: 의리가 높고 연방 신뢰가 낮은 가구는 뒤틀린 식구를 바로 알리지 않고 집 안·헛간에 몰래 숨긴다
   const avgLoyalty = fam.length ? fam.reduce((s, m) => s + m.tr.의리, 0) / fam.length : 0;
   const avgCred = fam.length ? fam.reduce((s, m) => s + m.tr.연방신뢰, 0) / fam.length : 100;
@@ -904,6 +920,12 @@ export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome'
       f.aggr = false;
       f.sleep = 12;
       addHouseLog(h, `${J(a.name, '이', '가')} 뒤틀렸으나 식구들이 문 걸어 잠그고 헛간에 숨겼다`);
+      if (wholeBody) {
+        const text = '[임시] 그 집 문이 굳게 잠겼다.';
+        if (wholeWitnessed) log(text);
+        else rumor(text, h.id);
+        return f;
+      }
       if (awareOf(a.x, a.y, 'sight') === 'seen') {
         log(`${hn} 집에서 묵직한 문 잠기는 소리가 들린다. 안에서 무언가 숨기는 기색이다.`);
       } else {
@@ -916,6 +938,11 @@ export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome'
       }
       return f;
     }
+  }
+  if (wholeBody) {
+    if (wholeWitnessed) log(`[임시] ${J(a.name, '이', '가')} 온몸을 바꾸다 뒤틀렸다.`);
+    else rumor('[임시] 온몸을 바꾸다 뒤틀린 사람이 있대.', B.indexOf(h));
+    return f;
   }
   if (awareness === 'seen') {
     log(`${hn} 집에서 비명이 터진다. ${J(a.name, '이', '가')} 몸을 바꾸다 실수했다. ${m} 갑옷이 온몸을 뒤덮는다.`);

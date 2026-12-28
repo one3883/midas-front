@@ -130,7 +130,7 @@ export const PLAN_FENCES: readonly PlanFence[] = [
   { kind: 'ranch', at: [89, 169, 26, 9], gaps: [[89, 177, 26, 1], [100, 169, 3, 1], [114, 171, 1, 3], [89, 172, 1, 3]] }, // 마을 밭 (남쪽)
   { kind: 'picket', at: [114, 116, 9, 13], gaps: [[117, 128, 3, 1]] }, // 여관 말 우리
   { kind: 'picket', at: [96, 78, 10, 13], gaps: [[100, 90, 3, 1]] }, // 학교 닭장
-  { kind: 'iron', at: [142, 78, 23, 14], gaps: [[155, 78, 10, 13], [142, 91, 2, 1], [147, 91, 2, 1], [158, 91, 4, 1]] }, // 추모 뜰: 현자의 집 앞까지
+  { kind: 'iron', at: [142, 78, 23, 14], gaps: [[155, 78, 10, 13], [142, 91, 2, 1], [147, 91, 2, 1], [158, 91, 4, 1]] }, // 추모 뜰: 내려온 마법사의 집 앞까지
 ];
 export interface FenceCell { x: number; y: number; side: 'top' | 'bottom' | 'left' | 'right'; /** 이어지는 쪽: 0 왼끝, 1 가운데, 2 오른끝, 3 홀로 */ part: 0 | 1 | 2 | 3 }
 const within = ([ax, ay, w, h]: Rect, x: number, y: number) => x >= ax && y >= ay && x < ax + w && y < ay + h;

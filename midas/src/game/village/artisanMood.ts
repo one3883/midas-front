@@ -8,6 +8,7 @@
 //   3) 재료 납품 후 6시간 crafting 동안 공방 주변으로 재료 재질 고유 형광빛(glowers) 간헐 발산 → 완료 시 유물 탄생
 //   4) 기한 내 실패 시 모자란 재료를 자기 몸 변환으로 메우려다 반쯤 뒤틀려 폭주 → 5대 욕구(먹이)·사흘 이슬 진정 시 인간 구출 가능
 
+import { TWISTED_BODY } from '../units/twistedBody';
 import { noteLimbLoss } from '../units/limbStory';
 import { J } from '../core/korean';
 import { reportDisturbance } from './disturbance';
@@ -20,6 +21,7 @@ import { B, firstOpenFloor, smithyH, tailorShopH } from '../map/map';
 import { countItem, removeItem } from '../player/inventory';
 import { placeRelicQuietly } from '../player/relics';
 import { P } from '../player/player';
+import { isPrecious, plainMat } from '../rules/materials';
 import { log } from '../ui/log';
 import { MAT_COLOR, addTrauma, family, removeNpc } from '../units/people';
 import { addBond } from '../units/relations';
@@ -91,7 +93,7 @@ export function startArtisanMood(
   const trophyId: 'meat' | 'hide' = isSmith ? 'hide' : chance(0.5) ? 'hide' : 'meat';
 
   const donors = G.npcs.filter(
-    (o) => o !== artisan && o.job !== '아이' && o.job !== '학생' && !o.outsider && o.mat && !o.mat.startsWith('아직'),
+    (o) => o !== artisan && o.job !== '학생' && !o.outsider && o.mat && !o.mat.startsWith('아직'),
   );
   const specialType: 'knot' | 'matPart' = forceSpecial ?? (donors.length && chance(0.55) ? 'matPart' : 'knot');
   const specialMat = specialType === 'matPart' && donors.length ? rpick(donors).mat : artisan.mat;
@@ -209,7 +211,7 @@ export function intactLimbsOf(n: Npc): LimbName[] {
 
 /** 재질 희귀도에 따른 팔다리/파편 매입가 (금·귀금속·특수 재질 600닢, 화강암 등 일반 재질 300닢) */
 export function matPartPrice(mat: string): number {
-  return /금|은|백금|보석|루비|진주|강철|제트점토|심판관/.test(mat) ? 600 : 300;
+  return isPrecious(mat) || ['강철', '제트점토', '심판관도 몰랐다는 무언가'].includes(plainMat(mat)) ? 600 : 300;
 }
 
 /** 주민에게서 무작위 팔다리 1곳을 떼어 변환 재질 조각을 돈(300/600닢)이나 인연으로 받아낸다 */
@@ -255,7 +257,7 @@ export function stepArtisanMoodTick() {
 
   if (mood.phase === 'crafting') {
     if (G.tick % 4 === 0) {
-      const col = MAT_COLOR[mood.specialMat] || MAT_COLOR[artisan.mat] || [235, 215, 130];
+      const col = MAT_COLOR[plainMat(mood.specialMat)] || MAT_COLOR[plainMat(artisan.mat)] || [235, 215, 130];
       glowers.push({ n: artisan, c: col, until: G.mins + 6 });
     }
     if (mood.craftUntil !== undefined && G.mins >= mood.craftUntil) {
@@ -334,15 +336,12 @@ function failArtisanMood(artisan: Npc, mood: ArtisanMood) {
   const f: Foe = {
     kind: 'tw',
     name: '뒤틀린 장인',
-    mat: artisan.mat,
+    mat: plainMat(artisan.mat),
     x: spot[0],
     y: spot[1],
-    hp: 24,
-    max: 24,
-    armor: 1,
-    dmg: 4,
+    ...TWISTED_BODY,
     hit: 0.5,
-    color: MAT_COLOR[artisan.mat] || [200, 180, 160],
+    color: MAT_COLOR[plainMat(artisan.mat)] || [200, 180, 160],
     sleep: 0,
     aggr: true,
     sight: 6,

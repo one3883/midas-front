@@ -39,16 +39,16 @@ export function stepSuppers() {
 
 /** 한 사람 몫을 곳간에서 꺼낸다. 하나도 없으면 빈손이다 */
 function takePlate(s: HomeSupper, n: Npc) {
-  const { fed, ids } = takeMeals(n.home, n.job === '아이' ? 1 : 2);
+  const { fed, ids } = takeMeals(n.home, 2);
   // 앞사람 몫을 만들고 남은 자투리면 앞사람과 같은 음식이다
   if (fed > 0) s.plates.push({ npcId: n.id, item: ids.length ? plateOf(ids[ids.length - 1]) : s.plates.at(-1)?.item ?? 'soup', meals: fed });
   return fed;
 }
 
-/** 집에 온 식구 몫을 꺼낸다. 모자라면 아이부터 준다 */
+/** 집에 온 식구 몫을 꺼낸다. 모자라면 먼저 받은 사람부터 먹는다 */
 function fillPot(s: HomeSupper, cook: Npc) {
   const here = family(cook.home).filter((m) => s.who.includes(m.id) && isHome(m) && !ateOutToday(m));
-  here.sort((a, b) => Number(b.job === '아이') - Number(a.job === '아이') || a.id - b.id);
+  here.sort((a, b) => a.id - b.id);
   noteGiftsEaten(cook.home, () => { for (const m of here) takePlate(s, m); });
   s.stage = 'carry';
 }
@@ -85,7 +85,7 @@ export function stepSupper(n: Npc, p: Plan, stepTo: (npc: Npc, cell: number) => 
   let s = supperOf(n.home);
   if (!s) G.suppers.push(s = { houseId: n.home.id, day: dayOf(), stage: 'cook', who: [], plates: [] });
   if (!s.who.includes(n.id)) s.who.push(n.id);
-  if (s.stage !== 'table' && s.cookId === undefined && n.job !== '아이') s.cookId = n.id;
+  if (s.stage !== 'table' && s.cookId === undefined) s.cookId = n.id;
 
   if (s.stage !== 'table' && s.cookId === n.id) {
     s.seenAt = G.mins;

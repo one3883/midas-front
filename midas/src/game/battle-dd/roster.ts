@@ -2,7 +2,10 @@
 // 숫자는 다키스트 던전 1의 첫 단계 수치 그대로다(자란 뒤의 값은 growth.ts)(설치된 게임의 heroes/·monsters/·effects/ 자료. 2026-12-25 사용자 결정:
 // 먼저 똑같이 해 보고 재미를 본 뒤 다듬는다). 이름·그림·문장은 우리 것이다. `base`는 어느 직업의 수치인지 적은 개발용 표시로 화면에 나오지 않는다.
 
-export type DotKind = 'bleed' | 'blight' | 'dread';
+import type { Heirloom } from './heirloom';
+export type DotKind = 'bleed' | 'blight' | 'burn' | 'dread';
+/** 기술의 속성 (elements.ts). 물은 fx의 wet로 적는다 */
+export type Element = 'fire' | 'spark' | 'cold' | 'blast';
 export type Stat =
   | 'acc' | 'dodge' | 'prot' | 'dmg' | 'spd' | 'crit'
   | 'stunRes' | 'bleedRes' | 'blightRes' | 'moveRes' | 'debuffRes' | 'deathRes' | 'diseaseRes'
@@ -20,7 +23,7 @@ export const LONG = 99;
 export interface Fx {
   /** 누구에게: 맞은 쪽 · 나 · 나를 뺀 우리 편 */
   to: 'it' | 'me' | 'mates';
-  do: 'stun' | 'bleed' | 'blight' | 'dread' | 'shove' | 'shuffle' | 'mark' | 'unmark' | 'unstun' | 'buff' | 'heal' | 'calm' | 'stress'
+  do: 'stun' | 'bleed' | 'blight' | 'burn' | 'wet' | 'drowsy' | 'dread' | 'shove' | 'shuffle' | 'mark' | 'unmark' | 'unstun' | 'buff' | 'heal' | 'calm' | 'stress'
     | 'cure' | 'guard' | 'guarded' | 'riposte' | 'hide' | 'unhide' | 'clear' | 'mode'
     // 적만 쓰는 것: 즉사 · 칠 칸 가리키기/지우기 · 홀리기 · 가두기 · 불러내기 · 불빛 줄이기 · 막아 주기 풀기
     | 'kill' | 'aim' | 'unaim' | 'charm' | 'cage' | 'summon' | 'dark' | 'unguard';
@@ -56,6 +59,9 @@ export interface Skill {
   noCrit?: boolean;
   pierce?: boolean;
   heal?: [number, number];
+  el?: Element;
+  /** 표식을 노리지 않는 번개가 젖은 상대에게 더하는 피해 % (elements.ts shockOf) */
+  shock?: number;
   /** 쓴 뒤 내가 움직이는 칸: 앞(-)·뒤(+) */
   step?: number;
   limit?: number;
@@ -146,6 +152,8 @@ export interface FoeRules {
 }
 export interface Profile {
   key: string;
+  /** 이름 밑에 적는 직업. 없으면 틀(HEROES)의 이름 */
+  job?: string;
   base: string;
   name: string;
   art: string;
@@ -166,6 +174,14 @@ export interface Profile {
   tint?: number;
   /** 무기와 갑옷의 단계 (1부터). growth.ts forgeOf */
   forge?: [weapon: number, armor: number];
+  /** 치는 순간 몸이 잠깐 빛에 휘감긴다 (화면만) */
+  flash?: true;
+  /** 동료를 죽일 일격에만 끼어들어 되받아친다 */
+  lethalGuard?: true;
+  /** 쥔 영웅 유물의 버릇 (heirloom.ts) */
+  heirloom?: Heirloom;
+  /** 적으로 선 마을 사람의 번호. 유물의 원한이 본다 */
+  person?: number;
   skills: Skill[];
 }
 
@@ -348,6 +364,8 @@ const RANGED: Record<string, string> = {
   frost: 'hail chill rime grip drag', merchant: 'fumes flash', mika: 'bind spew',
 };
 for (const h of HEROES) for (const s of h.skills) if (RANGED[h.key]?.split(' ').includes(s.id)) s.ranged = true;
+// 얼음 마법사의 공격은 모두 냉기다: 젖은 상대는 얼어붙는다
+for (const s of HEROES.find((h) => h.key === 'frost')!.skills) if (s.side === 'enemy') s.el = 'cold';
 
 // ── 붕괴와 각성 ──
 export interface Mind {

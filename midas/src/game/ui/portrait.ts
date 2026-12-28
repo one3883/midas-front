@@ -244,7 +244,6 @@ const JOB_POOLS: Record<string, PoolKey[]> = {
   '다친 사냥꾼': ['forestHunter', 'scout'],
   '다친 여행자': ['scout', 'farmer'],
   '학생': ['youth'],
-  '아이': ['youth'],
   '잡화점 아들': ['youth'],
   '현자 가문': ['youth'],
   '현자': ['scholar', 'official'],
@@ -367,7 +366,7 @@ function pickPortraitFor(cacheKey: string, tiers: string[][], seed: number): HTM
 const CLOTHES: Record<string, string> = {
   '농부': 'green_vest', '흙꾼': 'brown_leather_vest', '강꾼': 'grey_vest', '상인': 'yellow_doublet',
   '경비병': 'iron_breastplate', '경비대장': 'silver_breastplate', '기사': 'silver_breastplate', '교사': 'purple_robe',
-  '학생': 'grey_vest', '아이': 'brown_leather_doublet', '헌터': 'red_brute', '보온석 관리인': 'orange_vest', '현자': 'green_robe',
+  '학생': 'grey_vest', '헌터': 'red_brute', '보온석 관리인': 'orange_vest', '현자': 'green_robe',
   '징세관': 'purple_doublet', '잡화점 주인': 'yellow_doublet', '잡화점 안주인': 'orange_vest', '잡화점 아들': 'brown_leather_doublet',
   '상단 호위': 'grey_brute', '무역주 상인': 'pink_doublet', '현자 가문': 'green_robe',
 };
@@ -497,7 +496,7 @@ export function portraitOf(who: Npc | Player | Foe | '철의 기사'): HTMLCanva
 
   // 반 친구는 직업이 바뀌어도 학생 그림 그대로다 (lookJob, village/comingOfAge.ts)
   const lookJob = 'job' in who ? (who.lookJob ?? who.job) : undefined;
-  const look = storyAppearance(P.story, !!who.isPlayer, lookJob);
+  const look = storyAppearance(P.story, !!who.isPlayer, who.name);
   if (who.isPlayer && look === 'general') {
     const hit = cache.get('general');
     if (hit) return hit;

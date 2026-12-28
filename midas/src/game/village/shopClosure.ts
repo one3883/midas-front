@@ -17,7 +17,7 @@ import { canWorkNpc } from './farmEconomy';
 import { REVENGE_THRESHOLD } from './socialDrama';
 
 /** 가게를 보는 어른 (아이·학생 제외) */
-const keepersOf = (b: Building) => family(b).filter((n) => n.job !== '아이' && n.job !== '학생');
+const keepersOf = (b: Building) => family(b).filter((n) => n.job !== '학생');
 
 /** 오늘 가게를 못 보는 사람. 잠깐 놀라 달아나거나 싸우는 중인 것(canWorkNpc가 막는 순간 상태)은 문을 잠글 까닭이 아니다 */
 const outToday = (n: Npc) => !canWorkNpc(n) && !(n.alarm || n.key === 'fight' || n.key === 'flee2');

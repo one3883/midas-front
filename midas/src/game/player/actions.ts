@@ -1,5 +1,6 @@
 // 플레이어가 버튼·키로 하는 행동: 걷기, 말 걸기, 장사, 이슬 뿌리기.
 
+import { shownPlace } from '../rules/shownNames';
 import { hallDungeonTurn, touchDungeonThing } from '../village/hallDungeon';
 import { eternalTurn, touchEternal } from '../village/eternal';
 import { dormant } from '../units/postZones';
@@ -57,7 +58,7 @@ import { layerState, playBetrayScene, revealNextLayer } from '../village/innerLa
 import { canPointKeepsake, pointKeepsake } from '../village/quirks';
 import { canAskTaste, canGiftToday, giftableItems, giveGift, isFoodItem, itemName, tasteHintFrom } from '../village/gifts';
 import { fugitiveMeet } from '../village/visitors';
-import { twoYears } from '../village/judgment';
+import { cannotLearn, payToLearn, SCHOOL_FEE, teacherOf } from '../village/knightSchool';
 import { readSign } from '../village/wayfinding';
 import { signNear } from '../rules/wayfinding';
 import { playerLockedDoor, refusesPlayerTrade } from '../village/shopClosure';
@@ -395,7 +396,7 @@ secretResolutionHook.open = openSecretResolutionMenu;
 /** 곁에 있는 가축(소·양·닭)과 상호작용한다 */
 export function openAnimalMenu(a: FarmAnimal) {
   const ownerHouse = B[a.homeIdx];
-  const ownerLabel = ownerHouse ? (ownerHouse === P.home ? '우리 집' : ownerHouse.householdLabel ?? ownerHouse.name) : '마을';
+  const ownerLabel = ownerHouse ? (ownerHouse === P.home ? '우리 집' : shownPlace(ownerHouse.householdLabel ?? ownerHouse.name)) : '마을';
   const harvestLabel = a.kind === 'cow' ? '우유를 짠다' : a.kind === 'sheep' ? '양털을 깎는다' : '달걀을 줍는다';
   const sameKindCount = G.animals.filter((x) => x.homeIdx === a.homeIdx && x.kind === a.kind).length;
   const caredToday = a.fedDay === dayOf();
@@ -812,7 +813,7 @@ export function talk() {
     return;
   }
   if (ch3Talk(n)) return; // 프롤로그 3장 교실 (철의 기사, 친구, 반 아이들)
-  // 현자 살해 사건(4단계 대면)
+  // 마법사 살해 사건(4단계 대면)
   if (mysteryTalk(n)) return;
   // 길 위 외지인 방문객 (행상인 수레 · 다친 사냥꾼/여행자)
   if (n.roadRole && openRoadVisitorMenu(n)) return;
@@ -830,26 +831,6 @@ function talkByRole(n: Npc, wantedTradeRefusal: (npc: Npc) => boolean) {
     label: `${secretHouseLabel(B[s.houseIdx])}의 비밀 은닉을 고발한다 (+${s.kind === 'twistedKin' ? 45 : 30}닢)`,
     fn: () => { reportSecretToCaptain(s); },
   }));
-  if (n.job === '경비대장' && P.mat && P.stage < 2 && !P.fugitive) {
-    n.met = true;
-    const ok = ['war', 'sell', 'rare'].includes(P.matKind ?? '');
-    choose(`“2단계? 연방 기관에서만 가르친다. 중앙주까지 가서 2년이다. 학비를 내든가, 쓸 만한 재질이면 복무 계약을 하든가.”`, [
-      ...reportOpts,
-      ...mysteryOptions(n),
-      ...rumorTruthOptions(n),
-      {
-        label: '학비를 내고 간다 (3000닢, 2년)',
-        disabled: G.money < 3000,
-        fn: () => {
-          G.money -= 3000;
-          twoYears('paid');
-        },
-      },
-      { label: P.age < 20 ? '복무 계약은 스무 살부터 맺을 수 있다' : ok ? '헌터 복무 계약으로 간다 (2년)' : '복무 계약은 쓸 만한 재질만 받는다', disabled: !ok || P.age < 20, fn: () => twoYears('contract') },
-      { label: '그만둔다', fn: () => {} },
-    ], n);
-    return;
-  }
   if (n.job === '상인' && n.key === 'sell') {
     if (wantedTradeRefusal(n)) return;
     n.met = true;
@@ -1302,7 +1283,6 @@ function openNormalTalk(n: Npc, reportOpts: ChoiceOption[]) {
     !G.artisanMood.specialDone &&
     n.mat === G.artisanMood.specialMat &&
     n.id !== G.artisanMood.npcId &&
-    n.job !== '아이' &&
     intactLimbsOf(n).length > 0 &&
     !pMonster();
   const partPrice = matPartPrice(n.mat);
@@ -1366,6 +1346,10 @@ function openNormalTalk(n: Npc, reportOpts: ChoiceOption[]) {
       fn: () => sponsorInjury(n),
     }] : []),
     ...(tellerReady(n) && !pMonster() ? [{ label: '점을 봐 달라고 한다', fn: () => choose(`“${omenLine()}”`, [{ label: '고개를 끄덕인다', fn: () => {} }], n) }] : []),
+    ...(teacherOf() === n && !pMonster() ? [(() => {
+      const no = cannotLearn();
+      return { label: `2단계를 배운다 (${SCHOOL_FEE}닢)${no ? `: ${no}` : ''}`, disabled: !!no, fn: () => { payToLearn(); } };
+    })()] : []),
     ...reportOpts,
     ...mysteryOptions(n),
     ...rumorTruthOptions(n),
@@ -1524,7 +1508,7 @@ function openComfortMenu(n: Npc) {
 function heartTalk(n: Npc, sharedHint: string) {
   const rom = n.life?.romance;
   const blockedOther = !!rom?.partnerId && rom.partnerId > 0;
-  const eligible = !n.outsider && !isPartyMember(n) && n.job !== '영주' && n.job !== '아이' && !blockedOther;
+  const eligible = !n.outsider && !isPartyMember(n) && n.job !== '영주' && !blockedOther;
 
   // 1) 고백 순간: 이미 호감이 쌓였고 다른 연인이 없을 때
   if (eligible && !n.romanceDone && (n.bond ?? 0) >= 60 && (!P.partnerId || P.partnerId === n.id)) {

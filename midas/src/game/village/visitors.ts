@@ -1,4 +1,4 @@
-// 드나드는 사람들: 도망친 금광인 아이, 새로 오는 식구, 무역주 상단, 교단.
+// 드나드는 사람들: 도망친 금광인, 새로 오는 식구, 무역주 상단, 교단.
 
 import { J } from '../core/korean';
 import { R, chance, rpick } from '../core/random';
@@ -18,26 +18,31 @@ import { noteRecent } from './recent';
 import { awareOf } from './awareness';
 import { rumor } from './rumor';
 
-/** 다른 주에서 도망친 금광인 아이가 남서쪽 황무지로 들어온다 */
+/** 도망친 금광인이 마을에서 보이는 직업 이름 */
+export const FUGITIVE_JOB = '떠돌이';
+
+/** 다른 주에서 도망친 금광인 젊은이가 남서쪽 황무지로 들어온다 */
 export function spawnFugitive() {
   const n = mk('아이', VISIT, 12 + R(3), { fugitive: true, outsider: true, mat: '금 (도망친 금광인)' });
+  n.age = 20; // 예전에는 아이였다. 만들 때와 옷 입힐 때 굴리던 주사위는 그대로 두고, 스무 살 어른으로 바꾼다
   n.x = 0;
   n.y = EXIT_W[1] + 1;
   dress(n);
-  n.cloth = [110, 96, 80];
-  if (awareOf(n.x, n.y, 'sight')) log('자정 무렵, 남서쪽 황무지에서 맨발의 아이 하나가 비틀거리며 분지로 들어온다.');
-  else rumor('남서쪽 황무지에서 맨발의 아이 하나가 분지로 들어왔대.');
+  n.job = FUGITIVE_JOB;
+  delete n.cloth;
+  if (awareOf(n.x, n.y, 'sight')) log('자정 무렵, 남서쪽 황무지에서 맨발의 젊은이 하나가 비틀거리며 분지로 들어온다.');
+  else rumor('남서쪽 황무지에서 맨발의 젊은이 하나가 분지로 들어왔대.');
 }
 
-/** 금이 나온 같은 반 아이가 집에서 도망친다 (부모가 손발을 내놓으라 해서) */
+/** 금이 나온 반 친구가 집에서 도망친다 (부모가 손발을 내놓으라 해서) */
 export function makeFugitive(kid: Npc) {
   kid.fugitive = true;
   kid.leaving = false;
   if (kid.home === P.home || awareOf(kid.x, kid.y, 'sight')) log(`새벽, ${J(kid.name, '이', '가')} 집을 빠져나왔다.`);
-  rumor(`${kid.name}네가 애한테 손을 내놓으라 했대. 애가 도망쳤어.`);
+  rumor(`${kid.name}네가 그 사람한테 손을 내놓으라 했대. 그래서 도망쳤어.`);
 }
 
-/** 도망친 아이와 마주쳤다 */
+/** 도망친 금광인과 마주쳤다 */
 export function fugitiveMeet(n: Npc) {
   n.asked = true;
   if (P.gone || pMonster()) return;
@@ -51,7 +56,7 @@ export function fugitiveMeet(n: Npc) {
         n.met = true;
         n.key = null;
         addBond(n, 30);
-        log('아이가 빵을 품에 넣고 고개를 꾸벅인다. 무역주로 가는 강둑길 쪽으로 사라질 것이다.');
+        log('젊은이가 빵을 품에 넣고 고개를 꾸벅인다. 무역주로 가는 강둑길 쪽으로 사라질 것이다.');
       },
     },
     {
@@ -59,8 +64,8 @@ export function fugitiveMeet(n: Npc) {
       fn: () => {
         G.money += 50;
         removeNpc(n);
-        log('경비병이 아이의 팔을 잡아끈다. 아이는 너를 쳐다보지 않는다. 50닢을 받았다.');
-        rumor('누가 도망친 금광인 애를 넘겼대. 연방 돈 50닢이래.');
+        log('경비병이 젊은이의 팔을 잡아끈다. 젊은이는 너를 쳐다보지 않는다. 50닢을 받았다.');
+        rumor('누가 도망친 금광인을 넘겼대. 연방 돈 50닢이래.');
       },
     },
     {
@@ -107,7 +112,7 @@ export function newcomers(d: number) {
     return;
   }
 
-  const activeSettlers = G.npcs.filter((n) => n.nomad !== undefined || (!!n.lodger && n.lodgeGroup !== undefined && !n.partyRole)).length; // 토벌대는 이주민 자리를 차지하지 않는다
+  const activeSettlers = G.npcs.filter((n) => n.nomad !== undefined || (!!n.lodger && n.lodgeGroup !== undefined && !n.partyRole && !n.loner)).length; // 토벌대는 이주민 자리를 차지하지 않는다
   if (activeSettlers < 4 && chance(0.35)) {
     chance(0.6); // 새집을 짓던 때의 주사위. 뒤의 난수 차례가 바뀌지 않게 굴리기만 한다
     const jobs = ['흙꾼', '농부'];
@@ -123,14 +128,8 @@ export function newcomers(d: number) {
       dress(b);
       members.push(b);
     }
-    if (chance(0.4)) {
-      const k = mk('아이', VISIT, 8 + R(3));
-      k.x = 0;
-      k.y = EXIT_W[1] + 1;
-      dress(k);
-      members.push(k);
-    }
-    for (const m of members) if (m.job !== '아이') m.purse = migrantPurse(R(1000) / 1000);
+    chance(0.4); // 아이를 데려오던 주사위. 게임에 아이는 없다. 굴리기만 한다
+    for (const m of members) m.purse = migrantPurse(R(1000) / 1000);
     if (buyLordHouse(members)) {
       // 영주 소유 빈집을 샀다 (로그·소문은 buyLordHouse가 남긴다)
     } else {

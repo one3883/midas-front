@@ -235,12 +235,12 @@ function drawMenuCard(x: number, y: number, leftW: number) {
   text(moneyTxt, mx + 18, cardY + pSize + 33, 7, GOLD);
 }
 
-/** 현자 살해 사건에서 알아낸 것 */
+/** 마법사 살해 사건에서 알아낸 것 */
 function clueText(): string {
   const c = G.clues;
   const m = G.mystery;
   const a: string[] = [];
-  if (m?.inspectedScene || c.includes('scene')) a.push('현자의 방에서 빛을 반사하지 않는 기이한 칼자국과 붉은 흙 보온석 그을음을 발견했다');
+  if (m?.inspectedScene || c.includes('scene')) a.push('마법사의 방에서 빛을 반사하지 않는 기이한 칼자국과 붉은 흙 보온석 그을음을 발견했다');
   if (m?.askedSmithOrDepot) a.push('사건 당일 밤 중앙 여관 뒷문으로 그림자가 드나들었다는 증언을 얻었다');
   if (m?.askedInn || c.includes('grudge')) a.push('저녁 여관 탐문으로 알리바이가 빈 용의자 후보를 좁혔다');
   if (m?.slanderSourceId !== undefined) {
@@ -250,13 +250,13 @@ function clueText(): string {
   if (m?.evidenceName || c.includes('chisel')) a.push(`결정적 물증 [${m?.evidenceName ?? '증거'}]을(를) 손에 넣었다`);
   const end: Record<string, string> = {
     told: '진범을 경비대장에게 고발해 구금했다',
-    revenge: '범인을 현자 손자에게 알렸다',
+    revenge: '범인을 경비대가 아닌 사람에게 알렸다',
     silent: '진범의 잿빛 하류 도주를 눈감아 주었다',
     blackmail: '약점 거래로 이웃 주 밀정 배후 단서를 확보했다',
     gone: '범인은 물어보기 전에 사라졌다',
   };
   if (G.mysteryEnd) a.push(end[G.mysteryEnd] ?? '사건이 마무리되었다');
-  if (c.includes('erased')) a.push('중앙주는 현자가 병으로 죽었다고 적었다');
+  if (c.includes('erased')) a.push('중앙주는 마법사가 병으로 죽었다고 적었다');
   return a.length ? a.join('. ') + '.' : '아직 아는 것이 없다.';
 }
 
@@ -314,8 +314,8 @@ function statsLines(): string[] {
     `[농사] ${P.inv.filter((item) => item.n > 0).map((item) => `${ITEM_NAMES[item.id] ?? item.id} ×${item.n}`).join(', ')}`,
     `[집] ${fam.length ? fam.map((n) => `${n.name}(${n.job})`).join(', ') : '식구가 없다'}. 형편: ${means(P.home) || '-'}`,
     ...(homeSum ? homeSum.lines.map((l) => `  ${l}`) : []),
-    G.clues.includes('start') || (G.mystery && G.mystery.stage > 0) ? `[현자 살해 사건] ${clueText()}` : '',
-    G.mystery?.foreignPlotClue ? '[외부 배후] 이웃 주 밀정이 등잔주 현자 암살 흉기를 댔다는 단서를 추적 중이다' : '',
+    G.clues.includes('start') || (G.mystery && G.mystery.stage > 0) ? `[마법사 살해 사건] ${clueText()}` : '',
+    G.mystery?.foreignPlotClue ? '[외부 배후] 이웃 주 밀정이 등잔주 마법사 암살 흉기를 댔다는 단서를 추적 중이다' : '',
   ];
   return out.filter((l, i) => l !== '' || out[i - 1] !== '');
 }

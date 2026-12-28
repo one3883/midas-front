@@ -235,12 +235,12 @@ export function maybeStartSmuggleSecret(d: number) {
   const candidates = houses.filter((h) => {
     if (h === innH || h === lordH || h === generalStore || h.visitor || secretForHouse(h)) return false;
     return family(h).some(
-      (n) => n.job !== '아이' && n.job !== '학생' && !n.fugitive && !n.jailedUntil && n.tr.야망 >= 65 && n.tr.연방신뢰 < 45,
+      (n) => n.job !== '학생' && !n.fugitive && !n.jailedUntil && n.tr.야망 >= 65 && n.tr.연방신뢰 < 45,
     );
   });
   if (!candidates.length || !chance(0.55)) return;
   const h = rpick(candidates);
-  const culprit = family(h).find((n) => n.job !== '아이' && n.tr.야망 >= 65 && n.tr.연방신뢰 < 45);
+  const culprit = family(h).find((n) => n.tr.야망 >= 65 && n.tr.연방신뢰 < 45);
   if (!culprit) return;
   createSecret({ kind: 'smuggle', house: h, culprit });
 }

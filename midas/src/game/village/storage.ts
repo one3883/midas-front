@@ -67,6 +67,7 @@ export function hasHouseSafe(b: Building): boolean {
 
 /** 가계 재산은 집 금고에 두고, NPC 본인이 평소 품에 넣고 다니는 적정 현금을 계산한다 */
 export function pocketCashOf(n: Npc): number {
+  if (n.loner) return n.purse ?? 0; // 제 지갑이 곧 품이다
   if (n.outsider) {
     if (n.job === '무역주 상인') return 35 + (n.id % 20);
     if (n.job === '기사') return 25 + (n.id % 15);
@@ -74,7 +75,6 @@ export function pocketCashOf(n: Npc): number {
   }
   const h = n.home;
   if (!h || h.visitor || h.money <= 0) return 0;
-  if (n.job === '아이') return Math.min(h.money, 1 + (n.id % 2));
   if (n.job === '학생') {
     const target = Math.min(20, Math.round(h.money * 0.06) + (n.id % 3));
     return Math.min(h.money, Math.max(Math.min(h.money, 2), target));

@@ -61,7 +61,7 @@ export function returnFood(e: FoodErrand) {
   addStock(B[e.from].goods!, e.item, e.n);
 }
 /** 꾸러미를 받을 수 있는 사람 */
-const canReceive = (n: Npc) => n.job !== '아이' && !isDowned(n.body) && !n.outsider && !n.fugitive;
+const canReceive = (n: Npc) => !isDowned(n.body) && !n.outsider && !n.fugitive;
 /** 이 사람에게 건네면 되나 */
 export const receivesFood = (e: FoodErrand, n: Npc) => B[e.to] === n.home && canReceive(n) && n.key !== 'sleep';
 /** 건넨다: 먹을 것은 그 집에, 값은 내놓은 집에 들어간다 */

@@ -199,6 +199,7 @@ export function toggleForm() {
   playSfx('transform');
   if (P.form === 'human') dropCarriedCorpse(true);
   P.form = P.form === 'twisted' ? 'human' : 'twisted';
+  delete P.captainRescue;
   // 순례자도 몸이 본능으로 바꾼다: 기사처럼 잠깐 번쩍이고 끝난다 (57번)
   const c = MAT_COLOR[P.mat ?? ''] ?? [220, 220, 255];
   glowers.push({ n: P, c, until: G.mins + 2, flash: performance.now() + 700 });

@@ -54,6 +54,12 @@ export function ownHardshipLine(n: Npc, d = dayOf()): RumorSelection | undefined
 /** 찾아온 이웃의 첫마디: 제 사정 한 줄과 청하는 말. 처음 듣는 사정이면 부르는 쪽이 들은 일로 남긴다 */
 export function pleaLine(n: Npc, need: PleaNeed, d = dayOf()): RumorSelection {
   const h = n.home;
+  if (need === 'food' && G.wholePressure[h.id]?.personId === n.id && !G.wholePressure[h.id].refused && !privateParticipant(n.id)) {
+    return {
+      text: '[임시] 끼니만 넘기면 돼요. 더는 온몸을 바꾸는 얘기를 꺼내지 않아도 되게요.',
+      chronicle: findHouseChronicle(h.id, 'wholePressure'),
+    };
+  }
   const entry = (need === 'stone' ? findHouseChronicle(B.indexOf(h), 'noStone') : hungerCause(h)) ?? chronicleById(ownHardshipCause(n));
   const own = need === 'food' ? pickLine(HUNGRY, n, d) : (h.coldNights ?? 0) >= HARD_COLD ? pickLine(COLD, n, d) : '';
   return { text: [own, pickLine(ASK[need], n, d)].filter(Boolean).join(' '), chronicle: entry };

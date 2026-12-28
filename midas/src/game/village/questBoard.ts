@@ -6,7 +6,9 @@
 //   - 품삯은 영주 금고에서 나온다. 맡을 때 떼어 두므로 돌아와서 못 받는 일이 없고, 놓거나 기한이 지나면 금고로 돌아간다.
 //   - 한 번에 한 장만 맡는다. 주인공이 이긴 것만 친다. 토벌대 네 사람이 들고 나간 종이는 돌아설 때까지 맡지 못한다.
 import { hash01 } from '../core/random';
+import { fieldTrips } from './fieldTrips';
 import { questHash } from './questHash';
+import { payShare } from './questRewards';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Npc, Pos } from '../core/types';
@@ -21,7 +23,7 @@ import { FOOD_PAY, foodStands, foodText, giveGoods, goodsPay, goodsHeld, goodsSt
 import { postManned } from './southwestPosts';
 
 /** 저장에 남는 것. 지금 맡은 의뢰 한 장 (until = 이 날까지, won = 끝냈고 품삯을 아직 안 받았다, food = 나르는 꾸러미) */
-export interface QuestBoard { taken?: { id: string; pay: number; until: number; won?: true; food?: FoodErrand } }
+export interface QuestBoard { taken?: { id: string; pay: number; until: number; won?: true; /** 함께 싸워 몫을 나눌 사람과 그 집 번호 */ with?: { id: number; home: number }[]; food?: FoodErrand } }
 export interface Quest {
   id: string; name: string; where: string;
   /** 난이도 1~5. 심부름은 0 */
@@ -99,10 +101,12 @@ export const questOf = (id: string): Quest | undefined => {
 export const playerCleared = (id: string, day = dayOf()) => (id === KING ? !forestKingOf() && G.forestKingDeadDay === day : G.swPosts?.won[id] === day);
 /** 토벌대가 오늘 들고 나간 의뢰인가 (village/questTrip.ts) */
 const partyHas = (id: string, day = dayOf()) => G.partyTrip?.day === day && G.partyTrip.id === id && !G.partyTrip.rim;
-/** 토벌대가 들고 나가 아직 결과가 없다. 돌아서면 이겼을 때는 끝난 일이고, 졌으면 다시 맡을 수 있다 */
-export const partyOut = (id: string) => partyHas(id) && !G.partyTrip!.result;
+/** 철의 기사 일행, 주민 파티, 라그나 가운데 오늘 이 의뢰를 들고 나간 쪽 (village/fieldTrips.ts) */
+const crewWith = (id: string, day = dayOf()) => fieldTrips(day).filter((t) => t.id === id);
+/** 다른 일행(토벌대, 철의 기사 쪽, 주민 파티, 라그나)이 들고 나가 아직 결과가 없다. 돌아서면 이겼을 때는 끝난 일이고, 졌으면 다시 맡을 수 있다 */
+export const partyOut = (id: string) => (partyHas(id) && !G.partyTrip!.result) || crewWith(id).some((t) => !t.result);
 /** 오늘 이미 치워졌나 */
-export const clearedToday = (id: string, day = dayOf()) => playerCleared(id, day) || (partyHas(id, day) && G.partyTrip!.result === 'won')
+export const clearedToday = (id: string, day = dayOf()) => playerCleared(id, day) || (partyHas(id, day) && G.partyTrip!.result === 'won') || crewWith(id, day).some((t) => t.result === 'won')
   || (errands().some((q) => q.id === id) && !standing(id, day));
 /** 지금 그 자리에 나와 있나. 심부름은 아직 모자란가 */
 const standing = (id: string, day: number): boolean => {
@@ -167,14 +171,21 @@ export function handParcel(n: Npc): boolean {
   return true;
 }
 
-/** 이긴 의뢰의 품삯을 받는다. 받은 닢을 돌려준다 */
+type Taken = NonNullable<QuestBoard['taken']>;
+const mateShare = (t: Taken) => Math.floor(t.pay / ((t.with?.length ?? 0) + 1));
+/** 주인공 몫: 나간 사람 수로 똑같이 나누고 남은 닢까지 */
+export const playerShare = (t: Taken) => t.pay - mateShare(t) * (t.with?.length ?? 0);
+
+/** 이긴 의뢰의 품삯을 받는다. 제 몫으로 받은 닢을 돌려준다 */
 export function collectPay(): number {
   const t = G.questBoard?.taken;
   if (!t?.won) return 0;
-  G.money += t.pay;
+  const mine = playerShare(t), share = mateShare(t);
+  G.money += mine;
+  for (const m of t.with ?? []) payShare(m.id, m.home, share);
   lordH.dailySpent = (lordH.dailySpent ?? 0) + t.pay;
   G.questBoard = null;
-  return t.pay;
+  return mine;
 }
 
 /** 맡은 의뢰를 놓는다. 떼어 둔 품삯은 금고로 돌아간다. 이긴 뒤에는 놓지 못한다 */
@@ -189,10 +200,42 @@ export function dropQuest(): boolean {
 
 /** 주인공이 그 자리의 싸움에서 이겼다 (combat/duel.ts, combat/combat.ts) */
 export function questWon(id: string | undefined) {
-  const t = G.questBoard?.taken;
-  if (!t || t.won || t.id !== id) return;
+  const t = G.questBoard?.taken, mine = !!t && !t.won && t.id === id;
+  const lone = CLAIM?.loner && G.loneTrip?.day === dayOf() && G.loneTrip.id === id && !G.loneTrip.result ? G.loneTrip : null;
+  if (lone) { // 라그나가 맡은 자리에서 함께 싸웠다. 떼어 둔 품삯은 마지막으로 죽인 사람이 받는다
+    const coins = lone.pay;
+    lone.pay = 0;
+    lone.result = 'won';
+    lordH.dailySpent = (lordH.dailySpent ?? 0) + coins;
+    if (CLAIM!.killer) hand(CLAIM!.killer, coins);
+    else {
+      G.money += coins;
+      log(`[임시] 마지막 숨통을 끊은 것은 이쪽이다. 라그나가 의뢰 품삯 ${coins}닢을 던져 준다.`);
+    }
+  }
+  if (!mine) return;
+  if (CLAIM?.loner && CLAIM.killer) {
+    hand(CLAIM.killer, t.pay);
+    lordH.dailySpent = (lordH.dailySpent ?? 0) + t.pay;
+    G.questBoard = null;
+    return;
+  }
   t.won = true;
-  log(`맡은 의뢰를 마쳤다. 중앙 여관 게시판에서 품삯 ${t.pay}닢을 받을 수 있다.`);
+  if (CLAIM && !CLAIM.loner && CLAIM.mates.length) t.with = CLAIM.mates.map((n) => ({ id: n.id, home: B.indexOf(n.home) }));
+  log(`맡은 의뢰를 마쳤다. 중앙 여관 게시판에서 품삯 ${playerShare(t)}닢을 받을 수 있다.`);
+}
+function hand(n: Npc, coins: number) {
+  payShare(n.id, B.indexOf(n.home), coins);
+  log(`[임시] 마지막 숨통을 끊은 것은 ${n.name}. 의뢰 품삯 ${coins}닢도 그쪽 몫이다.`);
+}
+
+/** 지금 정리하는 싸움에 함께 선 사람들. killer = 마지막으로 죽인 사람 (주인공이거나 저절로 죽었으면 null) */
+interface Claim { mates: Npc[]; loner: boolean; killer: Npc | null }
+let CLAIM: Claim | null = null;
+/** 이 싸움의 뒷정리 동안 품삯을 누구와 나눌지 알려 준다 (combat/duel.ts finishRow) */
+export function withClaim(claim: Claim, settle: () => void) {
+  CLAIM = claim;
+  try { settle(); } finally { CLAIM = null; }
 }
 export const forestKingWon = () => questWon(KING);
 
@@ -209,6 +252,6 @@ export function questObjective(): { title: string; next: string; detail?: string
   if (!q || P.gone) return null;
   const left = t.until - dayOf(), when = left <= 0 ? '오늘까지' : `${left}일 남음`;
   return t.won
-    ? { title: `의뢰: ${q.name}`, next: `중앙 여관 게시판에서 품삯 ${t.pay}닢 받기` }
+    ? { title: `의뢰: ${q.name}`, next: `중앙 여관 게시판에서 품삯 ${playerShare(t)}닢 받기` }
     : { title: `의뢰: ${q.name}`, next: q.food ? `${q.where} 사람에게 ${q.foes} 건네기 (${when})` : `가을빛 구릉 ${q.where}에서 ${q.foes} 쓰러뜨리기 (${when})`, detail: q.desc };
 }

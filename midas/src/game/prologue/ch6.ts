@@ -12,9 +12,9 @@
 //   - 감시꾼: 철의 기사 쪽 헌터가 가끔 밤에 와서 멀리서 지켜본다. 곁에 붙으면 싸움이 된다
 
 import { J } from '../core/korean';
-import { chance, eventRandom, rpick } from '../core/random';
+import { chance, rpick } from '../core/random';
 import { G } from '../core/state';
-import { JDAY, dayOf, hourOf, pickWeather } from '../core/time';
+import { dayOf, hourOf } from '../core/time';
 import type { Building, ChoiceOption, Npc } from '../core/types';
 import { CB } from '../combat/combat';
 import { unitAt } from '../combat/grid';
@@ -38,7 +38,7 @@ import { canSee } from '../units/awareness';
 import { sidestep } from '../units/npcAI';
 import { family, removeNpc } from '../units/people';
 import { initNpcPlans } from '../units/schedule';
-import { judgeKid } from '../village/judgment';
+import { settleClassmates, startMorningAfter } from '../village/judgment';
 import { rumor } from '../village/rumor';
 import { skipChapter3 } from './ch3';
 import { GOLD_RES, friendOf, inPrologue, setupPrologue } from './ch4';
@@ -59,7 +59,7 @@ const oldHome = () => houses[5];
  */
 export const parentsHome = () =>
   family(parentsH).length && P.home !== parentsH ? parentsH : oldHome();
-const parents = () => family(parentsHome()).filter((n) => n.job !== '아이');
+const parents = () => family(parentsHome());
 
 /**
  * 부모가 집을 비우고 부모님 집으로 옮긴다. 집 살림(돈·곳간·씨앗·물건)과 부모 몫 밭도 함께 가져간다.
@@ -140,19 +140,7 @@ export function startChapter6() {
   P.fugitive = true;
   P.chaseTurn = 0;
 
-  for (const kid of G.students) {
-    if (kid === f) continue;
-    const r = judgeKid(kid);
-    kid.res = r;
-    kid.age = 19;
-    kid.met = true;
-    kid.mat =
-      r.kind === 'gold'
-        ? '금 (금광인 등록)'
-        : r.kind === 'unknown'
-          ? '알 수 없음 (쓸모없음으로 기록)'
-          : r.mat;
-  }
+  settleClassmates(G.students.filter((kid) => kid !== f));
   if (!G.clues.includes('start')) G.clues.push('start');
 
   if (f) {
@@ -161,10 +149,7 @@ export function startChapter6() {
   }
   bindFriend(friendName, 0);
 
-  // 심판 다음 날 아침(06:00)
-  G.mins = (JDAY + 1) * 1440 + 6 * 60;
-  G.lastHour = Math.floor(hourOf());
-  G.weather = pickWeather(dayOf(), eventRandom());
+  startMorningAfter();
 
   for (const slot of startingInventory()) {
     if (P.toolUpgrade?.tool === slot.id) continue; // 대장장이에게 맡긴 연장은 가진 것이다

@@ -15,6 +15,7 @@ import { POSTS } from '../map/southwestPosts';
 import { QUEST_SIGN } from '../rules/wayfinding';
 import { VILLAGE_CORE_PRICE } from '../rules/trade';
 import { bondLabel } from '../units/relations';
+import { fieldTripOf } from './fieldTrips';
 import { isSpent } from './questCarry';
 import { coreCourier } from './questCoreDelivery';
 import { AFTER_SHOT, CARRYING, CORE_HELD, CORE_STOCKED, DAILY, EMPTY, HOME, INN, LOST, MORNING, NO_SHOT, OUT, placeLines, REST, RIM_BACK, RIM_OUT, SPENT, TODAY, WAS, WET, WON, type WetWeather } from './questPartyLines';
@@ -72,8 +73,9 @@ export const TRIP_START = 8 * 60 + 30, TRIP_HOME = 18 * 60;
 export const BLAST_GATHER = 20;
 /** 오늘 나간 토벌. 쉬는 날이면 null */
 export const tripToday = (): PartyTrip | null => (G.partyTrip?.day === dayOf() ? G.partyTrip : null);
-/** 지금 토벌을 나가 있는 사람인가 (나서서 여관에 돌아올 때까지) */
-export const onTrip = (n: Npc): boolean => !!n.partyRole && !!n.key?.startsWith('quest') && n.key !== 'questBoard' && !!tripToday();
+/** 지금 의뢰를 나가 있는 사람인가 (나서서 돌아올 때까지). 철의 기사 일행, 주민 파티, 라그나도 같다 (knightSchool.ts bondPlanFor) */
+export const onTrip = (n: Npc): boolean => (!!n.partyRole && !!n.key?.startsWith('quest') && n.key !== 'questBoard' && !!tripToday())
+  || (!!n.key?.startsWith('bond') && !!fieldTripOf(n));
 /** 토벌 자리에서 서는 칸 */
 export const tripSpotOf = (n: Npc): Pos[] => {
   const s = tripToday()?.spots, k = n.partyRole ? PARTY_ROLES.indexOf(n.partyRole) : -1;

@@ -5,6 +5,7 @@ import { LIGHT_PICKS, RANKS, SLOTS, TRINKETS, gearBlock, trinketOf, type Trinket
 import { TOP_LEVEL, capOf, fullTier, grown, levelFor, type Forge, type Tier } from './growth';
 import { FOES, HOME, PLACES, leaderOf, mashesOf, placeOf, planOf, soloable, type Course } from './monsters';
 import { HEROES, type Profile } from './roster';
+import { trialOf } from './elements';
 import { T, dots, gearText, lightText, skillText } from './words';
 
 const FIRST = ['knight', 'scout', 'herbalist', 'physician'];
@@ -20,6 +21,8 @@ const tiers: Record<string, Tier> = Object.fromEntries(HEROES.map((h) => [h.key,
 const raiseAll = (level: number) => { for (const h of HEROES) tiers[h.key] = fullTier(level); };
 const FORGES: [Forge, string][] = [['weapon', '무기'], ['armor', '갑옷'], ['skill', '기술']];
 let light = 100;
+/** 속성 시험: 의원은 물, 약초 의원은 불, 길잡이는 번개를 쓴다 (elements.ts) */
+let trial = false;
 let course: Course = { ...HOME };
 /** 갈 곳 목록에서 두목 대신 적을 하나씩 보인다 */
 let solo = false;
@@ -71,7 +74,8 @@ export function mountSetup(stage: HTMLElement, go: (picks: Pick[], light: number
   const stepper = (key: keyof Tier, name: string, text: string, n: number, top: number) => `<span class="su-step"><button data-step="${key}" data-by="-1" ${n <= 0 ? 'disabled' : ''} aria-label="${name} 내리기">−</button><b>${name} ${text}</b><button data-step="${key}" data-by="1" ${n >= top ? 'disabled' : ''} aria-label="${name} 올리기">+</button></span>`;
   function draw(keep = 0) {
     const tier = tiers[shown];
-    const h = grown(of(shown), tier);
+    const own = grown(of(shown), tier);
+    const h = trial ? trialOf(own) : own;
     const mine = picked[h.key];
     const at = party.indexOf(h.key);
     const fixed = h.key === 'mika';
@@ -81,7 +85,7 @@ export function mountSetup(stage: HTMLElement, go: (picks: Pick[], light: number
         <div class="su-do"><button data-do="toggle">${at >= 0 ? '빼기' : '넣기'}</button><button data-do="back" ${at < 0 || at === 3 ? 'disabled' : ''}>◀ 뒤로</button><button data-do="front" ${at <= 0 ? 'disabled' : ''}>앞으로 ▶</button><button data-do="place" class="wide">갈 곳: ${where()}</button><button data-do="light">불빛<br>${T(LIGHT_PICKS.find(([n]) => n === light)![1])}</button><button data-do="go" class="go" ${party.includes(null) ? 'disabled' : ''}>나선다</button></div></div>
       <div class="su-info"><div class="su-head"><h3>${T(h.name)}</h3>${Array.from({ length: SLOTS }, (_, i) => { const t = trinketOf(worn[h.key][i] ?? ''); return `<button data-do="gear" class="${t ? 'on' : ''}"><b>${t ? T(t.name) : '장신구 없음'}</b>${t ? `<span>${fxLine(t)}</span>` : ''}</button>`; }).join('')}</div><p>체력 <b>${h.hp}</b> · 피해 <b>${h.dmg[0]}~${h.dmg[1]}</b> · 회피 ${h.dodge} · 속도 ${h.spd} · 치명 ${h.crit}% · 이동 앞 ${h.move[0]} 뒤 ${h.move[1]} · 저항: 기절 ${r.stun} 중독 ${r.blight} 출혈 ${r.bleed} 이동 ${r.move} 약화 ${r.debuff}</p>
         <div class="su-skills">${h.skills.map((s) => `<button data-skill="${s.id}" class="${mine.includes(s.id) ? 'on' : ''}" ${fixed ? 'disabled' : ''}><b>${T(s.name)}</b>${dots(s)}<span>${[...(s.side === 'enemy' ? [`명중 ${s.acc}`, s.dmg <= -100 ? '피해 없음' : `피해 ${s.dmg > 0 ? '+' : ''}${s.dmg}%`] : []), ...skillText(s)].join(' · ')}</span></button>`).join('')}</div>
-        <div class="su-grow">${stepper('level', '의지', `${tier.level}단계`, tier.level, TOP_LEVEL)}${FORGES.map(([k, n]) => stepper(k, n, `${tier[k] + 1}/${capOf(tier.level) + 1}`, tier[k], capOf(tier.level))).join('')}<button data-do="even">네 사람 모두 의지 ${tier.level}단계로</button></div>
+        <div class="su-grow">${stepper('level', '의지', `${tier.level}단계`, tier.level, TOP_LEVEL)}${FORGES.map(([k, n]) => stepper(k, n, `${tier[k] + 1}/${capOf(tier.level) + 1}`, tier[k], capOf(tier.level))).join('')}<button data-do="even">네 사람 모두 의지 ${tier.level}단계로</button><button data-do="trial">속성 시험: ${trial ? '켜짐' : '꺼짐'}</button></div>
         <p class="su-hint">${fixed ? '오른팔이 잠들었을 때와 깨었을 때 쓰는 기술이 다르다. 모두 들고 나간다.' : `기술 ${mine.length}/${MAX}개. 눌러서 바꾼다.`}</p></div>${open === 'gear' ? gearSheet() : open === 'light' ? lightSheet() : open === 'place' ? placeSheet() : ''}`;
     const cards = box.querySelector('.su-cards');
     if (cards) cards.scrollTop = keep;
@@ -107,6 +111,7 @@ export function mountSetup(stage: HTMLElement, go: (picks: Pick[], light: number
       // 의지가 바뀌면 그 단계에서 할 수 있는 강화를 모두 한 것으로 본다
       tiers[shown] = k === 'level' ? fullTier(n) : { ...tiers[shown], [k]: n };
     } else if (what === 'even') { for (const k of party) if (k) tiers[k] = fullTier(tiers[shown].level); }
+    else if (what === 'trial') trial = !trial;
     else if (what === 'solo') { solo = !solo; keep = 0; }
     else if (what === 'gear' || what === 'light' || what === 'place') { open = what; keep = 0; }
     else if (what === 'close') open = null;
@@ -128,7 +133,7 @@ export function mountSetup(stage: HTMLElement, go: (picks: Pick[], light: number
       [party[at], party[to]] = [party[to], party[at]];
     } else if (what === 'go') {
       box.remove();
-      go(party.map((key) => ({ key: key!, skills: picked[key!], gear: worn[key!], tier: tiers[key!] })), light, course);
+      go(party.map((key) => ({ key: key!, skills: picked[key!], gear: worn[key!], tier: tiers[key!], trial })), light, course);
       return;
     }
     draw(keep);

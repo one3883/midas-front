@@ -28,6 +28,6 @@ export const icon = (k: Icon) => `<svg class="dd-ico" viewBox="0 0 24 24" fill="
 export function skillIcon(s: Skill): Icon {
   const does = (...k: string[]) => s.fx.some((f) => k.includes(f.do));
   if (does('mode')) return 'arm';
-  if (s.side === 'enemy') return does('stun') ? 'stun' : does('bleed') ? 'bleed' : does('blight') ? 'blight' : s.dmg <= -100 ? (does('mark') ? 'mark' : 'eye') : s.ranged ? 'shot' : s.all ? 'sweep' : 'blade';
+  if (s.side === 'enemy') return does('stun', 'drowsy') ? 'stun' : does('bleed') ? 'bleed' : does('blight', 'burn') ? 'blight' : s.dmg <= -100 ? (does('mark') ? 'mark' : 'eye') : s.ranged ? 'shot' : s.all ? 'sweep' : 'blade';
   return s.heal || does('heal', 'cure') ? 'heal' : does('calm') ? 'voice' : does('guard', 'riposte') || s.fx.some((f) => (f.buff?.prot ?? 0) > 0) ? 'shield' : does('hide') ? 'eye' : 'up';
 }

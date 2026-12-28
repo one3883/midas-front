@@ -42,7 +42,7 @@ export const QUIRK_TEXT: Record<Quirk, string> = {
 
 /** 이 사람의 반전. 없으면 null. 위에서부터 먼저 맞는 것 하나 */
 export function quirkOf(n: Npc): Quirk | null {
-  if (n.job === '아이' || n.job === '현자' || n.outsider || n.home?.visitor) return null;
+  if (n.job === '현자' || n.outsider || n.home?.visitor) return null;
   const t = n.tr;
   if (t.사교성 < 35 && t.의리 >= 65) return 'gruffCaring';
   if (t.인정 >= 65 && t.야망 >= 65) return 'strictSecretGiver';
@@ -94,7 +94,7 @@ export function stepSecretGiving() {
     ensureHouseFields(to);
     const dst = spare.from === 'goods' ? to.goods! : to.pantry!;
     dst[spare.id] = (dst[spare.id] ?? 0) + 1;
-    const owner = family(to).find((m) => m.job !== '아이') ?? family(to)[0];
+    const owner = family(to)[0];
     const toName = owner?.name ?? to.name;
     addNpcLog(n, `밤에 아무도 모르게 ${toName}네 문턱에 먹을 것을 두고 왔다`);
     const sees = !P.gone && bidA[I(P.x, P.y)] < 0 && cheb(P, { x: to.door[0], y: to.door[1] }) <= 8;

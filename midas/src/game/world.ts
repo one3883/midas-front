@@ -14,7 +14,7 @@ import { eventRandom, chance } from './core/random';
 import { beginTurn, finishTurn } from './core/turn';
 import { G, glowers } from './core/state';
 import { calOf, dayOf, hourOf, pickWeather, seasonOf } from './core/time';
-import { B, EXIT_E, I } from './map/map';
+import { B, EXIT_E, I, bidA, indoor } from './map/map';
 import { cheb } from './map/path';
 import { growFarmOvernight, endGrowingSeason } from './rules/cropGrowth';
 import { announceHour } from './ui/timeNotices';
@@ -50,6 +50,7 @@ import { timedEvents } from './village/events';
 import { stepDishes } from './village/innService';
 import { stepSuppers } from './village/supperService';
 import { comingOfAgeTurn } from './village/comingOfAge';
+import { schoolTurn } from './village/knightSchool';
 import { mateTurn } from './village/classmateCompanion';
 import { southwestTurn } from './village/southwest';
 import { eternalTurn } from './village/eternal';
@@ -227,7 +228,7 @@ function* worldTurn(): Generator<void, void> {
     for (const b of B) {
       const idx = I(b.door[0], b.door[1]);
       if (G.doorHp[idx] === undefined) continue;
-      const nearby = G.foes.some((f) => (f.aggr || f.provoked) && cheb(f, { x: b.door[0], y: b.door[1] }) <= 5);
+      const nearby = G.foes.some((f) => (f.aggr || f.provoked) && (cheb(f, { x: b.door[0], y: b.door[1] }) <= 5 || (indoor(f.x, f.y) && bidA[I(f.x, f.y)] === b.id))); // 안에 든 채로 문이 서면 갇힌다
       if (!nearby) delete G.doorHp[idx];
     }
   }
@@ -251,7 +252,7 @@ function* worldTurn(): Generator<void, void> {
     if (d > 0 && seasonOf(d) !== seasonOf(d - 1)) {
       const ended = endGrowingSeason(seasonOf(d));
       if (!G.monthRun) {
-        log(`${seasonOf(d)}이 왔다. 사철원 현자의 막 아래, 연방 어디나 같은 날 같은 계절이 온다.`);
+        log(`${seasonOf(d)}이 왔다. 사철원 마법사의 막 아래, 연방 어디나 같은 날 같은 계절이 온다.`);
         if (ended) log(`철이 지나 덜 자란 작물 ${ended}칸이 말라 죽었다.`);
       }
     }
@@ -266,6 +267,7 @@ function* worldTurn(): Generator<void, void> {
       endPrologue(); // 프롤로그 6장이었으면 본편이 열린다
     }
   }
+  schoolTurn(d, t); // 철의 기사의 2단계 수업과 노예계약 (village/knightSchool.ts)
   comingOfAgeTurn(d, t); // 스무 살이 된 반 친구마다 갈 길 (village/comingOfAge.ts)
   mateTurn(d, t); // 함께 다니는 반 친구 (village/classmateCompanion.ts)
   southwestPostsTurn(); // 남서 구역의 적: 다가가면 세우고 멀어지면 거둔다 (village/southwestPosts.ts)
@@ -279,7 +281,7 @@ function* worldTurn(): Generator<void, void> {
     if (n.graveDue !== undefined && G.mins >= n.graveDue) {
       G.pendingGraves.splice(G.pendingGraves.indexOf(n), 1);
       digGrave(`${n.job} ${n.name}`);
-      log(`${n.job} ${J(n.name, '이', '가')} 현자의 흙에 묻혔다. 분지 서쪽에 무덤이 하나 늘었다.`);
+      log(`${n.job} ${J(n.name, '이', '가')} 마법사의 흙에 묻혔다. 분지 서쪽에 무덤이 하나 늘었다.`);
     }
   }
 }

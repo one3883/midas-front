@@ -99,7 +99,8 @@ export function classmateSummary(n: Npc): ClassmateSummary {
   let path: string;
   if (isClara && P.arm) path = '오른팔에 묶임';
   else if (n.abroad) path = '연방 2단계 유학';
-  else if (n.job === '기사') path = '기사 (연방 귀환)';
+  else if (n.school && !n.school.done) path = '무상 학교에서 2단계를 배우는 중';
+  else if (n.job === '기사') path = n.backDay === undefined ? '기사' : '기사 (연방 귀환)';
   else path = n.job;
 
   const invitable = canInvite(n);

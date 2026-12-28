@@ -106,12 +106,13 @@ interface Burst {
   at: number;
   unit: Point; // 따라가며 그린다 (분사 돌진처럼 몸이 옮겨 가도)
   c: number[];
+  onlyInView?: boolean;
 }
 let bursts: Burst[] = [];
 const BURST_MS = 450;
 
-export function burst(unit: Point, c: number[]) {
-  bursts.push({ at: performance.now(), unit, c });
+export function burst(unit: Point, c: number[], onlyInView?: boolean) {
+  bursts.push({ at: performance.now(), unit, c, onlyInView });
 }
 
 // ───────── 분사 꼬리: 분사 돌진이 지나간 줄에 하늘빛이 잠깐 남는다 ─────────
@@ -152,7 +153,7 @@ function drawTrails(g: CanvasRenderingContext2D, now: number) {
   }
 }
 
-export function drawBursts(g: CanvasRenderingContext2D, camX: number, camY: number, cell: number, now: number) {
+export function drawBursts(g: CanvasRenderingContext2D, camX: number, camY: number, cell: number, now: number, visible: (p: Point) => boolean) {
   bursts = bursts.filter((b) => now - b.at < BURST_MS);
   if (!bursts.length && !trails.length) return;
   g.save();
@@ -161,6 +162,7 @@ export function drawBursts(g: CanvasRenderingContext2D, camX: number, camY: numb
   g.globalCompositeOperation = 'lighter';
   drawTrails(g, now);
   for (const b of bursts) {
+    if (b.onlyInView && !visible(b.unit)) continue;
     const t = (now - b.at) / BURST_MS;
     const [r, gr, bl] = b.c.map((v) => v | 0);
     const { x, y } = b.unit;

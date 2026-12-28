@@ -5,10 +5,15 @@
 // 카메라는 주인공을 따라가지 않고 따로 움직인다. P의 자리는 건드리지 않는다: 카메라를 어디에 두어도 마을의 일은 같아야 한다.
 // 켠 판은 P.spectator로 저장에 남고, 본편과 다른 자리에 저장한다 (save.ts saveKey).
 
+import { shownPlace } from '../rules/shownNames';
 import { G } from '../core/state';
+import { hourOf } from '../core/time';
 import type { Building, Foe, Npc, Pos } from '../core/types';
 import { B, CABINS, I, LIBRARY, OUTDOOR_H, W, bidA, outdoorSpot, roomSight, structBid } from '../map/map';
 import { P } from '../player/player';
+import { setupPrologue } from '../prologue/ch4';
+import { initNpcPlans } from '../units/schedule';
+import { settleClassmates, startMorningAfter } from '../village/judgment';
 import { watchFoes } from '../village/southwestPosts';
 import { BASE_H, BASE_W, cam, setWatchDots, watchDots } from '../render/screen';
 
@@ -36,8 +41,15 @@ export function toggleWatchStop() {
 /** 카메라가 비추는 한가운데 (칸, 소수). 처음에는 분수 광장 */
 const eye = { x: 137.5, y: 126 };
 
-/** 마을을 새로 만든 바로 뒤에 켠다 (main.ts) */
+/**
+ * 마을을 새로 만든 바로 뒤에 켠다 (main.ts). 본편과 같은 사람들이 같은 때(심판 다음 날 아침 6시)부터 산다:
+ * 철의 기사·클라라·샤를로트·주인공 부모도 있고, 반 친구는 심판을 마쳤다. 주인공은 없고 클라라는 오른팔이 되지 않는다.
+ * 이 사람들에게 따로 사건이나 보호를 주지 않는다 (2026-12-28 사용자 결정)
+ */
 export function startWatching() {
+  setupPrologue();
+  settleClassmates(G.students);
+  startMorningAfter();
   P.story = 'free';
   P.gone = true;
   P.spectator = true;
@@ -46,6 +58,7 @@ export function startWatching() {
   P.home.householdLabel = '농부의 집'; // '주인공이 얹혀사는 농가'라는 별칭이 기록에 나오지 않게
   watchDots.on = true;
   setWatchDots(watchDots.start);
+  initNpcPlans(hourOf());
 }
 
 /** 한 축: 화면이 지도보다 넓으면 지도를 가운데 두고, 아니면 지도 밖으로 나가지 않게 막는다 */
@@ -179,7 +192,7 @@ export function watchTitle(): string {
   const lead = followed();
   if (lead) return lead.name;
   const { bid, rect } = roomSight(...cell);
-  return B[bid]?.name ?? CABINS.find((c) => c === rect)?.name ?? '';
+  return shownPlace(B[bid]?.name ?? '') || (CABINS.find((c) => c === rect)?.name ?? '');
 }
 
 /** 바깥 칸 (x, y)에 보이는 건물의 1층 한 칸. 건물이 없으면 null */

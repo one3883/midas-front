@@ -82,6 +82,21 @@ function once(key: string, w: number, h: number, draw: (g: CanvasRenderingContex
 /** 조각 하나를 그대로 한 장으로 */
 const piece = (name: string) => once(name, ATLAS[name][2], ATLAS[name][3], (g) => stamp(g, name, 0, 0));
 const mix = (a: number, b: number) => hash01(a, b, 1016);
+/** 문 위에 얹는 그림. 문짝은 양옆으로 열려 있다: 금이 가면 문짝에 쪼개진 자국이 나고, 부서지면 문짝이 뜯겨 판자가 문간에 널린다 */
+const doorHurt = (broken: boolean) => once(`doorHurt${broken}`, 2, 2, (g) => {
+  const put = (c: string, ...rects: [number, number, number, number][]) => { g.fillStyle = c; for (const r of rects) g.fillRect(...r); };
+  /** 비스듬히 넘어진 판자. 위는 밝고 아래는 어둡다 */
+  const plank = (x: number, y: number, n: number, up: number) => {
+    for (let k = 0; k < n; k++) { const py = y - Math.floor(k * up); put('#2a1a10', [x + k, py - 1, 1, 5]); put('#a87848', [x + k, py, 1, 1]); put('#7a5230', [x + k, py + 1, 1, 2]); }
+  };
+  if (!broken) return put('#e0b880', [3, 12, 1, 4], [4, 16, 1, 3], [5, 19, 1, 2], [27, 9, 1, 3], [26, 12, 1, 4], [27, 16, 1, 5]);
+  put('#16100c', [1, 9, 6, 5], [3, 14, 4, 4], [2, 23, 5, 4], [25, 6, 5, 6], [25, 12, 3, 5], [26, 22, 4, 5]);
+  put('#c89860', [1, 8, 2, 1], [6, 14, 1, 3], [2, 22, 2, 1], [25, 17, 2, 1], [29, 12, 1, 2], [28, 21, 2, 1]);
+  plank(6, 27, 19, 0.75);
+  plank(9, 18, 14, -0.45);
+  plank(1, 29, 11, 0.1);
+  plank(20, 29, 10, -0.05);
+});
 /** 색조 두 개를 곱한다 */
 export const mulTint = (a: number, b: number) => [16, 8, 0].reduce((n, k) => n | (Math.round((((a >> k) & 255) * ((b >> k) & 255)) / 255) << k), 0);
 
@@ -814,6 +829,13 @@ export function drawMana(stage: Brush, camX: number, camY: number, cols: number,
       tiled(im, x, y, b.w, b.h, (_, cy) => cy !== r);
     } else standing(file, slicesOf(file, x, y, oldRow(b, x, y), b.name === 'gate' ? (cx, cy) => within(b.open!, cx - x, cy - y) : undefined)); // 성문 문루는 지나는 사람을 가린다
     if (b.door) for (const [gx, gy] of b.glow ?? []) lamp(structBid[I(...(b.door as [number, number]))], base, x + gx, y + gy);
+  }
+  // 금 가거나 부서진 문 (map/doors.ts). 문은 두 칸 너비 그림의 가운데라 문 칸 위에 얹는다
+  for (const i of Object.keys(G.doorHp).map(Number)) {
+    const x = i % W, y = (i / W) | 0;
+    if (y >= OUTDOOR_H || !sees(x, y - 1, 1, 2)) continue;
+    stage.setDepth(0.1 + y * 0.001 + 0.00002);
+    prop(doorHurt(G.doorHp[i] <= 0), x, y);
   }
   // 물비늘: 깊은 물 서너 칸에 하나씩 반짝인다. 겨울에는 없다
   if (!snow) {

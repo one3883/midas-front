@@ -7,9 +7,11 @@
 // - 긴장 100이면 붕괴(75%)나 각성(25%), 200이면 심장이 멎는다.
 // - 적은 죽으면 시체로 남아 칸을 막는다(치명타로 죽거나 시체가 없는 적이면 남지 않는다).
 // - 적이 기술과 상대를 고르는 법은 자료의 두뇌 줄(roster.ts Want)을 읽어 정한다. 두목마다 따로 짠 코드는 없다.
+import { shockOf, trialOf } from './elements';
 import { lightOf, trinketOf, type Cond, type Trinket } from './gear';
 import { forgeOf, fullTier, grown, type Tier } from './growth';
 import { FOES, HOME, RUSHED, mashesOf, planOf, type Course } from './monsters';
+import { HEIRLOOM, heirloomBlocks, heirloomPower, heirloomQuiet, heirloomRestless } from './heirloom';
 import { BETRAY, HEROES, LONG, MINDS, type Buffs, type DotKind, type Fx, type Kind, type Mind, type Profile, type Skill, type Stat, type Want } from './roster';
 
 export type Side = 'hero' | 'foe';
@@ -31,6 +33,12 @@ export interface Unit {
   buffs: Buff[];
   stunned: boolean;
   mark: number;
+  /** 젖어 있는 차례 수. 표식처럼 센다 */
+  wet: number;
+  /** 잠들기까지 남은 차례 수. 다 지나면 잠들어 한 차례를 놓친다 */
+  drowsy: number;
+  /** 지금 기절이 잠든 것인가 (보이는 말만 다르다) */
+  asleep: boolean;
   hide: number;
   riposte: number;
   /** 나를 막아 주는 사람 */
@@ -63,14 +71,14 @@ export interface Unit {
   /** 이 적이 가두고 있는 우리 편 (대열에서 빠져 있다) */
   held: Unit | null;
 }
-export interface Around { light: number; round: number; ranks: number[]; foes: Kind[]; cheer: Buffs[]; noHeal: boolean }
-export interface Hit { id: string; miss?: boolean; crit?: boolean; dmg?: number; heal?: number; notes: string[] }
+export interface Around { light: number; round: number; ranks: number[]; foes: Kind[]; cheer: Buffs[]; noHeal: boolean; /** 유물을 쥔 사람만: 곁의 동료 수, 지켜야 할 동료가 있나 */ near?: { n: number; need: boolean } }
+export interface Hit { id: string; miss?: boolean; crit?: boolean; dmg?: number; heal?: number; notes: string[]; reflected?: true }
 export interface Snap { heroes: Unit[]; foes: Unit[]; round: number; turn: string | null; order: string[]; light: number; aims: number[] }
 type EventBody =
   | { t: 'round' }
   | { t: 'surprise'; side: Side }
   | { t: 'turn'; id: string }
-  | { t: 'strike'; actor: string; skill?: string; name: string; hostile: boolean; hits: Hit[] }
+  | { t: 'strike'; actor: string; skill?: string; name: string; hostile: boolean; hits: Hit[]; flash?: true }
   | { t: 'dot'; id: string; dmg: number; kind: DotKind }
   | { t: 'heal'; id: string; n: number }
   | { t: 'stress'; list: { id: string; n: number }[] }
@@ -192,7 +200,7 @@ const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n
 
 export const mkUnit = (profile: Profile, side: Side, i: number, skills = profile.skills): Unit => ({
   id: `${side}${i}`, side, hero: side === 'hero', profile, skills, hp: profile.hp, max: profile.hp, stress: 0, door: false, dots: [], buffs: [], stunned: false,
-  mark: 0, hide: 0, riposte: 0, guard: null, mind: null, awake: false, corpse: 0, used: {}, freed: false,
+  mark: 0, wet: 0, drowsy: 0, asleep: false, hide: 0, riposte: 0, guard: null, mind: null, awake: false, corpse: 0, used: {}, freed: false,
   short: 0, heart: false, tough: false, gear: [], at: { light: 100, round: 0, ranks: [i + 1], foes: [], cheer: [], noHeal: false },
   acts: 0, now: 0, cd: {}, charm: null, stuck: null, held: null,
 });
@@ -274,6 +282,10 @@ function settle(line: readonly Unit[], foes: readonly Unit[], light: number, rou
     const pal = u.profile.foe?.pal;
     if (pal && mates.some((x) => x.profile.base === pal.who)) cheer.push(pal.buff);
     u.at = { light, round, ranks: ranksIn(line, u), foes: kinds, cheer, noHeal };
+    if (u.profile.heirloom) {
+      const pals = mates.filter((x) => x !== u);
+      u.at.near = { n: pals.length, need: pals.some((x) => x.door || x.guard?.by === u.id) };
+    }
     setMax(u);
   }
 }
@@ -396,7 +408,7 @@ function become(b: Battle, u: Unit, key: string, keep = 100, clean = true) {
   const p = FOES[key];
   if (clean) clearGuard(b, u);
   Object.assign(u, { profile: p, skills: p.skills, cd: {} } satisfies Partial<Unit>);
-  if (clean) Object.assign(u, { max: p.hp, hp: Math.max(1, Math.round((p.hp * keep) / 100)), dots: [], buffs: [], stunned: false, mark: 0, guard: null, held: null, acts: 0 } satisfies Partial<Unit>);
+  if (clean) Object.assign(u, { max: p.hp, hp: Math.max(1, Math.round((p.hp * keep) / 100)), dots: [], buffs: [], stunned: false, mark: 0, wet: 0, drowsy: 0, asleep: false, guard: null, held: null, acts: 0 } satisfies Partial<Unit>);
   b.seen.push(p.base);
   settleAll(b);
 }
@@ -445,7 +457,7 @@ function fall(b: Battle, u: Unit, clean: boolean) {
   if (f.corpse && !clean) {
     clearGuard(b, u);
     const hp = f.corpse[0];
-    Object.assign(u, { corpse: RULES.corpseRounds, hp, max: hp, dots: [], buffs: [], mark: 0, stunned: false, guard: null } satisfies Partial<Unit>);
+    Object.assign(u, { corpse: RULES.corpseRounds, hp, max: hp, dots: [], buffs: [], mark: 0, wet: 0, drowsy: 0, asleep: false, stunned: false, guard: null } satisfies Partial<Unit>);
     b.queue = b.queue.filter((x) => x.id !== u.id);
     settleAll(b);
   } else removeUnit(b, u);
@@ -474,12 +486,13 @@ function heroDies(b: Battle, u: Unit) {
   emit(b, { t: 'death', id: u.id });
   addStress(b, b.heroes.filter(() => pct(b, RULES.heroDeath.chance)).map((x) => ({ u: x, n: RULES.heroDeath.n })));
 }
+const deathResist = (u: Unit, by?: Unit) => Math.min(RULES.door.resistMax, RULES.door.resist + stat(u, 'deathRes', undefined, by));
 /** 다치게 한다. 이번에 적이 죽었으면 true */
 function hurt(b: Battle, u: Unit, n: number, crit = false, by?: Unit): boolean {
   if (n <= 0 || !here(b, u)) return false;
   if (u.hero) {
     if (u.door) {
-      if (pct(b, Math.min(RULES.door.resistMax, RULES.door.resist + stat(u, 'deathRes', undefined, by)))) {
+      if (pct(b, deathResist(u, by))) {
         emit(b, { t: 'endure', id: u.id });
         addStress(b, [{ u, n: RULES.door.selfAgain }, ...others(b, u).filter(() => pct(b, RULES.door.otherChance)).map((x) => ({ u: x, n: RULES.door.otherAgain }))]);
       } else heroDies(b, u);
@@ -533,6 +546,7 @@ export function targetsOf(b: Battle, u: Unit, s: Skill): Unit[] {
     if (line.length < 2) return [];
     list = list.filter((x) => !x.door && !x.stuck);
   }
+  if (s.id === HEIRLOOM) list = list.filter((x) => !heirloomQuiet(u, x)); // 유물이 식는 상대는 겨눌 수 없다
   // 숨은 사람은 콕 집어 노릴 수 없다
   return s.sees || (s.all && list.some((x) => !x.hide)) ? list : list.filter((x) => !x.hide);
 }
@@ -541,7 +555,7 @@ export function whyNot(b: Battle, u: Unit, s: Skill): string | null {
   if (!ranksIn(lineOf(b, u.side), u).some((r) => s.launch.includes(r))) return '이 칸에서는 못 쓴다';
   if (s.limit && (u.used[s.id] ?? 0) >= s.limit) return '이번 싸움에서는 더 쓸 수 없다';
   if (s.free && u.freed) return '이번 차례에는 더 쓸 수 없다';
-  if (!targetsOf(b, u, s).length) return '닿는 상대가 없다';
+  if (!targetsOf(b, u, s).length) return s.id === HEIRLOOM ? '[임시] 유물이 잠잠하다' : '닿는 상대가 없다';
   return null;
 }
 const has = (t: Unit, on: 'mark' | 'stun' | 'blight' | 'bleed') => (on === 'mark' ? t.mark > 0 : on === 'stun' ? t.stunned : t.dots.some((d) => d.kind === on));
@@ -553,19 +567,20 @@ const bites = (s: Skill) => s.side === 'enemy' && s.dmg > -100 && (!s.range || s
 export function critChance(u: Unit, t: Unit, s: Skill): number {
   if (s.noCrit) return 0;
   if (s.side !== 'enemy') return s.all ? RULES.healCritAll : RULES.healCrit;
+  if (s.el === 'blast' && t.wet > 0) return 0;
   const extra = stat(t, 'critTaken') + (t.mark > 0 ? stat(t, 'critTakenMarked') : 0) + (s.vs && has(t, s.vs.on) ? s.vs.crit ?? 0 : 0);
   return clamp(stat(u, 'crit', s, t) + s.crit + extra, 0, 100);
 }
 export function damageRange(u: Unit, t: Unit, s: Skill): [number, number] {
-  if (s.dmg <= -100 || t.profile.foe?.ghost) return [0, 0];
+  if (s.dmg <= -100 || t.profile.foe?.ghost || (s.el === 'blast' && t.wet > 0)) return [0, 0]; // 젖은 폭약은 터지지 않는다
   if (t.tough) return [1, 1];
   const [lo, hi] = s.range ?? u.profile.dmg;
-  const up = s.dmg + stat(u, 'dmg', s, t) + (s.vs && has(t, s.vs.on) ? s.vs.dmg : 0) + (s.also && has(t, s.also.on) ? s.also.dmg : 0) + (s.vsKind && !t.corpse && t.profile.kinds.includes(s.vsKind.kind) ? s.vsKind.dmg : 0)
+  const up = s.dmg + heirloomPower(u, t, s) + stat(u, 'dmg', s, t) + (s.vs && has(t, s.vs.on) ? s.vs.dmg : t.wet > 0 ? shockOf(s) : 0) + (s.also && has(t, s.also.on) ? s.also.dmg : 0) + (s.vsKind && !t.corpse && t.profile.kinds.includes(s.vsKind.kind) ? s.vsKind.dmg : 0)
     + (t.mark > 0 ? stat(u, 'dmgMarked') : 0) + (has(t, 'bleed') ? stat(u, 'dmgBleeding') : 0) + (u.guard ? stat(u, 'dmgGuarded') : 0);
   const k = Math.max(0, 1 + up / 100) * (1 + stat(t, 'dmgTaken') / 100) * (s.pierce ? 1 : 1 - clamp(stat(t, 'prot', undefined, u), 0, 80) / 100);
   return [Math.round(lo * k), Math.round(hi * k)];
 }
-function strike(b: Battle, u: Unit, t: Unit, s: Skill): Hit {
+function strike(b: Battle, u: Unit, t: Unit, s: Skill, struck?: readonly Unit[]): Hit {
   const h: Hit = { id: t.id, notes: [] };
   if (!pct(b, realHit(hitChance(u, t, s)))) {
     // 잇달아 빗나가면 둘째부터 조금씩 잘 맞는다
@@ -575,11 +590,42 @@ function strike(b: Battle, u: Unit, t: Unit, s: Skill): Hit {
   }
   u.buffs = u.buffs.filter((x) => x.from !== 'miss');
   const crit = pct(b, critChance(u, t, s));
+  const damageDice = { rng: b.rng };
+  const dmg = attackDamage(b, u, t, s, crit);
+  if (struck && u.side !== t.side && t.hero && t.door && dmg > 0 && bites(s) && !s.noBack && !pct({ rng: b.rng }, deathResist(t, u))) {
+    const protector = b.heroes.find((g) => g !== t && g.profile.lethalGuard && g.side === t.side && !g.stuck && !g.charm);
+    const g = guardTarget(t, protector, struck);
+    if (g !== t) {
+      const taken = attackDamage(damageDice, u, g, s, crit);
+      // 대신 받으면 자신이 죽는지도 같은 피해·긴장·덤 효과 규칙으로 확인한다.
+      const trial: Battle = { ...b, ...structuredClone({ heroes: b.heroes, foes: b.foes }), rng: damageDice.rng, events: [], hold: [], seen: [...b.seen], aims: [...b.aims] };
+      const guardian = unitOf(trial, g.id)!;
+      landStrike(trial, unitOf(trial, u.id)!, guardian, s, taken, crit, { id: g.id, notes: [] });
+      if (here(trial, guardian)) {
+        b.rng = damageDice.rng;
+        return landStrike(b, u, g, s, taken, crit, { id: g.id, notes: ['막아 줌'], reflected: true });
+      }
+    }
+  }
+  return landStrike(b, u, t, s, dmg, crit, h);
+}
+
+function attackDamage(dice: Dice, u: Unit, t: Unit, s: Skill, crit: boolean) {
   const [lo, hi] = damageRange(u, t, s);
-  h.dmg = crit && !t.tough ? Math.round(hi * RULES.critMult) : between(b, lo, hi);
+  return crit && !t.tough ? Math.round(hi * RULES.critMult) : between(dice, lo, hi);
+}
+
+function landStrike(b: Battle, u: Unit, t: Unit, s: Skill, dmg: number, crit: boolean, h: Hit): Hit {
+  if (u.side !== t.side && heirloomBlocks(t, dmg)) {
+    t.used[HEIRLOOM] = (t.used[HEIRLOOM] ?? 0) + 1;
+    h.dmg = 0;
+    h.notes.push('[임시] 유물이 막음');
+    return h;
+  }
+  h.dmg = dmg;
   h.crit = crit;
   const wasCorpse = t.corpse > 0;
-  const killed = hurt(b, t, h.dmg, crit, u);
+  const killed = hurt(b, t, dmg, crit, u);
   const list: { u: Unit; n: number }[] = [];
   if (u.side === 'hero') {
     if (crit && !wasCorpse) list.push({ u, n: -RULES.heroCrit.self }, ...others(b, u).filter(() => pct(b, RULES.heroCrit.otherChance)).map((x) => ({ u: x, n: -RULES.heroCrit.other })));
@@ -587,22 +633,32 @@ function strike(b: Battle, u: Unit, t: Unit, s: Skill): Hit {
   } else if (crit) list.push({ u: t, n: RULES.foeCrit.self }, ...others(b, t).filter(() => pct(b, RULES.foeCrit.otherChance)).map((x) => ({ u: x, n: RULES.foeCrit.other })));
   addStress(b, list);
   if (crit && u.profile.onCrit) addBuff(b, u, u.profile.onCrit.buff, u.profile.onCrit.turns);
+  if (s.el === 'blast' && t.wet > 0) { h.notes.push('안 터짐'); return h; }
+  const freezes = s.el === 'cold' && t.wet > 0 && !s.fx.some((f) => f.to === 'it' && f.do === 'stun');
   if (!killed && here(b, t)) for (const f of s.fx) if (f.to === 'it') apply(b, u, t, f, h, crit);
+  if (freezes && !killed && here(b, t)) apply(b, u, t, { to: 'it', do: 'stun' }, h, crit);
   return h;
 }
 /** 제 차례에 스스로 붙인 힘은 이번 차례를 세지 않는다 */
 function addBuff(b: Battle, u: Unit, buff: Buffs, turns: number, only?: string) {
   u.buffs.push({ buff, turns: turns < LONG && b.turn === u.id && u.now < 2 ? turns + 1 : turns, only, from: 'skill' });
 }
-const WORD: Partial<Record<Fx['do'], string>> = { stun: '기절', bleed: '출혈', blight: '중독', shove: '자리', shuffle: '자리', buff: '약해짐', charm: '홀림' };
+const WORD: Partial<Record<Fx['do'], string>> = { stun: '기절', bleed: '출혈', blight: '중독', burn: '불붙음', shove: '자리', shuffle: '자리', buff: '약해짐', charm: '홀림' };
+/** 기절하면 막아 주던 일도 끝난다 */
+function knockOut(b: Battle, t: Unit) {
+  t.stunned = true;
+  for (const x of lineOf(b, t.side)) if (x.guard?.by === t.id) x.guard = null;
+}
 /** 덤 효과 하나. 적에게 거는 것은 저항을 굴린다 */
 function apply(b: Battle, u: Unit, t: Unit, f: Fx, h: Hit, crit = false, foe = u.side !== t.side) {
   const note = (s: string) => { if (t.id === h.id) h.notes.push(s); };
   if (f.do === 'clear') { for (const x of [...b.foes]) if (x.corpse) removeUnit(b, x); return; }
   if (t.corpse) return;
-  const resist = f.do === 'stun' ? stat(t, 'stunRes') : f.do === 'bleed' ? stat(t, 'bleedRes') : f.do === 'blight' ? stat(t, 'blightRes')
+  if (f.do === 'burn' && t.wet > 0) { note('안 붙음'); return; }
+  const poison = f.do === 'blight' || f.do === 'burn'; // 불붙음은 중독의 저항을 함께 쓴다
+  const resist = f.do === 'stun' ? stat(t, 'stunRes') : f.do === 'bleed' ? stat(t, 'bleedRes') : poison ? stat(t, 'blightRes')
     : f.do === 'shove' || f.do === 'shuffle' ? stat(t, 'moveRes') : (f.do === 'buff' || f.do === 'charm') && foe ? stat(t, 'debuffRes') : 0;
-  const more = f.do === 'bleed' ? stat(u, 'bleedCh') : f.do === 'blight' ? stat(u, 'blightCh') : !foe ? 0 : f.do === 'stun' ? stat(u, 'stunCh')
+  const more = f.do === 'bleed' ? stat(u, 'bleedCh') : poison ? stat(u, 'blightCh') : !foe ? 0 : f.do === 'stun' ? stat(u, 'stunCh')
     : f.do === 'shove' || f.do === 'shuffle' ? stat(u, 'moveCh') : f.do === 'buff' ? stat(u, 'debuffCh') : 0;
   if (!pct(b, (f.chance ?? 100) + more + (crit && foe ? RULES.critFx : 0) - (foe || f.do === 'bleed' ? resist : 0))) {
     if (foe && WORD[f.do]) note(`${WORD[f.do]} 버팀`);
@@ -612,20 +668,25 @@ function apply(b: Battle, u: Unit, t: Unit, f: Fx, h: Hit, crit = false, foe = u
   const turns = f.turns ?? 3;
   switch (f.do) {
     case 'stun':
-      t.stunned = true;
-      // 기절하면 막아 주던 일도 끝난다
-      for (const x of lineOf(b, t.side)) if (x.guard?.by === t.id) x.guard = null;
+      knockOut(b, t);
       note('기절');
       break;
-    case 'bleed': case 'blight': case 'dread':
+    case 'bleed': case 'blight': case 'burn': case 'dread':
       t.dots.push({ kind: f.do, n, turns: crit && foe ? Math.ceil(turns * 1.5) : turns });
-      note(f.do === 'bleed' ? '출혈' : f.do === 'blight' ? '중독' : '불안');
+      note(f.do === 'bleed' ? '출혈' : f.do === 'blight' ? '중독' : f.do === 'burn' ? '불붙음' : '불안');
       break;
     case 'shove': shift(b, t, n); note(n > 0 ? '밀려남' : '끌려나옴'); break;
     case 'shuffle': { const line = lineOf(b, t.side); shift(b, t, Math.floor(roll(b) * line.length) - line.indexOf(t)); note('자리 뒤섞임'); break; }
     case 'mark': t.mark = Math.max(t.mark, turns < LONG && b.turn === t.id ? turns + 1 : turns); note('표식'); break;
+    case 'wet':
+      t.wet = Math.max(t.wet, b.turn === t.id ? turns + 1 : turns);
+      note(t.dots.some((d) => d.kind === 'burn') ? '불 꺼짐' : '젖음');
+      t.dots = t.dots.filter((d) => d.kind !== 'burn');
+      break;
+    // 이미 졸린 사람에게 또 걸어도 잠드는 때가 밀리지 않는다
+    case 'drowsy': t.drowsy ||= b.turn === t.id ? turns + 1 : turns; note('졸음'); break;
     case 'unmark': t.mark = 0; break;
-    case 'unstun': t.stunned = false; break;
+    case 'unstun': t.stunned = t.asleep = false; break;
     case 'buff': addBuff(b, t, f.buff ?? {}, turns, f.only); break;
     case 'heal': { const got = mend(t, n * (1 + stat(u, 'healDone') / 100)); share(b, t); if (got) emit(b, { t: 'heal', id: t.id, n: got }); break; }
     case 'calm': addStress(b, [{ u: t, n: -n * (1 + stat(u, 'calmDone') / 100) }]); break;
@@ -706,6 +767,10 @@ function protect(b: Battle, by: Unit, who: Unit, turns: number) {
   // 잡화상은 자기 차례에 보호를 받기 시작하므로 이번 차례 끝에 깎이는 한 번을 보전한다.
   who.guard = { by: by.id, turns: turns + (b.turn === who.id && who.now < 2 ? 1 : 0) };
 }
+/** 공격 범위에 함께 든 사람은 대신 맞을 수 없다 */
+function guardTarget(t: Unit, guard: Unit | undefined | null, struck: readonly Unit[]): Unit {
+  return guard && !guard.corpse && !guard.stunned && !struck.includes(guard) ? guard : t;
+}
 function runSkill(b: Battle, u: Unit, s: Skill, target: Unit, pool = targetsOf(b, u, s)) {
   let list = s.all ? pool : [s.random ? pick(b, pool) : target];
   b.last = s.id;
@@ -716,13 +781,13 @@ function runSkill(b: Battle, u: Unit, s: Skill, target: Unit, pool = targetsOf(b
   if (s.side === 'enemy') {
     // 막아 주는 사람이 있으면 대신 맞는다. 둘 다 맞는 기술이면 저마다 맞는다
     const struck = list;
-    list = struck.map((t) => { const g = t.guard && unitOf(b, t.guard.by); return g && !g.corpse && !g.stunned && !struck.includes(g) ? g : t; });
+    list = struck.map((t) => guardTarget(t, t.guard && unitOf(b, t.guard.by), struck));
     if (u.side === 'hero' && bites(s)) b.attacks++;
   }
   u.used[s.id] = (u.used[s.id] ?? 0) + 1;
   // 때린 장면을 먼저 보이고, 그 결과로 생긴 일(문턱·긴장·죽음)을 뒤에 잇는다
   b.hold = [];
-  const hits = list.filter((t) => here(b, t)).map((t) => (s.side === 'enemy' ? strike(b, u, t, s) : help(b, u, t, s)));
+  const hits = list.filter((t) => here(b, t)).map((t) => (s.side === 'enemy' ? strike(b, u, t, s, list) : help(b, u, t, s)));
   const landed = s.side !== 'enemy' || hits.some((h) => !h.miss);
   for (const f of s.fx) {
     if (f.to === 'it' || (!landed && !f.always) || !here(b, u)) continue;
@@ -738,7 +803,7 @@ function runSkill(b: Battle, u: Unit, s: Skill, target: Unit, pool = targetsOf(b
     const t = unitOf(b, h.id);
     if (!t || t.corpse) continue;
     if (!h.miss && u.hero) for (const f of t.profile.foe?.whenHit ?? []) if (here(b, u)) apply(b, t, u, f, { id: '', notes: [] });
-    if (bites(s) && t.riposte > 0 && !t.stunned && !s.noBack && t.side !== u.side && (t.profile.riposte || t.profile.foe?.back) && here(b, u) && !u.corpse) counter(b, t, u);
+    if (bites(s) && (h.reflected || (t.riposte > 0 && !t.stunned)) && !s.noBack && t.side !== u.side && (t.profile.riposte || t.profile.foe?.back) && here(b, u) && !u.corpse) counter(b, t, u, h.reflected);
   }
   chatter(b, u, hits);
 }
@@ -772,7 +837,7 @@ function betray(b: Battle, u: Unit) {
   emit(b, { t: 'strike', actor: u.id, name: '동료를 때린다', hostile: true, hits: [h] });
   for (const e of held) emit(b, e);
 }
-function counter(b: Battle, u: Unit, t: Unit) {
+function counter(b: Battle, u: Unit, t: Unit, flash?: true) {
   const [r, back] = [u.profile.riposte, u.profile.foe?.back];
   const s: Skill = { id: 'riposte', name: '맞받아침', launch: [], side: 'enemy', ranks: [], fx: [],
     ...(back ? { acc: back[0], dmg: 0, range: [back[1], back[2]] as [number, number], crit: back[3] } : r!) };
@@ -780,7 +845,7 @@ function counter(b: Battle, u: Unit, t: Unit) {
   const hit = strike(b, u, t, s);
   const held = b.hold;
   b.hold = null;
-  emit(b, { t: 'strike', actor: u.id, name: s.name, hostile: true, hits: [hit] });
+  emit(b, { t: 'strike', actor: u.id, name: s.name, hostile: true, hits: [hit], ...(flash && { flash }) });
   for (const e of held) emit(b, e);
 }
 function help(b: Battle, u: Unit, t: Unit, s: Skill): Hit {
@@ -856,7 +921,7 @@ function startRound(b: Battle) {
   for (const u of [...b.foes]) if (here(b, u) && !u.corpse) {
     squeeze(b, u);
     // 움직이지 않는 적은 라운드가 바뀔 때 상처와 힘의 날수를 센다
-    if (u.profile.foe?.turns === 0 && here(b, u)) { ache(b, u); if (here(b, u) && !u.corpse) fade(u); }
+    if (u.profile.foe?.turns === 0 && here(b, u)) { ache(b, u); if (here(b, u) && !u.corpse) fade(b, u); }
   }
 }
 /** 시간을 끌면 그곳의 적이 더 온다 */
@@ -886,22 +951,24 @@ function squeeze(b: Battle, pot: Unit) {
 }
 function endTurn(b: Battle, u: Unit) {
   // 한 라운드에 여러 번 움직이는 적은 첫 차례에만 날수를 센다
-  if (u.now < 2) fade(u);
+  if (u.now < 2) fade(b, u);
   u.freed = false;
   b.turn = null;
   if (u.charm && --u.charm.turns <= 0 && here(b, u)) uncharm(b, u);
   if (!checkEnd(b)) bonus(b, 'turn');
 }
-function fade(u: Unit) {
+function fade(b: Battle, u: Unit) {
   u.buffs = u.buffs.filter((x) => x.turns >= LONG || --x.turns > 0);
   if (u.mark > 0 && u.mark < LONG) u.mark--;
+  if (u.wet > 0) u.wet--;
+  if (u.drowsy > 0 && !--u.drowsy) { u.asleep = true; knockOut(b, u); }
   if (u.hide > 0) u.hide--;
   if (u.riposte > 0) u.riposte--;
   if (u.guard && --u.guard.turns <= 0) u.guard = null;
 }
 /** 피와 독, 불안이 한 번 돈다 */
 function ache(b: Battle, u: Unit) {
-  for (const kind of ['bleed', 'blight', 'dread'] as const) {
+  for (const kind of ['bleed', 'blight', 'burn', 'dread'] as const) {
     const sum = u.dots.filter((d) => d.kind === kind).reduce((all, d) => all + d.n, 0);
     const n = u.tough ? Math.min(1, sum) : sum;
     if (!n || !here(b, u) || u.corpse) continue;
@@ -936,13 +1003,21 @@ function advance(b: Battle) {
     if (u.now < 2) ache(b, u);
     if (!here(b, u) || u.corpse) { b.turn = null; continue; }
     if (u.stunned) {
-      u.stunned = false;
+      const text = u.asleep ? '[임시] 잠들어 차례를 놓친다' : '기절해서 차례를 놓친다';
+      u.stunned = u.asleep = false;
       u.buffs.push({ buff: { stunRes: RULES.stunGuard }, turns: 2, from: 'stun' });
-      emit(b, { t: 'say', id: u.id, text: '기절해서 차례를 놓친다' });
+      emit(b, { t: 'say', id: u.id, text });
       endTurn(b, u);
       continue;
     }
+    if (u.profile.heirloom) settleAll(b); // 문턱에 선 동료가 있는지 다시 본다
     emit(b, { t: 'turn', id: u.id });
+    if (!u.charm && heirloomRestless(u)) {
+      const s = u.skills.find((x) => x.id === HEIRLOOM)!;
+      if (!whyNot(b, u, s)) runSkill(b, u, s, pick(b, targetsOf(b, u, s)));
+      if (checkEnd(b)) return;
+      if (!here(b, u) || u.corpse) { b.turn = null; continue; }
+    }
     if (u.charm) { charmTurn(b, u); endTurn(b, u); continue; }
     if (u.side === 'foe') { foeTurn(b, u); endTurn(b, u); continue; }
     const quiet = b.uproar;
@@ -1098,13 +1173,17 @@ function foeTurn(b: Battle, u: Unit) {
 /** 그 공격이 상대 하나에게 얼마나 값지나: 깎을 체력 × 맞을 확률. 쓰러뜨릴 수 있으면 더 친다 */
 function worth(u: Unit, x: Unit, s: Skill): number {
   if (x.corpse) return 0.1;
+  if (s.el === 'blast' && x.wet > 0) return 0;
   const [lo, hi] = damageRange(u, x, s);
-  const dot = s.fx.reduce((n, f) => n + (f.to === 'it' && (f.do === 'bleed' || f.do === 'blight') ? (f.n ?? 0) * 2 : 0), 0);
-  const stunning = s.fx.some((f) => f.do === 'stun') && !x.stunned && stat(x, 'stunRes') < 60 ? 3.5 : 0;
-  return (hitChance(u, x, s) / 100) * (Math.min(x.hp, (lo + hi) / 2 + dot) + stunning) * (lo >= x.hp ? 1.6 : 1);
+  const dot = s.fx.reduce((n, f) => n + (f.to === 'it' && (f.do === 'bleed' || f.do === 'blight' || (f.do === 'burn' && !x.wet)) ? (f.n ?? 0) * 2 : 0), 0);
+  const stunning = (s.fx.some((f) => f.do === 'stun') || (s.el === 'cold' && x.wet > 0)) && !x.stunned && stat(x, 'stunRes') < 60 ? 3.5 : 0;
+  // 졸음은 저항을 굴리지 않으니 기절만큼 값지다
+  const lulling = s.fx.some((f) => f.do === 'drowsy') && !x.drowsy && !x.stunned ? 3.5 : 0;
+  return (hitChance(u, x, s) / 100) * (Math.min(x.hp, (lo + hi) / 2 + dot) + stunning + lulling) * (lo >= x.hp ? 1.6 : 1);
 }
 /** 다치게 하는 것 말고 그 기술이 주는 이득. 이미 걸린 것과 쓸 곳 없는 것은 세지 않는다 */
 function bonusWorth(b: Battle, u: Unit, t: Unit, s: Skill): number {
+  if (s.el === 'blast' && t.wet > 0) return 0;
   const mates = others(b, u);
   let n = 0;
   for (const f of s.fx) {
@@ -1112,6 +1191,9 @@ function bonusWorth(b: Battle, u: Unit, t: Unit, s: Skill): number {
     if (to.corpse || (f.to === 'mates' && !mates.length)) continue;
     // 표식은 그 표식을 노리는 기술이 우리에게 있을 때만 쓸모가 있다
     if (f.do === 'mark' && to.side !== u.side && !to.mark && [u, ...mates].some((x) => x.skills.some((k) => k.vs?.on === 'mark'))) n += 4;
+    // 적시는 것도 같다: 젖은 상대를 노리는 기술이 우리에게 있을 때만. 우리 편에게는 붙은 불을 끄는 만큼 값지다
+    else if (f.do === 'wet' && to.side !== u.side && !to.wet && [u, ...mates].some((x) => x.skills.some((k) => k.el === 'cold' || shockOf(k)))) n += 4;
+    else if (f.do === 'wet' && to.side === u.side) n += Math.min(4, to.dots.reduce((all, d) => all + (d.kind === 'burn' ? d.n : 0), 0));
     else if (f.do === 'riposte' && !u.riposte) n += 2;
     else if (f.do === 'hide' && !to.hide) n += 3;
     else if (f.do === 'cure') n += Math.min(4, to.dots.reduce((all, d) => all + (d.kind === 'dread' ? 0 : d.n), 0));
@@ -1232,7 +1314,7 @@ export function act(b: Battle, a: { kind: 'skill'; skill: string; target: string
 }
 
 // ── 나선 길: 싸움 다섯을 잇달아 치른다 ─────────────────────
-export interface Pick { key: string; skills: string[]; gear?: string[]; /** 의지 단계와 강화. 없으면 갓 나선 사람 */ tier?: Tier }
+export interface Pick { key: string; skills: string[]; gear?: string[]; /** 의지 단계와 강화. 없으면 갓 나선 사람 */ tier?: Tier; /** 시험판의 속성 시험 */ trial?: boolean }
 export interface Trip extends Dice { party: Unit[]; fights: string[][]; at: number; food: number; eaten: Record<string, number>; light: number; course: Course }
 /** 고르지 않았을 때 들고 나가는 기술 넷 (미카는 모두) */
 export const defaultSkills = (p: Profile) => (p.key === 'mika' ? p.skills : p.skills.slice(0, 4)).map((s) => s.id);
@@ -1240,7 +1322,8 @@ export function newTrip(seed: number, picks: readonly Pick[], light = 100, cours
   const t: Trip = { rng: seed | 0, party: [], fights: [], at: 0, food: RULES.food, eaten: {}, light, course };
   t.party = picks.map((x, i) => {
     const tier = x.tier ?? fullTier(0);
-    const p = { ...grown(HEROES.find((h) => h.key === x.key)!, tier), forge: forgeOf(tier) };
+    const base = grown(HEROES.find((h) => h.key === x.key)!, tier);
+    const p = { ...(x.trial ? trialOf(base) : base), forge: forgeOf(tier) };
     const u = mkUnit(p, 'hero', i, p.skills.filter((s) => x.skills.includes(s.id)));
     u.gear = (x.gear ?? []).map((id) => trinketOf(id)!);
     // 1단계 곳은 갓 나선 사람(0단계)도 제자리로 친다
@@ -1267,7 +1350,7 @@ export function afterFight(t: Trip, b: Battle) {
   t.eaten = {};
   for (const u of t.party) {
     u.buffs = u.buffs.filter((x) => x.from === 'mind' || x.from === 'wound');
-    Object.assign(u, { dots: [], stunned: false, mark: 0, hide: 0, riposte: 0, guard: null, awake: false, used: {}, freed: false, stuck: null, charm: null } satisfies Partial<Unit>);
+    Object.assign(u, { dots: [], stunned: false, mark: 0, wet: 0, drowsy: 0, asleep: false, hide: 0, riposte: 0, guard: null, awake: false, used: {}, freed: false, stuck: null, charm: null } satisfies Partial<Unit>);
   }
   settle(t.party, [], t.light, 0);
 }

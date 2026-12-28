@@ -30,7 +30,7 @@ import { stopObserve } from '../ui/observe';
 import { playSfx } from '../ui/sfx';
 import { grantHuntedForestCore, forestKingFell } from '../units/forestKing';
 import { postById, postSpec } from '../units/postZones';
-import { forestKingWon, questWon } from '../village/questBoard';
+import { forestKingWon, questWon, withClaim } from '../village/questBoard';
 import { postFought } from '../village/southwestPosts';
 import type { Unit } from '../units/awareness';
 import { isFoeUnit } from '../units/awareness';
@@ -185,11 +185,12 @@ const ALLY_JOB: Record<string, string> = {
   '숲 사냥꾼': 'forestHunter', '다친 사냥꾼': 'forestHunter', 헌터: 'hunter', '상단 호위': 'hunter', 경비병: 'guard', 경비대장: 'guard',
   기사: 'knight', 교사: 'teacherKnight', '세금 실무자': 'official', 징세관: 'official', '연방 관리': 'official', '보온석 관리인': 'stoneKeeper',
   상인: 'merchant', '잡화점 주인': 'merchant', '잡화점 안주인': 'merchant', '무역주 상인': 'merchant', '외지 행상인': 'merchant',
-  '다친 여행자': 'scout', 학생: 'youth', 아이: 'youth', '잡화점 아들': 'youth', '현자 가문': 'youth', 현자: 'official',
+  '다친 여행자': 'scout', 학생: 'youth', '잡화점 아들': 'youth', '현자 가문': 'youth', 현자: 'official',
 };
 /** 몸과 직업으로 정하는 싸움꾼 (찬 물건은 보지 않는다) */
 function allyBodyKey(n: Npc): string {
   if (n.mat?.includes('냉기') || n.mat?.includes('얼음')) return 'frostMage';
+  if (n.loner) return 'earthWorker'; // 철의 기사와 같은 앞줄 싸움꾼 (rowDuel.ts JOB·levelOf)
   if (oldBody(n)) return 'elder';
   return ALLY_JOB[n.job] ?? 'youth';
 }
@@ -265,9 +266,14 @@ function finishRow() {
     script.onEnd?.(over === 'lose' || heroFell(row) ? 'down' : over === 'fled' ? 'flee' : 'win', heroActed(row), over === 'win' && !row.battle.ranOut);
     return;
   }
-  applyRow(row);
-  settleGratitude?.();
-  afterDuel(heroFell(row) ? 'lose' : row.battle.outcome, row.battle.round, isFoeUnit(foe) ? foe.name : who(foe), mates, row.foes.map((s) => s.ref), rowEnds(row));
+  // 품삯은 함께 나선 사람과 나누고, 라그나가 낀 싸움이면 마지막으로 죽인 사람이 다 갖는다 (village/questBoard.ts)
+  const last = Object.entries(row.battle.slain).filter(([id]) => id.startsWith('foe')).at(-1)?.[1];
+  const killer = row.mates.find((m) => m.unit.id === last)?.ref;
+  withClaim({ mates: mates.filter((n) => n.follow), loner: mates.some((n) => n.loner), killer: killer && !isFoeUnit(killer) ? killer : null }, () => {
+    applyRow(row);
+    settleGratitude?.();
+    afterDuel(heroFell(row) ? 'lose' : row.battle.outcome, row.battle.round, isFoeUnit(foe) ? foe.name : who(foe), mates, row.foes.map((s) => s.ref), rowEnds(row));
+  });
 }
 
 /** 뒷정리: 흐른 시간·의원에서 깨어나기·오른팔·생포 처분·범인. ends는 foes와 같은 순서다 */
@@ -299,7 +305,7 @@ function afterDuel(over: Outcome | null, ticks: number, foeName: string, mates: 
     handleCapturedEnemies(captured);
     return;
   }
-  // 현자 살해 미스터리 4장 범인이 설득·거래로 물러난 경우 (pacify.ts finishPeacefulExit과 같다)
+  // 마법사 살해 미스터리 4장 범인이 설득·거래로 물러난 경우 (pacify.ts finishPeacefulExit과 같다)
   if (G.mystery?.stage === 4 && !G.mysteryEnd) {
     const culprit = ends.find((e, i) => {
       const f = foes[i];

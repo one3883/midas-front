@@ -8,7 +8,9 @@ import { chance, hash01, rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf, hourOf, seasonOf, type Season, type Weather } from '../core/time';
 import type { Npc, ThoughtKind, TraitName } from '../core/types';
+import { IRON_KNIGHT } from '../prologue/appearance';
 import { P } from '../player/player';
+import { plainMat } from '../rules/materials';
 import { notePlayerHeard, rumorForNpc } from '../village/rumor';
 import { hasBandage, isDowned, isInjured, lostParts } from './body';
 import { bondLabel } from './relations';
@@ -17,6 +19,7 @@ import { takeCallbackLine } from '../village/callbacks';
 import { secretLaterLine } from '../village/innerLayers';
 import { quirkLine } from '../village/quirks';
 import { villageLine } from '../village/recent';
+import { lonerLine } from '../village/loner';
 import { partyTalkLine } from '../village/questParty';
 import { speakableThought } from './mood';
 import { feelOf, NO_TARGET, PLAYER_ID } from './thoughts';
@@ -45,11 +48,11 @@ const TALK = talkData as unknown as TalkLines;
 
 /** 틀 하나를 골라 말하는 사람(n) 기준으로 빈칸을 채운다. who는 이야기 속 다른 사람 */
 function say(n: Npc, lines: readonly string[], who?: string): string {
-  return fill(rpick(lines), { player: P.name, name: n.name, mat: n.mat, job: n.job, who });
+  return fill(rpick(lines), { player: P.name, name: n.name, mat: plainMat(n.mat), job: n.job, who });
 }
 
 /** 프롤로그의 담임 (prologue/ch4.ts setupPrologue가 이 이름으로 고정한다) */
-export const IRON_KNIGHT = '철의 기사';
+export { IRON_KNIGHT };
 
 /** 철의 기사의 말. 배신(5장) 전에는 담임, 그 뒤로는 오른팔을 노리는 사람 */
 function knightLine(): string {
@@ -253,12 +256,13 @@ export function talkLine(n: Npc): string | null {
   if (n.key === 'hurt' || (lostParts(n.body).length && n.job !== '강꾼' && chance(0.5))) return say(n, LINES.hurt);
   if (n.home && n.home.hunger >= 2 && chance(0.6)) return say(n, LINES.hungry);
   if (n.partyRole) return partyLine(n);
+  if (n.loner) return lonerLine(n);
   const family = n.home === P.home;
   if (family && chance(0.5)) return say(n, LINES['가족']);
   // 처음 말을 섞는 사람의 첫마디, 주인공과 사이가 틀어진 사람의 퉁명한 말 (같은 반 친구와 식구는 이미 아는 사이)
   if (!n.met && !family && n.job !== '학생' && chance(0.7)) return say(n, TALK.bond['처음']);
   if (bondLabel(n.bond) === '원수' && chance(0.5)) return say(n, TALK.bond['껄끄러운 사이']);
-  if (G.clues.includes('erased') && (n.job === '경비대장' || chance(0.15))) return n.job === '경비대장' ? '현자는 병으로 죽었다. 장부에 그렇게 적혀 있다. 다른 말은 하지 마라.' : '현자 어르신은 병으로 가셨대. …그렇다니까 그런 거지.';
+  if (G.clues.includes('erased') && (n.job === '경비대장' || chance(0.15))) return n.job === '경비대장' ? '마법사는 병으로 죽었다. 장부에 그렇게 적혀 있다. 다른 말은 하지 마라.' : '그 마법사는 병으로 죽었대. …그렇다니까 그런 거지.';
   if (n.job === '기사' && P.matKind === 'war' && P.stage < 2) return '너, 전쟁 재질이라지. 중앙주로 와라. 기사단은 늘 사람이 모자라.';
   if (n.job === '기사' || n.job === '징세관' || n.job === '경비대장') return say(n, LINES[n.job]);
   if (n.job === '흙꾼' && (G.pillarSkip || G.pillarDead)) return say(n, LINES['흙꾼실직']);
@@ -287,7 +291,7 @@ export function talkLine(n: Npc): string | null {
   // 계절·날씨·때·사이 이야기
   if (chance(0.25)) return ambientLine(n);
   // 성향이 드러나는 말 (가장 먼저 걸리는 성향 하나)
-  if (!['아이', '학생', '현자 가문', '상단 호위', '무역주 상인'].includes(n.job) && chance(0.3)) {
+  if (!['학생', '현자 가문', '상단 호위', '무역주 상인'].includes(n.job) && chance(0.3)) {
     for (const k of ['연방신뢰', '인정', '자기보호', '야망', '의리', '사교성'] as TraitName[]) {
       const v = n.tr[k];
       if (v > 75) return say(n, TALK.trait[`${k}+`]);

@@ -39,7 +39,7 @@ import { CB, startCombat } from './combat/combat';
 import { duelOpen } from './combat/duel';
 import { fightWatchOpen, fightWatchTick } from './ui/fightWatch';
 import { attackCommand, move } from './player/actions';
-import { moveHint, render } from './render/render';
+import { moveHint, render, snapMotion } from './render/render';
 import { movementView } from './units/npcAI';
 import { loadWorldAssets } from './render/world';
 import { loadMana, manaArt, manaOn } from './render/mana';
@@ -58,6 +58,7 @@ movementView.step = (n, duration) => {
   const now = performance.now();
   moveHint(n, now, now + duration / watchPace());
 };
+movementView.jump = snapMotion;
 initVillage();
 setupBackgroundMusic(worldMusicTrack);
 

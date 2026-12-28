@@ -11,6 +11,7 @@ import { dropTwistedCorpse } from '../map/corpses';
 import { P, pMonster } from '../player/player';
 import { ITEM_NAMES } from '../player/inventory';
 import { grantHuntedForestCore, forestKingFell } from '../units/forestKing';
+import { plainMat } from '../rules/materials';
 import { resolveSupplyCrisis } from '../rules/trade';
 import { seen } from '../render/screen';
 import { log } from '../ui/log';
@@ -79,7 +80,7 @@ export function humanAttack(a: Person, f: Foe) {
     startSwing('bow', a, f, '활 쏘기');
     impact(a, f, landed ? 'hit' : 'miss');
   }
-  if (!useBow && !G.monthRun && seen(a.x, a.y)) startFieldSwing(a, f);
+  if (!useBow && !G.monthRun && seen(a.x, a.y)) startFieldSwing(a, f, job === '경비대장' ? 'sword' : undefined);
   if (!landed) {
     if (a.isPlayer || seen(f.x, f.y)) {
       log(a.isPlayer ? '네 공격이 빗나간다.' : useBow ? `${who(a)}의 화살이 빗나간다.` : `${who(a)}의 공격이 빗나간다.`);
@@ -104,7 +105,7 @@ export function humanAttack(a: Person, f: Foe) {
     else if (useBow) txt = `${J(who(a), '이', '가')} 활을 당겨 ${J(f.name, '을', '를')} 쏜다.`;
     else if (f.kind === 'dog') txt = a.isPlayer ? '들개의 옆구리를 찔렀다.' : `${J(who(a), '이', '가')} 들개를 내리친다.`;
     else if (f.kind === 'bandit') txt = a.isPlayer ? '도적의 어깨를 벴다.' : `${J(who(a), '이', '가')} 도적을 벤다.`;
-    else if (job === '기사') txt = `${J(who(a), '이', '가')} ${a.mat}으로 바꾼 팔을 휘둘러 ${J(f.name, '을', '를')} 갈라놓는다.`;
+    else if (job === '기사') txt = `${J(who(a), '이', '가')} ${J(plainMat(a.mat ?? ''), '으로', '로')} 바꾼 팔을 휘둘러 ${J(f.name, '을', '를')} 갈라놓는다.`;
     else if (!a.isPlayer && a.name === IRON_KNIGHT) txt = `${J(who(a), '이', '가')} 단련한 철권으로 ${J(f.name, '을', '를')} 후려친다.`;
     else
       txt =

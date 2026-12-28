@@ -111,7 +111,7 @@ export function resolveBystanders(
   let mediator: Npc | undefined;
 
   const nearby = [...G.npcs]
-    .filter((w) => w !== a && w !== b && w.job !== '아이' && cheb(w, a) <= 5 && w.key !== 'sleep')
+    .filter((w) => w !== a && w !== b && !w.fugitive && cheb(w, a) <= 5 && w.key !== 'sleep')
     .sort((x, y) => cheb(x, a) - cheb(y, a) || x.id - y.id)
     .slice(0, 3);
   const publicDispute = !privateParticipant(a.id) && !privateParticipant(b.id);
@@ -397,7 +397,7 @@ export function leakSecretToNpc(
   d = dayOf(),
 ): boolean {
   if (!speaker.life || !listener.life || speaker === listener) return false;
-  if (listener.job === '아이' || listener.job === '현자') return false;
+  if (listener.job === '현자') return false;
   speaker.dramaState = { kind: 'leaked', otherId: listener.id, until: G.mins + 20 };
   startChat(speaker, listener);
   addNpcLog(speaker, `${place}에서 참지 못하고 ${listener.name}에게 ${secretHouseLabel(B[secret.houseIdx])} 이야기를 털어놓았다`);
@@ -555,12 +555,12 @@ function feudSpreads(actor: Npc, target: Npc, d: number, amount: number, brawlId
   if (actor.home === target.home) return;
   let sworn = false;
   for (const m of family(target.home)) {
-    if (m === target || !m.life || m.job === '아이') continue;
+    if (m === target || !m.life) continue;
     remember(m, actor, 'kinBrawl', d, brawlId);
     if (shiftRel(m, actor, -amount, `${J(actor.name, '이', '가')} 우리 ${target.name}에게 손을 댔다.`)) sworn = true;
   }
   for (const m of family(actor.home)) {
-    if (m === actor || !m.life || m.job === '아이') continue;
+    if (m === actor || !m.life) continue;
     // 제 식구가 먼저 시비를 걸었어도 식구는 대개 제 식구 편이다. 다만 원칙파는 덜 미워한다
     const k = m.tr.연방신뢰 >= 65 ? 0.4 : 1;
     remember(m, target, 'kinBrawl', d, brawlId, -16 * k);

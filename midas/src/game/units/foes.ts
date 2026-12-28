@@ -1,14 +1,16 @@
 // 적: 들개, 뒤틀린 자, 도적, 이름 없는 무리.
 // 지도 위에서 움직이고, 사람에게 다가가 공격한다.
 
+import { TWISTED_BODY } from './twistedBody';
+import { WAND_CHARGES } from './wand';
 import { onTrip } from '../village/questParty';
 import { J } from '../core/korean';
 import { eventRandom, chance, hash01, rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf, hourOf } from '../core/time';
 import type { Building, Foe, Person, Pos } from '../core/types';
-import { damageDoor, doorHpAt, DOOR_MAX_HP, foePass, isBuildingBreached, isDoorBroken } from '../map/doors';
-import { B, EXIT_W, I, OUTDOOR_H, W, bidA, district, epass, forestT, houses, indoor, insideTownWalls, swHuntT, tile, wasteT, wildT } from '../map/map';
+import { apart, damageDoor, doorHpAt, DOOR_MAX_HP, foePass, isBuildingBreached, isDoorBroken } from '../map/doors';
+import { B, EXIT_W, I, OUTDOOR_H, W, bidA, district, epass, forestT, houses, indoor, insideTownWalls, pass, swHuntT, tile, warpIn, wasteT, wildT } from '../map/map';
 import { DOOR, ROAD } from '../map/tiles';
 import { D8, bfs, cheb, clearLine } from '../map/path';
 import { foeAttack } from '../combat/fieldCombat';
@@ -45,7 +47,7 @@ export function spawnDogs() {
 export function spawnTwisted() {
   const [m, c, part, desc] = rpick(TW_MATS);
   const pos = rpick(wasteT);
-  const tw: Foe = { kind: 'tw', name: '뒤틀린 자', mat: m, twistedPart: part, x: pos[0], y: pos[1], hp: 40, max: 40, armor: 2, dmg: 4, hit: 0.55, color: c, sleep: 0, aggr: chance(0.55), sight: 6, slow: true, facing: rpick(D8) as [number, number], desc: `${J(m, '이', '가')} ${part}에서 뒤틀린 자. ${desc}.` };
+  const tw: Foe = { kind: 'tw', name: '뒤틀린 자', mat: m, twistedPart: part, x: pos[0], y: pos[1], ...TWISTED_BODY, hit: 0.55, color: c, sleep: 0, aggr: chance(0.55), sight: 6, slow: true, facing: rpick(D8) as [number, number], desc: `${J(m, '이', '가')} ${part}에서 뒤틀린 자. ${desc}.` };
   attachWildTwistedLife(tw);
   G.foes.push(tw);
   if (awareOf(tw.x, tw.y, 'sight')) log('서쪽 황무지에 뒤틀린 자가 어슬렁거린다는 말이 돈다. 헌터들이 채비를 한다.');
@@ -57,7 +59,7 @@ export function spawnTwisted() {
  * 유물은 변환이 아니라서 쏘아도 빛이 나지 않는다.
  */
 export function wandBandit(x: number, y: number, leaveAt?: number): Foe {
-  const b: Foe = { leaveAt, kind: 'wandbandit', name: '번개 지팡이 도적', x, y, hp: 10, max: 10, armor: 0, dmg: 3, hit: 0.5, sleep: 0, aggr: true, sight: 12, facing: [1, 0], charges: 3, desc: '도적 무리의 우두머리. 어디서 훔쳤는지 모를 번개 지팡이(희귀 유물)를 들었다. 거리를 두고 쏜다.' };
+  const b: Foe = { leaveAt, kind: 'wandbandit', name: '번개 지팡이 도적', x, y, hp: 10, max: 10, armor: 0, dmg: 3, hit: 0.5, sleep: 0, aggr: true, sight: 12, facing: [1, 0], charges: WAND_CHARGES, desc: '도적 무리의 우두머리. 어디서 훔쳤는지 모를 번개 지팡이(희귀 유물)를 들었다. 거리를 두고 쏜다.' };
   attachBanditLife(b);
   return b;
 }
@@ -79,7 +81,7 @@ export function spawnHerd() {
 }
 
 export function sixleg(x: number, y: number): Foe {
-  return { kind: 'sixleg', name: '여섯다리 짐승', x, y, hp: 14, max: 14, armor: 1, dmg: 3, hit: 0.5, sleep: 0, aggr: false, sight: 5, color: [150, 120, 90], facing: rpick(D8) as [number, number], desc: '알둥지 현자가 빚다 버린 여섯 다리 짐승. 무리 지어 다니며 사람을 경계한다. 건드리면 무리가 함께 덤빈다.' };
+  return { kind: 'sixleg', name: '여섯다리 짐승', x, y, hp: 14, max: 14, armor: 1, dmg: 3, hit: 0.5, sleep: 0, aggr: false, sight: 5, color: [150, 120, 90], facing: rpick(D8) as [number, number], desc: '알둥지 마법사가 빚다 버린 여섯 다리 짐승. 무리 지어 다니며 사람을 경계한다. 건드리면 무리가 함께 덤빈다.' };
 }
 
 export const WILDLIFE_KINDS = new Set<Foe['kind']>(['dog', 'beast', 'sixleg', 'bear', 'snake', 'moose', 'fox', 'badger', 'squirrel']);
@@ -298,7 +300,7 @@ export function spawnNameless() {
   const mats = ['진흙', '뼈', '잿가루'];
   for (let k = 0; k < 3; k++) {
     const m = mats[k];
-    const nl: Foe = { kind: 'tw', name: '이름 없는 자', mat: m, x: 1 + k, y: 29 + k, hp: 26, max: 26, armor: 2, dmg: 4, hit: 0.5, color: MAT_COLOR[m], sleep: 0, aggr: false, sight: 0, slow: true, settled: true, hidden: true, nameless: true, desc: `사람의 머리를 되찾은 뒤틀린 자. ${J(m, '이', '가')} 몸을 덮었다. 옛 이름은 묻지 않는다.` };
+    const nl: Foe = { kind: 'tw', name: '이름 없는 자', mat: m, x: 1 + k, y: 29 + k, ...TWISTED_BODY, hit: 0.5, color: MAT_COLOR[m], sleep: 0, aggr: false, sight: 0, slow: true, settled: true, hidden: true, nameless: true, desc: `사람의 머리를 되찾은 뒤틀린 자. ${J(m, '이', '가')} 몸을 덮었다. 옛 이름은 묻지 않는다.` };
     attachWildTwistedLife(nl);
     G.foes.push(nl);
   }
@@ -371,6 +373,7 @@ function moveFoeToward(f: Foe, tx: number, ty: number, pf: (x: number, y: number
     }
     f.path = [];
   }
+  if ((f.y < OUTDOOR_H) !== (ty < OUTDOOR_H)) return; // 문 너머를 쫓는 중에 길이 막히면 기다린다. 방은 지도 아래쪽에 있어 좌표만 보고 걸으면 엉뚱한 데로 간다
   stepToward(f, tx, ty, pf);
 }
 
@@ -432,6 +435,46 @@ function inTown(t: Person): boolean {
   return insideTownWalls(x, y);
 }
 
+/** 갇힌 집: 문이 멀쩡한 집 안에서 뒤틀린 자가 있는 건물 */
+const cageOf = (f: Foe) => (f.kind === 'tw' && indoor(f.x, f.y) && !isBuildingBreached(f.x, f.y) ? buildingAt(f.x, f.y) : null);
+/** 문이 멀쩡해도 제가 든 집 안은 돌아다닌다. 문 칸은 부숴야 지난다 */
+function passOf(f: Foe) {
+  const cage = cageOf(f);
+  if (!cage) return foePass;
+  return (x: number, y: number) => foePass(x, y) || (pass(x, y) && indoor(x, y) && buildingAt(x, y) === cage && !(x === cage.door[0] && y === cage.door[1]));
+}
+/** 안에서 문을 칠 때 서는 자리 */
+const entryOf = (b: Building): Pos => warpIn.get(I(b.door[0], b.door[1])) ?? b.door;
+
+/** 건물 문을 한 번 친다. 주인공이 보거나 들은 만큼만 알리고, 안에 있던 사람은 겁을 먹는다 */
+function batterDoor(f: Foe, b: Building) {
+  const [dx, dy] = b.door;
+  const doorDmg = f.kind === 'dog' ? 1 : f.dmg;
+  const hit = damageDoor(dx, dy, doorDmg);
+  if (hit.firstHit || hit.brokenNow) {
+    const awareness = b === P.home || (indoor(P.x, P.y) && buildingAt(P.x, P.y) === b) ? 'seen' : awareOf(dx, dy, 'sound');
+    if (awareness === 'seen') {
+      if (hit.firstHit) log(`${J(f.name, '이', '가')} ${b.name} 문을 ${f.kind === 'dog' ? '긁으며 들이받는다' : '부수려고 내리친다'}.`);
+      else if (indoor(f.x, f.y)) log(`[임시] ${J(f.name, '이', '가')} ${b.name} 문을 안에서 부쉈다.`);
+      else log(`${J(f.name, '이', '가')} ${b.name} 문을 부수고 안으로 들이닥친다!`);
+    } else {
+      if (awareness === 'heard') {
+        log(hit.brokenNow ? '멀리서 문짝이 부서지는 소리가 들린다.' : '멀리서 문을 긁고 들이받는 소리가 들린다.');
+      }
+      emitWitnessedRumor({
+        x: f.x, y: f.y, topic: 'other', houseIdx: b.id,
+        t: hit.brokenNow ? `${J(f.name, '이', '가')} ${b.name} 문을 부쉈대.` : `${J(f.name, '이', '가')} ${b.name} 문을 들이받았대.`,
+      });
+    }
+  }
+  const bid = b.id;
+  for (const occ of G.npcs) {
+    if (indoor(occ.x, occ.y) && bidA[I(occ.x, occ.y)] === bid) {
+      occ.scaredUntil = Math.max(occ.scaredUntil ?? 0, G.mins + 1440);
+    }
+  }
+}
+
 /** 시야·추적 중인 사람 중 실제로 닿을 수 있는(또는 문 앞에서 두드려 뚫을 수 있는) 가장 가까운 대상을 고른다 */
 function pickFoeTarget(f: Foe): ChasePlan | null {
   const aggressive = !!(f.aggr || f.provoked);
@@ -458,24 +501,34 @@ function pickFoeTarget(f: Foe): ChasePlan | null {
         if (cheb(f, t) > BEAR_WARN_DIST && G.mins - f.warnedAt <= BEAR_WARN_MINS) continue;
       }
     }
-    const d = cheb(f, t);
+    // 뒤틀린 자는 집에 숨은 사람도 문까지의 거리로 쫓는다 (2026-12-28 사용자 결정)
+    const d = f.kind === 'tw' ? apart(f, t) : cheb(f, t);
     if (d > (trackingThis ? f.sight + 3 : sight)) continue;
 
-    if (!indoor(t.x, t.y) || isBuildingBreached(t.x, t.y)) {
+    const b = indoor(t.x, t.y) ? buildingAt(t.x, t.y) : null;
+    const outside = !!b && !(indoor(f.x, f.y) && buildingAt(f.x, f.y) === b);
+    const doorDist = b ? cheb(f, { x: b.door[0], y: b.door[1] }) : 0;
+    /** 바로 앞에서 집 안으로 들어가는 것을 봤나, 이미 두드린 문 곁인가 */
+    const sawHiding = !!b && (((t.enteredAt ?? -999) >= G.mins - 4 && doorDist <= f.sight && clearLine(f.x, f.y, b.door[0], b.door[1])) ||
+      (doorHpAt(b.door[0], b.door[1]) < DOOR_MAX_HP && doorDist <= 3));
+
+    if (f.kind === 'tw' && b && outside && isBuildingBreached(t.x, t.y)) {
+      if (aggressive && (trackingThis || sawHiding)) cands.push({ tgt: t, d, key });
+      continue;
+    }
+    if (f.kind === 'tw' && !b && indoor(f.x, f.y) && !trackingThis) continue; // 집 안에서는 바깥 사람이 보이지 않는다
+    if (!b || isBuildingBreached(t.x, t.y)) {
       if (indoor(t.x, t.y) && !trackingThis && !clearLine(f.x, f.y, t.x, t.y)) continue;
       cands.push({ tgt: t, d, key });
       continue;
     }
+    if (f.kind === 'tw' && !outside) { // 문이 멀쩡한 같은 집 안
+      if (aggressive && (trackingThis || clearLine(f.x, f.y, t.x, t.y))) cands.push({ tgt: t, d, key });
+      continue;
+    }
 
     if (!aggressive || (f.kind !== 'tw' && f.kind !== 'bandit' && f.kind !== 'wandbandit' && f.kind !== 'dog')) continue;
-    const b = buildingAt(t.x, t.y);
-    if (!b) continue;
-    const [dx, dy] = b.door;
-    const doorPos = { x: dx, y: dy };
-    const doorDist = cheb(f, doorPos);
-    const justEntered = (t.enteredAt ?? -999) >= G.mins - 4 && doorDist <= f.sight && clearLine(f.x, f.y, dx, dy);
-    const knocking = doorHpAt(dx, dy) < DOOR_MAX_HP && doorDist <= 3;
-    if (trackingThis || justEntered || knocking) {
+    if (trackingThis || sawHiding) {
       cands.push({ tgt: t, d: d + 4, inClosed: b, key });
     }
   }
@@ -483,7 +536,9 @@ function pickFoeTarget(f: Foe): ChasePlan | null {
   if (!cands.length) return null;
   cands.sort((a, b) => a.d - b.d);
 
+  const cage = cageOf(f), pf = passOf(f);
   for (const c of cands) {
+    if (cage && !(indoor(c.tgt.x, c.tgt.y) && buildingAt(c.tgt.x, c.tgt.y) === cage)) continue; // 밖으로 달아난 사람은 문부터 부숴야 쫓는다 (stepFoe)
     const [tx, ty] = c.inClosed ? c.inClosed.door : [c.tgt.x, c.tgt.y];
     if (cheb(f, { x: tx, y: ty }) <= 1) {
       return { tgt: c.tgt, doorTarget: c.inClosed, path: [], cost: 1 };
@@ -493,7 +548,7 @@ function pickFoeTarget(f: Foe): ChasePlan | null {
     if (f.targetKey === c.key && cachedEnd === I(tx, ty) && f.path && f.path.length > 0) {
       return { tgt: c.tgt, doorTarget: c.inClosed, path: f.path, cost: f.path.length };
     }
-    const pth = bfs(f.x, f.y, tx, ty, foePass);
+    const pth = bfs(f.x, f.y, tx, ty, pf);
     if (pth && pth.length <= f.sight * 3 + 6) {
       return { tgt: c.tgt, doorTarget: c.inClosed, path: pth, cost: pth.length };
     }
@@ -639,41 +694,18 @@ function stepFoe(f: Foe, tick: number) {
     if (doorTarget && !isDoorBroken(doorTarget.door[0], doorTarget.door[1])) {
       const [dx, dy] = doorTarget.door;
       if (cheb(f, { x: dx, y: dy }) <= 1) {
-        face(f, dx - f.x, dy - f.y);
-        const doorDmg = f.kind === 'dog' ? 1 : f.dmg;
-        const hit = damageDoor(dx, dy, doorDmg);
-        if (hit.firstHit || hit.brokenNow) {
-          const awareness = doorTarget === P.home ? 'seen' : awareOf(dx, dy, 'sound');
-          if (awareness === 'seen') {
-            if (hit.firstHit) log(`${J(f.name, '이', '가')} ${doorTarget.name} 문을 ${f.kind === 'dog' ? '긁으며 들이받는다' : '부수려고 내리친다'}.`);
-            else log(`${J(f.name, '이', '가')} ${doorTarget.name} 문을 부수고 안으로 들이닥친다!`);
-          } else {
-            if (awareness === 'heard') {
-              log(hit.brokenNow ? '멀리서 문짝이 부서지는 소리가 들린다.' : '멀리서 문을 긁고 들이받는 소리가 들린다.');
-            }
-            emitWitnessedRumor({
-              x: f.x, y: f.y, topic: 'other', houseIdx: doorTarget.id,
-              t: hit.brokenNow ? `${J(f.name, '이', '가')} ${doorTarget.name} 문을 부쉈대.` : `${J(f.name, '이', '가')} ${doorTarget.name} 문을 들이받았대.`,
-            });
-          }
-        }
-        const bid = doorTarget.id;
-        for (const occ of G.npcs) {
-          if (indoor(occ.x, occ.y) && bidA[I(occ.x, occ.y)] === bid) {
-            occ.scaredUntil = Math.max(occ.scaredUntil ?? 0, G.mins + 1440);
-          }
-        }
+        batterDoor(f, doorTarget);
       } else {
         moveFoeToward(f, dx, dy, foePass, path);
       }
       return;
     }
 
-    const canMelee = !indoor(tgt.x, tgt.y) || isBuildingBreached(tgt.x, tgt.y) || tile[I(tgt.x, tgt.y)] === DOOR;
+    const canMelee = !indoor(tgt.x, tgt.y) || isBuildingBreached(tgt.x, tgt.y) || (f.kind === 'tw' && indoor(f.x, f.y) && buildingAt(f.x, f.y) === buildingAt(tgt.x, tgt.y)) || tile[I(tgt.x, tgt.y)] === DOOR;
     if (cheb(f, tgt) <= 1 && canMelee) {
       foeAttack(f, tgt);
     } else {
-      moveFoeToward(f, tgt.x, tgt.y, foePass, path);
+      moveFoeToward(f, tgt.x, tgt.y, passOf(f), path);
     }
     return;
   }
@@ -683,6 +715,18 @@ function stepFoe(f: Foe, tick: number) {
     f.path = [];
     stepToward(f, f.x * 2 - plan.tgt.x, f.y * 2 - plan.tgt.y, epass);
     return;
+  }
+
+  // 집 안에서 쫓던 사람이 밖으로 달아났으면 문을 부수고 나간다. 한번 치기 시작한 문은 끝까지 친다
+  const cage = (f.aggr || f.provoked) ? cageOf(f) : null;
+  if (cage && !plan) {
+    const chased = f.targetKey && (f.chaseUntil ?? 0) >= G.mins && [...G.npcs, ...(P.gone ? [] : [P])].some((t) => personKey(t) === f.targetKey && buildingAt(t.x, t.y) !== cage);
+    if (chased || doorHpAt(cage.door[0], cage.door[1]) < DOOR_MAX_HP) {
+      const [ex, ey] = entryOf(cage);
+      if (cheb(f, { x: ex, y: ey }) <= 1) batterDoor(f, cage);
+      else moveFoeToward(f, ex, ey, passOf(f));
+      return;
+    }
   }
 
   // 막 추격하던 사나운 적은 마지막으로 본 자리까지는 끝까지 쫓아 확인한다
@@ -695,7 +739,7 @@ function stepFoe(f: Foe, tick: number) {
       f.targetKey = undefined;
       f.path = [];
     } else {
-      moveFoeToward(f, lx, ly, foePass);
+      moveFoeToward(f, lx, ly, passOf(f));
       return;
     }
   }
@@ -748,6 +792,12 @@ function stepFoe(f: Foe, tick: number) {
   } else {
     const roll = chance(0.5);
     const dir = roll ? rpick(D8) : null;
+    // 부순 집 안에 쫓을 사람이 없으면 문으로 도로 나온다
+    const house = f.kind === 'tw' && indoor(f.x, f.y) && isBuildingBreached(f.x, f.y) ? buildingAt(f.x, f.y) : null;
+    if (house && (!lead || lead.away)) {
+      moveFoeToward(f, house.door[0], house.door[1] + 1, foePass);
+      return;
+    }
     if (lead) followLead(f, lead);
     else if (dir) {
       const [dx, dy] = dir;

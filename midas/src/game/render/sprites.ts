@@ -591,8 +591,6 @@ const OUTFIT: Record<string, string[]> = {
   '다친 사냥꾼': ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_green', 'Jacket_blackleather', 'Hat_RangerHat_yellow'],
   '다친 여행자': ['Trousers_brownleather', 'Shoes_brownleather', 'Jacket_brownleather', 'Hat_Bandana_brownleather'],
 };
-/** 아이 옷 색 (dress()가 고른 색과 가장 가까운 것) */
-const KID_SHIRTS: [RGB, string][] = [[[196, 186, 164], 'whiteleather'], [[150, 170, 190], 'blue'], [[190, 150, 140], 'orange'], [[170, 180, 130], 'lime']];
 
 /** 정수 하나에서 여러 선택을 뽑는 간단한 섞기 (초상화와 같은 방식) */
 function hash(n: number, salt: number): number {
@@ -653,8 +651,6 @@ function hairOf(rgb?: RGB): string {
   if (r < 35) return 'black';
   return 'brown';
 }
-const nearest = (c: RGB, list: [RGB, string][]) =>
-  list.reduce((a, b) => (Math.hypot(...(b[0].map((v, k) => v - c[k]) as RGB)) < Math.hypot(...(a[0].map((v, k) => v - c[k]) as RGB)) ? b : a))[1];
 
 /** 사람 그림에 필요한 정보 (NPC, 또는 도적처럼 즉석에서 만든 사람) */
 export interface SpriteSubject {
@@ -699,19 +695,15 @@ export function layersOf(o: SpriteSubject | Player, look: ReturnType<typeof stor
   if (isClaraFriend(s)) return { list: ['Human_paleskin', 'Trousers_black', 'Shoes_brownleather', 'Shirt_white', 'Toga_white', 'HumanHair_Long_blue'], tinted };
   const job = s.lookJob ?? s.job;
   const id = typeof s.id === 'number' ? s.id : [...s.id].reduce((a, ch) => a + ch.charCodeAt(0), 0);
-  const kid = job === '아이';
   const isFemale = s.gender === 'F';
   const hc = hairOf(s.hair);
   const list = [`Human_${skinOf(s.skin)}`];
-  if (kid) list.push('Trousers_brownleather', 'Shoes_brownleather', `Shirt_${nearest(s.cloth ?? [196, 186, 164], KID_SHIRTS)}`);
-  else if (job === '농부' || job === '농사 품꾼') list.push(...farmerOutfitOf(id, isFemale));
+  if (job === '농부' || job === '농사 품꾼') list.push(...farmerOutfitOf(id, isFemale));
   else list.push(...(OUTFIT[job] ?? ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_grey']));
   // 머리 모양: 모자를 쓰면 모자 테두리에 맞게 단정한 머리로
   const anyHat = list.some((l) => l.startsWith('Hat_'));
   const tightHat = list.some((l) => l.startsWith('Hat_Hood') || l.startsWith('Hat_LongHat') || l.startsWith('Hat_PomPomBeanie'));
-  const styles = kid
-    ? ['Short', 'Long', 'PonyTail', 'Bubble']
-    : tightHat
+  const styles = tightHat
       ? ['Short']
       : anyHat
         ? isFemale ? ['Long', 'PonyTail', 'Short'] : ['Short', 'Long', 'PonyTail']
@@ -726,7 +718,7 @@ export function layersOf(o: SpriteSubject | Player, look: ReturnType<typeof stor
   body.push(hairLayer);
   if (job === '현자') body.push('FacialHair_LongBeard_white');
   else if (job === '의수 장인') body.push(`FacialHair_LongBeard_${hc}`); // 의수상점 주인은 늘 수염이 덥수룩하다
-  else if (!kid && !isFemale && job !== '잡화점 주인' && (s.age ?? 30) > 22 && hash(id, 7) % 10 < 3) body.push(`FacialHair_${pickH(['Moustache', 'Goatee', 'ChinStrap', 'LongBeard'], id, 9)}_${hc}`);
+  else if (!isFemale && job !== '잡화점 주인' && (s.age ?? 30) > 22 && hash(id, 7) % 10 < 3) body.push(`FacialHair_${pickH(['Moustache', 'Goatee', 'ChinStrap', 'LongBeard'], id, 9)}_${hc}`);
   return { list: [...body, ...hats], tinted };
 }
 
@@ -783,7 +775,7 @@ function whoOf(s: SpriteSubject, isPlayer: boolean, job: string | undefined, loo
 export function figureOf(n: Npc, lost: readonly PartName[], hard: readonly PartName[]): HTMLCanvasElement | null {
   if (!manaOn) return null;
   const job = n.lookJob ?? n.job;
-  return figurePic(whoOf(n, false, job, storyAppearance(P.story, false, job)), lost, hard, (MAT_COLOR[plainMat(n.mat)] as RGB) || [200, 200, 200]);
+  return figurePic(whoOf(n, false, job, storyAppearance(P.story, false, n.name)), lost, hard, (MAT_COLOR[plainMat(n.mat)] as RGB) || [200, 200, 200]);
 }
 const personCache = new Map<string, Anim | null>();
 /** 불러오기 뒤에는 그림을 새로 그려야 한다 */
@@ -811,7 +803,7 @@ async function composite(anim: 'Idle' | 'Walk' | 'Die', list: string[], tinted: 
  */
 export function personSprite(o: SpriteSubject | Player, isPlayer = false): Anim | null {
   const job = 'job' in o ? ((o as SpriteSubject).lookJob ?? o.job) : undefined;
-  const look = storyAppearance(P.story, isPlayer, job);
+  const look = storyAppearance(P.story, isPlayer, (o as { name?: string }).name);
   if (isPlayer && newHero && look === 'hero') return drawnHero();
   const doll = manaPerson(o, isPlayer, job, look);
   if (doll) return doll;
@@ -864,12 +856,12 @@ function rotten(src: HTMLCanvasElement, rot: number): HTMLCanvasElement {
 }
 
 /** 쓰러진 사람 그림 (32×32 한 프레임). 조각을 다 불러오기 전에는 null */
-export function corpseImg(o: { id: number; job: string; lookJob?: string; age: number; gender?: 'M' | 'F'; skin?: RGB; hair?: RGB; cloth?: RGB }, rot: number): HTMLCanvasElement | null {
+export function corpseImg(o: { id: number; name?: string; job: string; lookJob?: string; age: number; gender?: 'M' | 'F'; skin?: RGB; hair?: RGB; cloth?: RGB }, rot: number): HTMLCanvasElement | null {
   const key = `${o.id}|${rot}`;
   if (corpseCache.has(key)) return corpseCache.get(key)!;
   corpseCache.set(key, null);
   const job = o.lookJob ?? o.job;
-  const look = storyAppearance(P.story, false, job);
+  const look = storyAppearance(P.story, false, o.name);
   const doll = manaPerson(o, false, job, look)?.doll;
   if (doll) {
     const lying = rotten(lyingPic(doll), rot);

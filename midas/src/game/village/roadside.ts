@@ -2,6 +2,7 @@
 // - 마을 주민 워프 금지: 외지인만 외곽 길목에 스폰하고, 마을 주민 사건은 실제 이동 경로가 시야와 겹칠 때만 발동.
 // - 모든 플레이어 조우는 !P.gone 가드로 시뮬레이션 해시를 보존하며, 뒤틀린 식구 배식은 P.gone 포함 결정론적으로 진행.
 
+import { shownPlace } from '../rules/shownNames';
 import { PLAYER_ID } from '../units/thoughts';
 import { J } from '../core/korean';
 import { R, chance, pick } from '../core/random';
@@ -308,7 +309,7 @@ export function stepNightWitness(): boolean {
   const isTheft = !!seenNpc.theft;
   const targetB: Building | undefined = isTheft ? B[seenNpc.theft!.victimIdx] : undefined;
   const what = isTheft
-    ? `${targetB ? (targetB.householdLabel ?? targetB.name) : '남의 집'} 쪽에서 수상한 보따리를 짊어진 채`
+    ? `${targetB ? (shownPlace(targetB.householdLabel ?? targetB.name)) : '남의 집'} 쪽에서 수상한 보따리를 짊어진 채`
     : '어두운 골목을 서두르며 날 선 기세로';
 
   const secret = activeSecrets().find((s) => s.culpritId === seenNpc.id);

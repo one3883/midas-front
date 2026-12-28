@@ -15,6 +15,7 @@ import { cheb } from '../map/path';
 import { P } from '../player/player';
 import { choose, say } from '../ui/choice';
 import { log } from '../ui/log';
+import { plainMat } from '../rules/materials';
 import { family, MATS } from '../units/people';
 import { addBond } from '../units/relations';
 import { isConfidant } from './confidants';
@@ -57,18 +58,18 @@ const UNKNOWN_MAT = '심판관도 몰랐다는 무언가';
  */
 function hasTag(n: Npc, tag: string): boolean {
   if (tag.startsWith('job:')) return n.job === tag.slice(4);
-  const kids = n.home ? family(n.home).filter((m) => m !== n && (m.job === '아이' || m.job === '학생')) : [];
+  const kids = n.home ? family(n.home).filter((m) => m !== n && (m.job === '학생')) : [];
   switch (tag) {
     case 'male': return n.gender === 'M';
     case 'female': return n.gender === 'F';
     case 'matPrecious': return /^(금|은)/.test(n.mat);
-    case 'matUnknown': return n.mat === UNKNOWN_MAT;
-    case 'matStone': return STONE.includes(n.mat);
-    case 'matUseless': return MATS.includes(n.mat) && n.mat !== UNKNOWN_MAT;
+    case 'matUnknown': return plainMat(n.mat) === UNKNOWN_MAT;
+    case 'matStone': return STONE.includes(plainMat(n.mat));
+    case 'matUseless': return MATS.includes(plainMat(n.mat)) && plainMat(n.mat) !== UNKNOWN_MAT;
     case 'poor': return n.home?.tier === '중하' || n.home?.tier === '하';
     case 'rich': return n.home?.tier === '최상' || n.home?.tier === '상';
     case 'student': return n.job === '학생';
-    case 'parent': return n.job !== '학생' && n.job !== '아이' && kids.length > 0;
+    case 'parent': return n.job !== '학생' && kids.length > 0;
     case 'outsiderBorn': return hash01(n.id, 8, 89) < 0.2;
     default: return false;
   }
@@ -128,7 +129,7 @@ function playScene(n: Npc, lines: SceneLine[], vars: Record<string, string>) {
   for (const l of lines) say(l.who === 'npc' ? n : l.who === 'player' ? P : '나레이션', fill(l.text, vars));
 }
 function varsOf(n: Npc, rel: NpcRel): Record<string, string> {
-  return { name: n.name, mat: n.mat, job: n.job, player: P.name, who: rel.secretWho ?? '' };
+  return { name: n.name, mat: plainMat(n.mat), job: n.job, player: P.name, who: rel.secretWho ?? '' };
 }
 
 /** 다음 겹을 털어놓는다. 3겹이면 끝에 무엇을 할지 고른다 */

@@ -2,6 +2,7 @@
 // 평소 닫힌 문(DOOR)은 시야와 적의 걸음을 막지만,
 // 적은 시야 안에서 사람이 들어간 문을 두드려 부수고 안으로 들어올 수 있다.
 
+import { cheb } from './path';
 import { G } from '../core/state';
 import { B, I, bidA, indoor, pass, tile } from './map';
 import { DOOR } from './tiles';
@@ -31,6 +32,15 @@ export function isBuildingBreached(x: number, y: number): boolean {
   const bid = bidA[I(x, y)];
   if (bid < 0 || !B[bid]) return false;
   return isDoorBroken(B[bid].door[0], B[bid].door[1]);
+}
+
+/** 두 사람 사이의 거리. 집 안의 방은 지도 아래쪽에 따로 있으므로, 서로 다른 곳에 있으면 바깥 문에서 재고 문을 넘는 두 걸음을 더한다 */
+export function apart(a: { x: number; y: number }, b: { x: number; y: number }): number {
+  const room = (t: { x: number; y: number }) => (indoor(t.x, t.y) ? bidA[I(t.x, t.y)] : -1);
+  const ra = room(a), rb = room(b);
+  if (ra === rb) return cheb(a, b);
+  const out = (t: { x: number; y: number }, r: number) => { const d = B[r]?.door; return d ? { x: d[0], y: d[1] } : t; };
+  return cheb(out(a, ra), out(b, rb)) + 2;
 }
 
 /** 적의 길찾기·이동 가능 여부: 실외이거나 문이 부서진 건물 안 */

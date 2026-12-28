@@ -2,6 +2,7 @@
 // - 진행 방향 8~12칸 앞 나무·바위 뒤편에 배치하고, 거리 6~7칸에서 먼저 선택창을 띄운다.
 // - 마을 주민 워프 없이 외지인·위기 개체·강가 안개 뒤틀린 자만 다루며, P.gone 시뮬레이션에선 비활성.
 
+import { TWISTED_BODY } from '../units/twistedBody';
 import { J } from '../core/korean';
 import { eventRandom, chance, rpick } from '../core/random';
 import { G } from '../core/state';
@@ -118,10 +119,7 @@ function makeRoadTwisted(x: number, y: number): Foe {
     twistedPart: part,
     x,
     y,
-    hp: 40,
-    max: 40,
-    armor: 2,
-    dmg: 4,
+    ...TWISTED_BODY,
     hit: 0.55,
     color: c,
     sleep: 0,
@@ -190,7 +188,7 @@ function pickEncounterWithKind(night: boolean, mist: boolean, ignoreKindFilter: 
           aggr: true,
           sight: 8,
           color: [150, 110, 80],
-          desc: '알둥지 현자가 빚다 버린 생물이 황무지에서 야생화했다. 대륙 생물 도감에도 없는 모양이다.',
+          desc: '알둥지 마법사가 빚다 버린 생물이 황무지에서 야생화했다. 대륙 생물 도감에도 없는 모양이다.',
         });
       }
     } else if (chance(0.45)) {

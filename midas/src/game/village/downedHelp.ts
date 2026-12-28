@@ -184,7 +184,7 @@ export function downedActionLabel(): string | null {
 
 const busy = (n: Npc) =>
   n.rescueId !== undefined || n.corpse !== undefined || n.inspectCorpse !== undefined || !!n.follow || !!n.chaseP || !!n.watch ||
-  !!n.plead || !!n.alarm || !!n.transforming || n.key === 'fight' || n.key === 'sleep' || !!n.outsider || n.job === '아이' ||
+  !!n.plead || !!n.alarm || !!n.transforming || n.key === 'fight' || n.key === 'sleep' || !!n.outsider ||
   isDowned(n.body) || isSpent(n) || (n.jailedUntil ?? 0) > G.mins;
 
 /** 같은 공간(둘 다 실외이거나 같은 건물 안)인가 */

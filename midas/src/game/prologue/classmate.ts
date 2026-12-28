@@ -26,6 +26,7 @@
 //   G.cmDay      숨어 지낸 이튿날
 //   G.cmStage    0 아직 · 1 문 앞에 뒤틀려 있음 · 2 집에 숨김 · 3 끝
 
+import { TWISTED_BODY } from '../units/twistedBody';
 import { J } from '../core/korean';
 import { rpick } from '../core/random';
 import { G } from '../core/state';
@@ -298,7 +299,7 @@ function knock() {
   const col = MAT_COLOR[mat] || [200, 200, 200];
   const door = P.home.door;
   const yard: [number, number] = epass(door[0], door[1] + 1) ? [door[0], door[1] + 1] : [door[0], door[1]];
-  const adults = family(kid.home).filter((m) => m !== kid && m.job !== '아이' && m.job !== '학생');
+  const adults = family(kid.home).filter((m) => m !== kid && m.job !== '학생');
   const why = adults.length
     ? `${adults.map((m) => m.name).join('·')}. 그 집 어른들은 술이 들어가면 손부터 나갔다. ${J(name, '은', '는')} 그래도 날마다 그 집으로 돌아갔다.`
     : `${name}네 집은 늘 고함이 먼저 났다. ${J(name, '은', '는')} 그래도 날마다 그 집으로 돌아갔다.`;
@@ -306,7 +307,7 @@ function knock() {
   stopWalking(kid);
   removeNpc(kid);
   const f: Foe = {
-    kind: 'tw', name: '뒤틀린 자', mat, x: yard[0], y: yard[1], hp: 30, max: 30, armor: 2, dmg: 4, hit: 0.5, color: col, sleep: 0,
+    kind: 'tw', name: '뒤틀린 자', mat, x: yard[0], y: yard[1], ...TWISTED_BODY, hit: 0.5, color: col, sleep: 0,
     aggr: false, sight: 5, slow: true, origin: name, originHome: kid.home, born: G.mins, classmate: true, anchor: yard, facing: [0, -1],
     desc: `어제까지 네 뒤를 따라 걷던 ${name}. ${J(mat, '이', '가')} 온몸을 덮었다. 문 앞에 웅크린 채 움직이지 않는다.`,
   };

@@ -5,6 +5,7 @@
 // 2) 난수는 eventRandom/chance만 사용해 시뮬레이션 재현성을 유지한다.
 // 3) 36번 규칙에 따라 원곡(등잔밀) 자체는 수출하지 않고, 수공업·가축/모피 산물과 외지인 여관 소비로만 외부 닢이 들어온다.
 
+import { shownPlace } from '../rules/shownNames';
 import { noteFightLoss } from '../units/limbStory';
 import { J } from '../core/korean';
 import { BRAWL_MINS, endChat, startChat } from '../units/chat';
@@ -14,7 +15,7 @@ import { chance, hash01 } from '../core/random';
 import { G } from '../core/state';
 import { dayOf, seasonOf } from '../core/time';
 import type { Building, Npc } from '../core/types';
-import { B, I, bidA, clinicH, generalStore, houses, innH, lordH, workFloors } from '../map/map';
+import { B, I, bidA, clinicH, generalStore, houses, innH, lordH, wizardH, workFloors } from '../map/map';
 import { CROPS, WHEAT_ID } from '../map/crops';
 import { ARTISAN_MATERIALS } from '../rules/gathering';
 import { BANDAGE_EXTRA_DAYS, hurt, isDowned, markBandage, PARTS } from '../units/body';
@@ -26,6 +27,7 @@ import { rememberAlone } from '../units/thoughts';
 import { log } from '../ui/log';
 import { twistNpc } from './economy';
 import { addHouseLog, addNpcLog, canWorkNpc, storeBuysFarmSurplus, storeExportsGrain, dailyMealsOf, ensureHouseFields, mealsInStock, pantryMealsOf, plotTilesOf } from './farmEconomy';
+import { craftFamilyRelics, tradeFamilyRelics } from './familyDevotion';
 import { collectNpcLivestockMorning, stepAnimalsMorning } from './livestock';
 import { canOrder, INN_MENU, innFoodLeft, isTraveler, orderDish, SUPPER_KEEP, travelersDue, travelerSlot } from './dishes';
 import { GOODS } from './goods';
@@ -401,6 +403,7 @@ function stepCraftAndRepairs(d: number) {
   // 2) 대장장이: 농기구 제작 및 농가·경비·헌터 가구 도구/칼날 수리
   const smith = G.npcs.find((n) => n.job === '대장장이' && canWorkToday(n, d));
   if (smith) {
+    craftFamilyRelics(smith);
     const sh = smith.home;
     ensureHouseFields(sh);
     if ((sh.goods?.tool ?? 0) < 3 && consumeMaterial(sh, ARTISAN_MATERIALS.tool)) {
@@ -585,6 +588,11 @@ function stepInnAndExports(d: number) {
 
   // 2) 외부 수출 (무역주 상단 방문 중 또는 동쪽 상인 경유 소규모 수공업·가축/모피 산물 수출)
   const hasCaravan = G.npcs.some((n) => n.job === '무역주 상인');
+  // 주민 표의 도로시는 수레 공방 상인 자리다. 주민 이름은 씨앗마다 바뀐다.
+  const broker = hasCaravan && G.lastCaravan === d
+    ? G.npcs.find((n) => n.job === '상인' && n.home.name === '수레 공방' && canWorkToday(n, d))
+    : undefined;
+  tradeFamilyRelics(broker);
   const exportOrder = ['cloth', 'tool', 'flour', 'hide', 'wool', 'egg', 'milk'] as const;
   let unitsLeft = hasCaravan ? 8 : 4;
   for (const h of houses) {
@@ -609,7 +617,7 @@ function stepInnAndExports(d: number) {
 
 /** 가구별 보유 땅·가축·등급 기반 차등 주세 계산 (판매대금 비과세 원칙) */
 export function assessHouseTax(h: Building): number {
-  if (h === lordH || !family(h).length) return 0;
+  if (h === lordH || h === wizardH || !family(h).length) return 0; // 마법사 저택은 세금을 내지 않는다
   const plots = plotTilesOf(h).length;
   const livestockVal = (h.livestock?.cow ?? 0) * 2 + (h.livestock?.sheep ?? 0) + (h.livestock?.chicken ?? 0) * 0.5;
   const tier = h.tier ?? '중';
@@ -740,7 +748,7 @@ export function stepTavernVisit(n: Npc, d: number) {
     if (dish) orderDish(n, dish, false);
     return;
   }
-  if (n.home === innH || ['여관 주인', '조리사', '제빵사'].includes(n.job) || n.outsider || n.job === '아이' || n.job === '현자') return;
+  if (n.home === innH || ['여관 주인', '조리사', '제빵사'].includes(n.job) || n.outsider || n.job === '현자') return;
   const slot = n.pastime?.slot ?? `${d}:${n.key ?? 'eve'}`;
   if (n.tavernSlot === slot) return;
   n.tavernSlot = slot;
@@ -759,7 +767,7 @@ export function stepTavernVisit(n: Npc, d: number) {
     if (secs.length && hash01(n.id, d, G.mins + 17) < 0.25) {
       const innBid = B.indexOf(innH);
       const mate = [...G.npcs]
-        .filter((o) => o !== n && o.job !== '아이' && (bidA[I(o.x, o.y)] === innBid || Math.hypot(o.x - n.x, o.y - n.y) <= 4))
+        .filter((o) => o !== n && !o.fugitive && (bidA[I(o.x, o.y)] === innBid || Math.hypot(o.x - n.x, o.y - n.y) <= 4))
         .sort((a, b) => a.id - b.id)[0];
       if (mate) {
         const sec = secs.find((s) => B[s.houseIdx] !== mate.home) ?? secs[0];
@@ -851,7 +859,7 @@ function handleBreakdown(n: Npc, fate: Breakdown, place: 'inn' | 'home') {
   const room = atInn ? innH : n.home;
   const roomBid = B.indexOf(room);
   const patrons = G.npcs.filter(
-    (o) => o !== n && o.job !== '아이' && !isDowned(o.body) && (bidA[I(o.x, o.y)] === roomBid || (atInn && Math.hypot(o.x - n.x, o.y - n.y) <= 4)),
+    (o) => o !== n && !o.fugitive && !isDowned(o.body) && (bidA[I(o.x, o.y)] === roomBid || (atInn && Math.hypot(o.x - n.x, o.y - n.y) <= 4)),
   );
   const target = pickBreakdownTarget(n, patrons);
   const where = atInn ? '여관' : '집';
@@ -877,7 +885,7 @@ function handleBreakdown(n: Npc, fate: Breakdown, place: 'inn' | 'home') {
         : `${J(who(n), '이', '가')} 집 안에서 울분을 참지 못하고 세간을 집어던진다!`,
     );
   } else if (awareness === 'heard') {
-    log(`멀리서 ${room.name} 쪽에서 무언가 깨지고 부서지는 소리가 들린다.`);
+    log(`멀리서 ${shownPlace(room.name)} 쪽에서 무언가 깨지고 부서지는 소리가 들린다.`);
     // 소리만 들었다: 연대기 창에 이름 없이 남고, 이튿날 아침 한마디가 먼저 꺼낸다 (몸싸움과 같다)
     if (!rampage.playerWitnessed) rampage.playerNoise = dayOf();
   }
@@ -1074,7 +1082,7 @@ export function stepCopingRelief(d: number) {
 export function stepHomeBreakdowns(d: number) {
   for (const n of G.npcs.slice()) {
     if (traumaBand(n) < 3 || isDowned(n.body)) continue; // 쓰러져 누운 사람은 난동을 부리지 못한다
-    if (n.job === '아이' || n.job === '현자' || n.outsider || n.home.visitor) continue;
+    if (n.job === '현자' || n.outsider || n.home.visitor) continue;
     if (n.tavernSlot?.startsWith(`${d}:`)) continue; // 오늘은 이미 여관에서 판정받았다
     if (bidA[I(n.x, n.y)] !== B.indexOf(n.home)) continue;
     handleBreakdown(n, breakdownOf(n, d), 'home');

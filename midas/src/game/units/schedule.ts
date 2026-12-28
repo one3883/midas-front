@@ -30,8 +30,10 @@ import { withdrawnToday } from './coping';
 import { innSeatChoices } from './seats';
 import { travelerPlanFor } from '../village/dishes';
 import { boardSpotOf, isPartyMember, partyPlanFor, tripSpotOf } from '../village/questParty';
+import { lonerPlanFor } from '../village/loner';
 import { supperPlanFor } from '../village/supper';
 import { abroadPlan } from '../village/comingOfAge';
+import { bondPlanFor, bondSpotOf, lessonPlanFor } from '../village/knightSchool';
 
 const SLEEP: Plan = { key: 'sleep', label: '잠을 잔다', zone: 'bed' };
 const NOON: Plan = { key: 'noon', label: '집에서 점심을 먹고 쉰다', zone: 'home' };
@@ -55,6 +57,8 @@ function guestBeds(n: Npc): Pos[] {
 
 /** 직업별 기본 일과. h = 지금 시각 (0~24) */
 function baseplan(n: Npc, h: number): Plan {
+  const alone = lonerPlanFor(n, h); // 라그나 (village/loner.ts)
+  if (alone) return alone;
   const party = partyPlanFor(n, h); // 토벌대 네 사람은 직업표 대신 제 일과 (village/questParty.ts)
   if (party) return party;
   switch (n.job) {
@@ -81,7 +85,7 @@ function baseplan(n: Npc, h: number): Plan {
         if (h >= 7 && h < 19) return { key: 'idle', label: '오늘은 흙이 없다. 장터를 서성인다', zone: 'market', wander: 1 };
         return SLEEP;
       }
-      if (h >= 6 && h < 8) return { key: 'wait', label: '현자의 흙을 기다린다', zone: 'pside', wander: 1 };
+      if (h >= 6 && h < 8) return { key: 'wait', label: '마법사의 흙을 기다린다', zone: 'pside', wander: 1 };
       if (h >= 8 && h < 11) return { key: 'c1', label: '기름진 흙을 수레로 나른다', zone: 'field', wander: 1, free: 1 };
       if (h >= 11 && h < 14) return NOON;
       if (h >= 14 && h < 18) return { key: 'c2', label: '기름진 흙을 수레로 나른다', zone: 'field', wander: 1, free: 1 };
@@ -174,14 +178,13 @@ function baseplan(n: Npc, h: number): Plan {
       if (h >= 17 && h < 18) return { key: 'rep2', label: '초소로 나간다', zone: 'guard', wander: 1 };
       return SLEEP;
     case '교사':
-      if (h >= 7 && h < 15) return { key: 'teach', label: '아이들에게 감각 수련을 시킨다', zone: 'tdesk' };
+      if (h >= 7 && h < 15) return { key: 'teach', label: '빈 교실에서 다음 수업을 준비한다', zone: 'tdesk' };
       if (h >= 15 && h < 21) return { key: 'rest', label: '집에서 쉰다', zone: 'home' };
       return SLEEP;
     case '학생':
-    case '아이':
       if (h >= 8 && h < 14) return { key: 'study', label: !n.mat.startsWith('아직') ? '학교 뒷정리를 돕는다' : '책상에 앉아 손끝 감각을 익힌다', zone: 'desk' };
       if (onHenDuty(n.id, dayOf(), h, G.weather)) return { key: 'hens', label: '학교 닭장에서 닭들에게 모이를 뿌린다', zone: 'coop', wander: 1 };
-      if (h >= 14 && h < 19) return { key: 'play', label: '집 근처에서 논다', zone: 'play', wander: 1 };
+      if (h >= 14 && h < 19) return { key: 'play', label: '집 근처를 거닌다', zone: 'play', wander: 1 };
       return SLEEP;
     case '헌터':
       if (h >= 4 && h < 17) return { key: 'hunt', label: '서쪽 황무지를 뒤진다', zone: 'waste', wander: 1, duty: 1 };
@@ -194,7 +197,7 @@ function baseplan(n: Npc, h: number): Plan {
     case '현자':
       if (h >= 6 && h < 7.5 && !G.pillarSkip) return { key: 'transform', label: '세포를 기름진 흙으로 바꾼다', zone: 'pfield' };
       if ((h >= 7.5 && h < 17) || (h >= 6 && h < 7.5))
-        return { key: 'rest', label: G.pillarSkip ? '현자의 집에 누워 있다. 오늘은 흙이 나오지 않았다' : '현자의 집에서 쉰다', zone: 'home' };
+        return { key: 'rest', label: G.pillarSkip ? '내려온 마법사의 집에 누워 있다. 오늘은 흙이 나오지 않았다' : '내려온 마법사의 집에서 쉰다', zone: 'home' };
       if (h >= 17 && h < 19 && !G.pillarSkip) return { key: 'porch', label: '집 앞에 앉아 분지를 내다본다', zone: 'porch' };
       return SLEEP;
     case '상단 호위':
@@ -229,7 +232,7 @@ function baseplan(n: Npc, h: number): Plan {
     case '잡화점 아들':
       return shopPlan(n, h);
     case '현자 가문':
-      if (h >= 7 && h < 11) return { key: 'heir', label: '현자의 집을 지킨다. 아무에게도 머리를 숙이지 않는다', zone: 'home' };
+      if (h >= 7 && h < 11) return { key: 'heir', label: '내려온 마법사의 집을 지킨다. 아무에게도 머리를 숙이지 않는다', zone: 'home' };
       if (h >= 11 && h < 17) return NOON;
       if (h >= 17 && h < 20) return { key: 'porch', label: '할아버지가 앉던 자리에 앉아 분지를 내다본다', zone: 'porch' };
       return SLEEP;
@@ -244,7 +247,7 @@ function baseplan(n: Npc, h: number): Plan {
     case '마법사 제자':
       if (h >= 6 && h < 12) return { key: 'study', label: '스승의 기록을 베껴 쓴다', zone: 'home' };
       if (h >= 12 && h < 13) return NOON;
-      if (h >= 13 && h < 18) return { key: 'errand', label: '스승 심부름으로 마을을 돈다', zone: 'houses', wander: 1, free: 1 };
+      if (h >= 13 && h < 18) return { key: 'study', label: '첨탑에서 바꾼 몸을 움직이는 법을 익힌다', zone: 'home', wander: 1 };
       return SLEEP;
     case '의수 장인':
       if (h >= 7 && h < 8) return { key: 'prep', label: '의수상점 문을 열기 전에 증기 기관에 불을 넣는다', zone: 'home' };
@@ -333,7 +336,7 @@ export function plan(n: Npc, h: number): Plan {
       : { key: 'roadHurt', label: '다리를 붙들고 길가에 주저앉아 있다', zone: 'exitW' };
   }
   if (n.fugitive) return { key: 'flee', label: n.fedByPlayer ? '무역주 쪽 강둑길로 숨어 간다' : '몸을 숨기며 먹을 것을 찾는다', zone: n.fedByPlayer || n.stole ? 'exitE' : 'market' };
-  if (n.jailedUntil && G.mins < n.jailedUntil) return { key: 'jail', label: n === G.culprit && G.mysteryEnd === 'told' ? '현자 살해 혐의로 초소에 갇혀 있다' : '도둑질하다 잡혀 초소에 갇혀 있다', zone: 'jail' };
+  if (n.jailedUntil && G.mins < n.jailedUntil) return { key: 'jail', label: n === G.culprit && G.mysteryEnd === 'told' ? '마법사 살해 혐의로 초소에 갇혀 있다' : '도둑질하다 잡혀 초소에 갇혀 있다', zone: 'jail' };
   if (n.leaving) return { key: 'leave', label: '금광인으로 등록되어 떠날 채비를 한다', zone: 'home' };
   if (needsBedRest(n.body)) return { key: 'hurt', label: '다쳐서 침대에 누워 있다', zone: 'bed' };
   if (G.artisanMood && G.artisanMood.npcId === n.id) {
@@ -358,9 +361,10 @@ export function plan(n: Npc, h: number): Plan {
   if (lodgeNight && !(n.departAt && G.mins >= n.departAt)) {
     return lodgeRank(n) < (lodgeH?.beds?.length ?? 0) ? { key: 'sleep', label: '정거장 숙소 객실에서 잔다', zone: 'lodge' } : { key: 'sleep', label: '중앙 여관 손님방에서 잔다', zone: 'innBed' };
   }
+  const lodgerLesson = n.lodger ? lessonPlanFor(n, h) : null; // 기사 재질이면 이주민도 배운다
+  if (lodgerLesson) return lodgerLesson;
   // 숙소에 묵는 이주민 어른(경비병 제외): 낮에는 품일을 찾아 장터와 밭을 돈다
-  if (n.lodger && n.lodgeGroup !== undefined && n.job !== '경비병' && !isPartyMember(n)) {
-    if (n.job === '아이') return h >= 8 && h < 19 ? { key: 'play', label: '숙소 앞에서 논다', zone: 'lodge', wander: 1 } : { key: 'sleep', label: '정거장 숙소 객실에서 잔다', zone: 'lodge' };
+  if (n.lodger && n.lodgeGroup !== undefined && n.job !== '경비병' && !isPartyMember(n) && !n.loner) {
     return { key: 'lodgerWork', label: '방값을 벌려고 품일을 찾아다닌다', zone: h % 2 < 1 ? 'market' : 'field', wander: 1 };
   }
   // 바깥 지대 원정 날과 이튿날 의원 걸음 (village/expedition.ts)
@@ -374,19 +378,23 @@ export function plan(n: Npc, h: number): Plan {
   if (isInjured(n, G.mins)) {
     const base = baseplan(n, h);
     if (base.key === 'sleep') return base;
-    if (isPartyMember(n) && n.lodger) return { key: 'injuredRest', label: '다친 몸을 추스르며 숙소에서 쉰다', zone: 'lodge' };
+    if ((isPartyMember(n) || n.loner) && n.lodger) return { key: 'injuredRest', label: '다친 몸을 추스르며 숙소에서 쉰다', zone: 'lodge' };
     return { key: 'injuredRest', label: '다친 몸을 추스르며 집 안에서 쉰다', zone: 'home' };
   }
   // 트라우마로 틀어박힌 날: 일도 쉬는 일도 없이 집 안에만 있는다 (잠은 평소대로. units/coping.ts)
   if (withdrawnToday(n, d) && baseplan(n, h).key !== 'sleep') return { key: 'withdraw', label: '집에 틀어박혀 나오지 않는다', zone: 'home' };
+  const bond = bondPlanFor(n, h); // 철의 기사를 따라 의뢰를 나간 날은 다른 일보다 먼저다
+  if (bond) return bond;
   const carryPlan = carryPlanFor(n, h);
   if (carryPlan) return carryPlan;
+  const lesson = lessonPlanFor(n, h); // 배우는 동안 그 시간에는 하던 일을 못 한다
+  if (lesson) return lesson;
   const job = activeLaborJobOf(n);
   if (job && h >= 5 && h < 18.5) return { key: 'labor', label: `${job.fieldLabel ?? '남의 밭'} 일손을 돕는다`, zone: 'field' };
   const base = baseplan(n, h);
   const fest = festivalPlanFor(n, d, h, base);
   if (fest) return fest;
-  if (isPartyMember(n)) return base; // 저녁은 집이 아니라 여관에서 넷이 먹는다
+  if (isPartyMember(n) || n.loner) return base; // 저녁은 집이 아니라 여관에서 넷이 먹는다
   if (!base.duty && base.key !== 'sleep') {
     const mp = marketPlanFor(n, h);
     if (mp) return mp;
@@ -405,10 +413,10 @@ function workPlanOf(n: Npc): Plan | null {
 
 /**
  * 직업표가 쉬는 시간을 내놓았으면(또는 쉬는 날이면) 성향으로 할 일을 고른다 (units/leisure.ts).
- * 아이·외지인·기둥은 직업표 그대로 움직인다.
+ * 외지인·기둥은 직업표 그대로 움직인다.
  */
 function withPastime(n: Npc, h: number, d: number, base: Plan): Plan {
-  if (n.job === '아이' || n.job === '학생' || n.job === '현자' || n.home.visitor || n.outsider || isPartyMember(n)) return base;
+  if (n.job === '학생' || n.job === '현자' || n.home.visitor || n.outsider || isPartyMember(n)) return base;
   const key = base.key ?? '';
   const off = isDayOff(d) && DAYOFF_JOBS.includes(n.job) && key !== 'sleep' && !FREE_KEYS.includes(key);
   if (!off && !FREE_KEYS.includes(key)) return base;
@@ -474,6 +482,7 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     inn: tavernFloorT.length ? tavernFloorT : innH.floors,
     questBoard: boardSpotOf(n),
     questField: tripSpotOf(n),
+    bondField: bondSpotOf(n),
     lodge: p.key === 'sleep' ? guestBeds(n) : lodgeH?.floors.length ? publicFloors(lodgeH) : marketT,
     bakery: workFloors(bakeryH),
     smithy: workFloors(smithyH),

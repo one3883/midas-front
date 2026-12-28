@@ -465,7 +465,7 @@ export const homeFloors = (b: Building): Pos[] => (b === guardH && jailT.length 
 /**
  * 살림집 식탁: 왼쪽 의자 칸(방 기준). 의자 – 세 칸 식탁 – 의자 순서라 오른쪽 의자는 x + 4다. up = 2층 살림방, hearth = 벽난로 왼쪽 칸(세 칸 너비).
  * 그림(render/manaRooms.ts dining·hearth)과 같은 자리이고 함께 고친다(테스트가 맞는지 본다). 쓰는 곳은 village/supper.ts.
- * 부모님 집은 21시 결산(houses)에 들지 않아 뺐다. 현자의 집과 잡화점 2층도 같다
+ * 부모님 집은 21시 결산(houses)에 들지 않아 뺐다. 내려온 마법사의 집과 잡화점 2층도 같다
  */
 export const HOME_TABLES: Readonly<Record<string, { at: Pos; up?: true; hearth?: number }>> = {
   // 새로 짠 방은 roomPlan.ts에 적은 자리를 쓴다
