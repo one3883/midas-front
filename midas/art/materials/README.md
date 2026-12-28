@@ -27,8 +27,8 @@
 | 터지는 빛가루 | `burstDust` |
 | 맞을수록 단단해지는 쇠 | `beatenIron` |
 | 낫게 하는 물 | `healingWater` |
-| 기력 | `vigor` |
-| 미래를 보는 눈 | `futureEye` |
+| 기력을 품는 밀랍 | `vigorWax` |
+| 미래가 보이는 수정 | `futureCrystal` |
 
 ## 유물 그림 이름 (`art/relics/`)
 

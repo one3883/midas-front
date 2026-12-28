@@ -102,8 +102,10 @@ export const MATS = ['화강암', '모래', '진흙', '석회석', '이끼 낀 �
 
 /** 교사의 재질. 교사는 연방이 능력을 따져 임명하므로 2단계까지 익힌 전쟁 재질이다 (사용자 결정 2026-12-27) */
 export const TEACHER_MAT = '전기 (2단계)';
-/** 점술사의 재질. 구슬이 아니라 이 눈으로 앞일을 본다 (사용자 결정 2026-12-28, 글은 data/lore/materials.json) */
-export const TELLER_MAT = '미래를 보는 눈';
+/** 점술사의 재질. 구슬이 아니라 수정으로 바꾼 두 눈으로 앞일을 본다 (사용자 결정 2026-12-28, 글은 data/lore/materials.json) */
+export const TELLER_MAT = '미래가 보이는 수정';
+/** 이름을 바꾼 재질: 옛 이름 → 지금 이름 (save.ts가 옛 저장에 쓴다) */
+export const RENAMED_MATS: Readonly<Record<string, string>> = { '미래를 보는 눈': TELLER_MAT, '기력': '기력을 품는 밀랍' };
 
 /** 재질별 빛깔 (변환할 때 나는 빛, 뒤틀린 자의 갑옷 색) */
 export const MAT_COLOR: Record<string, number[]> = {
@@ -391,7 +393,7 @@ export function addQuestParty(): Npc[] {
     { role: 'blast', job: '마법사', home: wizardH ?? lordH, gender: 'F', mat: '터지는 빛가루', hair: [46, 32, 22] },
     { role: 'tank', job: '기사 견습', home: lordH, gender: 'F', mat: '맞을수록 단단해지는 쇠', hair: [210, 175, 80] },
     { role: 'water', job: '모험가', home: VISIT, gender: 'F', mat: '낫게 하는 물', hair: [90, 170, 230], lodger: true },
-    { role: 'wit', job: '모험가', home: VISIT, gender: 'M', mat: '기력', hair: [56, 40, 28], lodger: true },
+    { role: 'wit', job: '모험가', home: VISIT, gender: 'M', mat: '기력을 품는 밀랍', hair: [56, 40, 28], lodger: true },
   ];
   return specs.map((s) => {
     const name = PARTY_NAMES[s.role];

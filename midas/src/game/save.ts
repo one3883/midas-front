@@ -39,7 +39,7 @@ import { makeBody } from './units/body';
 import { IRON_KNIGHT } from './units/dialogue';
 import { spawnWildlife } from './units/foes';
 import { clearOldLakeLife, spawnLakeLife } from './units/lakeLife';
-import { MATS, TEACHER_MAT, TELLER_MAT, addFisherFamily, addFortuneTeller, addProstheticMaker, addQuestParty, addShopFamily, addWizardFamily, claimNewHomes, dress, inferGender, renameQuestParty, syncFighterBody, usedNames } from './units/people';
+import { MATS, RENAMED_MATS, TEACHER_MAT, TELLER_MAT, addFisherFamily, addFortuneTeller, addProstheticMaker, addQuestParty, addShopFamily, addWizardFamily, claimNewHomes, dress, inferGender, renameQuestParty, syncFighterBody, usedNames } from './units/people';
 import { isPartyMember, partyHouse } from './village/questParty';
 import { ensureEconomyInitialized } from './village/farmEconomy';
 import { ensureLifeRecords } from './village/lifeStories';
@@ -509,6 +509,7 @@ export function loadGame() {
   for (const n of G.npcs) if (n.job === '교사' && MATS.includes(n.mat)) n.mat = TEACHER_MAT;
   // 점술사도 아무 재질이나 뽑던 판 (2026-12-28)
   for (const n of G.npcs) if (n.job === '점술사' && MATS.includes(n.mat)) n.mat = TELLER_MAT;
+  for (const n of G.npcs) n.mat = RENAMED_MATS[n.mat] ?? n.mat;
   // 옛 저장의 돌손 강꾼은 왼팔을 잃은 것으로 남아 있다 → 몸에 붙은 굳은 팔로 바꾼다 (economy.ts finishTransform)
   for (const n of G.npcs) {
     if (n.job !== '강꾼' || n.body.왼팔.hp > 0 || n.body.trans?.왼팔) continue;

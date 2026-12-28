@@ -72,7 +72,7 @@ assert.ok((lordH.beds?.length ?? 0) >= family(lordH).length, '마을 회관 침�
 assert.equal(blast.mat, '터지는 빛가루');
 assert.equal(tank.mat, '맞을수록 단단해지는 쇠');
 assert.equal(water.mat, '낫게 하는 물');
-assert.equal(wit.mat, '기력');
+assert.equal(wit.mat, '기력을 품는 밀랍');
 
 // 2) 골목 서쪽 집은 영주 소유 빈집 목록에서 빠져 있다
 const alleyWest = partyHouse();
