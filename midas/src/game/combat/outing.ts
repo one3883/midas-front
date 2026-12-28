@@ -7,6 +7,9 @@
 //   → 성 안에 들면 끝. 남은 도시락은 가방으로 돌아온다. 싸움에서 쓰러지면 주운 것을 잃는다 (outingFell)
 //
 // 숲의 왕이 서 있으면 셋째 자리는 숲의 왕이다. 늘 하던 대로 바위산에 오르면 싸움이 나고, 여기서는 끝났는지만 본다.
+// 2026-12-28 사용자 요청으로 닫았다: 걷다가 도시락·길목·갈림목 창이 뜨지 않게 남문에서 묻지 않는다 (outingRules.open).
+// 닫힌 동안에는 보통 길처럼 다닌다: 가방의 먹을 것을 그대로 먹고, 남서 구역의 적이 제자리를 지키고, 쓰러져도 주운 것을 잃지 않는다.
+//
 // 상태는 G.outing 하나(선택 저장 필드). 세계 난수(chance·rpick)를 부르지 않는다. 숨기의 성패는 hash01로 정한다.
 
 import { J } from '../core/korean';
@@ -47,6 +50,9 @@ export interface Outing {
   /** 떠날 때 가방에 있던 개수. 쓰러지면 여기서 늘어난 만큼을 잃는다 */
   bag: Record<string, number>;
 }
+
+/** 외출을 열어 두었나. 다시 쓰려면 true로 바꾼다 */
+export const outingRules = { open: false };
 
 export const LUNCH_MAX = 3;
 /** 도시락 하나로 낫는 몸 (성한 몸의 비율) */
@@ -325,6 +331,10 @@ export function outingFought(foes: Unit[], fled: boolean) {
 export function stepOuting(walked = false) {
   const out = walked && walkedOut();
   const o = G.outing;
+  if (!outingRules.open) {
+    if (o && outingOn()) endOuting(o); // 외출 도중에 저장한 기록: 남은 도시락을 돌려주고 무리를 거둔다
+    return;
+  }
   if (o && outingOn() && (P.gone || pMonster() || dayOf() !== o.day || insideTownWalls(P.x, P.y))) {
     endOuting(o);
     if (!P.gone) log('성 안으로 돌아왔다. 남은 도시락과 주운 것을 가방에 옮겨 담았다.');

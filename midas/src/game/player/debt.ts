@@ -132,10 +132,8 @@ export function wakeInClinic(foeName: string, rescuerName?: string, onWake?: (re
     if (hideAtHome) {
       if (rescuerName) {
         log(`${J(foeName, '와', '과')} 싸우다 쓰러졌다. ${J(rescuerName, '이', '가')} 집까지 업어다 주었다.`);
-        if (canSpeak) say('나레이션', `눈을 뜨니 내 집 천장이다. ${J(rescuerName, '이', '가')} 업어 온 모양이다. 온몸이 욱신거린다. 그래도 숨은 붙어 있다.`);
       } else {
         log(`${J(foeName, '와', '과')} 싸우다 쓰러졌다. 누군가 집 문 앞에 뉘어 두고 갔다.`);
-        if (canSpeak) say('나레이션', '눈을 뜨니 내 집 침상이다. 누가 업어 왔는지 모른다. 온몸이 욱신거린다. 그래도 숨은 붙어 있다.');
       }
     } else {
       const doc = G.npcs.find((n) => n.job === '의원');
@@ -143,13 +141,11 @@ export function wakeInClinic(foeName: string, rescuerName?: string, onWake?: (re
       if (fittedLegs.length) {
         log(`${J(foeName, '와', '과')} 싸우다 쓰러져 의원에서 깨어났다. ${fittedLegs.join('·')}에 ${J(limbName, '을', '를')} 달았고 ${debtAdded}닢을 빚졌다.`);
         if (canSpeak) {
-          say('나레이션', `약초 냄새에 눈을 떴다. 의원 1층 침상이다. ${fittedLegs.join('·')}가 있던 자리에 ${J(limbName, '이', '가')} 묶여 있다.`);
           say(doc ?? '의원', `“누가 업고 왔더군. 목숨은 건졌어. 다리는 의수 장인이 ${J(limbName, '을', '를')} 맞춰 달아 놓고 갔네. 값이 ${debtAdded}닢이야. 걸을 만해지면 가서 갚게.”`);
         }
       } else {
         log(`${J(foeName, '와', '과')} 싸우다 쓰러졌다. 누군가 업어 와 의원에서 깨어났다.`);
         if (canSpeak) {
-          say('나레이션', '약초 냄새에 눈을 떴다. 의원 1층 침상이다. 온몸이 욱신거린다. 그래도 숨은 붙어 있다.');
           say(doc ?? '의원', '“누가 업어다 놓고 갔네. 숨이 붙어 있으니 된 거지. 당분간은 천천히 움직이게.”');
         }
       }

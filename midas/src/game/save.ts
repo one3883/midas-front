@@ -48,7 +48,6 @@ import { mysteryCombatHook } from './combat/pacify';
 import { wireRoadsideHooks } from './village/roadside';
 import { rumors, type Rumor } from './village/rumor';
 import { resetView, watching } from './ui/watchMode';
-import { resetNews } from './ui/watchNews';
 import { linkEternal } from './village/eternal';
 import { restoreHallDungeon } from './village/hallDungeon';
 
@@ -643,7 +642,6 @@ export function loadGame() {
   G.glowKid = G.students.find((n) => n.glow && G.npcs.includes(n)) ?? (st.playerJudgedNow ? P : null);
   G.sel = null;
   resetView(); // 관전에서 따라가던 이는 옛 판의 사람이다
-  resetNews();
   G.inspected = null;
   G.dead = false;
   closeEnding();

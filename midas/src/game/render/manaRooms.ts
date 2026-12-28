@@ -38,10 +38,12 @@ const PIECES: Record<string, Cut> = {
   headTeal: cut('48x32', 9, 4), footTeal: cut('48x32', 12, 4), headRed: cut('48x32', 9, 6), footRed: cut('48x32', 12, 6), headBlue: cut('48x32', 9, 10), footBlue: cut('48x32', 12, 10),
   // 짧은 침대의 발치: 침대 아랫줄로 사람이 지나다니는 방(잡화점 2층)에 쓴다
   footShort: { file: `${COZY}48x32`, at: [12, 7, 3, 1] }, footShort2: { file: `${COZY}32x32`, at: [14, 5, 2, 1] },
-  // 2층에서 내려가는 계단: 디딤판 두 칸, 양옆에 세우는 난간 기둥(왼쪽 여섯 점만 쓴다)
-  stairsDown: { file: STAIRS, at: [1, 6, 2, 3] }, railing: { file: STAIRS, at: [4, 4, 1, 2] },
-  // 올라가는 계단과 양옆 난간. 오르는 계단은 두 칸 너비 그림의 가운데 한 칸만, 위쪽으로 내려가는 계단은 난간까지 세 칸을 쓴다
-  stairsUp: { file: STAIRS, at: [0, 10, 4, 5] },
+  // 2층 바닥의 계단 구멍(왼쪽에서 오른쪽으로 내려간다)과 그 앞을 막는 난간
+  stairwell: { file: STAIRS, at: [4, 0, 4, 4] }, wellRail: { file: STAIRS, at: [4, 4, 4, 2] },
+  // 벽을 타고 왼쪽 위로 오르는 계단과 앞쪽 난간. 여관은 돌벽까지 함께 그려진 오른쪽 위로 오르는 계단
+  wallStairs: { file: STAIRS, at: [8, 9, 4, 6] }, wallRail: { file: STAIRS, at: [12, 10, 4, 5] }, innStairs: { file: 'Iconic Homestead 2.1/iconic interiors', at: [0, 20, 4, 6] },
+  // 지하실로 내려가는 바닥 문: 뒤로 젖힌 뚜껑, 돌테 두른 구멍과 사다리
+  trapdoor: { file: 'Iconic Homestead 2.1/iconic interiors', at: [15, 10, 2, 3] },
   // 키 큰 장 (세 칸 높이)
   slimPlain: cut('16x48', 1, 0), slimCups: cut('16x48', 2, 0), slimPlates: cut('16x48', 3, 0), clockOak: cut('16x48', 4, 6), clockRed: cut('16x48', 4, 9), mirror: cut('16x48', 3, 6),
   curio: { file: `${COZY}16x48`, at: [11, 0, 2, 3] }, oldBooks: { file: `${COZY}16x48`, at: [13, 0, 2, 3] },
@@ -109,8 +111,8 @@ const PIECES: Record<string, Cut> = {
   // 마을 회관: 지붕 달린 큰 침대, 금빛 소파, 붉은 긴 탁자와 걸상, 갑옷 병정, 긴 깃발, 초상화, 붉은 길. 초소: 쇠창살
   headCanopy: { file: `${COZY}48x80`, at: [3, 0, 3, 3] }, footCanopy: { file: `${COZY}48x80`, at: [3, 3, 3, 2] }, sofaGold: cut('32x32', 6, 10), tallRed: { file: `${COZY}variable size`, at: [6, 7, 3, 3] }, benchRed: cut('32x32', 8, 8), halberdR: cut('16x48', 10, 0),
   bannerLong: { file: KEEP, at: [6, 5, 1, 4] }, lordHat: cut('32x32', 12, 0), lordLady: cut('32x32', 14, 0), carpet: { file: KEEP, at: [7, 10, 3, 3] }, bars: { file: DUNGEON, at: [27, 19, 1, 3] },
-  // 지하실 문(열린 나무문 안으로 내려가는 계단), 던전에서 올라오는 돌계단, 회관의 레버와 비밀 벽 뒤의 굴
-  hatch: { file: KEEP, at: [7, 0, 1, 2] }, stoneUp: { file: KEEP, at: [12, 14, 2, 2] }, leverUp: { file: KEEP, at: [8, 0, 1, 2] }, leverDown: { file: KEEP, at: [9, 0, 1, 2] }, secretWay: { file: KEEP, at: [10, 14, 2, 2] },
+  // 던전에서 올라오는 돌계단, 회관의 레버와 비밀 벽 뒤의 굴
+  stoneUp: { file: KEEP, at: [12, 14, 2, 2] }, leverUp: { file: KEEP, at: [8, 0, 1, 2] }, leverDown: { file: KEEP, at: [9, 0, 1, 2] }, secretWay: { file: KEEP, at: [10, 14, 2, 2] },
   // 마을 도서관: 네 칸 책장은 bookWide. 난간, 긴 의자, 안내 팻말, 접수대, 책 사다리, 흩어진 책, 겹쳐 만든 진열장 (scripts/library-art.mjs)
   railL: { file: LIBRARY, at: [3, 9, 1, 1] }, railM: { file: LIBRARY, at: [4, 9, 1, 1] }, railR: { file: LIBRARY, at: [5, 9, 1, 1] },
   benchPink: { file: LIBRARY, at: [7, 12, 3, 2] }, benchTall: { file: LIBRARY, at: [6, 12, 1, 3] }, bookStep: { file: LIBRARY, at: [14, 8, 2, 3] }, bookHeap: { file: LIBRARY, at: [12, 12, 2, 2] },
@@ -188,14 +190,15 @@ export interface RoomPlan {
   slope?: readonly [x: number, y: number];
   /** 집 바깥과 다른 재료를 쓰는 방 */
   pack?: RoomPack;
-  /** 지하실 문 칸 (map/roomKit.ts hatch) */
+  /** 지하실로 내려가는 바닥 문의 사다리 칸 (map/roomKit.ts hatch) */
   hatch?: readonly [x: number, y: number];
   /** 사는 사람이 없으면 낡은 모습(wornLook)으로 그린다 */
   worn?: true;
   /** 거미줄이 걸리는 벽 모서리 [벽 끝의 바닥 칸 x, 바닥 첫 줄, 오른쪽 모서리인가] */
   webs?: readonly (readonly [number, number, boolean])[];
-  /** 양쪽에 난간이 선 넓은 계단으로 2층에 오른다 */
-  wide?: true;
+  /** 2층으로 오르는 계단의 첫 단과, 나가는 칸이 계단인 방 (map/roomKit.ts climb·stair) */
+  climb?: readonly [x: number, y: number]; climbRight?: true;
+  stair?: NewRoom['stair'];
 }
 
 const at = (n: PieceName, x: number, y: number): Item => ({ n, x, y });
@@ -236,7 +239,7 @@ const BASE_ROOMS: Readonly<Record<string, RoomPlan>> = {
 };
 /** 새로 짠 방(map/roomPlan.ts)을 그리는 자료로 바꾼다: 침대는 머리판과 발치 두 조각이 된다 */
 const drawn = (r: NewRoom): RoomPlan => ({
-  floor: r.floor, doors: r.doors, gates: r.gates, zones: r.zones, glass: r.glass, gothic: r.gothic, wall: r.wall, rugs: r.rugs, hearth: r.hearth, forge: r.oven, fireplace: r.fire, bake: r.bake, pack: r.pack, wide: r.wide, worn: r.worn, hatch: r.hatch, slope: r.slope, windows: [],
+  floor: r.floor, doors: r.doors, gates: r.gates, zones: r.zones, glass: r.glass, gothic: r.gothic, wall: r.wall, rugs: r.rugs, hearth: r.hearth, forge: r.oven, fireplace: r.fire, bake: r.bake, pack: r.pack, climb: r.climb, climbRight: r.climbRight, stair: r.stair, worn: r.worn, hatch: r.hatch, slope: r.slope, windows: [],
   items: [
     ...bedsIn(r).flatMap(([x, y, color]): Item[] => [{ n: `head${color || 2}`, x, y: y - 1, flat: true }, { n: `foot${color || 2}`, x, y: color === 'Gold2' ? y : y + 1, flat: true, z: y + 0.7 }]),
     ...r.items, ...tableItems(r),

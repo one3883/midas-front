@@ -10,7 +10,6 @@ import type { Building, ChronicleEntry, Npc, RumorTopic, VillageRumor } from '..
 import { B, bidA, I, indoor, outsideOf } from '../map/map';
 import { cheb } from '../map/path';
 import { P } from '../player/player';
-import { onCh6MindGossip } from '../prologue/ch6';
 import { log } from '../ui/log';
 import { observing } from '../ui/observe';
 import { gratitudeObserver, PLAYER_ID, thoughtsAbout } from '../units/thoughts';
@@ -93,7 +92,6 @@ export function overhearRumor(r: VillageRumor, speaker: Npc, listener: Npc): boo
     speaker.speech = { kind: 'chatter', text: r.t, at: now, until: now + 20, topic: 'news' };
   }
   notePlayerHeard({ text: r.t, feed: r }, speaker, listener);
-  onCh6MindGossip();
   return true;
 }
 

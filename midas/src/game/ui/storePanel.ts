@@ -10,7 +10,6 @@ import { generalStore } from '../map/map';
 import { BAG_FULL_MSG, ITEM_NAMES, bagUsed, BAG_SLOTS, countItem, hasRoom } from '../player/inventory';
 import { RELICS } from '../player/relics';
 import { P } from '../player/player';
-import { onCh6StoreBought } from '../prologue/ch6';
 import {
   STORE_SEEDS,
   STORE_SUPPLIES,
@@ -345,7 +344,6 @@ export function executeEntryTrade(entry: ShopEntry, qty: number) {
   if (res.ok) {
     playSfx('coin');
     log(res.msg);
-    if (buying) onCh6StoreBought();
     if (res.switchToKey) store.pickedKey = res.switchToKey;
   }
 }

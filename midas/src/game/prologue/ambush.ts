@@ -5,7 +5,7 @@
 //    (battle-dd/engine.ts Script.unbeatable). 쓰러지거나 정해진 라운드가 지나면 진다
 // 3) 지면 컷씬(art/story/classmate-rescue.webp)과 함께 클라라의 반 친구가 끼어들고, 같은 도적과 둘이서 다시 싸운다.
 //    도적의 능력치(현상금 사냥꾼 3단계)는 그대로고 "이길 수 없는 규칙"만 빠진다. 져도 다시 일어서거나 친구에게 맡기고 넘어간다
-// 4) 이기면 동료 튜토리얼을 말하고, 반 친구가 클라라를 묻는 장면(classmate.ts ask)으로 이어진다
+// 4) 이기면 반 친구가 클라라를 묻는 장면(classmate.ts ask)으로 이어진다
 //
 // 두 판 모두 대본 판(noWriteBack)이라 판의 결과는 몸·물건·돈에 적지 않는다. 몇 번을 다시 해도 더 다치지 않는다.
 // 대신 다 끝나면 몸이 늘 AMBUSH_BODY만큼만 남는다: 싸우면 다친 몸으로 남는다는 것을 첫 싸움에서 배운다 (2026-12-26 사용자 결정)
@@ -63,15 +63,7 @@ export function startAmbush(friend: Npc, after: () => void) {
       onEnd: () => rescue(bandit, friend, after),
     }),
   };
-  const ask = '둘레에 아무도 없다. 달아날 길은 사내가 막고 있다.';
-  choose(ask, [stand, { label: '안내 보기', fn: () => { guide(); choose(ask, [stand], '나레이션'); } }], '나레이션');
-}
-
-/** 새 게임의 첫 싸움이라 요령을 볼 수 있게 한다 (문장은 1장 골목과 숲의 왕 요령에서 가져왔다) */
-function guide() {
-  say('나레이션', '아래 칸에서 기술을 고른 뒤, 발밑에 붉은 고리가 뜬 상대를 누르면 친다. 머리 위 숫자가 맞을 확률이다.');
-  say('나레이션', '기술마다 쓸 수 있는 칸과 닿는 칸이 정해져 있다. 곁에 동료가 있으면 [옮기기]로 서로 자리를 바꾼다.');
-  if (P.arm) say('나레이션', '[오른팔 깨우기]는 차례를 쓰지 않는다. 팔이 깨어 있는 동안 더 센 기술을 쓰지만, 곁에 선 동료가 긴장한다.');
+  choose('둘레에 아무도 없다. 달아날 길은 사내가 막고 있다.', [stand], '나레이션');
 }
 
 function rescue(bandit: Foe, n: Npc, after: () => void) {
@@ -108,6 +100,5 @@ function won(n: Npc, after: () => void) {
   if (!creatorOn()) hurtBody(P.body, bodyRatio(P.body, friendArm) - AMBUSH_BODY, friendArm);
   addBond(n, 5);
   say('나레이션', '도적이 칼을 버리고 달아난다. 발소리가 멀어질 때까지 둘 다 움직이지 않는다.');
-  say('나레이션', '혼자서는 이기지 못하는 적도 동료가 있으면 이길 수 있다. 곁을 따르는 사람은 싸움이 나면 뒤 칸에 함께 서고, 그 사람 차례에 할 일도 네가 고른다.');
   after();
 }

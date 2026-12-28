@@ -24,7 +24,7 @@ import { P, pname } from './player/player';
 import { creatorOn, creatorStockFurniture } from './player/creatorMode';
 import { render } from './render/render';
 import { endPlayer } from './ui/endings';
-import { log } from './ui/log';
+import { log, quietly } from './ui/log';
 import { heal } from './units/body';
 import { updateFoe } from './units/foes';
 import { senseTurn } from './units/perception';
@@ -64,6 +64,7 @@ import { stepScars } from './village/chronicle';
 import { expireThoughts } from './units/thoughts';
 import { recentRepayments } from './village/repay';
 import { stepNpcCare } from './village/npcCare';
+import { stepPartyTalk } from './village/partyTalk';
 import { stepArtisanMoodTick } from './village/artisanMood';
 import { stepNomads } from './village/construction';
 import { stepAnimals } from './village/livestock';
@@ -85,9 +86,11 @@ export function combatClock() {
   G.tick++;
   const d = dayOf();
   const t = G.mins - d * 1440;
-  timedEvents(d, t);
-  for (const a of G.npcs.slice()) if (a.transforming && G.mins >= a.transforming.until) finishTransform(a);
-  stepArtisanMoodTick();
+  quietly(() => {
+    timedEvents(d, t);
+    for (const a of G.npcs.slice()) if (a.transforming && G.mins >= a.transforming.until) finishTransform(a);
+    stepArtisanMoodTick();
+  });
   for (let i = glowers.length - 1; i >= 0; i--) if (G.mins >= glowers[i].until) glowers.splice(i, 1);
 }
 
@@ -101,7 +104,7 @@ const canTurn = () => !G.dead && !G.paused && !flashback(); // 1~3장 회상: �
 export function stepWorld() {
   finishTurn(); // 실시간 시계가 나눠 돌던 턴이 남았으면 그것부터 (core/turn.ts)
   if (!canTurn()) return;
-  const turn = worldTurn();
+  const turn = quietTurn();
   while (!turn.next().done);
 }
 
@@ -110,10 +113,16 @@ export function startSlicedTurn(after: () => void): boolean {
   finishTurn();
   if (!canTurn()) return false;
   beginTurn((function* () {
-    yield* worldTurn();
+    yield* quietTurn();
     after();
   })());
   return true;
+}
+
+/** 마을에서 저절로 일어난 일은 기록만 하고 화면 위에는 띄우지 않는다 (ui/log.ts quietly) */
+function* quietTurn(): Generator<void, void> {
+  const turn = worldTurn();
+  while (!quietly(() => turn.next()).done) yield;
 }
 
 /** 한 턴의 순서. yield는 다음 장면으로 미뤄도 되는 자리일 뿐, 하는 일과 순서는 바꾸지 않는다 */
@@ -170,6 +179,7 @@ function* worldTurn(): Generator<void, void> {
     yield;
   }
   if (G.tick % 3 === 0) stepNpcCare(); // 아는 사람이 지나가는 주인공에게 먼저 말을 건다 (village/npcCare.ts)
+  stepPartyTalk(); // 함께 걷는 사람이 심심해서 한마디 한다 (village/partyTalk.ts)
   for (const f of G.foes.slice()) {
     (f.aquatic ? updateAquatic : updateFoe)(f, G.tick); // 호수 생물은 호수 안에서만 (units/lakeLife.ts)
     yield;

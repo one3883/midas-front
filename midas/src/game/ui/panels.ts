@@ -14,7 +14,7 @@ import { dayOf } from '../core/time';
 import { fullBand } from '../player/hunger';
 import { ITEM_NAMES } from '../player/inventory';
 import { onRumorLogViewed } from '../prologue/ch4';
-import { foodMenu, onCh6BondViewed, onCh6MindChronicle, showFoodMenu } from '../prologue/ch6';
+import { foodMenu, showFoodMenu } from '../prologue/ch6';
 import { P, pMonster, pname } from '../player/player';
 import { relicMenu } from '../player/relics';
 import { toggleForm, transformChance, transformMenu } from '../player/transform';
@@ -82,7 +82,6 @@ export function openSocial() {
   panel.kind = 'social';
   panel.page = 0;
   playSfx('panel_open');
-  onCh6BondViewed();
 }
 export function openObjectives() {
   if (G.dead) return;
@@ -333,7 +332,6 @@ export function openChronicle() {
   panel.kind = 'chronicle';
   panel.page = 0;
   playSfx('panel_open');
-  onCh6MindChronicle();
 }
 
 export function switchGrimTab(tab: GrimTab) {

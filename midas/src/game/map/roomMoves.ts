@@ -25,13 +25,16 @@ export function moveSavedRooms(st: any) {
   const now = roomRects();
   const moved = Object.entries(now).flatMap(([name, to]) => {
     const from: Box | undefined = st.rooms?.[name] ?? FIRST[name];
-    return from && (!st.rooms?.[name] || from.some((v, k) => v !== to[k])) ? [{ from, to }] : [];
+    if (!from) return [];
+    return [{ from, to, same: !!st.rooms?.[name] && !from.some((v, k) => v !== to[k]) }];
   });
   if (!moved.length) return;
   /** 옛 방 안의 칸이면 새 방에서 가장 가까운 빈 바닥 (ok = 더 따질 것) */
   const spot = (x: number, y: number, ok?: (a: number, b: number) => boolean): [number, number] | undefined => {
     const m = moved.find(({ from: [ax, ay, w, h] }) => x >= ax && x < ax + w && y >= ay && y < ay + h);
     if (!m) return undefined;
+    // 자리가 그대로인 방에서는 새로 놓인 가구나 계단에 묻힌 것만 비켜 준다
+    if (m.same && (ok || pass(x, y))) return undefined;
     const [x0, y0, w, h] = m.to, gx = x0 + x - m.from[0], gy = y0 + y - m.from[1];
     let best: [number, number] | undefined, near = Infinity;
     for (let b = y0; b < y0 + h; b++) for (let a = x0; a < x0 + w; a++) {

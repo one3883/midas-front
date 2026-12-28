@@ -1,4 +1,4 @@
-import { INN_SEATS, NEW_ROOMS } from './roomPlan';
+import { INN_SEATS, NEW_ROOMS, stairWays } from './roomPlan';
 import { CREMATORY, FURNACE_MOUTH } from './cellarRooms';
 import { DUNGEON_NAME, DUNGEON_PARTS, DUNGEON_WAY_UP } from './dungeonPlan';
 import { PLAN_LIBRARY, PLAN_WALLS } from './townPlan';
@@ -27,6 +27,8 @@ export const structBid = new Int16Array(W * H).fill(-1);
  */
 export const warpIn = new Map<number, Pos>();
 export const warpOut = new Map<number, Pos>();
+/** 옆으로 걸어 넘어가는 계단 칸과 그 방향들. 여기 없는 칸은 warpIn이면 위로, warpOut이면 아래로 걸어 넘어간다 (roomPlan.ts stairWays) */
+export const stairWay = new Map<number, readonly (readonly [number, number])[]>();
 export const EXIT_W = place('서쪽 교역로');
 const grass = layer('초지'), water = layer('미다스 강과 강기슭'), dirt = layer('흙길'), court = layer('광장과 뜰');
 const fields = layer('경작지'), structures = layer('건물과 풍차'), props = layer('울타리·우물·장터'), trunks = layer('충돌');
@@ -223,10 +225,12 @@ const warpExitByName = new Map(places.filter((p) => p.type === 'warpExit').map((
 /** 워프 방 사각형 안에서 출구 바로 위 칸부터 걸어 닿는 바닥 칸 (그림 소품·벽은 막고, 생성기가 연 walk 칸은 지난다) */
 function warpRoomFloors(warpR: { x: number; y: number; w: number; h: number }, ex: number, ey: number): Set<number> {
   const seen = new Set<number>();
-  const start = I(ex, ey - 1);
   const inWarp = (cx: number, cy: number) => cx >= warpR.x && cx < warpR.x + warpR.w && cy >= warpR.y && cy < warpR.y + warpR.h;
   const open = (i: number) => grass[i] && ((!structures[i] && !props[i]) || walkCells.has(i));
-  if (!inWarp(ex, ey - 1) || !open(start)) return seen;
+  // 나가는 칸이 방 안 계단이면(2층·지하) 바로 위 칸은 난간이나 계단에 막혀 있어, 옆이나 아래 칸에서 시작한다
+  const first = [[0, -1], [-1, 0], [1, 0], [0, 1]].map(([dx, dy]) => [ex + dx, ey + dy]).find(([x, y]) => inWarp(x, y) && open(I(x, y)));
+  if (!first) return seen;
+  const start = I(first[0], first[1]);
   seen.add(start);
   const q = [start];
   for (let qi = 0; qi < q.length; qi++) {
@@ -319,6 +323,10 @@ function room(name: string, fallbackW = 5, fallbackH = 5): Building {
       b[suffix === '지하' ? 'cellar' : 'upper'] = { ...sideR, exit: sideEx, stairs };
       warpIn.set(I(...stairs), sideEx);
       warpOut.set(I(...sideEx), stairs);
+      for (const [n, r] of [[name, b.warp], [`${name} ${suffix}`, sideR]] as const) {
+        const plan = NEW_ROOMS[n.replace('기둥의 집', '현자의 집')]; // 새로 짜지 않은 방(마법사 저택 지하)은 전처럼 위아래로 넘어간다
+        if (plan) for (const [[x, y], ways] of stairWays(plan)) stairWay.set(I(r.x + x, r.y + y), ways);
+      }
     }
   } else if (comp) {
     const cand = new Set<number>();

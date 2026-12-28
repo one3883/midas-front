@@ -1,7 +1,7 @@
 // NPC가 먼저 알아보고 챙겨 준다 (설계: docs/npc-ai.md "NPC가 먼저 챙겨 주기").
 // 주인공이 3칸 안을 지나가면, 주인공을 아는 사람(인연 10 이상)이 하루 한 번 먼저 말을 건다.
 // 먼저 꺼낼 순서: ① 며칠 전 도움받은 기억(callbacks.ts) ② 지친 주인공에게 먹을 것 쥐여 주기 ③ 상황 한마디 ④ 마을에 난 일(recent.ts).
-// 머리 위 말풍선과 로그 한 줄로 나온다. 창을 띄우지 않으므로 걷는 흐름을 끊지 않는다.
+// 화면 위에 스치는 글(ui/log.ts speak)로 나온다. 창을 띄우지 않으므로 걷는 흐름을 끊지 않는다.
 // 대사: data/dialogue/remarks.json, care.json
 
 import careData from '../../../data/dialogue/care.json';
@@ -15,9 +15,8 @@ import { CROPS } from '../map/crops';
 import { bidA, EXIT_W, I, parentsH } from '../map/map';
 import { cheb } from '../map/path';
 import { P, pMonster } from '../player/player';
-import { onCh6MindGossip } from '../prologue/ch6';
 import { dialogOpen } from '../ui/choice';
-import { log } from '../ui/log';
+import { log, speak } from '../ui/log';
 import { lostParts } from '../units/body';
 import { bondLabel } from '../units/relations';
 import { plan } from '../units/schedule';
@@ -26,6 +25,7 @@ import { ownHardshipLine } from './askNews';
 import { callbackDue, takeCallbackLine } from './callbacks';
 import { villageLifeStarted } from './confidants';
 import { itemName, toneOf, type Tone } from './gifts';
+import { passBy } from './partyTalk';
 import { villageLine } from './recent';
 import { pleaScene, pleaToPlayer } from './plea';
 import { morningGossipFor, notePlayerHeard, type RumorSelection } from './rumor';
@@ -122,7 +122,7 @@ function careLine(n: Npc, d: number): string | null {
  * 마을 생활이 시작된 뒤에만, 대화창이 열려 있지 않을 때만.
  */
 export function stepNpcCare() {
-  // 숨어 지내는 6장에서도 아는 사람은 말을 건다 (소문 튜토리얼 onCh6MindGossip이 아침 한마디를 기다린다)
+  // 숨어 지내는 6장에서도 아는 사람은 말을 건다
   if ((!villageLifeStarted() && P.story !== 'ch6') || P.gone || pMonster() || dialogOpen() || P.carryCorpse !== undefined) return;
   const d = dayOf();
   // 청하러 온 이웃과 마주치면 그 자리에서 답을 고른다. 이것만은 창을 띄운다: 주인공을 찾아온 사람이다
@@ -157,14 +157,17 @@ export function stepNpcCare() {
     line ??= villageLine(n); // 떠올릴 상황이 없으면 마을에 난 일 이야기 (village/recent.ts)
     if (!line) continue;
     n.remarkDay = d;
+    const noted = !!gossip || (!!plea?.chronicle && !plea.chronicle.playerHeard);
     n.speech = { kind: 'remark', text: line, until: G.mins + SPEECH_MINS };
     G.lastRemarkMins = G.mins;
     if (gossip) {
       G.morningGossipDay = d;
       notePlayerHeard(gossip, n); // 기록창에는 "소문 · ○○에게서"로 한 번만 남는다
-      onCh6MindGossip();
     } else if (plea?.chronicle && !plea.chronicle.playerHeard) notePlayerHeard(plea, n); // 처음 듣는 사정이면 들은 일로 남긴다
-    else log(`${n.name}: “${line}”`);
+    speak(n.name, line, 0, !noted); // 화면 위에 스친다. 소문으로 남은 말은 기록에 두 번 적지 않는다
     return;
   }
+  // 아무도 할 말이 없으면 스쳐 가는 한마디. 하루 한 번의 말(remarkDay)을 쓰지 않아, 나중에 할 중요한 말을 막지 않는다
+  const passer = near.find((n) => !n.follow);
+  if (passer) passBy(passer, stageOf(passer));
 }

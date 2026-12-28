@@ -9,7 +9,6 @@ import { BASE_H, BASE_W, cam, ctx } from '../render/screen';
 import { HEAR } from '../village/awareness';
 import { activeDisturbances, type DisturbKind } from '../village/disturbance';
 import { addHit } from './hits';
-import { log } from './log';
 import { text } from './text';
 
 const SPECTATE_MS = 3000;
@@ -27,11 +26,10 @@ export function spectateFocus(now = performance.now()): { x: number; y: number }
   return now < spectate.until ? { x: spectate.x, y: spectate.y } : null;
 }
 
-function startSpectate(x: number, y: number, what: string) {
+function startSpectate(x: number, y: number) {
   spectate.x = x;
   spectate.y = y;
   spectate.until = performance.now() + SPECTATE_MS;
-  log(`[소란] ${what}.`);
 }
 
 const rgba = ([r, g, b]: [number, number, number], a: number) => `rgba(${r},${g},${b},${a.toFixed(2)})`;
@@ -78,6 +76,6 @@ export function drawDisturbanceAlerts() {
     ctx.closePath();
     ctx.fill();
     text('!', ex - 1, ey - 4, 9, rgba(c, 1), '#000');
-    addHit(`disturb${d.id}`, ex - 8, ey - 8, 16, 16, () => startSpectate(d.x, d.y, d.text));
+    addHit(`disturb${d.id}`, ex - 8, ey - 8, 16, 16, () => startSpectate(d.x, d.y));
   }
 }

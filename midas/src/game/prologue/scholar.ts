@@ -380,7 +380,6 @@ function meet(n: Npc, overheard = false) {
   const mate = companionNow();
   if (mate) {
     say(mate, `“숲의 왕… 나도 갈게. ${J(kid, '을', '를')} 되돌릴 수 있다면.”`);
-    say('나레이션', `${J(mate.name, '이', '가')} 따라오면 숲의 왕과 맞설 때 곁에 선다.`);
   }
   log('숲의 왕의 핵을 구해 떠돌이 학자에게 가져가야 한다. (남서 구릉, 서쪽 길 위 작은 바위산)');
 }

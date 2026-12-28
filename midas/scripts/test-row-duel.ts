@@ -6,7 +6,7 @@ import { FOES as ROW_FOES } from '../src/game/battle-dd/monsters';
 import { fallenWord } from '../src/game/battle-dd/words';
 import { bodyRatio, heroFell, hurtBody, makeRowDuel, scriptEnding, setRowView, type RowDuel } from '../src/game/combat/rowDuel';
 import { duelOpen, duelTension, startDuel } from '../src/game/combat/duel';
-import { LUNCH_HEAL, OUTING_SPOTS, openFork, outingObjective, startOuting, stepOuting } from '../src/game/combat/outing';
+import { outingRules, LUNCH_HEAL, OUTING_SPOTS, openFork, outingObjective, startOuting, stepOuting } from '../src/game/combat/outing';
 import { PLAN_GATEWAY } from '../src/game/map/townPlan';
 import { eventRandom, seedEvents } from '../src/game/core/random';
 import { G } from '../src/game/core/state';
@@ -391,21 +391,6 @@ const meetKing = () => {
   assert.ok(G.foes.includes(king) && king.hp === 1 && king.sleep >= 118 && countItem(P.inv, FOREST_KING_CORE) === 0);
   closeAll();
 }
-// 튜토리얼: 때리기만 해서는 익힌 것이 아니고, 옮기기·돌보기·말 걸기 가운데 하나를 쓰면 익힌다
-for (const [used, tut] of [['strike', 'active'], ['move', 'done'], ['talk', 'done'], ['side', 'done']] as const) {
-  chapter6();
-  Object.assign(P, { ch6WeatherTut: 'done', ch6BondTut: 'done', ch6GatherTut: 'done', ch6DuelTut: 'active' });
-  const king = makeForestKing();
-  G.foes = [king];
-  const s = start(king);
-  const skill = (enemy: boolean) => s.row.hero.skills.find((k) => (k.side === 'enemy') === enemy)!.id;
-  s.row.hero.used[used === 'strike' ? skill(true) : used === 'side' ? skill(false) : used] = 1;
-  s.row.battle.outcome = 'fled';
-  close(s);
-  assert.equal(P.ch6DuelTut, tut, used);
-  closeAll();
-}
-
 // ───────── 대본 싸움 ─────────
 /** 몸·긴장·기력·가방·돈·시각. 대본 싸움은 여기에 아무것도 남기지 않는다 */
 const trace = () => JSON.stringify([P.body, P.stress, P.stamina, P.inv, P.arm, G.money, G.mins]);
@@ -416,13 +401,11 @@ const fallen = (b: Battle) => { b.heroes = b.heroes.filter((u) => u.id !== 'hero
 // 새 5장 첫날 도적: 혼자서는 무엇을 해도 진다 → 반 친구가 끼어든다 → 둘이면 이길 만하다 → 조금 다친 몸만 남는다
 {
   const { mate } = chapter6();
-  P.ch6BondTut = 'done';
   let after = 0;
   startAmbush(mate, () => { after++; });
   toChoice();
   const was = trace();
-  dialogKey('2'); // 안내를 보고 나서 맞선다
-  assert.ok(toChoice().includes('붉은 고리') && frontChoiceLabels().join() === '봉을 쥐고 맞선다');
+  assert.equal(frontChoiceLabels().join(), '봉을 쥐고 맞선다');
   dialogKey('1');
   let s = open!;
   assert.ok(s.row.foes[0].unit.profile.base === 'bounty_hunter' && s.row.foes[0].unit.max === 40, '현상금 사냥꾼 3단계');
@@ -558,8 +541,9 @@ for (const genders of [['M', 'F'], ['F', 'M'], ['F', 'F']] as const) {
 setRowView(null);
 console.log('마을 싸움 대열 전투 잇기 테스트 통과');
 
-// ───────── 외출 (combat/outing.ts, docs/outing-design.md 1~2단계) ─────────
+// ───────── 외출 (combat/outing.ts, docs/outing-design.md 1~2단계). 지금은 닫혀 있어, 열어 두고 시험한다 ─────────
 {
+  outingRules.open = true;
   setRowView((row, done) => { open = { row, done }; return { destroy() { open = null; } }; });
   /** 열린 판을 그 결과로 끝낸다 */
   const finish = (over: 'win' | 'lose' | 'fled') => {
@@ -798,6 +782,20 @@ console.log('마을 싸움 대열 전투 잇기 테스트 통과');
   assert.equal(G.outing!.phase, 'back');
   assert.equal(crop(FOREST_KING_CORE), 1);
 
+  // 닫혀 있으면 남문을 나서도 묻지 않고, 외출 도중에 저장한 기록은 도시락을 돌려받고 끝난다
+  go();
+  startOuting([FOOD, FOOD]);
+  meet(0);
+  closeAll();
+  if (open) finish('fled'); // 길목 창을 닫으면 맞서 싸우게 된다
+  outingRules.open = false;
+  stepOuting();
+  assert.ok(G.outing!.phase === 'done' && crop(FOOD) === 5 && !guards().length && !dialogOpen());
+  go();
+  cross();
+  assert.ok(!dialogOpen() && !G.outing, '걷다가 창이 뜨지 않는다');
+  outingRules.open = true;
+
   // 숲의 왕이 없는 외출은 들개 둘 → 곰 → 큰사슴
   go(false);
   startOuting([]);
@@ -816,6 +814,7 @@ console.log('마을 싸움 대열 전투 잇기 테스트 통과');
   G.mins += 1440;
   stepOuting();
   assert.equal(G.outing!.phase, 'done');
+  outingRules.open = false;
   closeAll();
   setRowView(null);
 }

@@ -11,7 +11,6 @@ import { debtCreditor } from '../player/debt';
 import { cropGoalEntry } from '../prologue/cropGoal';
 import { firstStepsEntry } from '../prologue/firstSteps';
 import { ch3CardTutActive } from '../prologue/ch3';
-import { ch6TutorialObjective } from '../prologue/ch6';
 import { SCHOLAR_HOUSE, heistObjective, scholarObjective } from '../prologue/scholar';
 import { currentOrder, filledSlots, restoreLines, restoreOpen } from '../prologue/restore';
 import { MATERIAL_GROUP_NAME, type MaterialGroup } from '../rules/gathering';
@@ -92,7 +91,7 @@ function mainGoal(): JournalGoal {
     title = '담임 집으로 피하기';
     next = '철의 기사(담임)의 집으로 달아나라. 학교 앞 공터 바로 옆이다';
   } else if (P.story === 'ch6') {
-    // 튜토리얼과 십자회 명령은 서브 목표로 간다 (sideGoals)
+    // 십자회 명령은 서브 목표로 간다 (sideGoals)
     const name = P.arm?.name ?? '친구';
     title = restoreTitle(name);
     next = scholarObjective() ?? seekWay(name);
@@ -171,8 +170,6 @@ function sideGoals(): JournalGoal[] {
     });
   }
   if (P.nameless || (P.pilgrim && pMonster())) return goals;
-  const tut = ch6TutorialObjective();
-  if (tut) goals.push({ id: 'ch6-tut', title: tut.title, next: tut.next, detail: tut.detail });
   const townLife = P.story === 'free' || P.story === 'main' || P.story === 'ch6' || P.story === undefined;
   if (!townLife) return goals;
   const quest = questObjective();

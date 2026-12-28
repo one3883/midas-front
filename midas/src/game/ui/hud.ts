@@ -17,7 +17,7 @@ import type { Foe, LimbName, Person } from '../core/types';
 import { type Attack, attacksOf, playerSelfActions } from '../combat/attacks';
 import { CB, type Fighter, isPlayerTurn } from '../combat/combat';
 import { aimKind, aimValid, canUse, cancelPending, chooseAction, confirmAim, currentAim } from '../combat/combatInput';
-import { B, I, OUTDOOR_H, W, bidA, tile } from '../map/map';
+import { B, I, OUTDOOR_H, W, bidA, stairWay, tile } from '../map/map';
 import { carriedCorpse, corpseActionLabel, corpseName } from '../map/corpses';
 import { downedActionLabel } from '../village/downedHelp';
 import { horseLabel } from '../village/horses';
@@ -58,7 +58,7 @@ import { pocketCashOf } from '../village/storage';
 import { corners, nine, oldArt, sprite } from './assets';
 import { addHit, press } from './hits';
 import { cached } from './hudCache';
-import { logLines, toastLines } from './log';
+import { logLines, spoken, TALK_MS, toastLines } from './log';
 import { hungryArm } from './objective';
 import { materialPower } from '../rules/materials';
 import { dialogOpen, say } from './choice';
@@ -68,9 +68,8 @@ import { openBag, openChronicle, openLog, openMenu, openObjectives, openStats, o
 import { endingOpen } from './endings';
 import { DIM, GOLD, INK, clip, clipRect, lineH, text, textWidth, wrap } from './text';
 import { WATCH_SPEEDS, canZoomEye, followed, leaveClose, lookingClose, openRoom, setWatchSpeed, toggleFollow, toggleWatchStop, viewSpot, watchFloors, watchSpeed, watchTitle, watching, zoomEye } from './watchMode';
-import { chronicleIdOf, newsRows, openNews } from './watchNews';
-import { causeLines, chainOf, involvedLines } from '../village/chronicle';
-import { entryText } from '../village/chronicleText';
+import { chronicleIdOf } from './watchNews';
+import { involvedLines } from '../village/chronicle';
 import { BTN_H, button, buttonWidth } from './widgets';
 
 const SHADOW = '#000000';
@@ -399,28 +398,28 @@ function drawHpBars() {
   for (const f of [...G.foes, ...watchFoes()]) if (!outOfSight(f) && f.hp < f.max) hpBar(f, attitudeOf(f) === '우호');
 }
 
-// ───────── 미니맵 왼쪽 맨 위: 최근 사건 기록 ─────────
+// ───────── 미니맵 왼쪽 맨 위: 스치는 말과 방금 한 행동의 결과 (ui/log.ts) ─────────
 function drawToast() {
   if (dialogOpen()) return; // 대화창이 떠 있으면 숨긴다
   const now = performance.now();
-  const recent = toastLines(logLines, now);
+  const recent = toastLines(logLines, now, spoken);
   if (!recent.length) return;
   const rightEdge = BASE_W - MINIMAP_SIZE - 4;
   const leftLimit = CB ? 118 : G.sel ? Math.max(clockRightX + 4, 184) : clockRightX + 4;
   const maxW = Math.max(64, rightEdge - leftLimit - 12);
   const maxLines = CB ? 2 : 4;
-  const lines: { s: string; age: number }[] = [];
+  const lines: { s: string; left: number }[] = [];
   for (let i = recent.length - 1; i >= 0; i--) {
     const l = recent[i];
     const wrapped = wrap(l.t, 7, maxW).slice(0, maxLines);
     if (lines.length && lines.length + wrapped.length > maxLines) break;
-    const age = now - l.at;
-    lines.unshift(...wrapped.map((s) => ({ s, age })));
+    const left = (l.kind === 'talk' ? TALK_MS : 4500) - (now - l.at);
+    lines.unshift(...wrapped.map((s) => ({ s, left })));
   }
   const lh = lineH(7) + 3;
   let y = CB ? 27 : 3;
   for (const l of lines) {
-    const a = l.age > 3700 ? Math.max(0, 1 - (l.age - 3700) / 800) : 1;
+    const a = Math.min(1, Math.max(0, l.left / 800));
     ctx.globalAlpha = a;
     const bw = Math.min(maxW + 12, Math.max(36, textWidth(l.s, 7) + 12));
     const bx = rightEdge - bw;
@@ -702,24 +701,6 @@ function drawDock() {
   });
 }
 
-/** 관전 모드의 큰일 알림 (ui/watchNews.ts): 빠르기 단추 위로 쌓인다. 글을 누르면 그곳을 비추고, 원인이 이어진 일이면 [까닭]으로 거기 이르기까지를 연다 */
-function drawNews(right: number, bottom: number) {
-  const whyW = buttonWidth('까닭', { font: 7 });
-  const maxW = Math.min(210, right - (G.sel || lookingClose() ? 130 : 4)) - whyW - 1;
-  let y = bottom;
-  for (const e of newsRows().reverse()) {
-    const why = chainOf(e).length > 1, edge = why ? right - whyW - 1 : right;
-    const lines = wrap(entryText(e), 7, maxW - 10).slice(0, 2);
-    const w = Math.max(...lines.map((l) => textWidth(l, 7))) + 10, h = Math.max(BTN_H, lines.length * 10 + 5);
-    y -= h + 1;
-    const bx = edge - w;
-    darkBox(bx, y, w, h);
-    lines.forEach((l, i) => text(l, bx + 5, y + (lines.length > 1 ? 3 : 4) + i * 10, 7, e.kind === 'death' || e.kind === 'twist' ? '#e8a060' : INK));
-    addHit(`news-${e.id}`, bx, y, w, h, () => openNews(e));
-    if (why) button(`news-why-${e.id}`, right - whyW, y, '까닭', () => openTextPanel('까닭', causeLines(e)), { font: 7, quiet: true }, whyW);
-  }
-}
-
 /** 관전 모드 단추의 높이 (기준 점) */
 const watchBtnH = () => (smallDots() ? Math.ceil(fingerDots(36)) : BTN_H);
 
@@ -740,7 +721,6 @@ function drawWatchDock() {
   ];
   const w = Math.max(big ? Math.ceil(fingerDots(44)) : 0, ...speeds.map((s) => buttonWidth(s.label, { font: 7 })));
   speeds.forEach((s, i) => button(s.id, x - 2 - (speeds.length - i) * (w + 1), top + 4 * step, s.label, s.fn, { font: 7, on: s.on, quiet: true, h }, w));
-  drawNews(x - 2, top + 4 * step - 2);
   // 왼쪽 아래: 따라가거나 집 안을 보는 동안 바깥으로 물러나는 [닫기]와 그 집의 층들
   if (!lookingClose()) return;
   const y = top + (big ? 3 : 4) * step; // 세로 화면은 좁아 빠르기 단추 위에 둔다
@@ -750,8 +730,8 @@ function drawWatchDock() {
 }
 
 /**
- * 계단 안내: 가게 2층·대장간 지하로 이어지는 계단 칸(또는 그 바로 아래 칸)에 서면 '위로 걸으면 …',
- * 지하·2층 방의 출구(계단 구멍)에 서면 '아래로 걸으면 1층'을 띄운다. 계단 그림이 작아 지나치기 쉬워서다
+ * 계단 안내: 2층 계단의 첫 단이나 지하실 문의 사다리 칸(또는 그 바로 아래 칸)에 서면 '왼쪽으로 걸으면 2층'처럼,
+ * 지하·2층 방의 계단에 서면 '○쪽으로 걸으면 1층'을 띄운다. 어느 쪽으로 걸을지는 map.ts stairWay가 안다
  */
 function stairsHint(): string {
   const thing = dungeonHint() || eternalHint() || southwestHint(); // 회관의 레버·비밀 벽, 던전의 궤짝 (village/hallDungeon.ts)
@@ -763,8 +743,10 @@ function stairsHint(): string {
   for (const [r, where] of [[b.upper, '2층'], [b.cellar, '지하']] as const) {
     if (!r) continue;
     const [sx, sy] = r.stairs, [ex, ey] = r.exit;
-    if (P.x === sx && (P.y === sy || P.y === sy + 1)) return `위로 걸으면 ${where}`;
-    if (P.x === ex && P.y === ey) return '아래로 걸으면 1층';
+    const way = (x: number, y: number, plain: string) => { const w = stairWay.get(I(x, y)); return w ? (w[0][0] < 0 ? '왼쪽으로' : '오른쪽으로') : plain; };
+    if (P.x === sx && P.y === sy) return `${way(sx, sy, '위로')} 걸으면 ${where}`;
+    if (P.x === sx && P.y === sy + 1 && r === b.cellar) return `위로 걸으면 ${where}`;
+    if (P.x === ex && P.y === ey) return `${way(ex, ey, '아래로')} 걸으면 1층`;
   }
   return '';
 }

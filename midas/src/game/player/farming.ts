@@ -1,13 +1,10 @@
 import { CB } from '../combat/combat';
-import { G } from '../core/state';
-import { dayOf, isWet, seasonOf } from '../core/time';
+import { dayOf, seasonOf } from '../core/time';
 import type { ChoiceOption, Player } from '../core/types';
 import { CROP_IDS, CROPS, WHEAT_ID } from '../map/crops';
 import { W } from '../map/map';
-import { farmSoil, WATERED } from '../map/traces';
-import { onCh6WeatherFarm } from '../prologue/ch6';
 import { farmAction } from '../render/farmAction';
-import { applyFarm, ownFarmCell, type FarmTool } from '../rules/farming';
+import { applyFarm, type FarmTool } from '../rules/farming';
 import { choose } from '../ui/choice';
 import { log } from '../ui/log';
 import { playSfx } from '../ui/sfx';
@@ -69,7 +66,6 @@ function perform(actor: Player, i: number, tool: FarmTool, seed?: string): void 
     farmAction(actor, 'seed', { x: i % W, y: Math.floor(i / W) });
     playSfx('seed');
     log(result.message);
-    onCh6WeatherFarm();
     farmTurns(actor, tool);
     return;
   }
@@ -77,9 +73,6 @@ function perform(actor: Player, i: number, tool: FarmTool, seed?: string): void 
   const check = applyFarm(actor, i, tool, undefined, true);
   if (check.status !== 'done') {
     if (check.status === 'failed' && check.message) log(check.message);
-    if (tool === 'wateringCan' && isWet(G.weather) && ownFarmCell(actor, i) && farmSoil[i] === WATERED) {
-      onCh6WeatherFarm();
-    }
     return;
   }
   farmAction(actor, check.work === 'axe' ? 'chop' : check.work === 'pickaxe' ? 'mine' : check.work, { x: i % W, y: Math.floor(i / W) });
@@ -105,7 +98,6 @@ export function farmWorkTick() {
   if (result.warning) log(result.warning);
   log(result.message);
   if (result.harvested && p.actor === P) noteHarvest(result.harvested);
-  onCh6WeatherFarm();
   farmTurns(p.actor, p.tool);
 }
 

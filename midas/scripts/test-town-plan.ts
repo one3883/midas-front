@@ -295,7 +295,7 @@ for (const [name, plan] of Object.entries(NEW_ROOMS)) {
   // 침대마다 자는 칸이 하나씩 등록된다
   const beds = new Set(B.flatMap((b) => b.beds ?? []).map(String));
   for (const [x, y] of bedsIn(plan)) assert.ok(beds.has(`${x0 + x},${y0 + y}`), `${name} 잠자리 ${x},${y}`);
-  for (const [cell, side] of [[plan.climb, home?.upper], [plan.dive ?? plan.hatch, home?.cellar]] as const) if (cell) assert.deepEqual(side!.stairs, [x0 + cell[0], y0 + cell[1]], `${name} 계단`);
+  for (const [cell, side] of [[plan.climb, home?.upper], [plan.hatch, home?.cellar]] as const) if (cell) assert.deepEqual(side!.stairs, [x0 + cell[0], y0 + cell[1]], `${name} 계단`);
 }
 {
   const { at: [x0, y0], w, h } = NEW_ROOMS['골목 동쪽 집'], within = (u: { x: number; y: number }) => u.x >= x0 && u.x < x0 + w && u.y >= y0 && u.y < y0 + h && pass(u.x, u.y);
@@ -313,12 +313,17 @@ for (const [name, plan] of Object.entries(NEW_ROOMS)) {
     assert.ok(u.x >= r.at[0] && u.x < r.at[0] + r.w && u.y >= r.at[1] && u.y < r.at[1] + r.h && pass(u.x, u.y), `${name}에 있던 것이 새 방 빈 바닥으로 온다`);
   }
   // 다른 자리에 있던 방: 적어 둔 네모에서 옮겨 온다. 지금 자리로 적힌 저장은 건드리지 않는다
-  const far = { rooms: { '골목 동쪽 집': [100, 400, 24, 15] }, px: 103, py: 405, npcs: [{ x: 116, y: 402 }] };
+  const far = { rooms: { '골목 동쪽 집': [100, 400, 24, 15] }, px: 105, py: 405, npcs: [{ x: 116, y: 402 }] };
   moveSavedRooms(far);
-  assert.deepEqual([far.px, far.py, far.npcs[0].x, far.npcs[0].y], [x0 + 3, y0 + 5, x0 + 16, y0 + 2]);
-  const same = { rooms: roomRects(), px: x0 + 1, py: y0 + 2, npcs: [] };
+  assert.deepEqual([far.px, far.py, far.npcs[0].x, far.npcs[0].y], [x0 + 5, y0 + 5, x0 + 16, y0 + 2]);
+  const same = { rooms: roomRects(), px: x0 + 6, py: y0 + 5, npcs: [] };
   moveSavedRooms(same);
-  assert.deepEqual([same.px, same.py], [x0 + 1, y0 + 2]);
+  assert.deepEqual([same.px, same.py], [x0 + 6, y0 + 5]);
+  // 자리는 그대로인데 새 가구나 지하실 바닥 문에 묻힌 사람은 곁의 빈 칸으로 비켜난다
+  const [hx, hy] = NEW_ROOMS['골목 동쪽 집'].hatch!, stuck = { rooms: roomRects(), px: x0 + hx - 1, py: y0 + hy, npcs: [] };
+  assert.ok(!pass(stuck.px, stuck.py));
+  moveSavedRooms(stuck);
+  assert.ok(within({ x: stuck.px, y: stuck.py }) && Math.hypot(stuck.px - x0 - hx + 1, stuck.py - y0 - hy) < 2, '바닥 문에 묻힌 사람이 비켜난다');
   // 주인공이 옛 집(31,368)에 놓은 상자 넷과 작업대 둘(세 칸): 새 집 빈 바닥으로 오고, 서로 겹치지 않고, 침대와 문 앞을 비운다. 집 밖에 놓은 것은 그대로다
   const mine = { px: 137, py: 140, npcs: [], placedChests: [[32, 371], [33, 371], [36, 373], [39, 370], [150, 150]].map(([x, y]) => ({ i: I(x, y) })), placedMachines: [{ i: I(34, 372), kind: 'workbench' }, { i: I(35, 373), kind: 'workbench' }] };
   moveSavedRooms(mine);

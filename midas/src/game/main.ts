@@ -19,7 +19,6 @@ import { dressUi, loadUiAssets } from './ui/assets';
 import { setupBackgroundMusic } from './ui/music';
 import { openingOpen, playOpening } from './ui/opening';
 import { startWatching, watchPace } from './ui/watchMode';
-import { noticeNews } from './ui/watchNews';
 import { worldMusicTrack } from './ui/worldMusic';
 import { choose, dialogOpen, say } from './ui/choice';
 import { storeOpen } from './ui/storePanel';
@@ -98,7 +97,6 @@ function update() {
     joyWalk();
     autoWalkTick();
     clockFrame();
-    noticeNews(); // 관전 모드의 큰일 알림 (ui/watchNews.ts)
     render();
   } catch (err) {
     console.error('[midas update error]', err);

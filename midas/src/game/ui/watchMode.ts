@@ -33,11 +33,6 @@ export function toggleWatchStop() {
   time.stopped = !time.stopped;
 }
 
-/** 흐르던 빠르기를 기억한 채 멈춘다 (큰일 알림: ui/watchNews.ts) */
-export function stopWatch() {
-  time.stopped = true;
-}
-
 /** 카메라가 비추는 한가운데 (칸, 소수). 처음에는 분수 광장 */
 const eye = { x: 137.5, y: 126 };
 

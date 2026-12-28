@@ -27,9 +27,8 @@ import { P, pMonster, pname } from '../player/player';
 import { render } from '../render/render';
 import { wakeInClinic } from '../player/debt';
 import { log } from '../ui/log';
-import { observing, stopObserve } from '../ui/observe';
+import { stopObserve } from '../ui/observe';
 import { playSfx } from '../ui/sfx';
-import { ch6DuelTutEligible, onCh6DuelFinished, startDuelTutorial } from '../prologue/ch6';
 import { FOREST_KING_CORE, forestKingFell } from '../units/forestKing';
 import { postById, postSpec } from '../units/postZones';
 import { forestKingWon, questWon } from '../village/questBoard';
@@ -51,7 +50,7 @@ import { FIGHTERS, oldBody, who } from '../units/people';
 import { addBond } from '../units/relations';
 import { addLifeMoment } from '../village/playerLife';
 import { isStrongFoe, TENSE_ENEMY_COUNT } from './tension';
-import { applyRow, heroActed, heroFell, heroTried, hurtBody, makeRowDuel, rowEnds, showRow, type RowDuel } from './rowDuel';
+import { applyRow, heroActed, heroFell, hurtBody, makeRowDuel, rowEnds, showRow, type RowDuel } from './rowDuel';
 
 /** 판이나 적 하나의 결과: 쓰러뜨림·물러남·생포·쓰러짐·달아남 */
 export type Outcome = 'win' | 'calm' | 'subdued' | 'lose' | 'fled';
@@ -84,8 +83,6 @@ export interface DuelScript {
 
 /** 지금 열린 대열 전투 (없으면 null) */
 let ROW: { foe: Unit; pack: Unit[]; mates: Npc[]; row: RowDuel; handle: { destroy: () => void }; settleGratitude?: () => void; script?: DuelScript } | null = null;
-/** 전투 직전 튜토리얼 대화창이 열려 화면 진입을 기다리는 중 */
-let duelPending = false;
 
 /** 대열 전투 화면이 떠 있다 (세계 시계·입력이 멈춘다) */
 export const duelOpen = () => !!ROW;
@@ -209,7 +206,7 @@ export const npcCastId = (n: Npc) => castFor(allyFighterKey(n), n.gender ?? 'M',
 /** 대열 전투를 연다 (combat.ts startCombat 또는 대본 장면이 부른다) */
 export function startDuel(foe: Unit, ally: Npc | null = null, pack: Unit[] = [], settleGratitude?: () => void, script?: DuelScript, beast: Foe | null = null, more: Npc[] = []) {
   finishTurn(); // 나눠 돌던 턴을 끝내고 싸움을 연다 (core/turn.ts)
-  if (duelOpen() || duelPending) return;
+  if (duelOpen()) return;
   dropCarriedCorpse(true);
   const foes = [foe, ...pack];
   for (const f of foes) {
@@ -218,53 +215,40 @@ export function startDuel(foe: Unit, ally: Npc | null = null, pack: Unit[] = [],
   }
   if (!script?.noWriteBack) recordCombatEncounter(foes.filter(isFoeUnit));
   if (!script) rememberPlayerFight(foes.filter((u): u is Npc => !isFoeUnit(u))); // 맞붙은 마을 사람과 식구의 기억 (village/playerGrudge.ts)
-  const wasObserving = observing();
   G.paused = true;
   stopObserve();
   G.sel = null;
   G.inspected = null;
   const id = duelFoeId(foe);
-  const openNow = () => {
-    G.paused = true; // 튜토리얼 대화창을 닫으면 choice.ts close()가 G.paused를 풀고 나서 이 콜백을 부르므로 다시 멈춘다
-    const nobody = ally ? '' : ' 끼어드는 사람은 없다.';
-    const opening: Partial<Record<FoeId, string>> = {
-      bear: '뒷발로 일어서며 길을 막는다. 숨결이 닿을 만큼 가깝다.',
-      bandit: `칼을 뽑아 들고 앞을 막아선다.${nobody}`,
-      wandBandit: `지팡이 끝을 이쪽으로 겨눈다.${nobody}`,
-      snake: '풀숲에서 고개를 쳐든다. 혀가 날름거린다.',
-      moose: '뿔을 낮추고 앞발로 땅을 긁는다.',
-      twisted: '갑옷으로 덮인 몸을 틀어 이쪽을 향한다.',
-      dog: '이빨을 드러내며 앞을 가로막는다. 으르렁거리는 소리가 낮다.',
-      shark: '지느러미가 물살을 가르며 곧장 다가온다.',
-      kraken: '물 밑에서 굵은 다리들이 솟아오른다.',
-      tentacle: '물 밑에서 다리 하나가 솟아 몸을 노린다.',
-      frogfolk: '물 위로 커다란 눈 두 개가 떠오른다.',
-      sixleg: '등딱지를 낮추고 다리 여섯 개로 땅을 긁는다.',
-      beast: '등의 가시를 곤두세우고 이쪽을 노려본다.',
-      fox: '귀를 세우고 이빨을 드러낸다.',
-      person: '앞을 가로막으며 싸울 자세를 잡는다.',
-    };
-    const foeName = script?.foeName ?? (isFoeUnit(foe) ? foe.name : who(foe));
-    const post = isFoeUnit(foe) ? postById(foe.post) : undefined;
-    if (post) log(post.open);
-    else log(`${J(foeName, '이', '가')} ${(id && opening[id]) ?? '바위 사이에서 몸을 일으킨다. 물러설 자리가 좁다.'}`);
-    if (pack.length && !post) log(`뒤쪽에 ${pack.length} 더 붙어 서 있다.`);
-    if (ally) for (const n of [ally, ...more.slice(0, 2)]) log(`${J(who(n), '이', '가')} 곁으로 와 뒤에 선다.`);
-    else if (beast) log(`${J(beast.name, '이', '가')} 곁으로 와 뒤에 선다.`);
-    const mates = ally ? [ally, ...more.slice(0, 2)] : [];
-    const row = makeRowDuel(foe, pack, mates, ally ? null : beast, script);
-    ROW = { foe, pack, mates, row, handle: { destroy() {} }, settleGratitude, script };
-    ROW.handle = showRow(row, finishRow);
+  const nobody = ally ? '' : ' 끼어드는 사람은 없다.';
+  const opening: Partial<Record<FoeId, string>> = {
+    bear: '뒷발로 일어서며 길을 막는다. 숨결이 닿을 만큼 가깝다.',
+    bandit: `칼을 뽑아 들고 앞을 막아선다.${nobody}`,
+    wandBandit: `지팡이 끝을 이쪽으로 겨눈다.${nobody}`,
+    snake: '풀숲에서 고개를 쳐든다. 혀가 날름거린다.',
+    moose: '뿔을 낮추고 앞발로 땅을 긁는다.',
+    twisted: '갑옷으로 덮인 몸을 틀어 이쪽을 향한다.',
+    dog: '이빨을 드러내며 앞을 가로막는다. 으르렁거리는 소리가 낮다.',
+    shark: '지느러미가 물살을 가르며 곧장 다가온다.',
+    kraken: '물 밑에서 굵은 다리들이 솟아오른다.',
+    tentacle: '물 밑에서 다리 하나가 솟아 몸을 노린다.',
+    frogfolk: '물 위로 커다란 눈 두 개가 떠오른다.',
+    sixleg: '등딱지를 낮추고 다리 여섯 개로 땅을 긁는다.',
+    beast: '등의 가시를 곤두세우고 이쪽을 노려본다.',
+    fox: '귀를 세우고 이빨을 드러낸다.',
+    person: '앞을 가로막으며 싸울 자세를 잡는다.',
   };
-  if (!script && ch6DuelTutEligible(id) && !wasObserving) {
-    duelPending = true;
-    startDuelTutorial(() => {
-      duelPending = false;
-      openNow();
-    });
-    return;
-  }
-  openNow();
+  const foeName = script?.foeName ?? (isFoeUnit(foe) ? foe.name : who(foe));
+  const post = isFoeUnit(foe) ? postById(foe.post) : undefined;
+  if (post) log(post.open);
+  else log(`${J(foeName, '이', '가')} ${(id && opening[id]) ?? '바위 사이에서 몸을 일으킨다. 물러설 자리가 좁다.'}`);
+  if (pack.length && !post) log(`뒤쪽에 ${pack.length} 더 붙어 서 있다.`);
+  if (ally) for (const n of [ally, ...more.slice(0, 2)]) log(`${J(who(n), '이', '가')} 곁으로 와 뒤에 선다.`);
+  else if (beast) log(`${J(beast.name, '이', '가')} 곁으로 와 뒤에 선다.`);
+  const mates = ally ? [ally, ...more.slice(0, 2)] : [];
+  const row = makeRowDuel(foe, pack, mates, ally ? null : beast, script);
+  ROW = { foe, pack, mates, row, handle: { destroy() {} }, settleGratitude, script };
+  ROW.handle = showRow(row, finishRow);
 }
 
 /** 끝난 대열 전투를 세계로 돌려준다. 한 라운드가 2분이다 */
@@ -282,7 +266,6 @@ function finishRow() {
     return;
   }
   applyRow(row);
-  onCh6DuelFinished(row.foes.some((s) => isFoeUnit(s.ref) && !!s.ref.forestKing), heroTried(row));
   settleGratitude?.();
   afterDuel(heroFell(row) ? 'lose' : row.battle.outcome, row.battle.round, isFoeUnit(foe) ? foe.name : who(foe), mates, row.foes.map((s) => s.ref), rowEnds(row));
 }

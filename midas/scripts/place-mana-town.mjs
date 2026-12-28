@@ -248,7 +248,7 @@ for (const { name, plan, room, exit } of newRooms) {
   for (const [fx, fy, fw, fh] of [...plan.floor, [...plan.exit, 1, 1]]) for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) L[GROUND][I(x0 + fx + x, y0 + fy + y)] = GRASS;
   for (const [x, y] of solidCells(plan, wide)) L[PROP][I(x0 + x, y0 + y)] = MARK;
   shift(exit, x0 + plan.exit[0] - exit.x, y0 + plan.exit[1] - exit.y);
-  for (const [cell, tag] of [[plan.climb, '2층 계단'], [plan.dive ?? plan.hatch, '지하 계단']]) if (cell) { const o = mark(`${mapName(name)} ${tag}`, 'warpExit', plan.at); shift(o, x0 + cell[0] - o.x, y0 + cell[1] - o.y); }
+  for (const [cell, tag] of [[plan.climb, '2층 계단'], [plan.hatch, '지하 계단']]) if (cell) { const o = mark(`${mapName(name)} ${tag}`, 'warpExit', plan.at); shift(o, x0 + cell[0] - o.x, y0 + cell[1] - o.y); }
 }
 // 주인공 집에서 지하실로 내려갈 계단이 생길 칸 (homeRooms.ts 주인공 집의 빈 오른쪽 위)
 { const o = kept.find((k) => k.type === 'cellarStairs' && k.name === '우리 집 지하실 계단'), [x, y] = NEW_ROOMS['주인공 집'].at; shift(o, x + 12 - o.x, y + 2 - o.y); }

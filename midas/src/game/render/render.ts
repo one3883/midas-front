@@ -679,7 +679,7 @@ export function render() {
     for (let sy = -1; sy <= rows + 1; sy++) {
       for (let sx = -1; sx <= cols; sx++) {
         const x = camX + sx, y = camY + sy;
-        if (x < view.x || x >= view.x + view.w || y < view.y || y >= view.y + view.h) {
+        if (x < view.x || x >= view.x + view.w || y < view.y || y >= warpRoom!.y + warpRoom!.h) {
           stage.shade(dark, 1, sx * S, sy * S, S);
         }
       }

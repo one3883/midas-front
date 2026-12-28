@@ -178,9 +178,9 @@ export interface Building {
   door: Pos;
   /** 워프 실내 방 정보 (바깥 문 → 아래쪽 Premade_Interior 방) */
   warp?: { x: number; y: number; w: number; h: number; exit: Pos };
-  /** 같은 건물의 지하 방 (대장간 지하 공방). warp 방의 계단 칸 stairs에서 위로 걸으면 exit로, exit에서 아래로 걸으면 stairs로 넘어간다 */
+  /** 같은 건물의 지하 방 (대장간 지하 공방). warp 방의 바닥 문 stairs에서 위로 걸으면 exit로, exit(올라가는 계단의 첫 단)에서 계단 쪽으로 걸으면 stairs로 넘어간다 (map.ts stairWay) */
   cellar?: SideRoom;
-  /** 같은 건물의 2층 살림방 (가게 일가·대장장이 일가가 산다). 오르내리는 규칙은 cellar와 같다. 2층 exit는 바닥의 내려가는 계단 구멍이다 */
+  /** 같은 건물의 2층 살림방 (가게 일가·대장장이 일가가 산다). 1층 stairs는 비스듬한 계단의 첫 단이고 2층 exit는 바닥의 내려가는 계단 구멍이다 */
   upper?: SideRoom;
   money: number; // 집의 닢 (집이 아니면 쓰지 않음)
   /** 없앤 건물의 빈자리 (map.ts goneBuilding) */
@@ -633,13 +633,8 @@ export interface Player {
   sawPilgrim?: boolean; // 2장 골목에서 손을 뒤틀린 것의 손으로 바꿨다가 되돌리는 여행자를 봤다 (prologue/ch1.ts)
   story?: 'free' | 'ch1' | 'ch2' | 'ch3' | 'ch4' | 'ch4chase' | 'ch5' | 'ch6' | 'main'; // 프롤로그 어디쯤인가 (prologue/ch4.ts). 'free' = 자유 시작(없으면 옛 저장), 'main' = 프롤로그를 마친 본편
   ch4RumorTut?: 'active' | 'done'; // 새 3장(코드 4장) 소문·기록창 튜토리얼 상태 (prologue/ch4.ts). 옛 저장에는 없다
-  ch6WeatherTut?: 'active' | 'done'; // 새 5장(코드 6장) 날씨·계절 튜토리얼 상태 (prologue/ch6.ts). 옛 저장에는 없다
   ch6Ambush?: 'due' | 'done'; // 새 5장(코드 6장) 첫날 혼자서는 못 이기는 도적 (prologue/ambush.ts). 옛 저장에는 없다
-  ch6BondTut?: 'talk' | 'check' | 'done'; // 새 5장(코드 6장) 인연 튜토리얼 상태 (prologue/ch6.ts). 옛 저장에는 없다
-  ch6GatherTut?: 'gather' | 'sell' | 'buy' | 'done'; // 새 6장(코드 6장 전반) 채집→장인 판매→장터 구매 튜토리얼 상태 (prologue/ch6.ts). 옛 저장에는 없다
-  ch6DuelTut?: 'active' | 'done'; // 새 7장(코드 6장 후반, 숲의 왕 첫 대치) 대열 전투 본격 튜토리얼 상태 (prologue/ch6.ts, combat/duel.ts). 옛 저장에는 없다
   potionDay?: number; // 학자의 약을 먹인 날 (prologue/ch6.ts feedPotion). 옛 저장에는 없다
-  ch6MindTut?: { gossip?: true; flower?: true; chronicle?: true; done?: true }; // 새 8장(코드 6장, 약을 먹인 뒤) 아침 소문·꽃 선물·연대기 튜토리얼 상태 (prologue/ch6.ts). 옛 저장에는 없다
   chaseTurn?: number; // 4장 추격이 시작된 뒤 흐른 세계 턴 (골목 풍경 순서)
   notes?: string[]; // 수첩 '변환' 쪽: 3장 수업에서 배운 것 (prologue/ch3.ts)
   tags?: string[]; // 3장 방과 후에 고른 태그: '이론숙지'(변환 실수 ↓), '전투감각'(이니셔티브·명중 ↑)

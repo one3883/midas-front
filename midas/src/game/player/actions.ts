@@ -12,18 +12,18 @@ import { creatorStepMul, testOn } from './creatorMode';
 import { J } from '../core/korean';
 import { hash01, rpick } from '../core/random';
 import { G } from '../core/state';
-import { dayOf, seasonOf } from '../core/time';
+import { dayOf } from '../core/time';
 import type { ChoiceOption, FarmAnimal, Npc, VillageSecret } from '../core/types';
 import { CB, startCombat } from '../combat/combat';
 import { combatStep } from '../combat/combatInput';
 import { maybeEncounter, stepRoadGuardProximity } from '../combat/encounters';
 import { stepOuting } from '../combat/outing';
-import { B, H, I, W, bidA, epass, indoor, innH, moatCells, pass, pavedAt, pillarH, school, tile, warpIn, warpOut } from '../map/map';
+import { B, H, I, W, bidA, epass, indoor, innH, moatCells, pass, pavedAt, pillarH, school, stairWay, tile, warpIn, warpOut } from '../map/map';
 import { CROP_IDS } from '../map/crops';
 import { D8, canStep as canStepCell, cheb } from '../map/path';
 import { DOOR, RIVER, LAKE } from '../map/tiles';
 import { chaseTalk } from '../prologue/ch4';
-import { hidingTalk, onCh6BondTalk, onCh6MindFlower } from '../prologue/ch6';
+import { hidingTalk } from '../prologue/ch6';
 import { scholarTalk } from '../prologue/scholar';
 import { classmateTalk, companionOptions } from '../prologue/classmate';
 import { festivalTalk } from '../village/festival';
@@ -55,7 +55,7 @@ import { askNews, canAskNews, pleaLine } from '../village/askNews';
 import { canComfortToday, comfort, comfortWays } from '../village/comfort';
 import { layerState, playBetrayScene, revealNextLayer } from '../village/innerLayers';
 import { canPointKeepsake, pointKeepsake } from '../village/quirks';
-import { canAskTaste, canGiftToday, giftableItems, giveGift, isFlowerItem, isFoodItem, itemName, tasteHintFrom } from '../village/gifts';
+import { canAskTaste, canGiftToday, giftableItems, giveGift, isFoodItem, itemName, tasteHintFrom } from '../village/gifts';
 import { fugitiveMeet } from '../village/visitors';
 import { twoYears } from '../village/judgment';
 import { readSign } from '../village/wayfinding';
@@ -164,8 +164,9 @@ export function move(dx: number, dy: number) {
   const here = I(P.x, P.y);
   const cave = P.onDeck ? undefined : caveWay.get(here); // 동굴 앞과 굴 방의 드나드는 칸 (player/deck.ts)
   const pair = warpIn.get(here) ?? warpOut.get(here) ?? cave;
+  const ways = stairWay.get(here); // 비스듬한 계단과 계단 구멍은 옆으로 걸어 넘어간다
   const fall = pitFall(P.x, P.y, dx, dy); // 굴 속 구덩이에 빠지면 같은 굴 아래쪽에 떨어진다
-  const warpThrough = !fall && !!pair && ((pair[0] === P.x + dx && pair[1] === P.y + dy) || (dx === 0 && (cave ? Math.sign(dy) === caveDir(P.x, P.y) : warpIn.has(here) ? dy < 0 : dy > 0)));
+  const warpThrough = !fall && !!pair && ((pair[0] === P.x + dx && pair[1] === P.y + dy) || (ways ? ways.some(([a, b]) => a === dx && b === dy) : dx === 0 && (cave ? Math.sign(dy) === caveDir(P.x, P.y) : warpIn.has(here) ? dy < 0 : dy > 0)));
   let sx = dx;
   let sy = dy;
   const plank = warpThrough ? undefined : deckStep(P.x, P.y, !!P.onDeck, dx, dy); // 골짜기 위 나무다리
@@ -530,7 +531,6 @@ function openRecipeLessons(n: Npc) {
           const can = canLearn(P, r.id, n);
           if (!can.ok) {
             log(can.msg);
-            say('나레이션', can.msg);
             return;
           }
           const wasFirst = (P.knownRecipes ?? []).length === 0;
@@ -1293,7 +1293,6 @@ function openNormalTalk(n: Npc, reportOpts: ChoiceOption[]) {
     // 하루에 한 번만 인연이 쌓인다
     P.bondTalk[n.id] = dayOf();
     addBond(n, 2);
-    onCh6BondTalk(); // 5장 인연 튜토리얼: 말 걸기로 오른 인연만 친다
   }
   log(`${n.name}: “${line}”`);
   const sharedHint = n.life?.sharedPartner ? `${J(n.life.sharedPartner, '과', '와')} 겪은 일` : '요즘 마을 일';
@@ -1492,7 +1491,6 @@ function openGiftMenu(n: Npc, foodOnly = false, given = () => {}, back = () => {
           if (line) {
             given();
             choose(`“${line}”`, [{ label: '고개를 끄덕인다', fn: () => {} }], n);
-            if (isFlowerItem(id) || seasonOf(dayOf()) === '겨울') onCh6MindFlower();
           }
         },
       })),

@@ -32,7 +32,6 @@ import { watching } from './watchMode';
 import { ensureLifeRecords } from '../village/lifeStories';
 import { npcHistoryLines } from '../village/chronicle';
 import { onClassCardOpened } from '../prologue/ch3';
-import { onCh6BondViewed } from '../prologue/ch6';
 import { corners, nine } from './assets';
 import { dialogOpen } from './choice';
 import { endingOpen } from './endings';
@@ -69,7 +68,6 @@ export function openRecord(who: Npc | Foe) {
   setRecordTab('info');
   playSfx('panel_open');
   onClassCardOpened(who);
-  onCh6BondViewed(who);
 }
 
 export function closeRecord() {

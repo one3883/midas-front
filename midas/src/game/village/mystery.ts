@@ -271,16 +271,6 @@ export function stepMysteryProximity() {
     m.nearNoticed = true;
     add('start');
     log(`${pillarH.name}의 문단속이 풀려 있다. 문 앞을 살피거나 경비대장에게 사건을 물어볼 수 있다.`);
-    say('나레이션', `${pillarH.name} 문빗장이 반쯤 풀려 있다. 몇 달 전 현자 어르신이 살해된 뒤로 막아 둔 빈집인데… 문 앞에서 안을 살피거나 경비대장에게 물어보자.`);
-    return;
-  }
-
-  if ((m.stage === 0 || (m.stage === 1 && !m.inspectedScene)) && !m.enteredPrompted && inside) {
-    m.enteredPrompted = true;
-    choose(`${pillarH.name} 안이다. 현자 어르신이 쓰러졌던 자리를 직접 살펴볼까?`, [
-      { label: '방 안을 감식한다', fn: inspectPillarScene },
-      { label: '나중에 살핀다', fn: () => {} },
-    ], pillarH.name);
     return;
   }
 
@@ -295,7 +285,6 @@ export function stepMysteryProximity() {
       if (nearSite) {
         m.agitated = true;
         log(`한밤중 어둠 속에서 ${J(culprit.name, '이', '가')} 수상한 꾸러미를 품고 서성이는 모습을 목격했다! 말을 걸어 추궁하자.`);
-        say('나레이션', `어둠 속에서 ${J(culprit.name, '이', '가')} 급히 무언가를 치우려 서성인다. 다가가 [말 걸기]로 바로 추궁할 수 있다.`);
       }
     }
   }
@@ -350,9 +339,6 @@ export function mysteryEvents(d: number, t: number) {
     rumor('이웃 주 자객 짓이래. 현자 하나 쓰러뜨리면 그 주는 끝이니까.');
     rumor('교단 짓이라는 사람도 있어. 근데 교단이 현자를 죽여서 뭘 얻어?');
     rumor('현자 가문한테 당한 사람이 이 분지에 한둘이야? 범인은 아직 여기 있을지도 몰라.');
-    if (!P.gone && !pMonster() && !P.registered) {
-      say('나레이션', `현자 어르신이 죽은 지 몇 달이 지났다. 흙은 더 늘지 않는다. 누가 그랬는지 아무도 모른다. ${pillarH.name} 문 앞을 살피거나 경비대장에게 물어보자.`);
-    }
   }
   stepMysteryAgitation(d, t);
   // 결말 다음 날 아침: 중앙주가 지운다

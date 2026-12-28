@@ -268,8 +268,6 @@ export function scriptEnding(row: RowDuel): { title: string; note: string } | nu
 }
 /** 주인공이 한 번이라도 제 차례에 기술을 쓰거나 움직였다 */
 export const heroActed = (row: RowDuel) => Object.values(row.hero.used).some((n) => n > 0);
-/** 때리기 말고 다른 것을 해 보았다: 옮기기·말 걸기·스스로나 동료를 돌보는 기술 (prologue/ch6.ts 숲의 왕 요령) */
-export const heroTried = (row: RowDuel) => Object.entries(row.hero.used).some(([id, n]) => n > 0 && row.hero.skills.find((s) => s.id === id)?.side !== 'enemy');
 
 // ───────── 말 걸기 ─────────
 
