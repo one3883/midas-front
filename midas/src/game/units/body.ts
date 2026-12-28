@@ -10,7 +10,7 @@ export function isInjured(n: Npc, now: number): boolean {
   return n.injuredUntil !== undefined && now < n.injuredUntil;
 }
 
-/** 일손을 놓는 기간이 끝나고도 붕대가 남는 날 수. 다친 일이 며칠 동안 지도에서 눈에 띄게 한다 */
+/** 일손을 놓는 기간이 끝나고도 대화와 기분 카드에 붕대가 남는 날 수 */
 export const BANDAGE_EXTRA_DAYS = 3;
 
 /** 붕대를 감는다. 이미 감고 있으면 더 늦은 기한을 남긴다 (몸싸움 부상 village/socialDrama.ts, 의원이 일으킴 village/tradeEconomy.ts raiseDowned) */
@@ -18,7 +18,7 @@ export function markBandage(n: Npc, until: number) {
   n.bandageUntil = Math.max(n.bandageUntil ?? 0, until);
 }
 
-/** 지금 붕대를 감고 있나 (그림·대화·기분 카드·개발자 보기가 읽는다) */
+/** 지금 붕대를 감고 있나 (대화·기분 카드·개발자 보기·측정에서 읽는다) */
 export function hasBandage(n: Npc, now: number): boolean {
   return n.bandageUntil !== undefined && now < n.bandageUntil;
 }

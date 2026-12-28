@@ -401,7 +401,7 @@ export interface Anim {
   idleN: number; // 가만히 프레임 수
   walkN: number; // 걷기 프레임 수
   foot: number; // 프레임 안에서 발끝 y
-  top: number; // 프레임 안에서 머리 꼭대기 y (붕대 자리)
+  top: number; // 프레임 안에서 머리 꼭대기 y (체력바 높이 계산)
   cx: number; // 프레임 안에서 몸 가운데 x
   icon: HTMLCanvasElement; // 12×12 얼굴 (전투 순서 표시줄)
   /** 고개를 돌려 둘러보는 프레임을 뺀 가만히 프레임 (마주보고 이야기할 때 쓴다) */
@@ -950,7 +950,7 @@ function seedBeast(name: BeastName, col: RGB | undefined, k: number): Anim {
   const bb = bbox(c, [w, 0, w, h]) ?? [0, 0, w - 1, h - 1];
   const [icon, ig] = canvas(12, 12);
   ig.drawImage(c, w + Math.round(w / 2) - 9, bb[1], 18, 18, 0, 0, 12, 12);
-  // foot·top·cx는 보통 그림(한 칸 8픽셀) 기준이 아니라 이 그림의 점이다. 붕대·의자는 짐승에게 쓰지 않는다
+  // foot·top·cx는 이 그림의 픽셀 좌표다. 짐승에게는 의자 자세를 쓰지 않는다
   return { idle: c, walk: c, idleN: 1, walkN: 3, foot: bb[3], top: bb[1], cx: w / 2, icon, calm: [0], beast: { ...look, at: [0, 0] } };
 }
 /** 가축 한 마리 (소·양·닭). 새 그림을 쓸 때만 부른다 */

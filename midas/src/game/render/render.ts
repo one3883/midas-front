@@ -7,7 +7,7 @@ import { outOfSight } from '../map/cellars';
 import { familyAtHome, inFamilyHouse } from '../village/plazaFamily';
 import { homeOrderLot } from '../village/homeWorks';
 import { G } from '../core/state';
-import { hasBandage, isDowned } from '../units/body';
+import { isDowned } from '../units/body';
 import { dayOf, daylight, hourOf, isWet, seasonOf } from '../core/time';
 import { hash01 } from '../core/random';
 import { brawlPose } from './brawl';
@@ -292,26 +292,6 @@ const seedOf = (u: { id?: number | string }) => (typeof u.id === 'number' ? u.id
  * 비 오는 날 괭이로 간 흙이 벌써 젖어 있는 이유(rules/farming.ts tillSoilCell)가 눈에 보이게 한다.
  * 자리는 hash01과 시각으로만 정한다 (세계 난수를 쓰지 않는다)
  */
-/**
- * 머리에 감은 붕대 (units/body.ts hasBandage): 이마를 가로지르는 흰 띠와 핏자국 한 점.
- * 일손을 놓는 이틀이 지나고도 며칠 남아서, 다친 일이 지도에서 눈에 띈다. 그리기만 하고 상태는 바꾸지 않는다
- */
-function drawBandage(a: Anim, X: number, Y: number, S: number) {
-  const z = S / 8;
-  const dx = Math.round(X + S / 2 - (a.cx + 0.5) * z);
-  const dy = Math.round(Y + S - (a.foot + 2) * z);
-  const x = Math.round(dx + (a.cx - 2) * z);
-  const y = Math.round(dy + (a.top + 2) * z);
-  const w = Math.round(5 * z);
-  const h = Math.max(1, Math.round(z));
-  ctx.fillStyle = '#3b2a20';
-  ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
-  ctx.fillStyle = '#ece4d2';
-  ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = '#9c2f25';
-  ctx.fillRect(x + w - h * 2, y, h, h);
-}
-
 function drawWeather(now: number) {
   const w = G.weather;
   if (!isWet(w) && w !== '눈') return;
@@ -985,7 +965,6 @@ export function render() {
       // 호수의 상어: 물 밑 몸 그림자와 물 위 등지느러미 (render/manaLake.ts)
       if (manaOn && bubble?.kind === 'foe' && bubble.ref.kind === 'shark') drawLakePic(stage, manaArt('lake'), 'shark', rowOf(...(bubble.ref.facing as [number, number])), strokeFrame(now, 200), X + S / 2, Y + S / 2, S);
       else drawUnit(a, X + shove + pillow + lean * (farm?.dx ?? 0), Y + lean * (farm?.dy ?? 0), S, pose.row, pose.moving && !still, seedOf(u), still, attackPose(u, now, !a.doll), sit, talking, pose.dir, act, !!a.doll && tile[I(u.x, u.y)] === LAKE);
-      if (bubble?.kind === 'npc' && act?.act !== 'lie' && act?.act !== 'sleep' && hasBandage(bubble.ref, G.mins)) drawBandage(a, X + shove, Y, S);
     }
     if (steed) {
       stage.setDepth(ud + 0.00001);
