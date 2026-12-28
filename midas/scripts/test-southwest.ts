@@ -1,6 +1,7 @@
 // 남서 지역(네 계절 땅): 지도 칸과 그림 자료, 돌문·경고판, 나무다리, 동굴, 떠도는 것이 사는 칸 (docs/southwest.md)
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { rockPainter } from './southwest-rocks.mjs';
 import type { PartName } from '../src/game/core/types';
 import { CAVE_RECTS, caveFront, caveRoomAt, pitAt } from '../src/game/map/caves';
 import { initVillage } from '../src/game/initVillage';
@@ -35,6 +36,31 @@ import { gateHeld, southwestHint, southwestThingAt, southwestTurn, touchSouthwes
 
 const rows = readFileSync('scripts/southwest-cells.txt', 'utf8').replace(/\r/g, '').split('\n').filter((r) => r.length);
 const SOUTH_GATE = [137, 190] as const;
+// 유료 시트 없이도 경사 양끝의 높이와 굴 위의 흙 덮개를 확인한다.
+{
+  const tops = [4, 5, 7, 6, 6];
+  const marks = Array.from({ length: 10 }, () => Array(5).fill('.'));
+  const strokes: number[][] = [];
+  const rocks = rockPainter({
+    wall: (x: number, y: number) => y === tops[x] || y === tops[x] + 1,
+    run: (x: number) => ({ t: tops[x], b: tops[x] + 1, top: 1, low: 0 }),
+    grassy: () => false, mk: marks, F: null,
+    put: (_: unknown, ...stroke: number[]) => strokes.push(stroke),
+  });
+  for (let x = 0; x < 4; x++) assert.ok(rocks.slope(x, tops[x]));
+  const caps = strokes.filter(([, sy, , h]) => sy === 160 && h === 16);
+  assert.equal(caps.length, 64);
+  for (let i = 1; i < caps.length; i++) assert.ok(Math.abs(caps[i][5] - caps[i - 1][5]) <= 2);
+  marks[5][1] = 's';
+  assert.equal(rocks.slope(1, 5), false);
+  strokes.length = 0;
+  rocks.cave(2, 7);
+  assert.ok(strokes.some(([, sy, , , dx, dy]) => sy === 160 && dx === 40 && dy === 96));
+  assert.ok(strokes.every(([, , , h, , dy]) => dy + h <= 9 * 16));
+  strokes.length = 0;
+  rocks.cave(2, 8);
+  assert.ok(strokes.every(([, sy]) => sy < 64));
+}
 const flood = (x: number, y: number, ok: (x: number, y: number) => boolean) => {
   const seen = new Set([I(x, y)]);
   for (const i of seen) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {

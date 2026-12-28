@@ -1,5 +1,11 @@
 # 인수인계 · 등잔주 농사와 프롤로그
 
+## 남서 산 동굴 입구와 비탈 이음새 (2026-12-28, 만듦. 커밋함, `main`에는 아직)
+
+- **작업 위치** `C:/midas-front`, `map-moat-walled-life`. 동굴 12곳의 윗돌·밑돌과 두 칸 높이의 사선 절벽을 손봤다. `scripts/southwest-rocks.mjs`와 로컬 `mana-seed/wilds/sw/south.mjs` 연결은 [남서 지역](southwest.md) 참고.
+- **확인** 네 계절마다 바탕 251칸의 픽셀이 달라졌다. 통행 자료와 서 있는 물건은 그대로다. 가을·겨울 그림을 확인했고 실제 게임 화면은 확인 전이다. `npm run check` 통과(테스트에서 `im.decode is not a function` 경고). 그림만 바뀌어 시뮬은 생략했다.
+- **넘겨줄 때** 새 `southwestArt.ts`와 이 PC의 `sw-ground-*.png` 네 장을 함께 쓴다. 아직 배포하지 않았다. main에 합치기 전 이 PC에서 `npm run deploy:assets` 필요.
+
 ## 걷다가 저절로 뜨는 나레이션 창 없애기 (2026-12-28, 만듦)
 
 - **작업 위치** `C:/midas-front`, `map-moat-walled-life`. 아래 두 작업과 한 커밋이고, `deploy:assets`를 먼저 돌린 뒤 `main`에 빨리 감기로 올렸다(Vercel 자동 배포, 사용자 요청, 상대 검토 없이). 배포 전에 하루 시뮬 412·413 재현 일치를 봤다.
