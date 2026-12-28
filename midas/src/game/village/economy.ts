@@ -252,6 +252,8 @@ export const means = (h: Building | null | undefined) => {
  * force = 사흘째 밤에 한 번은 반드시 일어나게 한다 (첫 사건 보장)
  */
 export const DESPERATE_CASH = 6;
+/** 바꿔서 잘라 판 팔 한 짝 값 */
+export const ARM_PRICE = 40;
 export const DESPERATE_TWIST_CHANCE = 0.15;
 export const DESPERATE_AGGRESSION = 0.4;
 
@@ -328,6 +330,15 @@ export function finishTransform(a: Npc) {
     twistNpc(a);
     return;
   }
+  if (tf.bond) { // 계약에서 풀려나려고 팔을 버렸다 (village/wants.ts). 계약은 knightSchool.ts settleSchool이 끝낸다
+    a.body.왼팔.hp = 0;
+    noteLimbLoss(a.body, '왼팔', { how: 'freed', mat });
+    const text = `[임시] ${J(a.name, '이', '가')} 계약에서 풀려나려고 제 왼팔을 버렸다.`;
+    const e = addChronicle({ kind: 'bondCut', text, who: [a.id], houses: [B.indexOf(a.home)] });
+    if (awareOf(a.x, a.y, 'sight') === 'seen') log(text);
+    emitDoorstepRumor({ house: a.home, actorId: a.id, chronicleId: e.id, t: `[임시] ${J(a.name, '이', '가')} 제 팔을 버렸대. 철의 기사한테서 벗어나려고.` });
+    return;
+  }
   // 돌손은 몸에 붙은 채 굳은 팔이다 (강물을 떠내는 도구). 판 팔은 잘라 냈으니 잃는다
   if (tf.isEarth) (a.body.trans ??= {}).왼팔 = true;
   else {
@@ -361,7 +372,7 @@ export function finishTransform(a: Npc) {
       t: `${J(a.name, '이', '가')} 손을 돌로 굳혔어. 강꾼 품삯이 좋거든. 그 손은 다시 안 돌아와.`,
     });
   } else {
-    a.home.money += 40;
+    a.home.money += ARM_PRICE;
     if (witnessed) log(`${J(a.name, '이', '가')} ${J(mat, '으로', '로')} 굳힌 왼팔을 잘라 상인에게 넘겼다는 말이 돈다. 40닢.`);
     emitDoorstepRumor({
       house: a.home,

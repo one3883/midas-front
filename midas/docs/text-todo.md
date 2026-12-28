@@ -20,6 +20,8 @@
 
 ## 남은 문장
 
+- 누군가를 탓하는 기억(2026-12-28, `village/traces.ts`). `units/dialogue.ts MEMORY_TALK.blame`(남 이야기·주인공에게), `units/mood.ts THOUGHT_MOOD.blame` 셋. 식구를 데리고 나가 죽게 한 사람과, 다쳤는데 품삯을 주지 않은 사람 모두에게 맞아야 한다. `data/dialogue/moods.json event.blame`은 임시 표시 없이 한 줄만 있으니 두세 줄로 늘린다.
+
 - 집 안에서 뒤틀린 자가 문을 부수고 나오는 기록 한 줄 (2026-12-28, `units/foes.ts batterDoor`).
 
 - 식구로 만든 유물의 전투 7-2 (2026-12-28). `combat/familyArms.ts FORMS`의 기술 이름 셋(검으로 베기, 방패로 밀치기, 활로 쏘기), `battle-dd/engine.ts`의 `유물이 막음`·`유물이 잠잠하다`, `battle-dd/words.ts`의 `남은 힘 N번`, `rules/relicLore.ts`의 `힘을 다 쓰고 잠들었다`. 짧게 쓰고 버릇의 까닭은 설명하지 않는다.
@@ -374,3 +376,9 @@
   - 품삯 `village/questBoard.ts`: 라그나와 함께 싸운 판에서 주인공이 다 받을 때, 못 받을 때
   - 소개글 `village/lifeStories.ts`의 `모험가`(토벌대에도 쓰인다)
 - 경비대장 올리버 (2026-12-28): `units/npcAI.ts jumpToRescue()`의 `[임시] ○○이 빛에 감싸여 자리를 옮겼다.` 기록·소문·연대기에 함께 쓴다
+- 주민마다 바라는 것 (2026-12-28). 모두 `[임시]`:
+  - `village/wants.ts`: 바라는 것을 털어놓는 말 다섯(`wantLine`), 값을 요구할 때와 답 넷, 이사·살림 합치기·값을 물음·거절의 기록과 소문, 돈을 내놓거나 숨긴 일, 집을 나간 일, 마음에 둔 사람을 잃은 일
+  - `village/knightSchool.ts`: 집 돈으로 식구가 먼저 배우러 갔을 때의 기억 두 줄
+  - `village/economy.ts finishTransform`·`units/limbStory.ts`: 계약에서 풀려나려고 왼팔을 버렸다
+  - `player/actions.ts`: 주인공에게 값을 요구하는 말, 물었을 때·돌려보냈을 때, 모으는 돈에 보탰을 때
+  - 짧은 낱말이라 `[임시]` 없이 넣은 것: `○닢을 건넨다`·`돌려보낸다`·`○닢을 보탠다`·`바라는 게 있는지 묻는다`, 하는 일 `○○에게 값을 받으러 간다`

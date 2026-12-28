@@ -25,6 +25,7 @@ import { traitShiftObserver } from '../src/game/units/traitShift';
 import { dazedToday } from '../src/game/units/coping';
 import { paceObserver } from '../src/game/village/storyteller';
 import { pleaObserver } from '../src/game/village/plea';
+import { wantObserver } from '../src/game/village/wants';
 import { measureChains } from './sim-chains.mjs';
 import { attitudeOf, canSee } from '../src/game/units/awareness';
 import { inspectChronicle, inspectNpc } from '../src/game/dev/inspect';
@@ -91,6 +92,9 @@ const hardship = { byDay: [] as number[], deepByDay: [] as number[], losses: {} 
 const LOSS_KINDS = new Set(['armSold', 'stoneHand', 'twist', 'theft', 'death', 'aid']);
 const pleas: Record<string, number> = {};
 if (mode === 'report') pleaObserver.record = (need, how) => { const k = `${need}·${how}`; pleas[k] = (pleas[k] ?? 0) + 1; };
+/** 바라는 것이 생기고 이루어지고 꺾인 횟수 (village/wants.ts) */
+const wants: Record<string, number> = {};
+if (mode === 'report') wantObserver.record = (kind, how) => { const k = `${kind}·${how}`; wants[k] = (wants[k] ?? 0) + 1; };
 const hardSpell = new Map<string, number>();
 let lossMark = G.nextChronicleId;
 for (let day = 1; day <= days; day++) {
@@ -173,7 +177,7 @@ if (mode === 'report') {
     scars: G.npcs.reduce((k, n) => k + (n.scars?.length ?? 0), 0), revengers: G.npcs.filter(n => n.revengeDay !== undefined).length,
     longestChain: longest.map(e => `${e.day}일 ${e.text}`) } }));
 }
-if (mode === 'report') console.log(JSON.stringify({ seed, hardship: { ...hardship, pleas, spells: [...hardship.spells, ...hardSpell.values()].sort((a, b) => b - a) } }));
+if (mode === 'report') console.log(JSON.stringify({ seed, hardship: { ...hardship, pleas, wants, spells: [...hardship.spells, ...hardSpell.values()].sort((a, b) => b - a) } }));
 if (mode === 'report') console.log(JSON.stringify({ seed, days, initial, population: G.npcs.length, paths: pathSearches,
   minPopulation, peakHungry, peakHungryDay, meanMs: sum / (720 * days), peakDailyP99Ms: peakP99, peakDay, money: houses.map(h => h.money), hungry: houses.filter(h => h.hunger > 0).length, econStats: G.econStats,
   artisans: artisanHomes.map(({ job, home, materials }) => ({

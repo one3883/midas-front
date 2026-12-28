@@ -6,7 +6,7 @@ import { addThought, THOUGHT_VALUES } from '../units/thoughts';
 import { privateParticipant } from './secrets';
 
 type DebtSource = 'brawl' | 'slander' | 'theft' | 'refusal' | 'apology' | 'mediation' |
-  'neighborAid' | 'playerAid' | 'clinicAid' | 'repayment';
+  'neighborAid' | 'playerAid' | 'clinicAid' | 'repayment' | 'lostMate' | 'savedInFight' | 'lesson' | 'carried';
 export const debtMemoryObserver: { record?: (source: DebtSource) => void } = {};
 
 export function rememberDebt(n: Npc, targetId: number, kind: 'remorse' | 'helped', day: number, causeId: number | undefined,

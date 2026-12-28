@@ -27,6 +27,8 @@ import { recordPlayerBond } from './lifeStories';
 import { rumor } from './rumor';
 import { isSpent } from './questCarry';
 import { isPartyMember } from './questParty';
+import { PLAYER_ID } from '../units/thoughts';
+import { thankBearer } from './traces';
 import { doctorTreatDowned, type DownedCare, PLAYER_DOWNED_FEE } from './tradeEconomy';
 
 /** 업혀 가는 사람의 carriedBy: 주인공이 업었다 */
@@ -156,6 +158,7 @@ function thankCarrier(p: Npc) {
   addBond(p, CARRY_BOND);
   recordPlayerBond(p, `쓰러져 누워 있던 날 ${J(P.name, '이', '가')} 의원까지 업어다 주었다.`, undefined, true);
   setCallback(p, 'revived');
+  thankBearer(p, PLAYER_ID);
   for (const kin of family(p.home)) if (kin !== p) addBond(kin, CARRY_KIN_BOND);
   addNpcLog(p, `쓰러져 있던 것을 ${J(P.name, '이', '가')} 의원까지 업어다 주었다`);
   addHouseLog(p.home, `${p.name}: ${J(P.name, '이', '가')} 의원까지 업어다 줌`);
@@ -253,6 +256,7 @@ export function rescuerDeliver(n: Npc, p: Npc) {
   n.path = [];
   n.wait = 10;
   addNpcLog(p, `쓰러져 있던 것을 ${n.name}이(가) 의원까지 업어 왔다`);
+  thankBearer(p, n.id);
   const res = treatInClinic(p);
   if (!witnessed(n, p)) return;
   if (res.result === 'revived') log(`${J(who(n), '이', '가')} 업고 온 ${J(who(p), '을', '를')} ${res.doc ? J(who(res.doc), '이', '가') : '의원이'} 약초로 일으켰다.`);

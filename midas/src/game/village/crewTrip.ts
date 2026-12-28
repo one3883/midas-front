@@ -20,6 +20,7 @@ import { ETERNAL_TERMS, LORD_RESERVE, partyOut, playerCleared, todaysPapers } fr
 import { questHash } from './questHash';
 import { TRIP_START } from './questParty';
 import { fit, routeFrom, walkOf } from './questTrip';
+import { answerable, blameLeader, thankSaver } from './traces';
 
 /** 의뢰 자리에 왔다고 치는 거리 (칸) */
 const THERE = 3;
@@ -51,7 +52,7 @@ export function simulateCrew(seed: number, crew: readonly Fighter[], rawFoes: re
     crew: crew.map((c, i) => {
       const u = all.find((x) => x.id === `hero${i}`)!;
       // 문턱(체력 0)에서 물러난 사람은 산 사람이다. 0은 숨이 끊어진 사람에게만 적는다
-      return { id: c.npc.id, from: c.from, after: b.heroes.includes(u) ? Math.max(1, u.hp) / u.max : 0, ...(u.profile.heirloom && { relic: relicSpent(b, u, leftBehind) }) };
+      return { id: c.npc.id, from: c.from, after: b.heroes.includes(u) ? Math.max(1, u.hp) / u.max : 0, ...(u.savedBy && { savedBy: crew[Number(u.savedBy.slice(4))].npc.id }), ...(u.profile.heirloom && { relic: relicSpent(b, u, leftBehind) }) };
     }),
   };
 }
@@ -107,11 +108,19 @@ export function settleTrip(trip: KnightTrip, causeOf: (n: Npc) => string) {
     if (G.sel && 'post' in G.sel && G.sel.post === trip.id) G.sel = null;
     G.foes = G.foes.filter((f) => f.post !== trip.id);
   }
+  const deaths: [Npc, number][] = [];
   for (const c of trip.fight.crew) {
     const n = G.npcs.find((m) => m.id === c.id);
     if (!n) continue;
     spendFamilyRelic(n, c.relic ?? 0);
-    if (c.after > 0) hurtBody(n.body, c.from - c.after);
-    else npcDie(n, causeOf(n));
+    if (c.after > 0) {
+      hurtBody(n.body, c.from - c.after);
+      if (c.savedBy !== undefined) thankSaver(n, c.savedBy);
+    } else deaths.push([n, npcDie(n, causeOf(n)).id]);
+  }
+  // 다 돌아온 뒤에 본다: 모두 죽었으면 탓할 사람이 없다
+  for (const [n, id] of deaths) {
+    const who = answerable(trip, n.id);
+    if (who !== undefined) blameLeader(n, who, id);
   }
 }

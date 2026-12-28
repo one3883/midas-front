@@ -96,7 +96,7 @@ export interface PartyTrip {
 }
 
 /** 철의 기사와 계약한 사람들이 돌린 판의 결과 (village/knightTrip.ts). after 0 = 숨이 끊어졌다 */
-export interface KnightFight { seed: number; won: boolean; rounds: number; crew: { id: number; from: number; after: number; /** 쥔 유물이 쓴 힘 */ relic?: number }[] }
+export interface KnightFight { seed: number; won: boolean; rounds: number; crew: { id: number; from: number; after: number; /** 쥔 유물이 쓴 힘 */ relic?: number; /** 죽음의 문턱에서 치료해 준 일행 id */ savedBy?: number }[] }
 /** 철의 기사와 계약한 사람들의 오늘 의뢰. crew의 첫째가 철의 기사이고 spots는 그 순서로 서는 칸이다. arrive·back = 닿는 때와 돌아서는 때 (그날 몇 분째) */
 export interface KnightTrip {
   day: number; id: string; pay: number; crew: number[]; spots: Pos[]; arrive: number; back: number;
@@ -224,7 +224,7 @@ export type Body = Record<PartName, Part> & { trans?: Partial<Record<PartName, b
 export interface LimbLoss {
   day: number;
   hour: number;
-  how: 'fight' | 'bleed' | 'hungrySale' | 'sale' | 'given' | 'punished' | 'hunt';
+  how: 'fight' | 'bleed' | 'hungrySale' | 'sale' | 'given' | 'punished' | 'hunt' | 'freed';
   where?: string;
   foe?: string; // 싸운 상대, 부탁하거나 벌준 사람
   kind?: Foe['kind']; // 상대가 사람이면 비어 있다
@@ -379,6 +379,19 @@ export interface Plan {
  *  n = 들은 수업 수, since = 시작한 날, lastDay = 마지막으로 들은 날, done = 다 배웠다(계약만 남는다) */
 export interface Schooling { kind: 'war' | 'paid' | 'bond'; n: number; since: number; lastDay?: number; done?: true }
 
+/** 오래 품는 바라는 것 (village/wants.ts). who = 상대(주인공이면 PLAYER_ID), asked = 청하거나 요구했다 물러난 횟수,
+ *  hid = 식구가 굶는데 모은 돈을 숨겼다, aided = 주인공이 보탰다 */
+export interface Want {
+  kind: 'lesson' | 'house' | 'together' | 'free' | 'due';
+  since: number;
+  who?: number;
+  causeId?: number;
+  asked?: number;
+  askedDay?: number;
+  hid?: true;
+  aided?: true;
+}
+
 export interface JudgeResult {
   mat: string;
   c: RGB;
@@ -471,7 +484,7 @@ export interface NpcSpeech {
   inPassing?: true; // 밭일을 이어가며 주고받는 일상 만남의 발언
 }
 
-export type ThoughtKind = 'brawl' | 'injury' | 'kinBrawl' | 'apology' | 'reconcile' | 'revengeDone' | 'fear' | 'oldGrudge' | 'remorse' | 'apologyRejected' | 'helped' | 'robbed' | 'refused'
+export type ThoughtKind = 'brawl' | 'injury' | 'kinBrawl' | 'apology' | 'reconcile' | 'revengeDone' | 'fear' | 'oldGrudge' | 'remorse' | 'apologyRejected' | 'helped' | 'robbed' | 'refused' | 'blame'
   // 상대 없는 기억 (감정 넓히기 1차, units/thoughts.ts NO_TARGET): 굶주림·식구나 가까운 사람의 죽음·냉골 밤·잔치에서 상을 탐
   | 'hunger' | 'grief' | 'cold' | 'festive' | 'shaken';
 
@@ -577,7 +590,7 @@ export interface Npc {
   carriedBy?: number; // 업혀 가는 중: 업은 주민 id (-1이면 주인공). 의원까지 데려간다 (village/downedHelp.ts)
   rescueId?: number; // 쓰러진 이 사람을 업어 의원까지 데려가는 중 (village/downedHelp.ts, units/npcAI.ts rescueDuty). 토벌대는 한 방을 쏜 폭발을 이것으로 든다 (village/questCarry.ts)
   quirkKnown?: boolean; // 주인공이 겉과 속이 다른 걸 알게 됐다 (인물 기록에 보인다)
-  transforming?: { until: number; fail: boolean; isEarth: boolean; wholeBody?: { pressers: number[]; teacherId?: number } } | null;
+  transforming?: { until: number; fail: boolean; isEarth: boolean; wholeBody?: { pressers: number[]; teacherId?: number }; bond?: true } | null; // bond = 노예계약에서 풀려나려고 제 팔을 버린다 (village/wants.ts)
   res?: JudgeResult;
   fetch?: boolean;
   arrest?: boolean;
@@ -600,6 +613,8 @@ export interface Npc {
   companionOff?: number; // 6장 동료에게 '오늘은 집에 가 있어'라고 한 날
   lookJob?: string; // 그림(초상화·걷는 모습)만 이 직업으로 그린다. 반 친구는 직업이 바뀌어도 '학생' (village/comingOfAge.ts)
   adultPath?: number; // 스무 살 갈 길을 정한 해 (village/comingOfAge.ts). 있으면 다시 정하지 않는다
+  dueDay?: number; // 값을 받는 일이 마지막으로 결판난 날. 그 전의 탓으로는 다시 나서지 않는다 (village/wants.ts)
+  want?: Want; // 오래 품는 바라는 것 하나 (village/wants.ts)
   school?: Schooling; // 철의 기사에게 2단계를 배우거나 노예계약에 매여 있다 (village/knightSchool.ts)
   backDay?: number; // 연방에서 2단계를 배우고 마을로 돌아올 날 (village/comingOfAge.ts)
   mateDay?: number; // 본편: 주인공과 함께 다니기로 한 날 (village/classmateCompanion.ts). 그날 저녁 8시까지 뒤를 따른다
@@ -613,7 +628,7 @@ export interface Npc {
   inspectCorpse?: number; // 일반 주민 신고를 받고 확인하러 가는 시체 번호 (경비병·경비대장)
   buildSiteId?: number; // 옛 저장에만 있다: 새집을 기다리던 이주민 (village/construction.ts rehomeFromGone)
   nomad?: { arrivedAt: number; leaveAt: number }; // 돈 없이 정착하려다 밖을 배회 중인 이주민
-  purse?: number; // 마을 밖에서 온 이주민과 떠돌이 학자가 몸에 지닌 닢 (집이 없어 집 돈 대신 쓴다. 정거장 숙소 방값, village/lodging.ts)
+  purse?: number; // 몸에 지닌 닢. 마을 사람은 바라는 것을 이루려고 따로 모은 돈 (village/wants.ts), 이주민과 떠돌이 학자는 가진 돈 전부 (집이 없어 집 돈 대신 쓴다. 정거장 숙소 방값, village/lodging.ts)
   lodger?: boolean; // 정거장 숙소에 방을 잡아 묵는 중 (밤에 거기서 잔다)
   lodgeGroup?: number; // 함께 온 이주민 식구 번호 (방값은 식구가 함께 낸다)
   seenCorpses?: number[]; // 이미 목격 반응한 시체 번호 (units/npcAI.ts)
@@ -1138,7 +1153,7 @@ export interface LifeMoment {
 /** 따지러 가는 일: 왜곡 소문의 출처(rumor)나 연인 곁의 경쟁자(jealous) */
 export interface Confront {
   targetId: number;
-  why: 'rumor' | 'jealous' | 'revenge' | 'apologize' | 'repay';
+  why: 'rumor' | 'jealous' | 'revenge' | 'apologize' | 'repay' | 'due'; // due = 죽은 사람의 값을 받으러 간다 (village/wants.ts)
   rumorId?: number;
   causeId?: number | null; // 기억에서 찾은 원인. null이면 기록이 없는 기억이다
   /** 소문을 거슬러 올라간 횟수 (엉뚱한 사람을 찾아가면 한 칸 더 거슬러 간다) */

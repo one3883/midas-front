@@ -52,7 +52,8 @@ export function gatherCrew(d: number): Npc[] {
   const lead = pool.filter((n) => daring(n)).sort((a, b) => (b.tr.야망 - b.tr.자기보호) - (a.tr.야망 - a.tr.자기보호) || a.id - b.id)[0];
   if (!lead) return [];
   const tie = (n: Npc) => getNpcRelScore(n, lead.id);
-  const others = pool.filter((n) => n !== lead && daring(n, tie(n))).sort((a, b) => tie(b) - tie(a) || a.id - b.id);
+  // 받아 낼 값이 있는 상대 밑으로는 들어가지 않는다 (village/wants.ts)
+  const others = pool.filter((n) => n !== lead && !(n.want?.kind === 'due' && n.want.who === lead.id) && daring(n, tie(n))).sort((a, b) => tie(b) - tie(a) || a.id - b.id);
   return others.length ? [lead, ...others.slice(0, CREW_MAX - 1)] : []; // 혼자서는 파티가 아니다
 }
 

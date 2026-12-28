@@ -2,7 +2,7 @@
 // 기억(Npc.thoughts)은 길어야 열나흘이면 사라지지만, 연대기와 영구 기록(village/chronicleStore.ts)에는 남는다.
 // 누군가에게 새로 서운한 일을 겪으면(새 원한 기억), 그 사람이 예전에 저지른 일이 기록에 남아 있는지 다시 읽고,
 // 있으면 묵은 앙금(oldGrudge)이 함께 되살아난다. 작은 일도 옛일과 겹치면 무거워진다.
-// 사건 종류를 다음 행동에 잇지 않는다: 새 원한 기억이 생기는 모든 길(몸싸움·식구 싸움·다침·털림·거절·사과 물리침)이 출처이고,
+// 사건 종류를 다음 행동에 잇지 않는다: 새 원한 기억이 생기는 모든 길(몸싸움·식구 싸움·다침·털림·거절·사과 물리침·탓)이 출처이고,
 // 되살아난 앙금은 원한 합(앙갚음·비켜 감·장사 거절·말 걸기 첫마디·기분 카드)이 읽는다(AGENTS.md 체크리스트 11).
 // 난수를 쓰지 않는다.
 
@@ -16,7 +16,7 @@ export const OLD_DAYS = 14;
 /** 되살아난 앙금의 세기는 처음 원한(oldGrudge)의 절반: 혼자로는 앙갚음 문턱(-22)에 못 미치고, 새 일에 얹힌다 */
 export const REOPEN_SCALE = 0.5;
 /** 새로 생기면 옛일을 다시 떠올리게 하는 원한 기억 */
-const SLIGHTS = new Set<ThoughtKind>(['brawl', 'kinBrawl', 'injury', 'robbed', 'refused', 'apologyRejected']);
+const SLIGHTS = new Set<ThoughtKind>(['brawl', 'kinBrawl', 'injury', 'robbed', 'refused', 'apologyRejected', 'blame']);
 
 /** 측정용 (scripts/village-sim.ts) */
 export const oldWoundObserver: { record?: (victimId: number, doerId: number, recordId: number) => void } = {};

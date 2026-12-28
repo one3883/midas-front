@@ -29,6 +29,8 @@ export interface Unit {
   max: number;
   stress: number;
   door: boolean;
+  /** 마지막으로 문턱에서 나를 치료해 일으킨 우리 편. 끝난 뒤 세계의 기억이 읽는다 */
+  savedBy?: string;
   dots: { kind: DotKind; n: number; turns: number }[];
   buffs: Buff[];
   stunned: boolean;
@@ -512,13 +514,14 @@ function hurt(b: Battle, u: Unit, n: number, crit = false, by?: Unit): boolean {
   return true;
 }
 /** 회복한 만큼 돌려준다. 문턱에서 돌아와도 나선 길이 끝날 때까지 후유증이 남는다 */
-function mend(u: Unit, amount: number): number {
+function mend(u: Unit, amount: number, by?: Unit): number {
   if (u.at.noHeal) return 0;
   const n = Math.round(amount * Math.max(0, 1 + stat(u, 'healTaken') / 100));
   const got = Math.min(n, u.max - u.hp);
   u.hp += got;
   if (u.door && got > 0) {
     u.door = false;
+    if (by && by !== u && by.hero && u.hero) u.savedBy = by.id;
     if (!u.buffs.some((x) => x.from === 'wound')) u.buffs.push({ buff: u.heart ? HEART : WOUND, turns: LONG, from: 'wound' });
     u.heart = false;
   }
@@ -688,7 +691,7 @@ function apply(b: Battle, u: Unit, t: Unit, f: Fx, h: Hit, crit = false, foe = u
     case 'unmark': t.mark = 0; break;
     case 'unstun': t.stunned = t.asleep = false; break;
     case 'buff': addBuff(b, t, f.buff ?? {}, turns, f.only); break;
-    case 'heal': { const got = mend(t, n * (1 + stat(u, 'healDone') / 100)); share(b, t); if (got) emit(b, { t: 'heal', id: t.id, n: got }); break; }
+    case 'heal': { const got = mend(t, n * (1 + stat(u, 'healDone') / 100), u); share(b, t); if (got) emit(b, { t: 'heal', id: t.id, n: got }); break; }
     case 'calm': addStress(b, [{ u: t, n: -n * (1 + stat(u, 'calmDone') / 100) }]); break;
     case 'stress': addStress(b, [{ u: t, n: n * (foe ? 1 : 1 + stat(u, 'armStress') / 100) }]); break;
     case 'cure':
@@ -854,7 +857,7 @@ function help(b: Battle, u: Unit, t: Unit, s: Skill): Hit {
   if (s.heal) {
     const crit = pct(b, critChance(u, t, s));
     h.crit = crit;
-    h.heal = mend(t, between(b, ...s.heal) * (crit ? 2 : 1) * (1 + stat(u, 'healDone') / 100));
+    h.heal = mend(t, between(b, ...s.heal) * (crit ? 2 : 1) * (1 + stat(u, 'healDone') / 100), u);
     share(b, t);
     if (crit) {
       addStress(b, [{ u: t, n: -4 }]);

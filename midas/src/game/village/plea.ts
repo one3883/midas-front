@@ -31,7 +31,7 @@ export interface PleaTarget { house: Building; person?: Npc }
 export const pleaObserver: { record?: (need: PleaNeed, how: 'given' | 'refused' | 'cannot' | 'player') => void } = {};
 
 /** 이 점수 이상이면 청을 들어준다 */
-const GIVE_SCORE = 12;
+export const GIVE_SCORE = 12;
 /** 돈 한 몫 */
 const FOOD_MONEY = 4;
 /** 주인공을 떠올리는 인연 (먼저 말을 거는 사이) */

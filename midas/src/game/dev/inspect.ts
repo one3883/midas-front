@@ -64,6 +64,7 @@ export function inspectNpc(n: Npc, day = dayOf()): string[] {
   ].filter(Boolean);
   out.push(flags.join(' · '));
   if (n.home) out.push(`집: 금고 ${n.home.money}닢 · 굶은 날 ${n.home.hunger}${n.home.noStone ? ' · 보온석 없음' : ''}`);
+  if (n.want) out.push(`바라는 것: ${n.want.kind}${n.want.who !== undefined ? ` → ${nameOf(n.want.who)}` : ''} · ${n.want.since}일부터 · 모은 돈 ${n.purse ?? 0}닢`);
   const thoughts = (n.thoughts ?? []).slice().sort((a, b) => Math.abs(thoughtStrength(b, day)) - Math.abs(thoughtStrength(a, day)));
   out.push(`기억 ${thoughts.length}개`);
   for (const t of thoughts) out.push(thoughtLine(t, day));

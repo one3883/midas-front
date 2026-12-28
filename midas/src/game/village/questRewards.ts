@@ -12,6 +12,7 @@ export function payShare(id: number, homeIdx: number, coins: number) {
   else {
     home.money += coins;
     home.dailyEarned = (home.dailyEarned ?? 0) + coins;
+    if (n) n.dailyPay = (n.dailyPay ?? 0) + coins;
   }
 }
 

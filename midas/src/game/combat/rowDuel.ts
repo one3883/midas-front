@@ -36,6 +36,8 @@ import type { Unit } from '../units/awareness';
 import { isFoeUnit } from '../units/awareness';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { npcDie, who } from '../units/people';
+import { PLAYER_ID } from '../units/thoughts';
+import { thankSaver } from '../village/traces';
 import { gearEndLine, allyFighterKey, applyForestKing, applyOther, duelFoeId, npcCastId, ownCast, personFate, tallyFoes, type DuelScript, type FoeEnd } from './duel';
 import { duelBackdrop } from './duelBackdrop';
 import { HEIRLOOM } from '../battle-dd/heirloom';
@@ -465,6 +467,9 @@ export function applyRow(row: RowDuel) {
       m.ref.key = null;
       m.ref.path = [];
       alive.push(m.ref);
+      const saver = m.unit.savedBy === row.hero.id ? PLAYER_ID : row.mates.find((x) => x.unit.id === m.unit.savedBy)?.ref;
+      if (typeof saver === 'number') thankSaver(m.ref, saver);
+      else if (saver && !isFoeUnit(saver)) thankSaver(m.ref, saver.id);
     }
   }
 

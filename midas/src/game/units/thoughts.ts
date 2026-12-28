@@ -12,7 +12,7 @@ export const NO_TARGET = -2;
 
 export const DEFAULT_FEEL: Record<ThoughtKind, Feel> = {
   brawl: 'anger', injury: 'anger', kinBrawl: 'anger', apology: 'relief', reconcile: 'relief', revengeDone: 'relief',
-  fear: 'fear', oldGrudge: 'anger', remorse: 'sorry', apologyRejected: 'hurt', helped: 'thanks', robbed: 'anger', refused: 'hurt',
+  fear: 'fear', oldGrudge: 'anger', remorse: 'sorry', apologyRejected: 'hurt', helped: 'thanks', robbed: 'anger', refused: 'hurt', blame: 'anger',
   hunger: 'sorrow', grief: 'sorrow', cold: 'sorrow', festive: 'joy', shaken: 'fear',
 };
 /** 성향에 따라 분노와 두려움으로 갈리는 종류 */
@@ -142,6 +142,7 @@ export const THOUGHT_VALUES: Record<ThoughtKind, readonly [strength: number, day
   helped: [44, 14],
   robbed: [-34, 10],
   refused: [-14, 6],
+  blame: [-34, 10], // 누구 탓에 사람을 잃거나 손해를 봤다. 묵은 원한과 같은 값 (village/traces.ts)
   // 상대 없는 기억: 원한 합(thoughtsAbout)에는 들지 않는다. 기분 카드·말 걸기가 읽는다
   hunger: [-20, 5],
   grief: [-60, 20],

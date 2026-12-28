@@ -29,6 +29,7 @@ import { festivalEvents } from './festival';
 import { expeditionEvents } from './expedition';
 import { questTripEvents } from './questTrip';
 import { knightTripEvents } from './knightTrip';
+import { wantEvents } from './wants';
 import { ventureEvents } from './venture';
 import { maybeStartSmuggleSecret, stepSecretsNight } from './secrets';
 import { maybeMorningRoadVisitor } from './roadside';
@@ -114,6 +115,7 @@ export function timedEvents(d: number, t: number) {
     }
   }
   judgmentEvening(d, t);
+  wantEvents(d, t); // 주민마다 바라는 것 하나 (10시 앙갚음보다 먼저, 21시 결산 뒤 21시 반)
   stepSocialDrama(t);
   stepNpcSocial(t);
   if (t === 9 * 60 || t === 17 * 60) stepSettleDebts();

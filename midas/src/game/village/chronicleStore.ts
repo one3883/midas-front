@@ -13,7 +13,7 @@ export const ARCHIVE_LIMIT = 600;
 /** 한도가 차도 끝까지 남기는 종류 */
 const PERMANENT = new Set(['death', 'scar', 'twist', 'feud', 'relic', 'mystery']);
 /** 밀려날 때 보관하는 종류: 영구 종류 + 오래 묵은 원한의 근거가 되는 일 (village/oldWounds.ts가 다시 읽는다) */
-const KEEP = new Set([...PERMANENT, 'revenge', 'brawl', 'theft', 'breakup', 'armSold', 'stoneHand']);
+const KEEP = new Set([...PERMANENT, 'revenge', 'brawl', 'theft', 'breakup', 'armSold', 'stoneHand', 'bondSigned']);
 
 /** 창 밖으로 밀려나는 줄을 남길지: 큰일·잘못을 남긴 일·주인공이 얽힌 일·창 안 줄의 원인 */
 function worthKeeping(e: ChronicleEntry): boolean {

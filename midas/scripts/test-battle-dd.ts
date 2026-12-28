@@ -508,6 +508,13 @@ function slay(foes: string[], base: string, prep: (b: Battle) => void = () => {}
   assert.equal(b.foes[0].max, 100);
   assert.ok(slay(flesh, 'formless_melee').list.some((e) => e.t === 'end' && e.outcome === 'win'));
 }
+// 문턱에 선 동료를 치료해 일으킨 사람만 적어 둔다 (끝난 뒤 village/traces.ts가 읽는다)
+for (const door of [true, false]) {
+  const v = fight(1, FOUR, ['rabid_dog_A'], 'hero3'), u = v.heroes[0];
+  Object.assign(u, { hp: door ? 0 : 5, door });
+  use(v, 'mend', 'hero0');
+  assert.equal(u.savedBy, door ? 'hero3' : undefined);
+}
 // 불빛 밖의 것은 불빛을 끄고 늘 덮친다. 시체 버섯이 있으면 낫지 않는다. 시체가 없는 적은 그냥 사라진다
 {
   const b = newBattle(1, party(...FOUR), ['shambler_A'], { light: 100 });

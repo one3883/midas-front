@@ -86,7 +86,9 @@ import { step, stepWorld } from '../world';
 import { isDowned } from '../units/body';
 import { type Delivery, carriedDowned, doctorOnDuty, dropCarriedDowned, inClinic, pickUpDowned, syncCarriedDowned, treatInClinic, waitingInClinic } from '../village/downedHelp';
 import { PLAYER_DOWNED_FEE } from '../village/tradeEconomy';
-import { DOWNED_DAYS, INJURY_FEE, canSponsorInjury, canSponsorWarmth, sponsorWarmth, treatInjury } from '../village/economy';
+import { canChipIn, chipIn, dueScene, dueTurnedDown, settleDue, wantLine } from '../village/wants';
+import { thankGiver } from '../village/traces';
+import { ARM_PRICE, DOWNED_DAYS, INJURY_FEE, canSponsorInjury, canSponsorWarmth, sponsorWarmth, treatInjury } from '../village/economy';
 import { BAG_FIRST, BAG_FULL_MSG, countItem, hasRoom, ITEM_NAMES } from './inventory';
 import { COAL_PRICE, artisanShortages, buySmithCoal, hasAny, hearArtisanShortages, sellGathered, sellableOne, shortageSaleTag, withShortageLine } from './gathering';
 import { CARPENTER_BUYS, HERB_PRICES, SMITH_BUYS, TAILOR_BUYS, newlyMined } from '../rules/gathering';
@@ -1204,6 +1206,47 @@ function openPlea(n: Npc) {
 }
 pleaScene.open = openPlea;
 
+/** 죽은 사람의 값을 받으러 온 이웃에게 답한다 (village/wants.ts). 마을 사람끼리와 같은 값·같은 기억이다 */
+dueScene.open = (n: Npc) => {
+  const d = dayOf(), causeId = n.want?.causeId;
+  n.met = true;
+  choose(`“[임시] ${P.name}, 그 값은 물어야지.”`, [
+    { label: `${ARM_PRICE}닢을 건넨다`, disabled: G.money < ARM_PRICE, fn: () => {
+      if (G.money < ARM_PRICE) return;
+      G.money -= ARM_PRICE;
+      n.home.money += ARM_PRICE;
+      const text = `[임시] ${P.name} 쪽에서 ${n.name}에게 ${ARM_PRICE}닢을 물었다.`;
+      const e = addChronicle({ kind: 'duePaid', text, who: [n.id], houses: [B.indexOf(n.home)], causeId, witnessed: true });
+      settleDue(n, PLAYER_ID, d, e.id);
+      log(text);
+    } },
+    { label: '돌려보낸다', fn: () => {
+      dueTurnedDown(n, d);
+      addBond(n, -4);
+      log(`[임시] ${J(n.name, '이', '가')} 값을 물으라고 했지만 돌려보냈다.`);
+    } },
+  ], n);
+};
+
+/** 친한 사람이 바라는 것을 털어놓는다. 모으는 돈이면 한 번 보탤 수 있다 */
+function openWant(n: Npc) {
+  choose(`“${wantLine(n)}”`, [
+    ...(canChipIn(n) ? [{ label: `${WANT_GIFT}닢을 보탠다`, disabled: G.money < WANT_GIFT, fn: () => {
+      if (G.money < WANT_GIFT || !canChipIn(n)) return;
+      G.money -= WANT_GIFT;
+      chipIn(n, WANT_GIFT);
+      addBond(n, 15);
+      const text = `[임시] ${P.name} 쪽에서 ${n.name}의 모으는 돈에 ${WANT_GIFT}닢을 보탰다.`;
+      recordPlayerBond(n, text, undefined, true);
+      thankGiver(n, PLAYER_ID);
+      log(text);
+    } }] : []),
+    { label: '고개를 끄덕인다', fn: () => {} },
+  ], n);
+}
+/** 굶는 집에 쥐여 주는 돈과 같은 몫 (householdHelpOptions) */
+const WANT_GIFT = 20;
+
 /** 가게나 직업 대화가 먼저 열리는 식구에게도 집안 도움을 건넬 수 있다. */
 function openHouseholdHelp(n: Npc, continueTalk: () => void): boolean {
   const h = n.home;
@@ -1360,6 +1403,7 @@ function openNormalTalk(n: Npc, reportOpts: ChoiceOption[]) {
     ...innRumorOpts,
     ...secretOpts,
     ...(canAskNews(n) && !pMonster() ? [{ label: '요즘 별일 없는지 묻는다', fn: () => choose(`“${askNews(n)}”`, [{ label: '고개를 끄덕인다', fn: () => {} }], n) }] : []),
+    ...((n.bond ?? 0) >= 20 && !pMonster() && wantLine(n) ? [{ label: '바라는 게 있는지 묻는다', fn: () => openWant(n) }] : []),
     ...(canComfortToday(n) && !pMonster() ? [{ label: '위로한다', fn: () => openComfortMenu(n) }] : []),
     ...(() => {
       const ls = pMonster() ? { next: 0, ok: false } : layerState(n);

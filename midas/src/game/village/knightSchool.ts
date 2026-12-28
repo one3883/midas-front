@@ -24,9 +24,10 @@ import { awareOf } from './awareness';
 import { addChronicle } from './chronicle';
 import { fieldTripOf } from './fieldTrips';
 import { WAR } from './judgment';
-import { addLifeEvent } from './lifeStories';
+import { addLifeEvent, recordMutualAction } from './lifeStories';
 import { TRIP_START, isPartyMember } from './questParty';
 import { emitWitnessedRumor } from './rumor';
+import { thankTeacher } from './traces';
 
 export const SCHOOL_FEE = 500, LESSONS = 120;
 const LESSON_FROM = 8, LESSON_TO = 14;
@@ -56,6 +57,11 @@ function fit(n: Npc): boolean {
 /** 돈을 내거나 계약하려면 마을에 집이 있고 그 집이 굶지 않아야 한다. 마을 회관 돈은 금고라 쓰지 못한다 */
 const settled = (n: Npc) => n.home !== VISIT && n.home !== lordH && !n.lodger && n.home.hunger === 0;
 
+/** 돈을 내면 배울 수 있지만 다른 길은 없는 사람. 바라는 것이 여기서 나온다 (village/wants.ts) */
+export const canStudyForPay = (n: Npc) => !!teacherOf() && ready(n) && !isWarMat(n.mat) && n.home !== VISIT && n.home !== lordH && !n.lodger;
+/** 낼 수 있는 돈: 제가 모은 돈과 집 돈 */
+const means = (n: Npc) => (n.purse ?? 0) + n.home.money;
+
 /** 스스로 계산이 선 사람. 표에 적힌 재질 그대로일 때만 본다 */
 const reckons = (n: Npc) => {
   const spec = residentMat(n.name);
@@ -68,7 +74,7 @@ export function hasSchoolRoute(n: Npc): boolean {
   if (!teacherOf()) return false;
   if (n.school) return true;
   if (!fit(n)) return false;
-  return isWarMat(n.mat) || n.home.money >= SCHOOL_FEE || (reckons(n) && !lostParts(n.body).length);
+  return isWarMat(n.mat) || means(n) >= SCHOOL_FEE || (reckons(n) && !lostParts(n.body).length);
 }
 
 /** 배우기 시작한다. 주인공이 못 본 일은 소문으로만 남는다 */
@@ -76,8 +82,10 @@ export function joinSchool(n: Npc, kind: Schooling['kind']) {
   const teacher = teacherOf();
   if (!teacher) return;
   if (kind === 'paid') {
-    n.home.money -= SCHOOL_FEE;
-    n.home.dailySpent = (n.home.dailySpent ?? 0) + SCHOOL_FEE;
+    const own = Math.min(SCHOOL_FEE, n.purse ?? 0); // 제가 모은 돈부터 낸다
+    if (own) n.purse! -= own;
+    n.home.money -= SCHOOL_FEE - own;
+    n.home.dailySpent = (n.home.dailySpent ?? 0) + SCHOOL_FEE - own;
     earn(teacher, SCHOOL_FEE);
   }
   n.school = { kind, n: 0, since: dayOf() };
@@ -107,7 +115,8 @@ function note(n: Npc, kind: string, text: string, said: string, other?: Npc) {
 
 /** 다 배웠다. 기사 재질은 기사가 되고, 나머지는 하던 일 그대로다. 계약은 끝나지 않는다 */
 function graduate(n: Npc) {
-  const { kind } = n.school!;
+  const { kind } = n.school!, teacher = teacherOf();
+  if (kind !== 'paid' && teacher) thankTeacher(n, teacher.id);
   n.mat = `${n.mat} (2단계)`;
   if (kind === 'war') {
     n.job = '기사';
@@ -147,9 +156,19 @@ function signUp() {
   for (const h of houses) {
     const folk = family(h).filter((n) => ready(n) && settled(n) && !isWarMat(n.mat));
     if (!folk.length) continue;
-    if (h.money >= SCHOOL_FEE) {
+    const payers = folk.filter((n) => means(n) >= SCHOOL_FEE);
+    if (payers.length) {
       if (family(h).some((n) => n.school?.kind === 'paid')) continue; // 한 집에서 한 번에 한 사람
-      joinSchool(folk.sort((a, b) => b.tr.야망 - a.tr.야망 || a.id - b.id)[0], 'paid');
+      const keen = (n: Npc) => (n.want?.kind === 'lesson' ? 1 : 0); // 오래 바라 온 사람이 먼저다
+      const chosen = payers.sort((a, b) => keen(b) - keen(a) || (b.purse ?? 0) - (a.purse ?? 0) || b.tr.야망 - a.tr.야망 || a.id - b.id)[0];
+      const fromHouse = SCHOOL_FEE > (chosen.purse ?? 0);
+      joinSchool(chosen, 'paid');
+      // 집 돈이 들어갔으면 같은 것을 바라던 식구는 제 차례를 빼앗긴 셈이다
+      if (fromHouse) for (const n of folk) if (n !== chosen && keen(n)) recordMutualAction(chosen, n, {
+        aText: `[임시] 집 돈으로 ${n.name}보다 먼저 2단계를 배우러 갔다.`,
+        bText: `[임시] 집 돈은 ${chosen.name}의 수업료로 나갔다.`,
+        tag: 'want', deltaA: -2, deltaB: -5,
+      });
     } else for (const n of folk) if (reckons(n) && !lostParts(n.body).length) joinSchool(n, 'bond');
   }
 }

@@ -21,6 +21,7 @@ import { houseName } from '../village/economy';
 import { dailyMealsOf, ensureHouseFields, pantryMealsOf } from '../village/farmEconomy';
 import { getNpcRelScore, recordMutualAction } from '../village/lifeStories';
 import { pleaTarget, resolvePlea } from '../village/plea';
+import { drawnTo, saving } from '../village/wants';
 import { copingOf, traumaBand } from './coping';
 import { family } from './people';
 import { TRAIT_LABEL } from './relations';
@@ -65,6 +66,8 @@ function sum(base: number, parts: [number, string][]): [number, string] {
 
 /** 이웃집 하나: 친구/연인이 사는 집을 우선 떠올리고, 없으면 날짜 기반 이웃집 */
 function neighborOf(n: Npc, day: number): { house: Building; friend?: Npc } | null {
+  const dear = drawnTo(n); // 함께 살고 싶은 사람이 있으면 그 집부터 떠올린다
+  if (dear && dear.home !== n.home && !dear.home.visitor) return { house: dear.home, friend: dear };
   const rels = n.life?.rels;
   if (rels) {
     const friends = G.npcs
@@ -172,9 +175,10 @@ export function choosePastime(n: Npc, h: number, day: number, slot: string, free
   // ── 쉬는 시간에도 일한다 (야망, 집이 가난하면 더) ──
   if (work) {
     const poor: [number, string] = [home.money < 12 ? 15 : 0, '집이 가난하다'];
+    const save: [number, string] = [saving(n) ? 15 : 0, '모아야 할 돈이 있다'];
     const bury: [number, string] = [coping === '일에 몰두' ? griefPull : 0, '일로 잊으려 한다'];
     const remorse: [number, string] = [n.remorseDay === day ? 40 : 0, '어제 여관에서 쓴 돈을 일로 갚는다']; // village/quirks.ts
-    add({ ...work, label: `${dayOff ? '쉬는 날인데도' : '쉬는 시간에도'} ${work.label}` }, work.zone === 'tdesk' || work.zone === 'home', sum(-15, [tr(n, '야망', 0.45), poor, bury, remorse]));
+    add({ ...work, label: `${dayOff ? '쉬는 날인데도' : '쉬는 시간에도'} ${work.label}` }, work.zone === 'tdesk' || work.zone === 'home', sum(-15, [tr(n, '야망', 0.45), poor, save, bury, remorse]));
   }
 
   // ── 집에 틀어박힌다 (틀어박혀 버티는 사람, 트라우마 50 이상. 75 이상이면 schedule.ts가 하루 종일 붙잡는다) ──

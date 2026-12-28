@@ -40,6 +40,10 @@ import { canContinueRepayment, deliverRepayment, planRepayment, stepPlayerRepaym
 import { rememberAcceptedGesture, rememberDebt, rememberTracedSlander, remorseStrength } from './debtMemory';
 import { chronicleById } from './chronicleStore';
 import { reopenOldWound } from './oldWounds';
+import { rootOf } from './traces';
+import { askPlayerDue, resolveDue } from './wants';
+import { dialogOpen } from '../ui/choice';
+import { sleepRunning } from '../player/sleepRun';
 
 function addDramaTrauma(n: Npc, amount: number, d: number) {
   if (n.dramaTraumaDay !== d) {
@@ -697,9 +701,9 @@ export function stepConfront(n: Npc, stepTo: (npc: Npc, cell: number) => void): 
   if (!c) return false;
   const target = npcById(c.targetId);
   const repay = c.why === 'repay';
-  const toPlayer = c.targetId === PLAYER_ID && (repay || c.why === 'revenge');
+  const toPlayer = c.targetId === PLAYER_ID && (repay || c.why === 'revenge' || c.why === 'due');
   const h = hourOf();
-  if ((!target && !toPlayer) || G.mins > c.until || (repay && !canContinueRepayment(n, c.targetId)) ||
+  if ((!target && !toPlayer) || G.mins > c.until || (c.why === 'due' && (n.want?.kind !== 'due' || n.want.who !== c.targetId)) || (repay && !canContinueRepayment(n, c.targetId)) ||
       (c.why === 'apologize' && (!target || !apologyImpulse(n, target, dayOf())))) {
     n.confront = undefined;
     if ((repay || c.why === 'apologize') && n.key === 'confront') {
@@ -710,7 +714,7 @@ export function stepConfront(n: Npc, stepTo: (npc: Npc, cell: number) => void): 
   }
   const injured = isInjured(n, G.mins);
   if (injured || !canSocializeNow(n) || h < 6 || h >= 22) {
-    if (!injured && !repay && c.why !== 'revenge' && c.why !== 'apologize') n.confront = undefined;
+    if (!injured && !repay && c.why !== 'revenge' && c.why !== 'apologize' && c.why !== 'due') n.confront = undefined;
     else if (n.key === 'confront') {
       n.key = null;
       n.path = [];
@@ -729,7 +733,7 @@ export function stepConfront(n: Npc, stepTo: (npc: Npc, cell: number) => void): 
     return true;
   }
   n.key = 'confront';
-  n.label = repay ? '보답하러 가는 길' : c.why === 'apologize' ? '사과하러 가는 길' : c.why === 'jealous' ? `${target.name}에게 다가간다` : c.why === 'revenge' ? `${target.name}을 찾아간다` : `${target.name}에게 따지러 간다`;
+  n.label = repay ? '보답하러 가는 길' : c.why === 'due' ? `${target.name}에게 값을 받으러 간다` : c.why === 'apologize' ? '사과하러 가는 길' : c.why === 'jealous' ? `${target.name}에게 다가간다` : c.why === 'revenge' ? `${target.name}을 찾아간다` : `${target.name}에게 따지러 간다`;
   if (!n.path.length || G.tick % 4 === 0) {
     const pth = bfs(n.x, n.y, target.x, target.y) ?? [];
     pth.pop(); // 상대 바로 앞에서 멈춘다
@@ -749,6 +753,10 @@ function resolveConfront(a: Npc, b: Npc, c: Confront) {
   startChat(a, b, 30);
   if (c.why === 'jealous') {
     resolveJealousy(a, b, place, d);
+    return;
+  }
+  if (c.why === 'due') {
+    resolveDue(a, b);
     return;
   }
   if (c.why === 'revenge') {
@@ -872,7 +880,7 @@ function resolveJealousy(jealous: Npc, rival: Npc, place: string, d: number) {
 // 원수 인연은 그대로 굳지 않는다. 앙심을 품은 쪽은 뒤에서 험한 말을 퍼뜨리거나(→ 2단계 귀띔·역추적) 직접 찾아가고(→ 몸싸움·집안 편가르기),
 // 두 사람 모두와 가까운 마음 넓은 이웃이 저녁에 둘을 불러 앉혀 원한을 풀어 주기도 한다. 판정은 hash01만 쓴다.
 
-const REVENGE_COOLDOWN = 3; // 한 번 앙갚음을 꾀한 사람은 사흘 동안 다시 나서지 않는다
+export const REVENGE_COOLDOWN = 3; // 한 번 앙갚음을 꾀한 사람은 사흘 동안 다시 나서지 않는다
 export const REVENGE_THRESHOLD = -22;
 export const REVENGE_FEAR = 20;
 
@@ -925,7 +933,7 @@ export function stepRevenge(d = dayOf()): number {
     }
     if (!choice || choice.sum > REVENGE_THRESHOLD || !passes(choice.target)) continue;
     const foe = choice.target;
-    const causeId = choice.grudge?.causeId;
+    const causeId = rootOf(n, choice.grudge);
     n.revengeDay = d;
     acted++;
     const slanders = n.revengeSlanders?.[foe.id] ?? 0;
@@ -992,12 +1000,13 @@ function stepPlayerRevenge(n: Npc, c: Confront, stepTo: (npc: Npc, cell: number)
     }
     return false;
   }
-  if (!reachable(n, P)) return false;
+  if (!reachable(n, P) || (c.why === 'due' && (dialogOpen() || sleepRunning()))) return false;
   if (cheb(n, P) <= 1 && bidA[I(n.x, n.y)] === bidA[I(P.x, P.y)]) {
     n.confront = undefined;
     n.path = [];
     n.key = null;
-    resolvePlayerRevenge(n, c);
+    if (c.why === 'due') askPlayerDue(n);
+    else resolvePlayerRevenge(n, c);
     return true;
   }
   n.key = 'confront';

@@ -17,6 +17,8 @@ import { festivalOf } from './festival';
 import { BOND_HOME, isBonded, isLessonDay, knightTripToday, teacherOf } from './knightSchool';
 import { TRIP_START } from './questParty';
 import { fit } from './questTrip';
+import { blame } from './traces';
+import { resentShirker, shirks } from './wants';
 
 /** 함께 나가는 계약한 사람 수 (대열이 네 칸이라 철의 기사와 셋) */
 const MATES = 3;
@@ -29,8 +31,10 @@ export const simulateKnightBattle = simulateCrew;
 function setOut(d: number) {
   const knight = teacherOf();
   if (!knight || isLessonDay(d) || G.weather === '폭풍' || G.weather === '눈' || festivalOf(d) || !fit(knight)) return;
-  const mates = G.npcs.filter((n) => isBonded(n) && fit(n))
+  const able = G.npcs.filter((n) => isBonded(n) && fit(n)), hiding = able.filter((n) => shirks(n, knight, d));
+  const mates = able.filter((n) => !hiding.includes(n))
     .map((n) => ({ n, k: hash01(d, n.id, 8839) })).sort((a, b) => a.k - b.k).slice(0, MATES).map(({ n }) => n);
+  for (const n of hiding) resentShirker(n, [knight, ...mates], d);
   if (!mates.length) return; // 혼자서는 나가지 않는다
   G.knightTrip = departCrew(d, [knight, ...mates], 8837, BOND_HOME);
 }
@@ -44,6 +48,13 @@ function pay() {
   home.dailyEarned = (home.dailyEarned ?? 0) + trip.pay;
   lordH.dailySpent = (lordH.dailySpent ?? 0) + trip.pay;
   trip.pay = 0;
+  // 다치고도 한 닢 못 받은 사람은 철의 기사를 탓한다
+  const knight = teacherOf();
+  if (!knight) return;
+  for (const c of trip.fight?.crew ?? []) {
+    const n = c.after > 0 && c.after < c.from ? G.npcs.find((m) => m.id === c.id) : undefined;
+    if (n && isBonded(n)) blame(n, knight.id);
+  }
 }
 
 /** 정시 사건 (village/events.ts timedEvents, 토벌대 바로 뒤). d = 며칠째, t = 그날 몇 분째 */
