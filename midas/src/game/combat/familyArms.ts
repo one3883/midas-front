@@ -10,9 +10,9 @@ import type { FamilyRelic, Npc } from '../core/types';
 import { WAND_CHARGES } from '../units/wand';
 
 const FORMS: Record<FamilyRelic['form'], { from: [job: string, skill: string]; name: string }> = {
-  sword: { from: ['smith', 'hammer'], name: '[임시] 유물 검으로 베기' },
-  shield: { from: ['captain', 'ram'], name: '[임시] 유물 방패로 밀치기' },
-  bow: { from: ['archer', 'snipe'], name: '[임시] 유물 활로 쏘기' },
+  sword: { from: ['smith', 'hammer'], name: '유물 검으로 베기' },
+  shield: { from: ['captain', 'ram'], name: '유물 방패로 밀치기' },
+  bow: { from: ['archer', 'snipe'], name: '유물 활로 쏘기' },
 };
 /** 살아서 도와준 사람이 쥐면 이만큼 더 버틴다 (버릇의 세기와 같은 25%) */
 const THANKS = 1.25;

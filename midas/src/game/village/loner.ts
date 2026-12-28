@@ -24,9 +24,9 @@ export const lonerOf = (): Npc | undefined => G.npcs.find((n) => n.loner);
 export function lonerPlanFor(n: Npc, h: number): Plan | null {
   if (!n.loner) return null;
   if (h < 7 || h >= 21) return { key: 'sleep', label: '정거장 숙소 객실에서 잔다', zone: 'lodge' };
-  if (h >= 18) return { key: 'tavern', label: '[임시] 여관 구석에서 주사위를 굴린다', zone: 'inn', wander: 1 };
-  if (h < 8.5) return { key: 'lonerWake', label: '[임시] 숙소에서 굳은 어깨를 푼다', zone: 'lodge' };
-  return { key: 'lonerIdle', label: '[임시] 할 일 없이 광장에서 시간을 죽인다', zone: 'square', wander: 1 };
+  if (h >= 18) return { key: 'tavern', label: '여관 구석에서 주사위를 굴린다', zone: 'inn', wander: 1 };
+  if (h < 8.5) return { key: 'lonerWake', label: '숙소에서 굳은 어깨를 푼다', zone: 'lodge' };
+  return { key: 'lonerIdle', label: '할 일 없이 광장에서 시간을 죽인다', zone: 'square', wander: 1 };
 }
 
 /** 노름: 여관에 와 있으면 오늘 방값만 남기고 다 잃는다. 돈은 여관 금고로 간다 */
@@ -38,13 +38,13 @@ export function gambleTurn(t: number) {
   n.purse = LODGE_NIGHT;
   innH.money += lost;
   innH.dailyEarned = (innH.dailyEarned ?? 0) + lost;
-  addNpcLog(n, `[임시] 여관 노름판에서 ${lost}닢을 잃었다`);
+  addNpcLog(n, `여관 노름판에서 ${lost}닢을 잃었다`);
 }
 
 const LINES = {
-  out: ['[임시] 비켜. 일하는 중이다.', '[임시] 따라오지 마. 발소리가 시끄럽다.'],
-  inn: ['[임시] 돈? 있으면 뭐 해. 오늘 다 쓸 거다.', '[임시] 앉을 거면 걸어. 아니면 가.'],
-  idle: ['[임시] 할 말 없으면 가라.', '[임시] 이 동네엔 때릴 게 모자라.', '[임시] 같이 가자는 소리면 하지 마. 난 혼자 간다.'],
+  out: ['비켜. 일하는 중이다.', '따라오지 마. 발소리가 시끄럽다.'],
+  inn: ['돈? 있으면 뭐 해. 오늘 다 쓸 거다.', '앉을 거면 걸어. 아니면 가.'],
+  idle: ['할 말 없으면 가라.', '이 동네엔 때릴 게 모자라.', '같이 가자는 소리면 하지 마. 난 혼자 간다.'],
 };
 /** 말을 걸었을 때 (units/dialogue.ts) */
 export function lonerLine(n: Npc): string {

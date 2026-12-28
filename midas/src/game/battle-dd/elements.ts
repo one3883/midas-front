@@ -15,19 +15,19 @@ export const plain = (s: Skill): Skill => ({ ...s, el: undefined });
 /** 기술을 고른 뒤 그 상대에게 일어날 일. 속성이 얽히지 않으면 null */
 export function elementNote(t: { wet: number; corpse: number; dots: readonly { kind: string }[] }, s: Skill): string | null {
   if (t.corpse) return null;
-  if (s.fx.some((f) => f.do === 'wet') && t.dots.some((d) => d.kind === 'burn')) return '[임시] 젖으면 붙은 불이 꺼진다';
+  if (s.fx.some((f) => f.do === 'wet') && t.dots.some((d) => d.kind === 'burn')) return '젖으면 붙은 불이 꺼진다';
   if (!t.wet) return null;
   if (s.el === 'fire') return '젖어 있어 불이 붙지 않는다';
-  if (shockOf(s)) return `[임시] 젖어 있어 크게 감전된다 (피해 +${shockOf(s)}%)`;
-  if (s.el === 'cold') return '[임시] 젖어 있어 얼어붙는다 (기절)';
-  if (s.el === 'blast') return '[임시] 젖어 있어 터지지 않는다';
+  if (shockOf(s)) return `젖어 있어 크게 감전된다 (피해 +${shockOf(s)}%)`;
+  if (s.el === 'cold') return '젖어 있어 얼어붙는다 (기절)';
+  if (s.el === 'blast') return '젖어 있어 터지지 않는다';
   return null;
 }
 
 /** 시험판(battle-dd.html)의 "속성 시험": 의원은 물, 약초 의원은 불, 길잡이는 번개를 쓴다. 얼음 마법사는 본디 냉기다. 게임에서는 쓰지 않는다 */
 const TRIAL: Record<string, Record<string, [string, (s: Skill) => Skill]>> = {
   physician: { mend: ['낫는 물 끼얹기', watery], mendAll: ['다 같이 젖기', watery], glare: ['눈에 물 뿌리기', watery], vial: ['물벼락 쏟기', watery] },
-  herbalist: { spit: ['[임시] 불 옮겨붙이기', fiery], jar: ['[임시] 불씨 병 던지기', fiery] },
-  scout: { shot: ['[임시] 번개 쏘기', (s) => ({ ...s, el: 'spark' })] },
+  herbalist: { spit: ['불 옮겨붙이기', fiery], jar: ['불씨 병 던지기', fiery] },
+  scout: { shot: ['번개 쏘기', (s) => ({ ...s, el: 'spark' })] },
 };
 export const trialOf = (p: Profile): Profile => ({ ...p, skills: p.skills.map((s) => { const t = TRIAL[p.key]?.[s.id]; return t ? { ...t[1](s), name: t[0] } : s; }) });

@@ -1,4 +1,4 @@
-import { hash01 } from '../core/random';
+import { lot01 } from '../core/lot';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Npc, VillageRumor } from '../core/types';
@@ -24,7 +24,7 @@ export function remorseStrength(actor: Npc, target: Npc, day: number, extra = 0)
   const caution = actor.tr.자기보호;
   if (empathy < 55 || caution >= 80) return 0;
   const chanceToRegret = 0.65 + (empathy - 55) / 150 + (80 - caution) / 320;
-  if (hash01(actor.id, target.id, G.mins + day + 739) >= chanceToRegret) return 0;
+  if (lot01(actor.id, target.id, G.mins + day + 739) >= chanceToRegret) return 0;
   return THOUGHT_VALUES.remorse[0] + Math.floor((empathy - 55) / 3) + Math.floor((80 - caution) / 8) + extra;
 }
 

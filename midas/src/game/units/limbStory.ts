@@ -92,7 +92,7 @@ export function lossLine(part: LimbName, l: LimbLoss): string {
       return `${when}${l.where ? ` ${l.where}에서` : ''} ${J(l.foe ?? '누군가', '과', '와')} 싸우다가 ${by} ${it} ${end}.`;
     }
     case 'bleed': return `${when}${l.where ? ` ${l.where}에서` : ''} 싸우다 입은 상처의 피가 멎지 않아 ${what} 잃었다.`;
-    case 'freed': return `[임시] ${when} 계약에서 풀려나려고 ${what} 스스로 버렸다.`;
+    case 'freed': return `${when} 계약에서 풀려나려고 ${what} 스스로 버렸다.`;
     case 'hungrySale': return `${when} 식구를 먹이려고 ${l.mat ? `${J(l.mat, '으로', '로')} 굳힌 ` : ''}${what} 잘라 팔았다.`;
     case 'sale': return `${when} ${l.mat ? `${J(l.mat, '으로', '로')} 굳은 ` : ''}${what} 잘라 팔았다.`;
     case 'given': return `${when} ${l.foe ?? '누군가'}의 부탁으로 ${what} 떼어 건넸다.`;

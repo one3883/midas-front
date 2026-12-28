@@ -7677,7 +7677,7 @@ function holdTool(id: string) {
     const others = houses.map((o) => [o, o.hunger] as const);
     for (const [o] of others) o.hunger = 0;
     [h.money, h.hunger, h.pantry] = [0, 9, {}];
-    desperate(false);
+    desperate();
     for (const [o, hunger] of others) if (o !== h) o.hunger = hunger;
     assert.ok(!sc.theft, '학자는 남의 곳간을 노리지 않는다');
     scholarUpkeep();

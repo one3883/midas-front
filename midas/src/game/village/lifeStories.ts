@@ -7,7 +7,8 @@
 // 4) 기록 창 열람은 메타 정보 조회이므로 n.met·P.notes·이름 부르기 사건을 건드리지 않는다.
 
 import { fill, J } from '../core/korean';
-import { R, chance, hash01, pick } from '../core/random';
+import { R, chance, pick } from '../core/random';
+import { lot01 } from '../core/lot';
 import { G } from '../core/state';
 import { dayOf, hourOf, seasonOf } from '../core/time';
 import type { Building, Foe, Gender, LifeRecord, LifeTie, Npc, NpcRel, RomanceStage } from '../core/types';
@@ -125,7 +126,7 @@ export function recordMutualAction(
 // ───────── 직업별 사연 템플릿 ({name}, {home} 치환) ─────────
 
 const JOB_STORIES: Record<string, string[]> = {
-  '모험가': ['[임시] {name}은(는) 의뢰 종이를 떼어 성 밖으로 나가고, 받은 품삯으로 산다.'],
+  '모험가': ['{name}은(는) 의뢰 종이를 떼어 성 밖으로 나가고, 받은 품삯으로 산다.'],
   '농부': [
     '{name}은(는) {home}의 밭고랑을 쥐고 평생을 버텨 왔다. 마법사가 살았을 때는 흙이 마르지 않았지만, 이제는 손톱 밑에 남은 흙마저 아껴 쓴다.',
     '{name}은(는) 새벽 우물물 길어 나르는 소리로 하루를 연다. 풍년에도 큰소리 한 번 못 내고 곳간 자루만 헤아리는 버릇이 배었다.',
@@ -523,7 +524,7 @@ function showEncounter(a: Npc, b: Npc, place: string, outcome?: ChatterTopic, it
   if (!outcome) {
     if ((a.trauma ?? 0) >= 35) topics.push('mood');
     const recent = villageTopics(a).flatMap(({ lines, who }) => lines.map((line) => fill(line, { player: P.name, who })));
-    news = recent[Math.floor(hash01(a.id, b.id, now + 2) * recent.length)];
+    news = recent[Math.floor(lot01(a.id, b.id, now + 2) * recent.length)];
     if (news) topics.push('news');
   }
   const saidA = a.chatterToday?.day === day ? a.chatterToday.lines : [];

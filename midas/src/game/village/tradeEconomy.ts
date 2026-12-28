@@ -11,7 +11,8 @@ import { J } from '../core/korean';
 import { BRAWL_MINS, endChat, startChat } from '../units/chat';
 import { P } from '../player/player';
 import { awareOf } from './awareness';
-import { chance, hash01 } from '../core/random';
+import { chance } from '../core/random';
+import { lot01 } from '../core/lot';
 import { G } from '../core/state';
 import { dayOf, seasonOf } from '../core/time';
 import type { Building, Npc } from '../core/types';
@@ -764,7 +765,7 @@ export function stepTavernVisit(n: Npc, d: number) {
   const leakedGlobal = maybeLeakSecretAtTavern(n);
   if (!leakedGlobal) {
     const secs = activeSecrets();
-    if (secs.length && hash01(n.id, d, G.mins + 17) < 0.25) {
+    if (secs.length && lot01(n.id, d, G.mins + 17) < 0.25) {
       const innBid = B.indexOf(innH);
       const mate = [...G.npcs]
         .filter((o) => o !== n && !o.fugitive && (bidA[I(o.x, o.y)] === innBid || Math.hypot(o.x - n.x, o.y - n.y) <= 4))

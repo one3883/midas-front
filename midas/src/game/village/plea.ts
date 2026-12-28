@@ -9,7 +9,7 @@
 // 주인공이 거절하면 이웃이 거절했을 때와 같은 서운함이 남고, 그 기억이 옅어질 때까지 주인공을 떠올리지 않는다.
 // 난수를 쓰지 않는다. 새 저장 필드도 없다(오늘 청했는지는 식구의 pastime을 읽는다).
 
-import { hash01 } from '../core/random';
+import { lot01 } from '../core/lot';
 import { G } from '../core/state';
 import type { Building, Npc } from '../core/types';
 import { B, parentsH } from '../map/map';
@@ -71,7 +71,7 @@ export function pleaTarget(n: Npc, day: number): PleaTarget | undefined {
     if (!best || score > best.score || (score === best.score && m.id < best.id)) best = { target: { house: m.home, person: m }, score, id: m.id };
   }
   // 주인공: 가까운 사이면 이웃과 번갈아 떠올린다. 주인공이 자리를 비워도 그 집이 거기에만 매달리지 않게 한다
-  const playerFits = n.pleaDay !== day && thoughtsAbout(n.thoughts ?? [], PLAYER_ID, day).sum >= 0 && !P.home.hunger && !P.home.noStone && !P.gone && !pMonster() && !onTheRun() && !G.dead && (n.bond ?? 0) >= PLAYER_BOND && hash01(n.id, day, 1613) < 0.5;
+  const playerFits = n.pleaDay !== day && thoughtsAbout(n.thoughts ?? [], PLAYER_ID, day).sum >= 0 && !P.home.hunger && !P.home.noStone && !P.gone && !pMonster() && !onTheRun() && !G.dead && (n.bond ?? 0) >= PLAYER_BOND && lot01(n.id, day, 1613) < 0.5;
   if (playerFits && (!best || (n.bond ?? 0) >= best.score)) return { house: P.home };
   return best?.target;
 }

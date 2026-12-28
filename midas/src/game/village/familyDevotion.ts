@@ -1,5 +1,6 @@
 import { J } from '../core/korean';
 import { hash01 } from '../core/random';
+import { lot01 } from '../core/lot';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Building, FamilyRelic, Npc, WholePressure } from '../core/types';
@@ -57,7 +58,7 @@ function note(h: Building, spot: { x: number; y: number }, kind: string, text: s
 function decidePressure(folk: Npc[], ready: Npc[], d: number): WholePressure | undefined {
   const proposals = ready.map((person) => {
     const pressers = folk.filter((n) => n !== person && n.tr.야망 > n.tr.의리)
-      .sort((a, b) => (b.tr.야망 - b.tr.의리) - (a.tr.야망 - a.tr.의리) || hash01(a.id, person.id, d) - hash01(b.id, person.id, d));
+      .sort((a, b) => (b.tr.야망 - b.tr.의리) - (a.tr.야망 - a.tr.의리) || lot01(a.id, person.id, d) - lot01(b.id, person.id, d));
     const primary = pressers[0];
     const score = person.tr.의리 + (primary ? getNpcRelScore(person, primary.id) : 0);
     return { person, pressers: pressers.map((n) => n.id), score, pushed: Number(!!primary) };
@@ -105,7 +106,7 @@ export function stepFamilyDevotion(d: number, reconsider: boolean) {
       chosen.since = d;
       G.wholePressure[h.id] = chosen;
       person = candidates.find((n) => n.id === chosen.personId)!;
-      const text = `[임시] ${shownPlace(h.name)}에서 끼니를 잇다 못해 온몸을 바꾸자는 말까지 나왔대.`;
+      const text = `${shownPlace(h.name)}에서 끼니를 잇지 못해 온몸을 바꾸자는 말까지 나왔대.`;
       note(h, person, 'wholePressure', text, text, [person.id], findHouseChronicle(h.id, 'hunger')?.id);
       continue; // 기존 부탁·이웃 도움으로 형편을 바꿀 수 있다
     }
@@ -182,8 +183,8 @@ export function finishWholeBody(n: Npc, tf: NonNullable<Npc['transforming']>, wh
   const relation = relationOf(n, grudges, d);
   const cause = findHouseChronicle(h.id, 'wholePressure', 'hunger')?.id;
   const entry = note(h, n, 'wholeBody',
-    `[임시] ${J(n.name, '이', '가')} 온몸을 바꾸고 그 자리에 멎었다.`,
-    `[임시] ${shownPlace(h.name)}에서 빛이 샜고, 그 뒤로 소식이 끊긴 식구가 있대.`,
+    `${J(n.name, '이', '가')} 온몸을 바꾸고 그 자리에 멎었다.`,
+    `${shownPlace(h.name)}에서 빛이 샜고, 그 뒤로 소식이 끊긴 식구가 있대.`,
     [n.id, ...pressured], cause);
   entry.vars = { habit, form, grievance, grudges: grudges.join(','), relation: relation?.kind ?? '' };
   G.familyRelics.push({
@@ -248,8 +249,8 @@ export function craftFamilyRelics(smith: Npc) {
     relic.state = { kind: 'home', makerId: smith.id };
     assignHolder(relic);
     const entry = note(h, smith, 'familyRelicMade',
-      `[임시] 대장장이가 온몸을 바꾼 ${relic.origin.name}의 몸을 영웅 유물 ${J(formNames[relic.form], '으로', '로')} 가공했다.`,
-      `[임시] 대장간에서 ${formNames[relic.form]} 하나를 내왔다더라.`, [smith.id, relic.origin.id], relic.causeId);
+      `대장장이가 온몸을 바꾼 ${relic.origin.name}의 몸을 영웅 유물 ${J(formNames[relic.form], '으로', '로')} 가공했다.`,
+      `대장간에서 ${formNames[relic.form]} 하나를 내왔다더라.`, [smith.id, relic.origin.id], relic.causeId);
     relic.causeId = entry.id;
   }
 }
@@ -271,7 +272,7 @@ export function tradeFamilyRelics(broker?: Npc) {
     G.econStats.exported += SCHOOL_FEE;
     addHouseLog(h, `상단에 유물 수출 (+${SCHOOL_FEE}닢)`);
     note(h, broker, 'familyRelicSold',
-      `[임시] ${J(broker.name, '이', '가')} ${shownPlace(h.name)}의 유물을 무역주 상단에 팔아 ${SCHOOL_FEE}닢을 그 집에 건넸다.`,
-      `[임시] 무역주 상단이 유물 하나를 실어 갔대.`, [broker.id, relic.origin.id], relic.causeId);
+      `${J(broker.name, '이', '가')} ${shownPlace(h.name)}의 유물을 무역주 상단에 팔아 ${SCHOOL_FEE}닢을 그 집에 건넸다.`,
+      `무역주 상단이 유물 하나를 실어 갔대.`, [broker.id, relic.origin.id], relic.causeId);
   }
 }

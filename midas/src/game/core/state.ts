@@ -72,7 +72,6 @@ export const G = {
   sleeping: false, // 주인공이 자는 중 (player/stamina.ts. 아침까지 시간을 흘리는 동안)
   passOut: false, // 새벽 2시에 쓰러졌다. 다음 stepWorld 맨 앞에서 처리한다
   lastCaravan: -99,
-  forcedDesperate: false,
   lastTax: -99,
   lastHunt: -99,
   guardLostDay: -99,

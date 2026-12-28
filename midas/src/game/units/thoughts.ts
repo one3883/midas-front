@@ -1,4 +1,4 @@
-import { hash01 } from '../core/random';
+import { lot01 } from '../core/lot';
 import type { Feel, Npc, Thought, ThoughtKind } from '../core/types';
 
 export const THOUGHT_LIMIT = 16;
@@ -25,7 +25,7 @@ export const feelOf = (thought: Pick<Thought, 'kind' | 'feel'>): Feel => thought
 /** 이 사람이 이 일을 겪었을 때의 감정 */
 export function feelFor(owner: Pick<Npc, 'id' | 'tr'>, thought: Pick<Thought, 'kind' | 'targetId' | 'day'>): Feel {
   if (!SPLIT_KINDS.has(thought.kind)) return DEFAULT_FEEL[thought.kind];
-  const lean = owner.tr.자기보호 - owner.tr.의리 + (hash01(owner.id, thought.targetId, thought.day + 1531) - 0.5) * 40;
+  const lean = owner.tr.자기보호 - owner.tr.의리 + (lot01(owner.id, thought.targetId, thought.day + 1531) - 0.5) * 40;
   return lean >= FEAR_SPLIT ? 'fear' : 'anger';
 }
 export const gratitudeObserver: { record?: (kind: 'combat' | 'siding' | 'rumor' | 'mediation' | 'aid') => void } = {};

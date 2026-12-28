@@ -51,7 +51,7 @@ const THOUGHT_MOOD: Record<ThoughtKind, readonly [word: string, named: string, a
   helped: ['고마워한다', '{name}에게 신세를 져서', '큰 도움을 받아서'],
   robbed: ['분을 못 삭인다', '{name}에게 털려서', '도둑을 맞아서'],
   refused: ['서운하다', '굶던 날 {name}에게 외면당해서', '굶던 날 도움을 청했다가 거절당해서'],
-  blame: ['[임시] 탓하고 있다', '[임시] {name} 탓이라고 여겨서', '[임시] 누군가를 탓하고 있어서'],
+  blame: ['원망한다', '{name} 탓이라고 여겨서', '원망하는 사람이 있어서'],
   // 상대 없는 기억 (named는 쓰지 않는다)
   hunger: ['기운이 없다', '', '며칠째 끼니를 걸러서'],
   grief: ['슬픔에 잠겼다', '', '가까운 사람을 잃어서'],

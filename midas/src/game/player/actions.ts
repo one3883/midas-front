@@ -1210,12 +1210,12 @@ pleaScene.open = openPlea;
 dueScene.open = (n: Npc) => {
   const d = dayOf(), causeId = n.want?.causeId;
   n.met = true;
-  choose(`“[임시] ${P.name}, 그 값은 물어야지.”`, [
+  choose(`“${P.name}, 널 따라나섰다가 죽었어. 그 값은 치러야지.”`, [
     { label: `${ARM_PRICE}닢을 건넨다`, disabled: G.money < ARM_PRICE, fn: () => {
       if (G.money < ARM_PRICE) return;
       G.money -= ARM_PRICE;
       n.home.money += ARM_PRICE;
-      const text = `[임시] ${P.name} 쪽에서 ${n.name}에게 ${ARM_PRICE}닢을 물었다.`;
+      const text = `${P.name} 쪽에서 ${n.name}에게 목숨 값으로 ${ARM_PRICE}닢을 치렀다.`;
       const e = addChronicle({ kind: 'duePaid', text, who: [n.id], houses: [B.indexOf(n.home)], causeId, witnessed: true });
       settleDue(n, PLAYER_ID, d, e.id);
       log(text);
@@ -1223,7 +1223,7 @@ dueScene.open = (n: Npc) => {
     { label: '돌려보낸다', fn: () => {
       dueTurnedDown(n, d);
       addBond(n, -4);
-      log(`[임시] ${J(n.name, '이', '가')} 값을 물으라고 했지만 돌려보냈다.`);
+      log(`${J(n.name, '이', '가')} 죽은 사람 값을 치르라고 했다. 빈손으로 돌려보냈다.`);
     } },
   ], n);
 };
@@ -1236,7 +1236,7 @@ function openWant(n: Npc) {
       G.money -= WANT_GIFT;
       chipIn(n, WANT_GIFT);
       addBond(n, 15);
-      const text = `[임시] ${P.name} 쪽에서 ${n.name}의 모으는 돈에 ${WANT_GIFT}닢을 보탰다.`;
+      const text = `${P.name} 쪽에서 ${n.name}의 모아 둔 돈에 ${WANT_GIFT}닢을 보탰다.`;
       recordPlayerBond(n, text, undefined, true);
       thankGiver(n, PLAYER_ID);
       log(text);

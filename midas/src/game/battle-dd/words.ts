@@ -73,7 +73,7 @@ function fxText(f: Fx): string {
     case 'blight': return `중독 ${n}${last}`;
     case 'burn': return `불붙음 ${n}${last}`;
     case 'wet': return `젖음${last}`;
-    case 'drowsy': return `[임시] ${f.turns}차례 뒤 잠듦 (한 차례)`;
+    case 'drowsy': return `${f.turns}차례 뒤 잠듦 (한 차례)`;
     case 'dread': return `불안 ${n}${last}`;
     case 'shove': return `${Math.abs(n)}칸 ${n > 0 ? '밀기' : '끌기'}${odds}`;
     case 'shuffle': return '자리 뒤섞기';
@@ -116,7 +116,7 @@ export function skillText(s: Skill): string[] {
   if (s.all) out.push('한꺼번에');
   if (s.random) out.push('아무에게나');
   if (s.free) out.push('차례를 쓰지 않음');
-  if (s.limit) out.push(s.id === HEIRLOOM ? `[임시] 이 싸움을 시작할 때 남은 힘 ${s.limit}번` : `한 싸움에 ${s.limit}번`); // 유물의 힘은 다음 싸움에 다시 차지 않는다
+  if (s.limit) out.push(s.id === HEIRLOOM ? `이 싸움을 시작할 때 남은 힘 ${s.limit}번` : `한 싸움에 ${s.limit}번`); // 유물의 힘은 다음 싸움에 다시 차지 않는다
   return out;
 }
 /** 쓰는 칸 → 닿는 칸 점 그림 */

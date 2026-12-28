@@ -13,14 +13,14 @@ interface Craft { mat: string; name: string; /** 빌리는 직업과 기술 */ f
 const touch = (s: Skill): Skill => ({ ...s, launch: [1, 2], ranks: [1], ranged: undefined });
 
 const CRAFTS: Record<string, Craft> = {
-  칼렙: { mat: '불', name: '[임시] 불붙은 손으로 움켜쥐기', from: ['herbalist', 'spit'], as: (s) => touch(fiery(s)) },
-  벨라: { mat: '냉기', name: '[임시] 붙잡아 얼리기', from: ['frost', 'grip'], as: touch },
-  브루노: { mat: '무게를 바꾸는 돌', name: '[임시] 무거워진 돌팔로 내려치기', from: ['smith', 'hammer'] },
-  모이라: { mat: '바람을 가두는 수정', name: '[임시] 손톱 깨서 돌풍 터뜨리기', from: ['archer', 'bola'] },
-  노라: { mat: '단단한 것을 녹이는 식초', name: '[임시] 식초 병 던지기', from: ['frost', 'chill'], as: (s) => ({ ...plain(s), fx: s.fx.filter((f) => f.buff?.prot) }) },
-  사이러스: { mat: '졸음이 오는 가시', name: '[임시] 졸음 가시 쏘기', from: ['tailor', 'dye'], as: (s) => ({ ...s, fx: [{ to: 'it', do: 'drowsy', turns: 3 }] }) },
-  샤를로트: { mat: '끊어지지 않는 실', name: '[임시] 실로 옭아매기', from: ['mika', 'bind'], as: (s) => ({ ...s, mode: undefined }) },
-  멜라니: { mat: '폭약', name: '[임시] 가루 뿌리고 불꽃 튕기기', from: ['archer', 'bola'], as: (s) => ({ ...s, el: 'blast' }) },
+  칼렙: { mat: '불', name: '불붙은 손으로 움켜쥐기', from: ['herbalist', 'spit'], as: (s) => touch(fiery(s)) },
+  벨라: { mat: '냉기', name: '붙잡아 얼리기', from: ['frost', 'grip'], as: touch },
+  브루노: { mat: '무게를 바꾸는 돌', name: '무거워진 돌팔로 내려치기', from: ['smith', 'hammer'] },
+  모이라: { mat: '바람을 가두는 수정', name: '손톱 깨서 돌풍 터뜨리기', from: ['archer', 'bola'] },
+  노라: { mat: '단단한 것을 녹이는 식초', name: '식초 병 던지기', from: ['frost', 'chill'], as: (s) => ({ ...plain(s), fx: s.fx.filter((f) => f.buff?.prot) }) },
+  사이러스: { mat: '졸음이 오는 가시', name: '졸음 가시 쏘기', from: ['tailor', 'dye'], as: (s) => ({ ...s, fx: [{ to: 'it', do: 'drowsy', turns: 3 }] }) },
+  샤를로트: { mat: '끊어지지 않는 실', name: '실로 옭아매기', from: ['mika', 'bind'], as: (s) => ({ ...s, mode: undefined }) },
+  멜라니: { mat: '폭약', name: '가루 뿌리고 불꽃 튕기기', from: ['archer', 'bola'], as: (s) => ({ ...s, el: 'blast' }) },
 };
 
 /** 제 재질 기술이 있는 사람이면 맨 앞에 더한다 (rowDuel.ts pickSkills가 그 칸에서 쓸 수 있는 것부터 넷을 고른다) */

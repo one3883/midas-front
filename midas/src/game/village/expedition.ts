@@ -18,6 +18,7 @@
 
 import { J } from '../core/korean';
 import { hash01 } from '../core/random';
+import { lot01 } from '../core/lot';
 import { G } from '../core/state';
 import type { Npc, Plan, Pos } from '../core/types';
 import { bankT, generalStore, lordH, pass, pierT } from '../map/map';
@@ -91,11 +92,11 @@ function settleRiver(d: number) {
   const workers = back.filter((n) => n.job === '강꾼');
   const guards = back.filter((n) => n.job !== '강꾼');
   for (const n of back) {
-    if (hash01(d, n.id, 117) >= RIVER_RISK) continue;
+    if (lot01(d, n.id, 117) >= RIVER_RISK) continue;
     const limbs = LIMBS.filter((l) => n.body[l].hp > 1 && !n.body.trans?.[l]); // 굳은 돌손은 다치지 않는다
     if (!limbs.length) continue;
-    const l = limbs[Math.floor(hash01(d, n.id, 119) * limbs.length)];
-    n.body[l].hp = Math.max(1, n.body[l].hp - (2 + Math.floor(hash01(d, n.id, 123) * 3)));
+    const l = limbs[Math.floor(lot01(d, n.id, 119) * limbs.length)];
+    n.body[l].hp = Math.max(1, n.body[l].hp - (2 + Math.floor(lot01(d, n.id, 123) * 3)));
     ex.hurt.push(n.id);
     log(`${J(n.name, '이', '가')} 강가에서 ${J(l, '을', '를')} 다쳐 부축을 받으며 돌아왔다.`);
   }
@@ -128,12 +129,12 @@ function form(d: number) {
   if (G.expedition && !G.expedition.done) return;
   if (isRiverTripDay(d)) return formRiver(d);
   if (d < 3 || d - G.lastExpeditionDay < restDays() || festivalOf(d)) return;
-  const byHash = (a: Npc, b: Npc) => hash01(d, a.id, 61) - hash01(d, b.id, 61);
+  const byHash = (a: Npc, b: Npc) => lot01(d, a.id, 61) - lot01(d, b.id, 61);
   const hunters = G.npcs.filter((n) => (n.job === '헌터' || n.job === '숲 사냥꾼') && fit(n)).sort(byHash);
   const guards = G.npcs.filter((n) => n.job === '경비병' && fit(n)).sort(byHash);
   const members = [...hunters.slice(0, 2), ...guards.slice(0, Math.min(2, Math.max(0, guards.length - 2)))];
   if (members.length < 2) return;
-  const z = OUTER_ZONES[Math.floor(hash01(d, 91, 3) * OUTER_ZONES.length)];
+  const z = OUTER_ZONES[Math.floor(lot01(d, 91, 3) * OUTER_ZONES.length)];
   G.expedition = { day: d, zone: z.zone, outpost: z.outpost, members: members.map((n) => n.id), hurt: [], done: false };
   G.lastExpeditionDay = d;
   const names = members.map((n) => n.name).join(', ');
@@ -156,11 +157,11 @@ function settle(d: number) {
   // 다침: 요정의 심연이 가장 험하다
   const risk = z.zone === '요정의 심연' ? 0.4 : z.zone === '바이킹 영지' ? 0.32 : 0.22;
   for (const n of back) {
-    if (hash01(d, n.id, 17) >= risk) continue;
+    if (lot01(d, n.id, 17) >= risk) continue;
     const limbs = LIMBS.filter((l) => n.body[l].hp > 1 && !n.body.trans?.[l]);
     if (!limbs.length) continue;
-    const l = limbs[Math.floor(hash01(d, n.id, 19) * limbs.length)];
-    n.body[l].hp = Math.max(1, n.body[l].hp - (2 + Math.floor(hash01(d, n.id, 23) * 3)));
+    const l = limbs[Math.floor(lot01(d, n.id, 19) * limbs.length)];
+    n.body[l].hp = Math.max(1, n.body[l].hp - (2 + Math.floor(lot01(d, n.id, 23) * 3)));
     ex.hurt.push(n.id);
     log(`${J(n.name, '이', '가')} ${J(l, '을', '를')} 다쳐 부축을 받으며 ${z.outpost}로 돌아왔다.`);
     // 다친 데를 감을 천: 잡화점 재고에서 사 간다 (없으면 옷을 찢어 감는다)
@@ -176,9 +177,9 @@ function settle(d: number) {
   }
 
   // 전리품
-  let rare = 1 + Math.floor(hash01(d, 97, ex.members.length) * 3);
-  const hide = Math.floor(hash01(d, 101, 7) * 3);
-  const meat = Math.floor(hash01(d, 103, 7) * 2);
+  let rare = 1 + Math.floor(lot01(d, 97, ex.members.length) * 3);
+  const hide = Math.floor(lot01(d, 101, 7) * 3);
+  const meat = Math.floor(lot01(d, 103, 7) * 2);
   if (rare > 0 && deliverRareToMood(z.mat, '원정대가')) rare--;
   const loot: [string, number][] = ([[z.mat, rare], ['hide', hide], ['meat', meat]] as [string, number][]).filter(([, q]) => q > 0);
   if (!loot.length) {

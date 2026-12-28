@@ -90,14 +90,14 @@ export function joinSchool(n: Npc, kind: Schooling['kind']) {
   }
   n.school = { kind, n: 0, since: dayOf() };
   const text = {
-    war: `[임시] ${J(n.name, '이', '가')} 기사 재질이라 무상 학교에서 2단계를 배우기 시작했다.`,
-    paid: `[임시] ${J(n.name, '이', '가')} ${SCHOOL_FEE}닢을 내고 무상 학교에서 2단계를 배우기 시작했다.`,
-    bond: `[임시] ${J(n.name, '이', '가')} 돈 대신 몸을 걸고 철의 기사와 계약했다. 불구가 되거나 죽을 때까지 따라다녀야 한다.`,
+    war: `${J(n.name, '이', '가')} 기사 재질이라 무상 학교에서 2단계를 배우기 시작했다.`,
+    paid: `${J(n.name, '이', '가')} ${SCHOOL_FEE}닢을 내고 무상 학교에서 2단계를 배우기 시작했다.`,
+    bond: `${J(n.name, '이', '가')} 돈 대신 몸을 걸고 철의 기사와 계약했다. 불구가 되거나 죽을 때까지 따라다녀야 한다.`,
   }[kind];
   note(n, kind === 'bond' ? 'bondSigned' : 'schoolJoined', text, {
-    war: `[임시] ${J(n.name, '이', '가')} 철의 기사한테 2단계를 배운대. 기사 재질은 공짜라잖아.`,
-    paid: `[임시] ${n.name}네가 500닢을 냈대. 2단계를 배운다나 봐.`,
-    bond: `[임시] ${J(n.name, '이', '가')} 철의 기사하고 계약했대. 죽을 때까지 끌려다닌다던데.`,
+    war: `${J(n.name, '이', '가')} 철의 기사한테 2단계를 배운대. 기사 재질은 공짜라잖아.`,
+    paid: `${n.name}네가 500닢을 냈대. 2단계를 배운다나 봐.`,
+    bond: `${J(n.name, '이', '가')} 철의 기사하고 계약했대. 죽을 때까지 끌려다닌다던데.`,
   }[kind], teacher);
 }
 
@@ -128,8 +128,8 @@ function graduate(n: Npc) {
   }
   if (kind === 'bond') n.school!.done = true;
   else delete n.school;
-  const text = kind === 'war' ? `[임시] ${J(n.name, '이', '가')} 2단계를 익히고 기사가 되었다.` : `[임시] ${J(n.name, '이', '가')} 2단계를 익혔다.`;
-  note(n, 'schoolDone', text, kind === 'war' ? `[임시] ${J(n.name, '이', '가')} 2단계를 떼고 기사가 됐대.` : `[임시] ${J(n.name, '이', '가')} 2단계를 뗐대.`);
+  const text = kind === 'war' ? `${J(n.name, '이', '가')} 2단계를 익히고 기사가 되었다.` : `${J(n.name, '이', '가')} 2단계를 익혔다.`;
+  note(n, 'schoolDone', text, kind === 'war' ? `${J(n.name, '이', '가')} 2단계를 떼고 기사가 됐대.` : `${J(n.name, '이', '가')} 2단계를 뗐대.`);
 }
 
 /** 계약이나 수업이 끝나는 때: 가르칠 사람이 없어졌거나, 계약한 사람이 팔다리를 잃었다. 죽은 사람은 G.npcs에서 빠지며 함께 끝난다 */
@@ -141,12 +141,12 @@ export function settleSchool() {
     if (teacher && !maimed) continue;
     const bond = isBonded(n);
     delete n.school;
-    const text = bond ? `[임시] ${n.name}의 계약이 끝났다. ${maimed ? '더는 싸울 수 없는 몸이다.' : '철의 기사가 없다.'}` : `[임시] 가르칠 사람이 없어 ${n.name}의 2단계 수업이 끊겼다.`;
-    note(n, bond ? 'bondEnded' : 'schoolStopped', text, bond ? `[임시] ${J(n.name, '이', '가')} 철의 기사한테서 풀려났대.` : `[임시] ${n.name}네 2단계 수업이 끊겼대.`);
+    const text = bond ? `${n.name}의 계약이 끝났다. ${maimed ? '더는 싸울 수 없는 몸이다.' : '철의 기사가 없다.'}` : `가르칠 사람이 없어 ${n.name}의 2단계 수업이 끊겼다.`;
+    note(n, bond ? 'bondEnded' : 'schoolStopped', text, bond ? `${J(n.name, '이', '가')} 철의 기사한테서 풀려났대.` : `${n.name}네 2단계 수업이 끊겼대.`);
   }
   if (P.school && !teacher) {
     delete P.school;
-    log('[임시] 철의 기사가 없다. 2단계 수업은 여기서 끊겼다. 낸 돈은 돌아오지 않는다.');
+    log('철의 기사가 없다. 2단계 수업은 여기서 끊겼다. 낸 돈은 돌아오지 않는다.');
   }
 }
 
@@ -165,8 +165,8 @@ function signUp() {
       joinSchool(chosen, 'paid');
       // 집 돈이 들어갔으면 같은 것을 바라던 식구는 제 차례를 빼앗긴 셈이다
       if (fromHouse) for (const n of folk) if (n !== chosen && keen(n)) recordMutualAction(chosen, n, {
-        aText: `[임시] 집 돈으로 ${n.name}보다 먼저 2단계를 배우러 갔다.`,
-        bText: `[임시] 집 돈은 ${chosen.name}의 수업료로 나갔다.`,
+        aText: `집 돈으로 ${n.name}보다 먼저 2단계를 배우러 갔다.`,
+        bText: `집 돈은 ${chosen.name}의 수업료로 나갔다.`,
         tag: 'want', deltaA: -2, deltaB: -5,
       });
     } else for (const n of folk) if (reckons(n) && !lostParts(n.body).length) joinSchool(n, 'bond');
@@ -187,11 +187,11 @@ function teach(d: number) {
   const mine = P.school;
   if (!mine || mine.lastDay === d || P.gone || pMonster() || !inSchool(P)) return;
   mine.lastDay = d;
-  if (++mine.n < LESSONS) return log(`[임시] 철의 기사의 수업을 들었다. (${mine.n}/${LESSONS})`);
+  if (++mine.n < LESSONS) return log(`철의 기사의 수업을 들었다. (${mine.n}/${LESSONS})`);
   delete P.school;
   P.stage = 2;
   P.title = '2단계 수료';
-  log('[임시] 마지막 수업이 끝났다. 2단계를 익혔다. 이제 1단계로 굳힌 부위를 되돌릴 수 있다.');
+  log('마지막 수업이 끝났다. 2단계를 익혔다. 이제 1단계로 굳힌 부위를 되돌릴 수 있다.');
 }
 
 /** 매 턴 (world.ts, comingOfAgeTurn 앞). d = 며칠째, t = 그날 몇 분째 */
@@ -246,7 +246,7 @@ export function payToLearn(): boolean {
   G.money -= SCHOOL_FEE;
   earn(teacher, SCHOOL_FEE);
   P.school = { n: 0 };
-  log(`[임시] 철의 기사에게 ${SCHOOL_FEE}닢을 냈다. 이틀에 하루, 아침 8시부터 낮 2시 사이에 학교로 가면 된다.`);
+  log(`철의 기사에게 ${SCHOOL_FEE}닢을 냈다. 이틀에 하루, 아침 8시부터 낮 2시 사이에 학교로 가면 된다.`);
   return true;
 }
 /** [목표] 창의 서브 목표 (ui/objective.ts) */

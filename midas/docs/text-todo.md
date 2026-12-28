@@ -20,15 +20,6 @@
 
 ## 남은 문장
 
-- 누군가를 탓하는 기억(2026-12-28, `village/traces.ts`). `units/dialogue.ts MEMORY_TALK.blame`(남 이야기·주인공에게), `units/mood.ts THOUGHT_MOOD.blame` 셋. 식구를 데리고 나가 죽게 한 사람과, 다쳤는데 품삯을 주지 않은 사람 모두에게 맞아야 한다. `data/dialogue/moods.json event.blame`은 임시 표시 없이 한 줄만 있으니 두세 줄로 늘린다.
-
-- 집 안에서 뒤틀린 자가 문을 부수고 나오는 기록 한 줄 (2026-12-28, `units/foes.ts batterDoor`).
-
-- 식구로 만든 유물의 전투 7-2 (2026-12-28). `combat/familyArms.ts FORMS`의 기술 이름 셋(검으로 베기, 방패로 밀치기, 활로 쏘기), `battle-dd/engine.ts`의 `유물이 막음`·`유물이 잠잠하다`, `battle-dd/words.ts`의 `남은 힘 N번`, `rules/relicLore.ts`의 `힘을 다 쓰고 잠들었다`. 짧게 쓰고 버릇의 까닭은 설명하지 않는다.
-
-- 온몸 바꾸기 7-1 (2026-12-28). `village/familyDevotion.ts`의 조짐·몸이 남은 일·가공·수출과 각 익명 소문, `village/askNews.ts pleaLine`의 식량 부탁, `village/economy.ts twistNpc`의 실패·문이 잠긴 소문·적 설명, `rules/relicLore.ts`의 세 유물 이름. 가족을 탓하거나 성격·관계 버릇을 설명하는 말은 피한다.
-
-- 올리버가 빛으로 이동한 기록과 이를 전해 듣는 소문 한 줄 (2026-12-28, `units/npcAI.ts jumpToRescue`). 뒤틀린 자의 정체나 구체적인 위치는 밝히지 않는다.
 - 다듬으면 좋은 글: 카스퍼의 재질이 밀랍에서 `잔재주를 부리는 가루`로 바뀌어 `materials.json`의 [원리]·[바꾸는 자리]와 `village/questPartyLines.ts` 대사 셋에서 밀랍만 가루로 고쳤다 (2026-12-28, `[임시]` 없음)
 - 재질로 할 수 있는 일 24줄 (2026-12-28)
   - `rules/materials.ts POWER`·`materialPower()`: 재질마다 한 줄(예: 석회석 `몸이 잘 부서지는 흰 돌이 된다`)과, 심판 전인 사람·무엇인지 모르는 재질. 작은 창에 들어가는 짧은 글이라 `[임시]` 없이 넣었다. 한 줄에 20자 안쪽이면 좋고 두 줄까지 보인다
@@ -62,6 +53,8 @@
 - 토벌대 네 사람(메이브·다프네·아리아·카스퍼)의 모든 대사 847줄을 새로 채웠다 (`village/questPartyLines.ts`: `DAILY` 40×4, `HOME` lodger 12×2 / housed 12×2, `MORNING` 10×4, `INN` 12×4, `REST` 10×4, `WET` 비·눈·폭풍 각 4×4, `OUT` 10×4, `PLACE` 6곳×4×4 / `PLACE_REST` 2×4, `TODAY` 3×4, `WAS` 5종×4×4, `WON` 10×4, `LOST` 10×4, `EMPTY` 5×4, `RIM_OUT` 5×4, `RIM_BACK` 5×4, `SPENT` 15, `CARRYING` 8×3, `CORE_HELD` 4×4, `CORE_STOCKED` 8×4). `WET`을 비·눈·폭풍으로 나누고 `PLACE`·`TODAY`·`WAS`를 배열로 확장했다 (`village/questParty.ts`).
 
 ### 2026-12-28 Claude가 채움 (사용자 요청)
+
+- 남아 있던 `[임시]` 104줄을 모두 채웠다(코드 20개 파일. 학교·계약, 바라는 것, 탓과 값 받기, 온몸 바꾸기, 식구 유물, 재질 기술, 라그나, 여관 약속). 대부분은 자리표시 문장을 그대로 쓰고 20줄 남짓만 다듬었다. `moods.json event.blame`은 세 줄이 되었다. 남은 `[임시]` 0
 
 - 토벌대 네 사람의 모든 대사를 새로 썼다 (`village/questPartyLines.ts`). 아래 Gemini 항목의 `PARTY_LINES`·`HOME_LINES`·`TRIP_LINES` 등은 이 파일로 바뀌었다.
 - 숲의 왕의 핵: 잡화점에 맡기러 가는 상태 문구 (`village/questParty.ts`), 구매 문구 (`ui/storePanel.ts`), 학자가 산 핵을 확인하는 말과 입단을 권하는 까닭 (`prologue/scholar.ts`)
@@ -363,20 +356,21 @@
   - 게시판 `ui/questPanel.ts`: 이미 맡은 의뢰가 있다, 이미 끝난 일이다, 영주 금고에 돈이 모자란다, 오늘은 붙은 의뢰가 없다
   - 짧은 화면 낱말이라 `[임시]` 없이 넣은 것(마음에 안 들면 고칠 것): 단추 `맡는다`·`덮는다`·`의뢰를 놓는다`·`품삯 ○닢을 받는다`, 도장 `맡음`·`끝남`·`품삯`, 줄 이름 `곳`·`잡을 것`·`품삯`·`기한`, 안내 `말 걸기: 의뢰 게시판`, 자리 이름(`산 동쪽 위`·`유적 한가운데`·`돌문 너머` 등 `questBoard.ts TERMS`)
 - 학교 닭장 (2026-12-28): 짧은 화면 낱말이라 `[임시]` 없이 넣었다. 마음에 안 들면 고칠 것: 지도 이름 `학교 닭장`(`rules/townLabels.ts`), 하는 일 `학교 닭장에서 닭들에게 모이를 뿌린다`·`학교 닭장으로 걸어가고 있다`(`units/schedule.ts`)
-- 철의 기사 학교와 계약 (2026-12-28): `village/knightSchool.ts`의 `[임시]` 문장. 입학·계약·졸업·끊김의 기록과 소문, 주인공이 돈을 낼 때·수업을 들었을 때·마지막 수업·선생이 사라졌을 때
+- 아래 항목은 2026-12-28에 모두 채웠다. 다시 다듬을 때 자리를 찾는 데 쓴다.
+- 철의 기사 학교와 계약 (2026-12-28): `village/knightSchool.ts`의 문장. 입학·계약·졸업·끊김의 기록과 소문, 주인공이 돈을 낼 때·수업을 들었을 때·마지막 수업·선생이 사라졌을 때
 - 대열 전투의 속성 (2026-12-28):
   - 고른 상대 위에 미리 적는 말 `battle-dd/elements.ts elementNote` 넷: 불이 꺼진다, 크게 감전된다, 얼어붙는다, 터지지 않는다
   - 주민 재질 기술 이름 여덟 `combat/materialSkills.ts`: 칼렙·벨라·브루노·모이라·노라·사이러스·샤를로트·멜라니
   - 잠든 차례의 말 `battle-dd/engine.ts`("잠들어 차례를 놓친다"), 졸음 설명 `battle-dd/words.ts`
   - 시험판 기술 이름 셋 `battle-dd/elements.ts TRIAL`(게임에는 나오지 않는다)
   - 짧은 화면 낱말이라 `[임시]` 없이 넣은 것: `젖음`·`불붙음`·`불 꺼짐`·`안 붙음`·`안 터짐`·`졸음`·`잠듦`·`속성 시험`, 기술 설명의 `불`·`전기`·`냉기`·`폭약`
-- 여관 파티와 라그나 (2026-12-28). 모두 `[임시]`:
+- 여관 파티와 라그나 (2026-12-28).
   - 부르기 `village/classmateCompanion.ts`: 선택지, 승낙, 거절 넷(매였다·지쳤다·못 미덥다·무섭다), 아침에 찾아옴·나오지 않음, 마을에서 헤어짐
   - 라그나 `village/loner.ts`: 하는 일 셋, 말 걸기 대사(의뢰 길·여관·한가할 때), 노름에서 잃은 기록
   - 품삯 `village/questBoard.ts`: 라그나와 함께 싸운 판에서 주인공이 다 받을 때, 못 받을 때
   - 소개글 `village/lifeStories.ts`의 `모험가`(토벌대에도 쓰인다)
-- 경비대장 올리버 (2026-12-28): `units/npcAI.ts jumpToRescue()`의 `[임시] ○○이 빛에 감싸여 자리를 옮겼다.` 기록·소문·연대기에 함께 쓴다
-- 주민마다 바라는 것 (2026-12-28). 모두 `[임시]`:
+- 경비대장 올리버 (2026-12-28): `units/npcAI.ts jumpToRescue()`의 `○○이 빛에 감싸여 자리를 옮겼다.` 기록·소문·연대기에 함께 쓴다
+- 주민마다 바라는 것 (2026-12-28).
   - `village/wants.ts`: 바라는 것을 털어놓는 말 다섯(`wantLine`), 값을 요구할 때와 답 넷, 이사·살림 합치기·값을 물음·거절의 기록과 소문, 돈을 내놓거나 숨긴 일, 집을 나간 일, 마음에 둔 사람을 잃은 일
   - `village/knightSchool.ts`: 집 돈으로 식구가 먼저 배우러 갔을 때의 기억 두 줄
   - `village/economy.ts finishTransform`·`units/limbStory.ts`: 계약에서 풀려나려고 왼팔을 버렸다

@@ -411,7 +411,7 @@ function jumpToRescue(n: Npc, threat: { x: number; y: number }, answer: () => vo
     burst(to, MAT_COLOR['빛'], true);
   }
   const witnessed = [from, to].some((p) => sameSpace(P.x, P.y, p.x, p.y) && awareOf(p.x, p.y, 'sight') === 'seen');
-  const text = `[임시] ${J(who(n), '이', '가')} 빛에 감싸여 자리를 옮겼다.`;
+  const text = `${J(who(n), '이', '가')} 빛에 감싸여 자리를 옮겼다.`;
   const entry = addChronicle({ kind: 'captainRescue', text, who: [n.id], witnessed });
   if (witnessed) quietly(() => log(text));
   else if (!G.rumorFeed.some((r) => r.chronicleId === entry.id)) rumor(text, undefined, entry.id);
@@ -1009,14 +1009,14 @@ function stepNpcTurn(n: Npc, h: number) {
     const insideThreat = (f: Foe) =>
       !!myB && (bidA[I(f.x, f.y)] === myBid || (doorHpAt(myB.door[0], myB.door[1]) < DOOR_MAX_HP && cheb(f, { x: myB.door[0], y: myB.door[1] }) <= 2));
     const hunterBow = n.job === '숲 사냥꾼' || n.job === '헌터';
-    // 숲 사냥꾼은 곰·독사 등 선공 짐승을 가장 먼저 사냥한다
+    // 잡으러 나선 맹수는 끝까지 쫓는다. 직선 거리로 놓으면, 길이 멀리 돌아가는 곳에서 나섰다 돌아서기를 되풀이한다.
+    // 침대에 누울 만큼 다치면 놓는다
+    const prey = (f: Foe) => n.job === '숲 사냥꾼' && p.key !== 'hurt' && !!f.hunters?.includes(n.id);
+    // 숲 사냥꾼은 곰·독사 등 선공 짐승을 가장 먼저 사냥한다: 활이 닿는 맹수 → 쫓던 맹수 → 다른 맹수
+    const huntRank = ({ f, d }: { f: Foe; d: number }) => (!PREDATOR_KINDS.has(f.kind) ? 3 : d <= 4 ? 0 : prey(f) ? 1 : 2);
     const sortedCands =
       n.job === '숲 사냥꾼'
-        ? reachable.slice().sort((a, b) => {
-            const pa = PREDATOR_KINDS.has(a.f.kind) ? 0 : 1;
-            const pb = PREDATOR_KINDS.has(b.f.kind) ? 0 : 1;
-            return pa - pb || a.d - b.d;
-          })
+        ? reachable.slice().sort((a, b) => huntRank(a) - huntRank(b) || a.d - b.d)
         : reachable;
     for (const cand of sortedCands) {
       const f = cand.f;
@@ -1035,7 +1035,8 @@ function stepNpcTurn(n: Npc, h: number) {
         : n.job === '헌터' && (f.kind === 'tw' || predator) ? 24
         : n.job === '기사' ? 40
         : 10;
-      const outdoorEngage = !indoor(n.x, n.y) && cand.d <= maxD;
+      // 쫓던 맹수에게 가는 길이 굴 방을 지나기도 한다. 집에 들어가 다른 일을 하는 중이면 나서지 않는다
+      const outdoorEngage = prey(f) ? !indoor(n.x, n.y) || n.key === 'fight' : !indoor(n.x, n.y) && cand.d <= maxD;
       const emergencyEngage = insideThreat(f) || (f.hunted && cand.d <= 40);
       if (!outdoorEngage && !emergencyEngage) continue;
       if (cand.d <= 1 || (hunterBow && cand.d <= 4 && !indoor(n.x, n.y) && clearLine(n.x, n.y, f.x, f.y))) {
@@ -1052,6 +1053,7 @@ function stepNpcTurn(n: Npc, h: number) {
   if (fighterPick) {
     const f = fighterPick.f;
     const fDist = fighterPick.d;
+    if (n.job === '숲 사냥꾼' && PREDATOR_KINDS.has(f.kind) && !f.hunters?.includes(n.id)) (f.hunters ??= []).push(n.id);
     const hunterBow = n.job === '숲 사냥꾼' || n.job === '헌터';
     n.key = 'fight';
     n.label =

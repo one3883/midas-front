@@ -9,7 +9,7 @@
 //
 // 고르기·싸움·결과 옮기기는 주민 파티와 함께 쓰는 crewTrip.ts에 있다. 난수는 날짜 해시와 판의 시드뿐이다.
 // 걷는 일과는 knightSchool.ts bondPlanFor (일과표가 무거운 전투 파일을 불러오지 않게 나눴다).
-import { hash01 } from '../core/random';
+import { lot01 } from '../core/lot';
 import { G } from '../core/state';
 import { houses, lordH } from '../map/map';
 import { departCrew, fightThere, refundTrip, settleTrip, simulateCrew } from './crewTrip';
@@ -33,7 +33,7 @@ function setOut(d: number) {
   if (!knight || isLessonDay(d) || G.weather === '폭풍' || G.weather === '눈' || festivalOf(d) || !fit(knight)) return;
   const able = G.npcs.filter((n) => isBonded(n) && fit(n)), hiding = able.filter((n) => shirks(n, knight, d));
   const mates = able.filter((n) => !hiding.includes(n))
-    .map((n) => ({ n, k: hash01(d, n.id, 8839) })).sort((a, b) => a.k - b.k).slice(0, MATES).map(({ n }) => n);
+    .map((n) => ({ n, k: lot01(d, n.id, 8839) })).sort((a, b) => a.k - b.k).slice(0, MATES).map(({ n }) => n);
   for (const n of hiding) resentShirker(n, [knight, ...mates], d);
   if (!mates.length) return; // 혼자서는 나가지 않는다
   G.knightTrip = departCrew(d, [knight, ...mates], 8837, BOND_HOME);

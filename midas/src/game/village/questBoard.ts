@@ -210,7 +210,7 @@ export function questWon(id: string | undefined) {
     if (CLAIM!.killer) hand(CLAIM!.killer, coins);
     else {
       G.money += coins;
-      log(`[임시] 마지막 숨통을 끊은 것은 이쪽이다. 라그나가 의뢰 품삯 ${coins}닢을 던져 준다.`);
+      log(`마지막 숨통을 끊은 것은 이쪽이다. 라그나가 의뢰 품삯 ${coins}닢을 던져 준다.`);
     }
   }
   if (!mine) return;
@@ -226,7 +226,7 @@ export function questWon(id: string | undefined) {
 }
 function hand(n: Npc, coins: number) {
   payShare(n.id, B.indexOf(n.home), coins);
-  log(`[임시] 마지막 숨통을 끊은 것은 ${n.name}. 의뢰 품삯 ${coins}닢도 그쪽 몫이다.`);
+  log(`마지막 숨통을 끊은 것은 ${n.name}. 의뢰 품삯 ${coins}닢도 그쪽 몫이다.`);
 }
 
 /** 지금 정리하는 싸움에 함께 선 사람들. killer = 마지막으로 죽인 사람 (주인공이거나 저절로 죽었으면 null) */

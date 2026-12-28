@@ -14,6 +14,7 @@
 // 이 파일은 상태를 바꾸지 않는 판정만 한다. 화면·로그도 부르지 않는다.
 
 import { hash01 } from '../core/random';
+import { lot01 } from '../core/lot';
 import type { GriefCause, Npc } from '../core/types';
 import copingData from '../../../data/dialogue/coping.json';
 import { fill, J } from '../core/korean';
@@ -66,7 +67,7 @@ export function withdrawnToday(n: Npc, d: number): boolean {
   if (copingOf(n) !== '틀어박힘') return dazedToday(n, d);
   const band = traumaBand(n);
   if (band >= 2) return true;
-  if (band === 1) return hash01(n.id, d, 31) < 0.5;
+  if (band === 1) return lot01(n.id, d, 31) < 0.5;
   return false;
 }
 
@@ -142,7 +143,7 @@ export function breakdownOf(n: Npc, d: number): Breakdown {
   if (distressOf(n.thoughts, d) < BREAK_DISTRESS) return 'none';
   // 슬픔·두려움으로 무너진 사람은 75~94에서는 난동 대신 틀어박힌다(dazedToday). 95 이상은 누구나 터진다
   if (traumaBand(n) === 2 && dazedToday(n, d)) return 'none';
-  const roll = hash01(n.id, d, 41);
+  const roll = lot01(n.id, d, 41);
   // 심판 전(재질 '아직 모름')에는 몸을 바꿀 수 없으므로 뒤틀리지 않는다. 무너지면 난동으로 터진다 (세계관 핵심 규칙 3·18)
   if (n.mat.startsWith('아직')) return band === 3 || copingOf(n) === '분노' || roll < 0.06 ? 'tantrum' : 'none';
   if (copingOf(n) === '분노') {

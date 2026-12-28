@@ -558,7 +558,7 @@ export function whyNot(b: Battle, u: Unit, s: Skill): string | null {
   if (!ranksIn(lineOf(b, u.side), u).some((r) => s.launch.includes(r))) return '이 칸에서는 못 쓴다';
   if (s.limit && (u.used[s.id] ?? 0) >= s.limit) return '이번 싸움에서는 더 쓸 수 없다';
   if (s.free && u.freed) return '이번 차례에는 더 쓸 수 없다';
-  if (!targetsOf(b, u, s).length) return s.id === HEIRLOOM ? '[임시] 유물이 잠잠하다' : '닿는 상대가 없다';
+  if (!targetsOf(b, u, s).length) return s.id === HEIRLOOM ? '유물이 잠잠하다' : '닿는 상대가 없다';
   return null;
 }
 const has = (t: Unit, on: 'mark' | 'stun' | 'blight' | 'bleed') => (on === 'mark' ? t.mark > 0 : on === 'stun' ? t.stunned : t.dots.some((d) => d.kind === on));
@@ -622,7 +622,7 @@ function landStrike(b: Battle, u: Unit, t: Unit, s: Skill, dmg: number, crit: bo
   if (u.side !== t.side && heirloomBlocks(t, dmg)) {
     t.used[HEIRLOOM] = (t.used[HEIRLOOM] ?? 0) + 1;
     h.dmg = 0;
-    h.notes.push('[임시] 유물이 막음');
+    h.notes.push('유물이 막아 냈다');
     return h;
   }
   h.dmg = dmg;
@@ -1006,7 +1006,7 @@ function advance(b: Battle) {
     if (u.now < 2) ache(b, u);
     if (!here(b, u) || u.corpse) { b.turn = null; continue; }
     if (u.stunned) {
-      const text = u.asleep ? '[임시] 잠들어 차례를 놓친다' : '기절해서 차례를 놓친다';
+      const text = u.asleep ? '잠들어 차례를 놓친다' : '기절해서 차례를 놓친다';
       u.stunned = u.asleep = false;
       u.buffs.push({ buff: { stunRes: RULES.stunGuard }, turns: 2, from: 'stun' });
       emit(b, { t: 'say', id: u.id, text });

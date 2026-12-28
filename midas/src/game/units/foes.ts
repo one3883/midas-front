@@ -455,7 +455,7 @@ function batterDoor(f: Foe, b: Building) {
     const awareness = b === P.home || (indoor(P.x, P.y) && buildingAt(P.x, P.y) === b) ? 'seen' : awareOf(dx, dy, 'sound');
     if (awareness === 'seen') {
       if (hit.firstHit) log(`${J(f.name, '이', '가')} ${b.name} 문을 ${f.kind === 'dog' ? '긁으며 들이받는다' : '부수려고 내리친다'}.`);
-      else if (indoor(f.x, f.y)) log(`[임시] ${J(f.name, '이', '가')} ${b.name} 문을 안에서 부쉈다.`);
+      else if (indoor(f.x, f.y)) log(`${J(f.name, '이', '가')} ${b.name} 문을 안에서 부쉈다.`);
       else log(`${J(f.name, '이', '가')} ${b.name} 문을 부수고 안으로 들이닥친다!`);
     } else {
       if (awareness === 'heard') {

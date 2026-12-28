@@ -99,11 +99,11 @@ export function mateOptions(n: Npc): ChoiceOption[] {
   }
   if (canAskVenture(n)) {
     return [{
-      label: '[임시] 내일 같이 외곽에 가자고 한다',
+      label: '내일 같이 외곽에 가자고 한다',
       fn: () => {
         const no = refusal(n, (n.bond ?? 0) >= MATE_BOND);
         if (!no) n.ventureDay = dayOf() + 1;
-        say(n, no ? NO[no] : '[임시] “좋아. 내일 아침 7시에 찾아갈게.”');
+        say(n, no ? NO[no] : '“좋아. 내일 아침 7시에 찾아갈게.”');
       },
     }];
   }
@@ -118,10 +118,10 @@ export function mateOptions(n: Npc): ChoiceOption[] {
 }
 
 const NO = {
-  bound: '[임시] “못 가. 난 철의 기사한테 매인 몸이야.”',
-  tired: '[임시] “지쳤어. 이 몸으로는 못 나가.”',
-  stranger: '[임시] “너랑? 등을 맡기기엔 널 잘 몰라.”',
-  afraid: '[임시] “무서워. 거기서 못 돌아온 사람을 알아.”',
+  bound: '“못 가. 난 철의 기사한테 매인 몸이야.”',
+  tired: '“지쳤어. 이 몸으로는 못 나가.”',
+  stranger: '“너랑? 등을 맡기기엔 널 잘 몰라.”',
+  afraid: '“무서워. 거기서 못 돌아온 사람을 알아.”',
 };
 const storyReady = () => (P.story === 'ch6' ? G.claraStage >= 2 : P.story === 'main' || P.story === 'free');
 const inInn = (u: { x: number; y: number }) => bidA[I(u.x, u.y)] === innH.id;
@@ -136,12 +136,12 @@ function canAskVenture(n: Npc): boolean {
 function ventureMorning(n: Npc, d: number) {
   if (refusal(n, true) === 'bound' || refusal(n, true) === 'tired' || matesNow().length >= MATE_MAX || P.gone || pMonster()) {
     delete n.ventureDay;
-    return log(`[임시] 같이 가기로 한 ${J(n.name, '이', '가')} 나오지 않았다.`);
+    return log(`같이 가기로 한 ${J(n.name, '이', '가')} 나오지 않았다.`);
   }
   startFollowing(n);
   n.ventureDay = d;
   besidePlayer(n);
-  log(`[임시] 약속대로 ${J(n.name, '이', '가')} 찾아왔다. 오늘은 함께 외곽에 나간다.`);
+  log(`약속대로 ${J(n.name, '이', '가')} 찾아왔다. 오늘은 함께 외곽에 나간다.`);
 }
 
 /** 매 턴 (world.ts) */
@@ -171,7 +171,7 @@ export function mateTurn(d: number, t: number) {
       if (!insideTownWalls(P.x, P.y)) n.ventureOut = true;
       else if (n.ventureOut) {
         stopFollowing(n);
-        log(`[임시] 마을에 돌아왔다. ${J(n.name, '이', '가')} 손을 들어 보이고 제 갈 길로 간다.`);
+        log(`마을에 돌아왔다. ${J(n.name, '이', '가')} 손을 들어 보이고 제 갈 길로 간다.`);
         continue;
       }
     }

@@ -1,13 +1,14 @@
 // 1단계 창발 서사: NPC 간 시비·편들기 · 성향 기반 비밀 누설 · 여관 표적 난동.
 //
 // 결정성 원칙:
-// - 모든 판정·선택은 순수 해시 hash01(...)로만 수행한다 (eventRandom/Math.random 미사용).
+// - 모든 판정·선택은 순수 해시 lot01(...)로만(core/lot.ts, 새 게임마다 다르다) 수행한다 (eventRandom/Math.random 미사용).
 // - 프레임식(advanceClock)과 일괄(stepWorld --verify) 실행에서 항상 같은 결과를 보장한다.
 
 import { isPartyMember } from './questParty';
 import { fill, J } from '../core/korean';
 import { leaveAftermath, reportDisturbance } from './disturbance';
 import { hash01 } from '../core/random';
+import { lot01 } from '../core/lot';
 import { G } from '../core/state';
 import { dayOf, hourOf } from '../core/time';
 import type { Confront, Npc, ThoughtKind, VillageSecret } from '../core/types';
@@ -150,8 +151,8 @@ export function resolveBystanders(
     }
     const loyal = w.tr.의리 >= 45;
     if (loyal && gratitudeObserver.record && Math.abs(oldDiff) >= 25 &&
-        Math.abs(diff) < 25 && hash01(w.id, a.id + b.id, d + 31) < 0.7) gratitudeObserver.record('siding');
-    if (Math.abs(diff) >= 25 && loyal && hash01(w.id, a.id + b.id, d + 31) < 0.7) {
+        Math.abs(diff) < 25 && lot01(w.id, a.id + b.id, d + 31) < 0.7) gratitudeObserver.record('siding');
+    if (Math.abs(diff) >= 25 && loyal && lot01(w.id, a.id + b.id, d + 31) < 0.7) {
       if (Math.abs(oldDiff) < 25 || Math.sign(diff) !== Math.sign(oldDiff)) gratitudeObserver.record?.('siding');
       const ally = diff > 0 ? a : b;
       const foe = diff > 0 ? b : a;
@@ -208,7 +209,7 @@ export function maybeConflictInEncounter(a: Npc, b: Npc, place: string, d = dayO
   if (!grudge && !angryMood && !rumored) return null;
 
   const [lo, hi] = a.id < b.id ? [a.id, b.id] : [b.id, a.id];
-  const roll = hash01(lo, hi, G.mins + 101);
+  const roll = lot01(lo, hi, G.mins + 101);
   const triggerProb = grudge ? 0.48 : rumored ? 0.32 : 0.25;
   if (roll >= triggerProb) return null;
 
@@ -218,7 +219,7 @@ export function maybeConflictInEncounter(a: Npc, b: Npc, place: string, d = dayO
   const escalate =
     grudge &&
     (actor.tr.자기보호 < 55 || actor.tr.야망 >= 65 || copingOf(actor) === '분노') &&
-    hash01(actor.id, target.id, G.mins + 211) < 0.45;
+    lot01(actor.id, target.id, G.mins + 211) < 0.45;
 
   return playConflict(actor, target, place, d, escalate ? 'brawl' : 'quarrel');
 }
@@ -264,8 +265,8 @@ function playConflict(
       log(`${place}에서 ${J(who(actor), '과', '와')} ${J(who(target), '이', '가')} 감정을 참지 못하고 멱살을 잡는다!`);
     } else if (awareness === 'heard') log(`${heard}.`);
     // 누가 다쳐 눕는지는 hash01로 정하므로 소문보다 먼저 정해 둬도 판이 바뀌지 않는다
-    const hurtTarget = hash01(actor.id, target.id, G.mins + 331) < 0.5;
-    const hurtActor = hash01(target.id, actor.id, G.mins + 337) < 0.25;
+    const hurtTarget = lot01(actor.id, target.id, G.mins + 331) < 0.5;
+    const hurtActor = lot01(target.id, actor.id, G.mins + 337) < 0.25;
     const hurt = [hurtTarget && target, hurtActor && actor].filter((n): n is Npc => !!n);
     // 소문을 들은 주인공이 다친 사람을 찾아가 치료비를 대신 낼 수 있게 다친 사람 이름을 붙인다
     const hurtNote = hurt.length ? ` …그 일로 ${hurt.map((n) => n.name).join(', ')} 쪽이 다쳐 누웠다더라.` : '';
@@ -385,7 +386,7 @@ export function reactToLeakedSecret(
   // actorId는 출처 추적에 두고, 비밀을 간직한 집은 첫 목격자에서 뺀다.
   const keepers = new Set([secret.culpritId, ...G.npcs.filter((n) => n.home === house).map((n) => n.id)]);
   leaked.heardBy = leaked.heardBy.filter((id) => !keepers.has(id));
-  if (hash01(listener.id, secret.id, d) < 0.35) {
+  if (lot01(listener.id, secret.id, d) < 0.35) {
     rumor(line);
   }
   addNpcLog(listener, `${hn}의 수상한 소문을 이웃에게 슬쩍 흘렸다`);
@@ -433,7 +434,7 @@ export function stepSocialDrama(t: number) {
     // 1) '털어놓음' 성향이 자기 집 또는 아는 비밀을 친밀한 친구에게 1:1 누설
     if (secrets.length && copingOf(a) === '털어놓음' && getNpcRelScore(a, partner.id) >= 25) {
       const ownOrKnown = secrets.find((s) => B[s.houseIdx] === a.home) ?? secrets[0];
-      if (ownOrKnown && hash01(a.id, partner.id, G.mins + 53) < 0.22) {
+      if (ownOrKnown && lot01(a.id, partner.id, G.mins + 53) < 0.22) {
         busy.add(a.id);
         busy.add(partner.id);
         leakSecretToNpc(a, partner, ownOrKnown, place, d);
@@ -575,7 +576,7 @@ function feudSpreads(actor: Npc, target: Npc, d: number, amount: number, brawlId
     addChronicle({ kind: 'feud', tpl: 'feud', roles: { actor: actor.id, target: target.id }, vars: { actorHouse: hn(actor), targetHouse: hn(target) }, text: `${J(hn(actor), '과', '와')} ${J(hn(target), '이', '가')} 원수 집안이 되었다.`, who: [actor.id, target.id], houses: [B.indexOf(actor.home), B.indexOf(target.home)], causeId: brawlId });
   }
   if ((actor.home === P.home || target.home === P.home || awareOf(actor.x, actor.y, 'sight') || awareOf(target.x, target.y, 'sight')) &&
-      hash01(actor.id, target.id, d + 503) < 0.5) {
+      lot01(actor.id, target.id, d + 503) < 0.5) {
     log(`이 일로 ${actor.home?.householdLabel ?? actor.home?.name ?? '두 집'}과 ${target.home?.householdLabel ?? target.home?.name ?? '상대 집'} 사이가 서먹해질 것이다.`);
   }
 }
@@ -596,7 +597,7 @@ export function tipOffDistortedRumors(d = dayOf()) {
     r.traced = true;
     const source = r.toldBy?.[tipster.id];
     // 귀띔한 사람이 들은 곳이 곧 부풀린 사람이면 바로 짚는다. 아니면 반쯤은 바로 앞 사람을 출처로 오해한다
-    const correct = source === r.distortedBy || hash01(victim.id, r.id, d + 41) < 0.5;
+    const correct = source === r.distortedBy || lot01(victim.id, r.id, d + 41) < 0.5;
     const blamed = npcById(correct ? r.distortedBy : (source ?? r.distortedBy));
     if (!blamed || blamed === victim) continue;
     addNpcLog(victim, `${tipster.name}에게서 '${r.t}'라는 소문을 전해 듣고 ${blamed.name}을 출처로 짚었다`);
@@ -773,7 +774,7 @@ function resolveConfront(a: Npc, b: Npc, c: Confront) {
     if (r) rememberTracedSlander(r, b);
     // 부풀린 장본인: 의리·인정이 있거나 상대가 무서우면 사과한다
     const soft = (b.tr.의리 >= 55 ? 0.3 : 0) + (b.tr.인정 >= 60 ? 0.3 : 0) + (copingOf(a) === '분노' && b.tr.자기보호 >= 65 ? 0.3 : 0);
-    if (hash01(b.id, a.id, G.mins + 307) < soft) {
+    if (lot01(b.id, a.id, G.mins + 307) < soft) {
       b.dramaState = { kind: 'apology', otherId: a.id, until: G.mins + 20 };
       a.speech = { kind: 'event', text: '네가 내 이야기를 부풀렸다며.', until: G.mins + 30 };
       b.speech = { kind: 'event', text: '…말을 잘못 옮겼어. 미안하다.', until: G.mins + 30 };
@@ -799,7 +800,7 @@ function resolveConfront(a: Npc, b: Npc, c: Confront) {
       if (playerSees(a)) log(`${place}에서 ${J(who(b), '이', '가')} ${who(a)}에게 고개를 숙인다. 부풀린 소문을 사과하는 모양이다.`);
       return;
     }
-    const brawl = (copingOf(a) === '분노' || a.tr.자기보호 < 40) && hash01(a.id, b.id, G.mins + 311) < 0.5;
+    const brawl = (copingOf(a) === '분노' || a.tr.자기보호 < 40) && lot01(a.id, b.id, G.mins + 311) < 0.5;
     if (playerSees(a)) log(`${place}에서 ${J(who(a), '이', '가')} ${who(b)}에게 따져 묻는다. "네가 퍼뜨렸지?"`);
     playConflict(a, b, place, d, brawl ? 'brawl' : 'quarrel', ['네가 퍼뜨린 말, 다 들었어.', '증거 있어? 다들 하는 말이야.']);
     return;
@@ -832,7 +833,7 @@ export function maybeJealousy(x: Npc, y: Npc, d: number): boolean {
   if (cheb(lover, x) > 6 || bidA[I(lover.x, lover.y)] !== bidA[I(x.x, x.y)] || !canSocializeNow(lover)) return false;
   if (lover.lastConflictDay === d) return false;
   const p = 0.08 + (lover.tr.자기보호 < 50 ? 0.06 : 0) + (lover.tr.야망 >= 60 ? 0.06 : 0) + (copingOf(lover) === '분노' ? 0.1 : 0) + (rom.stage === '연인' ? 0.04 : 0);
-  if (hash01(lover.id, y.id, G.mins + 401) >= p) return false;
+  if (lot01(lover.id, y.id, G.mins + 401) >= p) return false;
   lover.confront = { targetId: y.id, why: 'jealous', hops: 0, until: G.mins + JEALOUS_MINS };
   lover.dramaState = { kind: 'jealous', otherId: y.id, until: G.mins + 30 };
   lover.speech = { kind: 'event', text: `…${x.name}, 저 사람은 누구야.`, until: G.mins + 30 };
@@ -844,7 +845,7 @@ export function maybeJealousy(x: Npc, y: Npc, d: number): boolean {
 /** 질투한 사람이 경쟁자와 마주쳤을 때: 시비 → 연인이 누구 편을 드는가 (삼각관계) */
 function resolveJealousy(jealous: Npc, rival: Npc, place: string, d: number) {
   const x = npcById(jealous.life?.romance.partnerId);
-  const brawl = copingOf(jealous) === '분노' && hash01(jealous.id, rival.id, G.mins + 409) < 0.5;
+  const brawl = copingOf(jealous) === '분노' && lot01(jealous.id, rival.id, G.mins + 409) < 0.5;
   playConflict(jealous, rival, place, d, brawl ? 'brawl' : 'quarrel', [
     x ? `${x.name} 곁에서 얼쩡대지 마.` : '내 사람 곁에서 얼쩡대지 마.',
     '무슨 소리야, 이야기 좀 했을 뿐인데.',
@@ -915,7 +916,7 @@ export function stepRevenge(d = dayOf()): number {
       return feelings.fear < REVENGE_FEAR ? [{ target, ...feelings }] : [];
     });
     const choice = candidates.sort((a, b) => a.sum - b.sum || a.target.id - b.target.id)[0];
-    const passes = (target: { id: number }) => hash01(n.id, target.id, d * 24 + hourOf() + 601) < 0.45;
+    const passes = (target: { id: number }) => lot01(n.id, target.id, d * 24 + hourOf() + 601) < 0.45;
     // 주인공도 같은 문턱으로 후보가 된다 (village/playerGrudge.ts가 남긴 기억). 원한이 가장 깊은 상대가 주인공이면 주인공에게 간다
     const atPlayer = canTargetPlayer(n) ? thoughtsAbout(thoughts, PLAYER_ID, d) : undefined;
     if (atPlayer && atPlayer.fear < REVENGE_FEAR && atPlayer.sum <= REVENGE_THRESHOLD && (!choice || atPlayer.sum <= choice.sum)) {
@@ -937,7 +938,7 @@ export function stepRevenge(d = dayOf()): number {
     n.revengeDay = d;
     acted++;
     const slanders = n.revengeSlanders?.[foe.id] ?? 0;
-    if (slanders < 2 && (n.tr.자기보호 >= 55 || hash01(n.id, foe.id, d + 607) < 0.35)) {
+    if (slanders < 2 && (n.tr.자기보호 >= 55 || lot01(n.id, foe.id, d + 607) < 0.35)) {
       // 몸을 사리는 사람은 뒤에서 험한 말을 퍼뜨린다
       const line = SLANDERS[Math.floor(hash01(n.id, foe.id, d + 613) * SLANDERS.length)](foe.name);
       emitSlander(n, foe, line, d);
@@ -973,7 +974,7 @@ function rememberPlayer(n: Npc, kind: ThoughtKind, day: number, causeId?: number
 function revengeOnPlayer(n: Npc, causeId: number | undefined, d: number) {
   n.revengeDay = d;
   const slanders = n.revengeSlanders?.[PLAYER_ID] ?? 0;
-  if (slanders < 2 && (n.tr.자기보호 >= 55 || hash01(n.id, PLAYER_ID, d + 607) < 0.35)) {
+  if (slanders < 2 && (n.tr.자기보호 >= 55 || lot01(n.id, PLAYER_ID, d + 607) < 0.35)) {
     const line = SLANDERS[Math.floor(hash01(n.id, PLAYER_ID, d + 613) * SLANDERS.length)](P.name);
     emitSlander(n, { id: PLAYER_ID, name: P.name, home: P.home }, line, d);
     rememberPlayer(n, 'revengeDone', d);
@@ -1062,7 +1063,7 @@ function resolveRevenge(a: Npc, b: Npc, place: string, d: number, c: Confront) {
       fromKin: source?.kind === 'brawl' && !source.who.includes(a.id) });
   }
   // 상대가 겁 많고 마음 약하면 먼저 고개를 숙인다. 그래도 원한은 조금밖에 풀리지 않는다
-  if (b.tr.자기보호 >= 70 && b.tr.인정 >= 55 && hash01(b.id, a.id, d + 617) < 0.5) {
+  if (b.tr.자기보호 >= 70 && b.tr.인정 >= 55 && lot01(b.id, a.id, d + 617) < 0.5) {
     a.dramaState = { kind: 'confront', otherId: b.id, until: G.mins + 30, causeId: revenge.id };
     b.dramaState = { kind: 'apology', otherId: a.id, until: G.mins + 30, causeId: revenge.id };
     startChat(a, b, 30);
@@ -1074,7 +1075,7 @@ function resolveRevenge(a: Npc, b: Npc, place: string, d: number, c: Confront) {
     if (playerSees(a)) log(`${place}에서 ${J(who(b), '이', '가')} ${who(a)} 앞에서 고개를 숙인다.`);
     return;
   }
-  const brawl = (copingOf(a) === '분노' || a.tr.자기보호 < 40) && hash01(a.id, b.id, d + 619) < 0.6;
+  const brawl = (copingOf(a) === '분노' || a.tr.자기보호 < 40) && lot01(a.id, b.id, d + 619) < 0.6;
   if (playerSees(a)) log(`${place}에서 ${J(who(a), '이', '가')} ${who(b)}의 앞을 막아선다.`);
   playConflict(a, b, place, d, brawl ? 'brawl' : 'quarrel', ['지난 일, 잊은 줄 알았냐.', '또 그 얘기야? 끝났잖아.'], true);
 }
@@ -1102,7 +1103,7 @@ export function stepReconcile(d = dayOf()): number {
       const m = familiar ?? fallback;
       if (!m) continue;
       const p = 0.3 + (a.tr.의리 >= 60 ? 0.1 : 0) + (b.tr.의리 >= 60 ? 0.1 : 0) - (copingOf(a) === '분노' || copingOf(b) === '분노' ? 0.15 : 0);
-      if (hash01(a.id, b.id, d + 701) >= p) continue;
+      if (lot01(a.id, b.id, d + 701) >= p) continue;
       used.add(a.id).add(b.id).add(m.id);
       reconcile(a, b, m, d);
       if (fallback) gratitudeObserver.record?.('mediation');

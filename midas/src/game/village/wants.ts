@@ -176,13 +176,13 @@ function setAside(n: Npc) {
       h.money += purse;
       n.purse = 0;
       addHouseLog(h, `${n.name}: 모아 둔 돈 ${purse}닢을 살림에 내놓음`);
-      addLifeEvent(n, `[임시] 집이 굶자 모아 두었던 ${purse}닢을 내놓았다.`, 'want');
+      addLifeEvent(n, `집이 굶자 모아 두었던 ${purse}닢을 내놓았다.`, 'want');
       seen(n.want.kind, 'gaveUpPurse');
     } else if (!n.want.hid) {
       n.want.hid = true; // 같은 일로 날마다 틀어지지 않는다
       for (const m of family(h)) if (m !== n) recordMutualAction(n, m, {
-        aText: '[임시] 식구가 굶는데도 모아 둔 돈 이야기를 꺼내지 않았다.',
-        bText: `[임시] 식구가 굶는데 ${J2(n)} 제 돈을 숨기고 있었다.`,
+        aText: '식구가 굶는데도 모아 둔 돈 이야기를 꺼내지 않았다.',
+        bText: `식구가 굶는데 ${J2(n)} 제 돈을 숨기고 있었다.`,
         tag: 'want', deltaA: -2, deltaB: -5,
       });
       seen(n.want.kind, 'hidPurse');
@@ -268,11 +268,11 @@ function buy(members: Npc[], h: Building) {
   if (members.some((m) => m.job === '농부')) assignHousePlot(h);
   addHouseLog(h, `영주에게 집값 ${LORD_HOUSE_PRICE}닢을 치르고 들어왔다`);
   const names = members.map((m) => m.name).join(', ');
-  const e = tell(members[0], 'movedOut', `[임시] ${J(names, '이', '가')} 영주에게 ${LORD_HOUSE_PRICE}닢을 치르고 ${h.name}에 새 살림을 냈다.`, `[임시] ${J(names, '이', '가')} ${h.name}을 샀대.`, members.map((m) => m.id));
+  const e = tell(members[0], 'movedOut', `${J(names, '이', '가')} 영주에게 ${LORD_HOUSE_PRICE}닢을 치르고 ${h.name}에 살림을 냈다.`, `${J(names, '이', '가')} ${h.name}을 샀대.`, members.map((m) => m.id));
   // 의리가 야망보다 큰 식구는 떠난 사람을 서운해한다
   for (const { m, kin } of olds) for (const k of kin) if (k.life && k.tr.의리 > k.tr.야망) recordMutualAction(m, k, {
-    aText: `[임시] ${h.name}으로 살림을 나며 ${J(k.name, '을', '를')} 두고 나왔다.`,
-    bText: `[임시] ${J2(m)} 집을 나갔다.`,
+    aText: `${h.name}으로 살림을 나며 ${J(k.name, '을', '를')} 두고 나왔다.`,
+    bText: `${J2(m)} 집을 나갔다.`,
     tag: 'want', deltaA: -2, deltaB: -5,
   });
   return e;
@@ -286,7 +286,7 @@ function losersOf(a: Npc, b: Npc, causeId: number) {
     const rival = who === a.id ? b : a;
     delete n.want;
     blame(n, rival.id, causeId);
-    addLifeEvent(n, `[임시] 마음에 두었던 ${J(who === a.id ? a.name : b.name, '이', '가')} ${J(rival.name, '과', '와')} 살림을 합쳤다.`, 'romance');
+    addLifeEvent(n, `마음에 두었던 ${J(who === a.id ? a.name : b.name, '이', '가')} ${J(rival.name, '과', '와')} 살림을 합쳤다.`, 'romance');
     seen('together', 'lost');
   }
 }
@@ -303,7 +303,7 @@ function moveIn(n: Npc, d: number) {
     if (n.want.asked) return; // 한 번 막힌 집에는 다시 청하지 않는다. 집값을 모은다
     n.want.asked = 1;
     slight(n, against.id, d);
-    addLifeEvent(n, `[임시] ${J(m.name, '과', '와')} 함께 살려 했지만 ${J2(against)} 들이지 않았다.`, 'romance');
+    addLifeEvent(n, `${J(m.name, '과', '와')} 함께 살려 했지만 ${J2(against)} 들이지 않았다.`, 'romance');
     seen('together', 'barred');
     return;
   }
@@ -312,7 +312,7 @@ function moveIn(n: Npc, d: number) {
   h.money += n.purse ?? 0;
   n.purse = 0;
   for (const x of e0) delete x.want;
-  const e = tell(n, 'movedIn', `[임시] ${J2(n)} ${m.name}네로 들어가 살림을 합쳤다.`, `[임시] ${J2(n)} ${m.name}네로 들어갔대.`, [n.id, m.id]);
+  const e = tell(n, 'movedIn', `${J2(n)} ${m.name}네로 들어가 살림을 합쳤다.`, `${J2(n)} ${m.name}네로 들어갔대.`, [n.id, m.id]);
   seen('together', 'movedIn');
   losersOf(n, m, e.id);
 }
@@ -404,16 +404,16 @@ export function resolveDue(a: Npc, b: Npc) {
     w.asked = (w.asked ?? 0) + 1;
     w.askedDay = d;
     if (!willing) slight(a, b.id, d, w.causeId); // 줄 것이 없는 것은 서운함으로 남지 않는다 (plea.ts와 같다)
-    a.speech = { kind: 'event', text: '[임시] 그 값은 받아야겠어.', until: G.mins + 30 };
-    b.speech = { kind: 'event', text: willing ? '[임시] …지금은 내놓을 게 없네.' : '[임시] 내 탓이 아니야.', until: G.mins + 30 };
+    a.speech = { kind: 'event', text: '그 값은 받아야겠어. 빈말로는 안 돼.', until: G.mins + 30 };
+    b.speech = { kind: 'event', text: willing ? '…지금은 내놓을 게 없네.' : '내 탓이 아니야. 못 줘.', until: G.mins + 30 };
     seen('due', willing ? 'cannot' : 'refused');
-    if (!willing) tell(a, 'dueRefused', `[임시] ${J2(a)} ${b.name}에게 값을 물으라고 했지만 빈손으로 돌아섰다.`, `[임시] ${J2(a)} ${b.name}한테 값을 물으라고 했다가 거절당했대.`, [a.id, b.id], w.causeId);
+    if (!willing) tell(a, 'dueRefused', `${J2(a)} ${b.name}에게 값을 치르라고 했지만 빈손으로 돌아섰다.`, `${J2(a)} ${b.name}한테 값을 치르라고 했다가 거절당했대.`, [a.id, b.id], w.causeId);
     return;
   }
-  const e = tell(a, 'duePaid', `[임시] ${J2(b)} ${a.name}에게 ${paid}닢을 물었다.`, `[임시] ${J2(b)} ${a.name}한테 돈을 물어 줬대.`, [a.id, b.id], w.causeId);
+  const e = tell(a, 'duePaid', `${J2(b)} ${a.name}에게 값으로 ${paid}닢을 치렀다.`, `${J2(b)} ${a.name}한테 값을 치렀대.`, [a.id, b.id], w.causeId);
   settleDue(a, b.id, d, e.id);
   rememberAcceptedGesture(b, a, d, e.id, 'apology');
-  a.speech = { kind: 'event', text: '[임시] …이걸로 됐어.', until: G.mins + 30 };
+  a.speech = { kind: 'event', text: '…받았으니 됐어.', until: G.mins + 30 };
   seen('due', 'paid');
 }
 
@@ -441,11 +441,11 @@ export function wantLine(n: Npc): string | undefined {
   if (!w || privateParticipant(n.id)) return undefined;
   const who = w.who === PLAYER_ID ? '너' : byId(w.who)?.name;
   switch (w.kind) {
-    case 'lesson': return `[임시] 2단계를 배우고 싶어. ${SCHOOL_FEE}닢이 있어야 해. 지금 ${n.purse ?? 0}닢 모았어.`;
-    case 'house': return `[임시] 내 집을 갖고 싶어. ${LORD_HOUSE_PRICE}닢이면 영주가 빈집을 내준대. 지금 ${n.purse ?? 0}닢 모았어.`;
-    case 'together': return who ? `[임시] ${J(who, '과', '와')} 한집에서 살고 싶어.` : undefined;
-    case 'free': return '[임시] 그 계약에서 풀려나고 싶어. 이러다 죽을 거야.';
-    case 'due': return who ? `[임시] ${who}한테 받을 값이 있어. 아직 못 받았어.` : undefined;
+    case 'lesson': return `2단계를 배우고 싶어. ${SCHOOL_FEE}닢이 있어야 해. 지금 ${n.purse ?? 0}닢 모았어.`;
+    case 'house': return `내 집을 갖고 싶어. ${LORD_HOUSE_PRICE}닢이면 영주가 빈집을 내준대. 지금 ${n.purse ?? 0}닢 모았어.`;
+    case 'together': return who ? `${J(who, '과', '와')} 한집에서 살고 싶어.` : undefined;
+    case 'free': return '철의 기사한테서 풀려나고 싶어. 이대로 따라다니다간 죽어.';
+    case 'due': return who ? `${who}한테 받아 낼 값이 있어. 아직 한 닢도 못 받았어.` : undefined;
   }
 }
 /** 모으는 돈에 보탠다. 한 가지 바람에 한 번 */

@@ -158,11 +158,11 @@ function noRandom(fn: () => void) {
   const moved = () => family(n.home).some((m) => m.theft || m.transforming);
   n.home.money = 0;
   n.home.hunger = DESPERATE_HUNGER - 1;
-  for (let i = 0; i < 30; i++) desperate(false);
+  for (let i = 0; i < 30; i++) desperate();
   assert.equal(moved(), false);
   n.home.hunger = DESPERATE_HUNGER;
   for (const m of family(n.home)) { m.mat = '밀랍 아닌 것'; }
-  for (let i = 0; i < 30 && !moved(); i++) desperate(false);
+  for (let i = 0; i < 30 && !moved(); i++) desperate();
   assert.equal(moved(), true);
 }
 

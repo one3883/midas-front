@@ -15,11 +15,11 @@ export function relicsOf(who: Npc | Foe): RelicLore[] {
   const held = G.familyRelics.find((r) => r.state.kind === 'held' && r.state.holderId === who.id);
   if (!held) return familiar;
   const [id, name] = {
-    sword: ['greatsword', '[임시] 검'],
-    shield: ['plateShield', '[임시] 방패'],
-    bow: ['bow', '[임시] 활'],
+    sword: ['greatsword', '검'],
+    shield: ['plateShield', '방패'],
+    bow: ['bow', '활'],
   }[held.form];
-  return [...familiar, { id, name, grade: held.grade, line: held.asleep ? '[임시] 힘을 다 쓰고 잠들었다.' : '', cost: '', tale: '' }];
+  return [...familiar, { id, name, grade: held.grade, line: held.asleep ? '힘을 다 쓰고 잠들었다.' : '', cost: '', tale: '' }];
 }
 export const relicLines = (r: RelicLore): string[] => [
   ...(r.line ? [r.line] : []),

@@ -56,7 +56,7 @@ export function pleaLine(n: Npc, need: PleaNeed, d = dayOf()): RumorSelection {
   const h = n.home;
   if (need === 'food' && G.wholePressure[h.id]?.personId === n.id && !G.wholePressure[h.id].refused && !privateParticipant(n.id)) {
     return {
-      text: '[임시] 끼니만 넘기면 돼요. 더는 온몸을 바꾸는 얘기를 꺼내지 않아도 되게요.',
+      text: '한 끼만 넘기면 돼요. 온몸을 바꾸자는 말이 다시 나오지 않게요.',
       chronicle: findHouseChronicle(h.id, 'wholePressure'),
     };
   }

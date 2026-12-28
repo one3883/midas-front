@@ -164,8 +164,7 @@ export function timedEvents(d: number, t: number) {
   if (t === 23 * 60) {
     coldNight();
     wearHardHouses(d);
-    desperate(d === 3 && !G.forcedDesperate, pendingClassmate() ?? classmateFriend());
-    if (d === 3) G.forcedDesperate = true;
+    desperate(pendingClassmate() ?? classmateFriend());
     if (d === JDAY + 2 || (d > JDAY + 2 && chance(0.12))) spawnFugitive();
   }
   // 23:30 은닉한 뒤틀린 식구 먹이 주기

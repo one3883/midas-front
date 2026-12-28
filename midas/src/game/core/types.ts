@@ -847,6 +847,7 @@ export interface Foe {
   finisher?: Attack; // 궁지에 몰리면 한 번 쓰는 팔 내리치기 (쓰고 나면 그 팔은 무기 팔이 된다)
   weaponArm?: Attack; // 팔 내리치기 뒤에 생기는 무기 팔 공격
   hunted?: boolean;
+  hunters?: number[]; // 이 맹수를 잡으러 나선 숲 사냥꾼 번호. 한번 나서면 거리로 포기하지 않는다 (units/npcAI.ts)
   ambusher?: boolean; // 새 5장 첫날 길을 막는 대본 도적 (prologue/ambush.ts). 서 있기만 한다
   classmate?: boolean; // 6장에 뒤틀린 반 친구 (prologue/classmate.ts)
   needTier?: number; // 뒤틀린 마을 사람 길들이기 단계 (0~3, 먹이·이름 부르기로 진정)

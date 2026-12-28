@@ -4,6 +4,7 @@
 import rumorData from '../../../data/dialogue/rumors.json';
 import { J, fill } from '../core/korean';
 import { hash01 } from '../core/random';
+import { lot01 } from '../core/lot';
 import { G } from '../core/state';
 import { dayOf, seasonOf } from '../core/time';
 import type { Building, ChronicleEntry, Npc, RumorTopic, VillageRumor } from '../core/types';
@@ -101,7 +102,7 @@ function withholdHostileRumor(r: VillageRumor, speaker: Npc, listener: Npc, day:
   const actorId = r.actorId ?? (P.name && r.t.includes(P.name) ? PLAYER_ID : undefined);
   if (actorId === undefined || privateParticipant(actorId) || privateParticipant(speaker.id)) return false;
   const { owe, sum } = thoughtsAbout(speaker.thoughts, actorId, day);
-  if (owe < 30 || owe + sum < 30 || hash01(speaker.id, r.id, day + 811) >= 0.7) return false;
+  if (owe < 30 || owe + sum < 30 || lot01(speaker.id, r.id, day + 811) >= 0.7) return false;
   gratitudeObserver.record?.('rumor');
   if (P.gone || observing() || (r.houseIdx !== undefined && r.houseIdx === B.indexOf(speaker.home))) return true;
   const canOverhear = room(speaker.x, speaker.y) === room(P.x, P.y) && cheb(speaker, P) <= OVERHEAR_RANGE;
@@ -228,7 +229,7 @@ function distortRumor(speaker: Npc, r: VillageRumor, d: number) {
   const actorName = actor?.name ?? '어느 주민';
   const scoreToActor = r.actorId !== undefined ? (speaker.life?.rels?.[r.actorId]?.score ?? 0) : 0;
   const malicious = speaker.tr.야망 >= 65 || scoreToActor <= -15;
-  if (malicious && hash01(speaker.id, r.id, d + 7) < 0.65) {
+  if (malicious && lot01(speaker.id, r.id, d + 7) < 0.65) {
     r.distortion = 2;
     r.distortedBy = speaker.id;
     if (r.topic === 'brawl' || r.topic === 'quarrel') {
@@ -240,7 +241,7 @@ function distortRumor(speaker: Npc, r: VillageRumor, d: number) {
     }
     return;
   }
-  if (r.distortion === 0 && speaker.tr.자기보호 >= 65 && speaker.tr.사교성 >= 55 && hash01(speaker.id, r.id, d + 13) < 0.55) {
+  if (r.distortion === 0 && speaker.tr.자기보호 >= 65 && speaker.tr.사교성 >= 55 && lot01(speaker.id, r.id, d + 13) < 0.55) {
     r.distortion = 1;
     r.t = `${r.t} …곧 마을 전체가 험악해질 거라더라.`;
   }
@@ -367,20 +368,20 @@ export function rumorForNpc(n: Npc, d = dayOf()): RumorSelection | null {
   const ownHouse = n.home ? B.indexOf(n.home) : -2;
   const heard = G.rumorFeed.filter((r) => d - r.day <= 2 && r.heardBy.includes(n.id) && r.houseIdx !== ownHouse);
   if (heard.length) {
-    const feed = heard[Math.floor(hash01(n.id, d, G.mins) * heard.length)];
+    const feed = heard[Math.floor(lot01(n.id, d, G.mins) * heard.length)];
     return { text: feed.t, feed };
   }
   // 마을에 드러난 큰일(연대기)은 누구나 입에 올린다. 제 이야기나 제 식구 이야기는 꺼내지 않는다
   const told = G.chronicle.filter(
     (e) => d - e.day <= 3 && !e.who.includes(n.id) && !(n.home && e.houses.includes(B.indexOf(n.home))) && e.kind !== 'scar',
   );
-  if (told.length && hash01(n.id, d, G.mins + 23) < 0.6) {
-    const chronicle = told[Math.floor(hash01(n.id, d, G.mins + 29) * told.length)];
+  if (told.length && lot01(n.id, d, G.mins + 23) < 0.6) {
+    const chronicle = told[Math.floor(lot01(n.id, d, G.mins + 29) * told.length)];
     return gossipOf(chronicle, d, n);
   }
   const fresh = rumors.filter((r) => d - r.day <= 2 && r.houseIdx !== ownHouse);
   if (!fresh.length) return null;
-  return globalRumorSelection(fresh[Math.floor(hash01(n.id, d, G.mins + 19) * fresh.length)]);
+  return globalRumorSelection(fresh[Math.floor(lot01(n.id, d, G.mins + 19) * fresh.length)]);
 }
 
 export function rumorLineForNpc(n: Npc, d = dayOf()): string | null {
@@ -403,6 +404,6 @@ export function rumorOf(key: RumorKey, vars: Record<string, string> = {}, tail =
 
 /** 아무 일 없던 날 밤, 그날 소문이 하나도 없었으면 반쯤은 바깥 이야기가 돈다 (events.ts 20:00) */
 export function idleRumor(d: number) {
-  if (rumors.some((r) => r.day === d) || hash01(d, 412, 7) < 0.5) return;
+  if (rumors.some((r) => r.day === d) || lot01(d, 412, 7) < 0.5) return;
   rumorOf('idle');
 }

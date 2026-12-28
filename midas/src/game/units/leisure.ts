@@ -10,7 +10,7 @@
 //
 // 고른 이유는 n.why에 남는다. 고른 사람을 누르면 화면 왼쪽 위 정보창에 보인다 (ui/hud.ts).
 
-import { hash01 } from '../core/random';
+import { lot01 } from '../core/lot';
 import { G } from '../core/state';
 import { isWet, seasonOf } from '../core/time';
 import type { Building, Npc, Plan, TraitName } from '../core/types';
@@ -74,13 +74,13 @@ function neighborOf(n: Npc, day: number): { house: Building; friend?: Npc } | nu
       .filter((m) => m !== n && m.home !== n.home && family(m.home).length > 0 && (rels[m.id]?.score ?? 0) >= 20)
       .sort((a, b) => (rels[b.id]?.score ?? 0) - (rels[a.id]?.score ?? 0));
     if (friends.length) {
-      const f = friends[Math.floor(hash01(n.id, day, 5) * Math.min(2, friends.length))];
+      const f = friends[Math.floor(lot01(n.id, day, 5) * Math.min(2, friends.length))];
       return { house: f.home, friend: f };
     }
   }
   const list = houses.filter((h) => h !== n.home && family(h).length > 0);
   if (!list.length) return null;
-  return { house: list[Math.floor(hash01(n.id, day, 7) * list.length)] };
+  return { house: list[Math.floor(lot01(n.id, day, 7) * list.length)] };
 }
 
 /** 굶는 집 (내 집 빼고 가장 오래 굶은 집) */
@@ -227,7 +227,7 @@ export function choosePastime(n: Npc, h: number, day: number, slot: string, free
   opts.forEach((o, i) => {
     let s = o.score;
     if (wet && !o.indoor) s -= 15 + n.tr.자기보호 * 0.2;
-    s += hash01(n.id, salt, i) * 15;
+    s += lot01(n.id, salt, i) * 15;
     if (s > bestS) {
       bestS = s;
       best = o;

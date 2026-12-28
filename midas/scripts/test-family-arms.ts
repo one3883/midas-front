@@ -184,7 +184,7 @@ const whole = a.transforming!;
 assert.ok(whole.wholeBody);
 for (let s = 0; s < 40; s++) { // 바꾸는 도중에 팔을 팔거나 훔치러 나서지 않는다
   seedEvents(s);
-  desperate(false);
+  desperate();
   assert.equal(a.transforming, whole);
   assert.ok(!a.theft);
 }
