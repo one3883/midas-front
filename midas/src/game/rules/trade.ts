@@ -97,6 +97,8 @@ export function shortageTierOf(item: string): 0 | 1 | 2 {
 }
 
 /** 품귀 없는 기본 매입가 */
+export const VILLAGE_CORE_PRICE = 150;
+
 export function baseSellPrice(item: string): number | null {
   if (REFUSED[item]) return null;
   const crop = cropOf(item);

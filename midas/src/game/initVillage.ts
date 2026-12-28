@@ -54,6 +54,7 @@ export function initVillage() {
   G.questBoard = null;
   G.questErrands = null;
   G.partyTrip = null;
+  G.partyCore = undefined;
   G.eternal = null;
   linkEternal();
   G.expedition = null;

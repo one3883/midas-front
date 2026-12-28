@@ -24,9 +24,11 @@ import { postManned } from './southwestPosts';
 import { assignRescuer } from './downedHelp';
 import { runQuestBattle } from './questBattle';
 import { carryTurn } from './questCarry';
+import { depositPartyCores } from './questCoreDelivery';
+import { livingParty as living, splitPartyPay } from './questRewards';
 import { addNpcLog } from './farmEconomy';
 import { festivalOf } from './festival';
-import { BLAST_GATHER, isPartyMember, questBoardSpots, onTrip, tripToday, TRIP_HOME, TRIP_START } from './questParty';
+import { BLAST_GATHER, questBoardSpots, onTrip, tripToday, TRIP_HOME, TRIP_START } from './questParty';
 import { ETERNAL_TERMS, LORD_RESERVE, playerCleared, questOf, todaysPapers, type Quest } from './questBoard';
 
 /** 한 턴(2분)에 네 칸 걷는다 (core/clock의 걸음 박자). 남과 부딪혀 멈추는 몫을 더 잡는다 */
@@ -44,7 +46,6 @@ const FLASH_NEAR = 24;
 /** 주인공이 터진 곳 가까이 있나. 관전에는 주인공이 없어 화면을 덮지 않고 터진 자리의 빛만 남긴다 (render/render.ts) */
 export const flashNear = () => !P.gone && Math.max(Math.abs(P.x - skyFlash.x), Math.abs(P.y - skyFlash.y)) <= FLASH_NEAR;
 
-const living = () => G.npcs.filter(isPartyMember);
 const fit = (n: Npc) => !isDowned(n.body) && !isInjured(n, G.mins) && !(n.jailedUntil && G.mins < n.jailedUntil) && n.body.몸통.hp >= n.body.몸통.max * 0.6 && n.carriedBy === undefined;
 
 /** 쉬는 날인가: 폭풍·눈, 축제, 누가 다친 날 */
@@ -224,7 +225,8 @@ function finish(d: number) {
       if (G.sel === fk) G.sel = null;
       G.foes = G.foes.filter((f) => f !== fk);
     }
-    forestKingFell(); // 주인공이 보지 않았으면 기록하지 않고, 핵과 forestKingWon()도 주지 않는다
+    forestKingFell();
+    (G.partyCore ??= { held: 0, stocked: 0 }).held++;
     return;
   }
   // 주인공이 곁에 있어 서 있던 적도 함께 거둔다 (southwestPosts.ts postManned는 오늘 그 자리를 빈 것으로 본다)
@@ -234,19 +236,11 @@ function finish(d: number) {
 
 /** 이긴 품삯을 나눈다 */
 function sharePay() {
-  const trip = G.partyTrip!, name = questOf(trip.id)?.name ?? '의뢰', all = living(), lodgers = all.filter((n) => n.lodger);
+  const trip = G.partyTrip!, name = questOf(trip.id)?.name ?? '의뢰';
   if (!trip.pay) return;
-  const takers = lodgers.length ? lodgers : all, share = takers.length ? Math.floor(trip.pay / takers.length) : 0;
-  for (const n of takers) {
-    if (n.lodger) n.purse = (n.purse ?? 0) + share;
-    else {
-      n.home.money += share;
-      n.home.dailyEarned = (n.home.dailyEarned ?? 0) + share;
-    }
-    addNpcLog(n, `${name} 의뢰 품삯 ${share}닢을 받았다`);
-  }
-  lordH.dailySpent = (lordH.dailySpent ?? 0) + share * takers.length;
-  lordH.money += trip.pay - share * takers.length; // 나누고 남은 닢
+  const paid = splitPartyPay(trip.pay, (n, share) => addNpcLog(n, `${name} 의뢰 품삯 ${share}닢을 받았다`));
+  lordH.dailySpent = (lordH.dailySpent ?? 0) + paid;
+  lordH.money += trip.pay - paid;
   trip.pay = 0;
 }
 
@@ -261,6 +255,7 @@ export function questTripEvents(d: number, t: number) {
   carryTurn();
   if (t === TRIP_START) setOut(d, old && old.day === d - 1 && old.result ? { id: old.id, result: old.result } : undefined);
   const trip = tripToday();
+  if (t >= TRIP_START && (!trip || trip.result)) depositPartyCores();
   if (!trip) return;
   // 도착한 첫 턴에 대열 전투를 한 번만 돌려 결과를 적어 둔다 (크레이터 날에는 돌리지 않는다)
   if (!trip.result && !trip.rim && !trip.fight && t >= trip.arrive) {

@@ -10,6 +10,7 @@ import { dayOf } from '../core/time';
 import type { Foe, Pos } from '../core/types';
 import { epass } from '../map/map';
 import { D8, cheb } from '../map/path';
+import { addStoryItem } from '../player/inventory';
 import { P } from '../player/player';
 import { face } from './awareness';
 import { MAT_COLOR } from './people';
@@ -17,6 +18,11 @@ import { foeFightTurn, partyFights } from './questFight';
 
 export const FOREST_KING_NAME = '숲의 왕';
 export const FOREST_KING_CORE = 'forestKingCore';
+
+export function grantHuntedForestCore() {
+  addStoryItem(P.inv, FOREST_KING_CORE);
+  (G.partyCore ??= { held: 0, stocked: 0 }).playerSource = 'hunted';
+}
 /** 바위산 꼭대기 (안쪽 x 37..61, y 205..211, 계단은 아래쪽 x 46..47). 사용자가 정한 자리다 (2026-12-28) */
 export const FOREST_KING_ANCHOR: Pos = [44, 207];
 /** 쓰러진 뒤 다시 자리를 잡기까지 걸리는 날 */

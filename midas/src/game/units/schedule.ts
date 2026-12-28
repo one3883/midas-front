@@ -20,7 +20,7 @@ import { festivalPlanFor } from '../village/festival';
 import { expeditionPlanFor, expeditionSpots } from '../village/expedition';
 import { activeLaborJobOf, carryPlanFor, marketPlanFor, plotTilesOf } from '../village/farmEconomy';
 import { feedSpotFor, twistedFeedPlanFor } from '../village/secrets';
-import { isInjured, lostParts } from './body';
+import { isInjured, needsBedRest } from './body';
 import { ESCORT_SPOTS, SELL_SPOT } from '../village/wagon';
 import { CIRCLE_SPOTS, isLightningMage } from './lightningMage';
 import { COOP_YARD, TELLER_SPOT } from '../map/townProps';
@@ -335,7 +335,7 @@ export function plan(n: Npc, h: number): Plan {
   if (n.fugitive) return { key: 'flee', label: n.fedByPlayer ? '무역주 쪽 강둑길로 숨어 간다' : '몸을 숨기며 먹을 것을 찾는다', zone: n.fedByPlayer || n.stole ? 'exitE' : 'market' };
   if (n.jailedUntil && G.mins < n.jailedUntil) return { key: 'jail', label: n === G.culprit && G.mysteryEnd === 'told' ? '현자 살해 혐의로 초소에 갇혀 있다' : '도둑질하다 잡혀 초소에 갇혀 있다', zone: 'jail' };
   if (n.leaving) return { key: 'leave', label: '금광인으로 등록되어 떠날 채비를 한다', zone: 'home' };
-  if ((lostParts(n.body).length && n.body.몸통.hp < 6) || n.body.몸통.hp <= 6 || n.body.머리.hp <= 2) return { key: 'hurt', label: '다쳐서 침대에 누워 있다', zone: 'bed' };
+  if (needsBedRest(n.body)) return { key: 'hurt', label: '다쳐서 침대에 누워 있다', zone: 'bed' };
   if (G.artisanMood && G.artisanMood.npcId === n.id) {
     return {
       key: 'mood',

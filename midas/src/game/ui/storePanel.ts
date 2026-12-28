@@ -13,6 +13,7 @@ import { P } from '../player/player';
 import {
   STORE_SEEDS,
   STORE_SUPPLIES,
+  VILLAGE_CORE_PRICE,
   bagLines,
   buySeeds,
   buySupply,
@@ -34,6 +35,8 @@ import { playSfx } from './sfx';
 import { BTN_H, button } from './widgets';
 import { GOLD, INK, clip, shortPrice, text, textWidth } from './text';
 import { receive } from '../player/pickup';
+import { FOREST_KING_CORE } from '../units/forestKing';
+import { buyPartyCores } from '../village/questCore';
 
 const PARCH_TITLE = '#5c1e0c';
 const PARCH_INK = '#2c180c';
@@ -237,6 +240,19 @@ function makeGeneralBuyEntries(discount = 1, wholesale = false, peddler?: Npc): 
       },
     });
   }
+  const stocked = G.partyCore?.stocked ?? 0;
+  if (!wholesale && stocked > 0) {
+    const maxQty = Math.min(stocked, Math.floor(G.money / VILLAGE_CORE_PRICE));
+    entries.unshift({
+      key: FOREST_KING_CORE, icon: FOREST_KING_CORE, name: ITEM_NAMES[FOREST_KING_CORE],
+      unit: '개', price: VILLAGE_CORE_PRICE, desc: describeItem(FOREST_KING_CORE),
+      countLabel: `${stocked}`, maxQty, actionLabel: '사기',
+      disabledReason: maxQty < 1 ? `돈이 모자란다 (${VILLAGE_CORE_PRICE}닢 필요)` : undefined,
+      onTrade: (qty) => buyPartyCores(qty)
+        ? { ok: true, msg: `숲의 왕의 핵 ${qty}개를 ${qty * VILLAGE_CORE_PRICE}닢에 샀다.` }
+        : { ok: false, msg: '지금은 살 수 없다.' },
+    });
+  }
   return entries;
 }
 
@@ -335,7 +351,7 @@ export function executeEntryTrade(entry: ShopEntry, qty: number) {
   const q = Math.max(1, Math.min(qty, entry.maxQty));
   // 사는 물건이 가방에 들어갈 자리가 없으면 돈을 치르기 전에 막는다 (유물·집에 다는 것은 가방에 들지 않는다)
   const buying = entry.actionLabel === '사기' || entry.actionLabel === '묶음 사기';
-  if (buying && ITEM_NAMES[entry.icon] && !RELICS[entry.icon] && !hasRoom(P.inv, entry.icon)) {
+  if (buying && entry.icon !== FOREST_KING_CORE && ITEM_NAMES[entry.icon] && !RELICS[entry.icon] && !hasRoom(P.inv, entry.icon)) {
     store.msg = BAG_FULL_MSG;
     return;
   }

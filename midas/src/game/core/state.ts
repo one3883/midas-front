@@ -15,6 +15,12 @@ import type { SouthwestPosts } from '../village/southwestPosts';
 import type { ArtisanMood, Expedition, PartyTrip, FestivalState, BarnSite, HomeOrder, ChronicleEntry, LifeMoment, ConstructionSite, Corpse, CraftedRelic, Dish, HomeSupper, FarmAnimal, Foe, PlacedChest, PlacedMachine, Glow, Item, LaborJob, MonthRun, MysteryState, Npc, PendingGrave, Person, RecentEvent, SupplyCrisis, VillageRumor, VillageSecret } from './types';
 
 export const G = {
+  partyCore: undefined as {
+    held: number;
+    stocked: number;
+    playerSource?: 'bought' | 'hunted';
+    scholarBought?: true;
+  } | undefined,
   gameSeed: undefined as number | undefined,
   // ── 시간 ──
   mins: 2 * 1440 + 6 * 60, // 게임 시작부터 흐른 분. 1턴 = 2분

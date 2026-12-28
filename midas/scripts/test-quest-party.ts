@@ -121,7 +121,7 @@ assert.ok(!heir || !isPartyMember(heir), '토벌대는 가게를 이어받지 �
 // 5) 물·꾀가 숙소에서 품삯을 모아 골목 서쪽 집에 든다
 lordH.money = 300;
 const lodgerLines = new Set<string | null>(), housedLines = new Set<string | null>();
-const hear = (into: Set<string | null>) => { for (let d = 0; d < 40; d++) { G.mins = d * 1440 + 600; into.add(partyTalkLine(wit)); } };
+const hear = (into: Set<string | null>) => { for (let d = 0; d < 40; d++) for (const h of [9, 11, 13, 15]) { G.mins = d * 1440 + h * 60; into.add(partyTalkLine(wit)); } };
 hear(lodgerLines);
 water.purse = wit.purse = 8;
 for (let night = 1; night <= 4; night++) {
@@ -634,6 +634,33 @@ const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d,
   const said = new Set<string>();
   for (let h = 9; h < 18; h++) for (const n of G.npcs.filter(isPartyMember)) { G.mins = 3 * 1440 + h * 60; said.add(partyTalkLine(n)!); }
   assert.ok([...said].some((s) => s.includes('숲의 왕') && s.includes('독사 웅덩이')), '오늘 의뢰와 어제 일');
+}
+
+// 19-2) 어떤 형편에서도 빈칸이 남지 않고, 잡화점에 핵이 있어도 그 말만 되풀이하지 않는다. 말을 걸어도 세계는 그대로다
+{
+  initVillage();
+  const four = G.npcs.filter(isPartyMember);
+  const trips = [...POSTS.map((p) => p.id), 'forestKing'].flatMap((id) => [undefined, 'won', 'lost', 'empty', 'rim'].flatMap((result) =>
+    [undefined, { id: 'pitTop', result: 'won' as const }, { id: 'rocks', result: 'lost' as const }, { id: 'yard', result: 'empty' as const }, { id: 'crater', result: 'rim' as const }]
+      .map((was) => ({ day: 3, id, pay: 0, spots: [], arrive: 700, back: 900, was, ...(result && { result, ...(result === 'rim' && { rim: true }) }) }) as unknown as NonNullable<typeof G.partyTrip>)));
+  for (const trip of [null, ...trips]) for (const core of [undefined, { held: 1, stocked: 0 }, { held: 0, stocked: 1 }]) for (const n of four) for (let h = 6; h < 22; h++) {
+    G.partyTrip = trip;
+    G.partyCore = core;
+    G.mins = 3 * 1440 + h * 60;
+    const line = partyTalkLine(n)!;
+    assert.ok(line && !/[{}|]|undefined|\[임시\]|변환/.test(line), line);
+  }
+  G.partyTrip = null;
+  G.partyCore = { held: 0, stocked: 1 };
+  const before = JSON.stringify(G.partyCore);
+  for (const n of four) {
+    const said: string[] = [];
+    for (let d = 0; d < 30; d++) for (const h of [7, 10, 14, 19]) { G.mins = d * 1440 + h * 60; said.push(partyTalkLine(n)!); }
+    const core = said.filter((s) => /핵/.test(s)).length;
+    assert.ok(core > 0 && core < said.length / 2, `${n.name}: 핵 이야기 ${core}/${said.length}`);
+    assert.ok(new Set(said).size >= 15, `${n.name}: 말이 여러 가지다 (${new Set(said).size})`);
+  }
+  assert.equal(JSON.stringify(G.partyCore), before);
 }
 
 // 20) 폭발의 번쩍임은 주인공이 터진 곳 가까이 있을 때만 화면을 덮는다

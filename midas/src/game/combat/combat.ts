@@ -24,8 +24,8 @@ import { LAKE } from '../map/tiles';
 import { D8, cheb } from '../map/path';
 import { addDecal } from '../map/traces';
 import { dropCarriedCorpse, dropTwistedCorpse } from '../map/corpses';
-import { addStoryItem, ITEM_NAMES } from '../player/inventory';
-import { FOREST_KING_CORE, forestKingFell } from '../units/forestKing';
+import { ITEM_NAMES } from '../player/inventory';
+import { grantHuntedForestCore, forestKingFell } from '../units/forestKing';
 import { restoreHuntKill } from '../prologue/restore';
 import { P, pMonster, pname } from '../player/player';
 import { creatorAttackMul, creatorOn } from '../player/creatorMode';
@@ -1195,7 +1195,7 @@ export function claimKills(kills: readonly Foe[]): string[] {
       }
     } else if (r.forestKing) {
       // 숲의 왕: 흔한 핵 대신 고유 물건 하나. 열흘 뒤 바위산에 다시 선다 (units/forestKing.ts)
-      addStoryItem(P.inv, FOREST_KING_CORE, 1);
+      grantHuntedForestCore();
       forestKingFell();
       forestKingWon();
       loot.push('숲의 왕의 핵');

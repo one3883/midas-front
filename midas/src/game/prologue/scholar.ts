@@ -285,7 +285,9 @@ function invite(n: Npc) {
     {
       label: '왜 나인가 묻는다',
       fn: () => {
-        say(n, '“숲의 왕을 혼자 쓰러뜨렸고, 뒤틀린 것과 한 지붕 아래 산다. 들키면 끝나는 비밀을 지키는 법을 이미 안다.”');
+        say(n, G.partyCore?.scholarBought && G.partyCore.playerSource !== 'hunted'
+          ? '“핵이 필요하자 싸움 대신 값을 치를 길을 찾았고, 뒤틀린 것과 한 지붕 아래 산다. 들키면 끝나는 비밀을 지키는 법을 이미 안다.”'
+          : '“숲의 왕을 혼자 쓰러뜨렸고, 뒤틀린 것과 한 지붕 아래 산다. 들키면 끝나는 비밀을 지키는 법을 이미 안다.”');
         say('나레이션', '대답 대신 고개를 끄덕인다.');
         order(n);
       },
@@ -330,12 +332,14 @@ function explain(n: Npc) {
 
 /** 숲의 왕의 핵을 건네고 사람 마음을 키우는 약 한 병을 받는다 (프롤로그 7장 끝 → 8장) */
 function handOverCore(n: Npc) {
+  const bought = G.partyCore?.playerSource === 'bought';
+  if (bought) G.partyCore!.scholarBought = true;
   removeItem(P.inv, FOREST_KING_CORE, 1);
   addStoryItem(P.inv, MIND_POTION, 1);
   G.scholarStage = 3;
   addBond(n, 10);
   say('나레이션', '핵을 내민다. 학자는 장갑 낀 손으로 받아 빛에 비춰 본다. 이끼 빛깔이 안에서 천천히 돈다.');
-  say(n, '“틀림없다. 다치진 않았나. ……됐다.”');
+  say(n, bought ? '“틀림없다. 네 손으로 꺼낸 건 아니군. ……상관없다. 핵은 핵이다.”' : '“틀림없다. 다치진 않았나. ……됐다.”');
   say('나레이션', '학자가 품에서 작은 절구를 꺼내 핵 모서리를 긁어낸다. 가루를 미리 달여 둔 병에 털어 넣고 흔든다. 병 속 물이 흐린 초록으로 가라앉는다.');
   say(n, '“한 병뿐이다. 더 만들 핵도, 시간도 없다. 오른팔 입에 다 흘려 넣어라.”');
   say(n, '“먹이고 나서 그것이 무슨 말을 하는지 잘 들어 둬라.”');

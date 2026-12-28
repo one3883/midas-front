@@ -22,14 +22,13 @@ import { pass } from '../map/map';
 import { D8, cheb } from '../map/path';
 import { dropCarriedCorpse } from '../map/corpses';
 import { creatorOn } from '../player/creatorMode';
-import { addStoryItem } from '../player/inventory';
 import { P, pMonster, pname } from '../player/player';
 import { render } from '../render/render';
 import { wakeInClinic } from '../player/debt';
 import { log } from '../ui/log';
 import { stopObserve } from '../ui/observe';
 import { playSfx } from '../ui/sfx';
-import { FOREST_KING_CORE, forestKingFell } from '../units/forestKing';
+import { grantHuntedForestCore, forestKingFell } from '../units/forestKing';
 import { postById, postSpec } from '../units/postZones';
 import { forestKingWon, questWon } from '../village/questBoard';
 import { postFought } from '../village/southwestPosts';
@@ -441,7 +440,7 @@ export function applyForestKing(over: Outcome | null, foe: Foe) {
     case 'win':
       G.foes = G.foes.filter((x) => x !== foe);
       if (G.sel === foe) G.sel = null;
-      addStoryItem(P.inv, FOREST_KING_CORE, 1);
+      grantHuntedForestCore();
       forestKingFell();
       forestKingWon();
       playSfx('coin');

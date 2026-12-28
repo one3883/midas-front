@@ -10,7 +10,7 @@ import { generalStore, houses, innH } from '../map/map';
 import { BAG_FIRST, ITEM_NAMES, countItem, removeItem } from '../player/inventory';
 import { P } from '../player/player';
 import { equipRelic } from '../player/relics';
-import { deliverGoodToHouse, directDeliveryPrice, refreshVillageShortages, sellPrice, sellPriceTag } from '../rules/trade';
+import { deliverGoodToHouse, directDeliveryPrice, refreshVillageShortages, sellPrice, sellPriceTag, VILLAGE_CORE_PRICE } from '../rules/trade';
 import { describeItem } from '../ui/bagPanel';
 import { openCatalogStore, type ShopEntry } from '../ui/storePanel';
 import { SELLABLE } from '../units/people';
@@ -432,7 +432,7 @@ function makeMerchantBuyEntries(n: Npc, isCaravan: boolean): ShopEntry[] {
 function makeMerchantSellEntries(n: Npc, isCaravan: boolean): ShopEntry[] {
   const entries: ShopEntry[] = [];
   if (G.pknots > 0) {
-    const per = isCaravan ? 180 : 150;
+    const per = isCaravan ? 180 : VILLAGE_CORE_PRICE;
     entries.push({
       key: 'sell:knot',
       icon: 'knot',

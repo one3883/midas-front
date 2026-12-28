@@ -9,8 +9,8 @@ import type { Foe, Person } from '../core/types';
 import { addDecal, type DecalKind } from '../map/traces';
 import { dropTwistedCorpse } from '../map/corpses';
 import { P, pMonster } from '../player/player';
-import { addStoryItem, ITEM_NAMES } from '../player/inventory';
-import { FOREST_KING_CORE, forestKingFell } from '../units/forestKing';
+import { ITEM_NAMES } from '../player/inventory';
+import { grantHuntedForestCore, forestKingFell } from '../units/forestKing';
 import { resolveSupplyCrisis } from '../rules/trade';
 import { seen } from '../render/screen';
 import { log } from '../ui/log';
@@ -196,7 +196,7 @@ function fellFoe(f: Foe, by: Person) {
   if (f.forestKing) {
     forestKingFell();
     if (by.isPlayer) {
-      addStoryItem(P.inv, FOREST_KING_CORE, 1);
+      grantHuntedForestCore();
       log('숲의 왕이 무너진다. 이끼 낀 갑옷 속에서 주먹만 한 핵이 굴러 나온다.');
     } else if (seen(f.x, f.y)) log('숲의 왕이 무너진다.');
     return;

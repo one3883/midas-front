@@ -40,6 +40,11 @@
 
 ## 채운 문장
 
+### 2026-12-28 Claude가 채움 (사용자 요청)
+
+- 토벌대 네 사람의 모든 대사를 새로 썼다 (`village/questPartyLines.ts`). 아래 Gemini 항목의 `PARTY_LINES`·`HOME_LINES`·`TRIP_LINES` 등은 이 파일로 바뀌었다.
+- 숲의 왕의 핵: 잡화점에 맡기러 가는 상태 문구 (`village/questParty.ts`), 구매 문구 (`ui/storePanel.ts`), 학자가 산 핵을 확인하는 말과 입단을 권하는 까닭 (`prologue/scholar.ts`)
+
 ### 2026-12-28 Gemini가 채움 (사용자 요청)
 
 감정 카드 조합 문장 `data/dialogue/moods.json`을 새로 작성하고, 밀린 `[임시]` 문장 57줄(토벌대·의뢰 게시판·배달/재료·점술사)을 모두 채웠다. 그 뒤 Claude가 `moods.json`을 검토해 어색한 조각 22개를 고치고, 끝난 일을 말하는 조각 `after` 18개를 새로 썼다. `after`는 마음에 들지 않으면 제미나이로 다시 쓴다.

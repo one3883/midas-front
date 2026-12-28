@@ -8,19 +8,25 @@ import { eventRandom, hash01, seedEvents } from '../src/game/core/random';
 import { G } from '../src/game/core/state';
 import { initVillage } from '../src/game/initVillage';
 import { applyRow, bodyRatio, heroOf, levelOf, makeRowDuel } from '../src/game/combat/rowDuel';
-import { clinicH, lordH, workFloors } from '../src/game/map/map';
+import { applyForestKing } from '../src/game/combat/duel';
+import { clinicH, generalStore, innH, lordH, workFloors } from '../src/game/map/map';
 import { POSTS } from '../src/game/map/southwestPosts';
 import { hardUp } from '../src/game/rules/hardship';
 import { addItem, countItem } from '../src/game/player/inventory';
 import { P } from '../src/game/player/player';
 import { loadGame, saveGame } from '../src/game/save';
+import { dialogKey, dialogOpen, frontChoiceLabels, frontText } from '../src/game/ui/choice';
 import { logLines } from '../src/game/ui/log';
-import { heal, isDowned } from '../src/game/units/body';
+import { closeStore, executeEntryTrade, openStore, openWholesaleStore, storeSnapshot } from '../src/game/ui/storePanel';
+import { MIND_POTION, scholarTalk } from '../src/game/prologue/scholar';
+import { sellPrice, VILLAGE_CORE_PRICE } from '../src/game/rules/trade';
+import { heal, isDowned, needsBedRest } from '../src/game/units/body';
 import { ensureForestKing, FOREST_KING_ANCHOR, FOREST_KING_CORE, forestKingOf, makeForestKing } from '../src/game/units/forestKing';
 import { stepDownedDeaths } from '../src/game/village/economy';
 import { downedTurn, rescuerDeliver, rescuerOf, treatInClinic } from '../src/game/village/downedHelp';
 import { buildQuestFoes, partyProfile, questBattleSeed, QUEST_BATTLE_LIGHT, readyPartyMembers, runQuestBattle, simulateQuestBattle } from '../src/game/village/questBattle';
 import { carryTurn } from '../src/game/village/questCarry';
+import { buyPartyCores } from '../src/game/village/questCore';
 import { collectPay, ETERNAL_TERMS, questOf, questWon, takeQuest, todaysPapers } from '../src/game/village/questBoard';
 import { isPartyMember, TRIP_HOME, TRIP_START } from '../src/game/village/questParty';
 import { questTripEvents, tripRoute } from '../src/game/village/questTrip';
@@ -29,6 +35,7 @@ import { doctorTreatDowned } from '../src/game/village/tradeEconomy';
 import { combatClock, stepWorld } from '../src/game/world';
 
 const store = new Map<string, string>();
+let deliveryWinFight: import('../src/game/core/types').PartyFight;
 (globalThis as Record<string, unknown>).localStorage = {
   getItem: (k: string) => store.get(k) ?? null,
   setItem: (k: string, v: string) => store.set(k, v),
@@ -101,7 +108,7 @@ const store = new Map<string, string>();
   assert.ok(sawWin && sawLose, '이긴 판과 진 판을 모두 확인했다');
 }
 
-// 4) 숲의 왕을 이긴 판과 진 판이 모두 바르게 처리된다 (핵 안 줌, forestKingFell, 주인공이 안 보면 log 없음)
+// 4) 숲의 왕을 이긴 날의 핵은 실제 이동과 거래를 거친다.
 {
   initVillage();
   P.story = 'main';
@@ -118,6 +125,7 @@ const store = new Map<string, string>();
 
   // 이긴 판
   if (!forestKingOf()) G.foes.push(makeForestKing());
+  deliveryWinFight = winFight;
   const d = 20;
   const logsBefore = logLines.length;
   const coresBefore = countItem(P.inv, FOREST_KING_CORE);
@@ -129,6 +137,9 @@ const store = new Map<string, string>();
   assert.equal(G.forestKingDeadDay, d, 'forestKingFell()로 그날이 적힌다');
   assert.equal(countItem(P.inv, FOREST_KING_CORE), coresBefore, '핵은 주인공 가방에 넣지 않는다');
   assert.equal(logLines.length, logsBefore, '주인공이 보지 않았으면 log()하지 않는다');
+  assert.deepEqual(G.partyCore, { held: 1, stocked: 0 });
+  questTripEvents(d, 962);
+  assert.equal(G.partyCore?.held, 1);
 
   // 진 판
   G.foes.push(makeForestKing());
@@ -140,6 +151,17 @@ const store = new Map<string, string>();
   assert.ok(forestKingOf(), '진 판에는 숲의 왕이 그대로 남는다');
   assert.equal(G.forestKingDeadDay, -99, '진 판에는 forestKingDeadDay가 바뀌지 않는다');
   assert.equal(lordH.money, lordBefore + 60, '못 받은 품삯은 금고로 돌아간다');
+  assert.equal(G.partyCore?.held, 1);
+
+  // 주인공이 먼저 이기면 토벌은 허탕이고 별도 전리품이 생기지 않는다.
+  G.partyTrip = { day: d, id: 'forestKing', pay: 0, spots: [[44, 211]], arrive: 600, back: 960, fight: winFight };
+  applyForestKing('win', forestKingOf()!);
+  questTripEvents(d, 960);
+  assert.equal(G.partyTrip.result, 'empty');
+  assert.equal(G.partyCore?.held, 1);
+  assert.equal(countItem(P.inv, FOREST_KING_CORE), coresBefore + 1);
+
+
 }
 
 // 5) 도착 뒤 저장했다 불러와도 결과가 같고, fight 없는 옛 저장도 끝난다. 크레이터 날(rim)에는 돌리지 않는다
@@ -682,6 +704,153 @@ assert.notDeepEqual(measurements[0].days.map(({ id, result }) => [id, result]), 
 for (const { seed, days } of measurements) {
   console.log('20일', seed, days.filter((d) => d.id).map((d) => `${d.day}:${d.id}/${d.result}`).join(' '),
     '숲의 왕', days.filter((d) => d.kingFell).map((d) => d.day).join(',') || '-');
+}
+
+{
+  const d = 20;
+  const runDelivery = (spectator: boolean, allDown: boolean) => {
+    initVillage();
+    P.story = 'free';
+    P.spectator = spectator;
+    P.gone = spectator;
+    [P.x, P.y] = [156, 167];
+    G.weather = '맑음';
+    G.paused = false;
+    G.mins = d * 1440 + TRIP_HOME - 2;
+    G.forestKingDeadDay = -99;
+    if (!forestKingOf()) G.foes.push(makeForestKing());
+    const crew = G.npcs.filter(isPartyMember);
+    for (const n of crew) {
+      [n.x, n.y] = workFloors(innH)[0];
+      n.key = null;
+      n.path = [];
+    }
+    const fight = { ...deliveryWinFight, crewAfter: deliveryWinFight.crewAfter.map((f) => ({ ...f, ratio: allDown ? 0 : f.ratio })) };
+    G.partyTrip = { day: d, id: 'forestKing', pay: 0, spots: [[44, 211]], arrive: 600, back: TRIP_HOME, fight };
+    stepWorld();
+    assert.equal(G.partyTrip.result, 'won');
+    assert.deepEqual(G.partyCore, { held: 1, stocked: 0 });
+    const entry = () => {
+      const keeper = G.npcs.find((n) => n.home === generalStore)!;
+      openStore(keeper, '');
+      const row = storeSnapshot().entries.find((e) => e.key === FOREST_KING_CORE);
+      closeStore();
+      return row;
+    };
+    assert.equal(entry(), undefined);
+    if (allDown) {
+      assert.ok(crew.every((n) => isDowned(n.body)));
+      for (let i = 0; i < 5; i++) stepWorld();
+      assert.deepEqual(G.partyCore, { held: 1, stocked: 0 });
+      const doc = G.npcs.find((n) => n.job === '의원')!;
+      for (const [i, n] of crew.entries()) [n.x, n.y] = workFloors(clinicH)[i];
+      const patient = crew.find((n) => n.partyRole === 'tank')!;
+      assert.equal(doctorTreatDowned(doc, patient, false, 'player').result, 'revived');
+      for (let h = 0; h < 24 && needsBedRest(patient.body); h++) heal(patient.body);
+      assert.ok(!needsBedRest(patient.body));
+      G.mins = (d + 1) * 1440 + TRIP_START;
+    }
+    // 가는 길에 저장하고 불러와도 재고에 잡히기 전이다.
+    for (let i = 0; i < 20 && !G.npcs.some((n) => n.key === 'deliverCore'); i++) stepWorld();
+    assert.ok(G.npcs.some((n) => n.key === 'deliverCore') && !entry(), JSON.stringify({
+      spectator, allDown, paused: G.paused, core: G.partyCore,
+      crew: crew.map((n) => [n.partyRole, n.key, n.x, n.y, n.rescueId, n.carriedBy, isDowned(n.body)]),
+    }));
+    saveGame();
+    G.partyCore = { held: 21, stocked: 21 };
+    loadGame();
+    assert.deepEqual(G.partyCore, { held: 1, stocked: 0 });
+    for (let i = 0; i < 120 && !G.partyCore?.stocked; i++) stepWorld();
+    assert.deepEqual(G.partyCore, { held: 0, stocked: 1 });
+    saveGame();
+    G.partyCore = undefined;
+    loadGame();
+    assert.deepEqual(G.partyCore, { held: 0, stocked: 1 });
+    return entry;
+  };
+  runDelivery(true, false);
+  runDelivery(false, true);
+  const entry = runDelivery(false, false);
+  const keeper = G.npcs.find((n) => n.home === generalStore)!;
+  openWholesaleStore(keeper, '');
+  assert.ok(!storeSnapshot().entries.some((e) => e.key === FOREST_KING_CORE));
+  closeStore();
+  G.money = VILLAGE_CORE_PRICE - 1;
+  assert.equal(entry()?.maxQty, 0);
+  assert.equal(entry()?.onTrade(1).ok, false);
+  G.money = VILLAGE_CORE_PRICE;
+  assert.equal(entry()?.onTrade(2).ok, false);
+  const sum = () => [...new Set([...G.npcs.filter(isPartyMember).map((n) => n.home), generalStore])]
+    .reduce((money, h) => money + h.money, 0) + G.npcs.filter(isPartyMember).reduce((money, n) => money + (n.purse ?? 0), 0);
+  const before = sum(), lord = [lordH.money, lordH.dailySpent];
+  executeEntryTrade(entry()!, 1);
+  assert.equal(G.money, 0);
+  assert.equal(sum() - before, VILLAGE_CORE_PRICE);
+  assert.deepEqual([lordH.money, lordH.dailySpent], lord);
+  assert.equal(entry(), undefined);
+  assert.equal(countItem(P.inv, FOREST_KING_CORE), 1);
+  assert.equal(sellPrice(FOREST_KING_CORE), null);
+
+  // 학자의 실제 대화에서 핵을 받은 뒤 권유 문장을 고른다.
+  const scholar = G.npcs.find((n) => !n.partyRole)!;
+  scholar.scholar = true;
+  G.scholarId = scholar.id;
+  G.scholarStage = 2;
+  [P.x, P.y] = [scholar.x, scholar.y];
+  const clearDialogue = () => {
+    for (let i = 0; i < 25 && dialogOpen(); i++) dialogKey('Enter');
+    assert.ok(!dialogOpen());
+  };
+  assert.ok(scholarTalk());
+  clearDialogue();
+  assert.equal(countItem(P.inv, MIND_POTION), 1);
+  assert.equal(G.partyCore?.scholarBought, true);
+  const inviteText = () => {
+    G.scholarStage = 7;
+    assert.ok(scholarTalk());
+    for (let i = 0; i < 25 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+    assert.equal(frontChoiceLabels().length, 2);
+    dialogKey('2');
+    const line = frontText();
+    clearDialogue();
+    return line;
+  };
+  assert.match(inviteText(), /값을 치를 길을 찾았고/);
+  applyForestKing('win', makeForestKing());
+  clearDialogue();
+  assert.match(inviteText(), /숲의 왕을 혼자 쓰러뜨렸고/);
+
+  saveGame();
+  const key = 'midas-deungjan-v16';
+  const legacy = JSON.parse(store.get(key)!);
+  delete legacy.partyCore;
+  store.set(key, JSON.stringify(legacy));
+  loadGame();
+  assert.equal(G.partyCore, undefined);
+  assert.match(inviteText(), /숲의 왕을 혼자 쓰러뜨렸고/);
+
+  // 이전 핵이 진열돼 있는 동안 다시 왕을 이기면 보관분이 별도로 늘어난다.
+  initVillage();
+  P.story = 'free';
+  G.partyCore = { held: 0, stocked: 1 };
+  G.forestKingDeadDay = d;
+  G.mins = (d + 10) * 1440 + 960;
+  ensureForestKing(d + 10);
+  G.partyTrip = { day: d + 10, id: 'forestKing', pay: 0, spots: [[44, 211]], arrive: 600, back: 960, fight: deliveryWinFight };
+  questTripEvents(d + 10, 960);
+  assert.deepEqual(G.partyCore, { held: 1, stocked: 1 });
+  const party = G.npcs.filter(isPartyMember);
+  for (const n of party) n.lodger = false;
+  G.money = VILLAGE_CORE_PRICE;
+  const till = generalStore.money;
+  assert.ok(buyPartyCores(1));
+  assert.equal(generalStore.money - till, VILLAGE_CORE_PRICE % party.length);
+  G.npcs = G.npcs.filter((n) => !isPartyMember(n));
+  G.partyCore.stocked = 1;
+  G.money = VILLAGE_CORE_PRICE;
+  const noPartyTill = generalStore.money;
+  assert.ok(buyPartyCores(1));
+  assert.equal(generalStore.money - noPartyTill, VILLAGE_CORE_PRICE);
 }
 
 console.log('test-quest-battle: OK');
