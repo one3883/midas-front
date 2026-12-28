@@ -79,6 +79,7 @@ import { placeOf, supperCarriedBy, supperOf, tableOf } from '../village/supper';
 import { playerRemarkFacing } from '../units/speech';
 import { brawlFoe, chatPartner } from '../units/chat';
 import { SHEET } from './world';
+import { drawFightMark } from './fightMark'; // 맨 뒤에 둔다: 앞에 두면 파일을 부르는 순서가 바뀌어 게임이 안 뜬다
 
 /** 보온석 창고 지붕의 굴뚝 구멍: 그림 왼쪽에서 다섯 칸, 위에서 한 칸 (지하 소각로가 타면 연기가 오른다) */
 const DEPOT_CHIMNEY: readonly [number, number] = (() => {
@@ -395,6 +396,7 @@ export function render() {
   // ── 1) 땅과 바닥에 붙은 흔적 ──
   const season = seasonOf(dayOf());
   drawMana(stage, camX, camY, cols, rows, S, season, !!warpRoom, cornerTint, litBids, windowGlow(), windyMill(G.weather));
+  if (!warpRoom) drawFightMark(stage, camX, camY, cols, rows, S, now);
   stage.setDepth(0.01);
   each((x, y, i, X, Y) => {
     const t = tile[i];

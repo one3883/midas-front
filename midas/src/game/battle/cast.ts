@@ -28,6 +28,13 @@ export interface CastEntry {
    * 흰 머리처럼 먹선 안의 넓은 흰 부분이 배경으로 지워져 뒤가 비치면 키운다
    */
   hole?: number;
+  /** 공격·피격 원본이 정사각형처럼 대기 원본과 틀이 달라 사람이 작게 그려졌을 때 오리면서 곱할 배율. 없으면 1 */
+  attackScale?: number;
+  /**
+   * 기술마다 따로 그린 그림: 동작 이름 → 오리는 값(없는 값은 attackScale·hole을 쓴다. punch는 콕 집어 지울 구멍, cutout-art.mjs). 원본은 attack/<id>-<동작>.png,
+   * 결과는 cast-skill/<id>-<동작>.png. 어느 기술에 쓰는지는 battle-dd/art.ts가 정한다
+   */
+  skillArt?: Record<string, { scale?: number; hole?: number; punch?: string }>;
 }
 
 export const CAST: readonly CastEntry[] = list as CastEntry[];

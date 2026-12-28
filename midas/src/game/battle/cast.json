@@ -430,5 +430,63 @@
   "job": "hero",
   "gender": "M",
   "src": "주인공.png"
+ },
+ {
+  "id": "partyBlast-f-01",
+  "job": "partyBlast",
+  "gender": "F",
+  "src": "폭발-sdf_full_body_standing_illustration_from_head_to_boots_three-_521df09b-a3e3-4bf9-841d-29422308f090_3.png",
+  "scale": 0.93,
+  "attackScale": 1.18,
+  "hole": 0.0002,
+  "skillArt": {
+   "gather": {}
+  }
+ },
+ {
+  "id": "partyTank-f-01",
+  "job": "partyTank",
+  "gender": "F",
+  "src": "견습-sdf_full_body_standing_illustration_from_head_to_boots_three-_0849d15b-6d11-4785-8024-e8c76f3843e1_3.png",
+  "scale": 1.04,
+  "attackScale": 1.25,
+  "hole": 0.0002,
+  "skillArt": {
+   "guard": {}
+  }
+ },
+ {
+  "id": "partyWater-f-01",
+  "job": "partyWater",
+  "gender": "F",
+  "src": "물-sdf_full_body_standing_illustration_from_head_to_boots_three-_e2c6a461-3d21-4877-ba1c-9b1b9f4e4bc6_1.png",
+  "attackScale": 1.297,
+  "hole": 0.0002,
+  "skillArt": {
+   "fan": {
+    "hole": 1,
+    "punch": "424,73;95,433;154,660;924,492;837,543;150,741;191,755;290,600;319,315;213,420;227,450"
+   },
+   "fist": {
+    "hole": 1,
+    "punch": "447,61;209,301;212,572;184,580"
+   }
+  }
+ },
+ {
+  "id": "partyWit-m-01",
+  "job": "partyWit",
+  "gender": "M",
+  "src": "꾀-sdf_full_body_standing_illustration_from_head_to_boots_three-_7e866e75-e0d2-4122-9924-daad4fae113f_3.png",
+  "attackScale": 1.08,
+  "hole": 0.0002,
+  "skillArt": {
+   "bow": {
+    "scale": 1.297
+   },
+   "boost": {
+    "scale": 1.297
+   }
+  }
  }
 ]

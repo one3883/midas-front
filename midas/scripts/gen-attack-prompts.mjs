@@ -115,6 +115,7 @@ const mark = (id, pose) =>
 const missing = new Set();
 const rows = [];
 for (const c of [...cast, ...PENDING]) {
+  if (c.job.startsWith('party')) continue; // 토벌대는 gen-party-prompts.mjs가 따로 만든다
   const job = JOB[c.job];
   if (!job) {
     missing.add(c.job);

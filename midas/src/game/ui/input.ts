@@ -69,6 +69,7 @@ import { canSleep, sleep } from '../player/stamina';
 import { tryGather } from '../player/gathering';
 import { gatherTargetAt } from '../rules/gathering';
 import { duelOpen } from '../combat/duel';
+import { fightWatchOpen } from './fightWatch';
 
 const KEYS: Record<string, [number, number]> = {
   ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
@@ -78,7 +79,7 @@ const KEYS: Record<string, [number, number]> = {
 };
 
 /** 화면 위에 무언가 떠서 지도를 막고 있는지 */
-const blocked = () => dialogOpen() || panelOpen() || endingOpen() || sleepRunning() || duelOpen();
+const blocked = () => dialogOpen() || panelOpen() || endingOpen() || sleepRunning() || duelOpen() || fightWatchOpen();
 
 // ───────── 키보드 걷기 ─────────
 // 운영체제의 키 반복(처음 한 번 → 잠깐 멈춤 → 빠르게 반복)에 맡기면 걸음이 들쭉날쭉하다.
@@ -704,7 +705,7 @@ export function setupInput(scene: Phaser.Scene) {
     if (document.querySelector('dialog[open]')) return; // 마을 지도, 의뢰 게시판
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (endingOpen() && lifeOpen() && k === 'Escape') return closePanel(); // 엔딩으로 돌아간다
-    if (endingOpen() || sleepRunning() || duelOpen()) return;
+    if (endingOpen() || sleepRunning() || duelOpen() || fightWatchOpen()) return;
     // 기다리기·밭일을 누르고 있으면 키가 1초에 30번쯤 반복돼 턴이 그만큼 돈다. 그러면 NPC가 날아다닌다.
     // 누르고 있는 동안은 REPEAT_GAP마다 한 번만 받는다
     if (e.repeat && !dialogOpen() && ((KEYS[k]?.[0] === 0 && KEYS[k]?.[1] === 0) || k === 'e')) {

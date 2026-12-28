@@ -5,7 +5,7 @@
 // - 시드는 날짜와 의뢰 자리로 hash01에서 만든다. 밝기는 낮 100으로 고정한다. 세계 난수(chance·rpick)를 부르지 않는다.
 // - 순환 import를 피하려고 파일 맨 바깥에서는 다른 모듈의 값을 읽지 않는다.
 
-import { act, actor, autoAct, canFlee, mkUnit, newBattle, type Battle, type Unit as Fighter } from '../battle-dd/engine';
+import { act, actor, autoAct, canFlee, mkUnit, newBattle, whyNot, type Battle, type BattleEvent, type Outcome, type Unit as Fighter } from '../battle-dd/engine';
 import { fullTier } from '../battle-dd/growth';
 import type { Profile, Skill } from '../battle-dd/roster';
 import { bodyRatio, foeOf, heroOf, levelOf, likes, pickSkills, renamed, slotOf } from '../combat/rowDuel';
@@ -38,46 +38,60 @@ const ROLE_JOB: Record<QuestPartyRole, string> = {
   blast: 'frost',
 };
 
-/** 네 사람의 기술 이름 ([임시], docs/text-todo.md). 수치와 효과는 기존 직업 그대로다 */
+/** 대열 전투 화면에 서는 그림. 네 사람만의 그림이다 (battle/cast.json의 id) */
+const ROLE_ART: Record<QuestPartyRole, string> = {
+  tank: 'partyTank-f-01',
+  water: 'partyWater-f-01',
+  wit: 'partyWit-m-01',
+  blast: 'partyBlast-f-01',
+};
+
+/** 네 사람의 기술 이름. 수치와 효과는 기존 직업 그대로다. 소리는 이 이름을 읽어 고른다 (battle-dd/sound.ts) */
 const ROLE_SKILL_NAMES: Record<QuestPartyRole, Record<string, string>> = {
   tank: {
-    hammer: '[임시] 뻣뻣한 대검 베기',
-    swing: '[임시] 크게 빗나가는 휘두르기',
-    breathe: '[임시] 쇠살 숨 고르기',
-    steel: '[임시] 맞을수록 단단해지기',
-    rage: '[임시] 앞뒤 없이 받아내기',
-    shoveOff: '[임시] 몸으로 밀쳐 내기',
-    scowl: '[임시] 앞으로 나서 노려보기',
+    hammer: '뻣뻣한 대검 베기',
+    swing: '대검 마구 휘두르기',
+    breathe: '이 악물고 버티기',
+    steel: '맞을수록 단단하게',
+    rage: '더 때려 보라 하기',
+    shoveOff: '어깨로 밀어내기',
+    scowl: '맨 앞으로 나서기',
   },
   water: {
-    mend: '[임시] 낫게 하는 물줄기',
-    mendAll: '[임시] 모두 젖는 물분수',
-    glare: '[임시] 물보라 눈부심',
-    vial: '[임시] 물세례 뿌리기',
-    cane: '[임시] 지팡이 휘두르기',
-    expose: '[임시] 물안개 걷어내기',
-    resolve: '[임시] 큰소리치며 치기',
+    mend: '낫는 물 끼얹기',
+    mendAll: '다 같이 젖기',
+    glare: '눈에 물 뿌리기',
+    vial: '물벼락 쏟기',
+    cane: '빛나는 주먹으로 때리기',
+    expose: '흠뻑 적셔 놓기',
+    resolve: '큰소리치고 때리기',
   },
   wit: {
-    collect: '[임시] 빈틈 찌르기',
-    prey: '[임시] 기척 짚어 찍기',
-    chain: '[임시] 슬쩍 끌어당기기',
-    upper: '[임시] 발밑 얼려 넘어뜨리기',
-    bomb: '[임시] 흙바람과 번쩍임',
-    finish: '[임시] 넘어진 적 마무리',
-    caltrop: '[임시] 발목 잡기',
+    collect: '빈틈 쏘기',
+    prey: '약한 데 봐 두기',
+    chain: '밧줄 걸어 당기기',
+    upper: '발밑 얼리기',
+    bomb: '흙바람에 불씨 섞기',
+    finish: '넘어진 놈 찌르기',
+    caltrop: '얼음 조각 깔기',
   },
   blast: {},
 };
 
-/** 메이브 전용 기술 셋: 첫 차례 모으기 → 둘째 차례 전체 한 방(기존 전체 공격 중 가장 센 smith.swing 수치) → 쏜 뒤 빈 차례(긴장 없음) */
+/**
+ * 메이브 전용 기술 셋: 첫 차례 모으기 → 둘째 차례 전체 한 방(기존 전체 공격 중 가장 센 smith.swing 수치) → 쏜 뒤 빈 차례(긴장 없음).
+ * 지팡이로 후리기는 의원의 지팡이 치기(cane) 그대로다. 앞 두 칸에서만 닿고 약한데 메이브는 체력이 적어 앞에 세울 까닭이 없다.
+ * 그래서 늘 맨 뒤에 서고, 스스로 이 기술을 고르지 않는다. 사실상 한 방뿐인 것이 매력이다 (2026-12-28 사용자 결정)
+ */
 function blastSkills(level: number): Skill[] {
   const smith = heroOf('smith', fullTier(level), '', undefined);
   const swing = smith.skills.find((s) => s.id === 'swing')!;
+  const cane = heroOf('physician', fullTier(level), '', undefined).skills.find((s) => s.id === 'cane')!;
   return [
-    { id: 'gather', name: '[임시] 빛가루 모으기', launch: [1, 2, 3, 4], side: 'self', ranks: [], acc: 0, dmg: 0, crit: 0, fx: [] },
-    { id: 'blast', name: '[임시] 터지는 빛가루 한 방', launch: [1, 2, 3, 4], side: 'enemy', ranks: [1, 2, 3, 4], all: true, ranged: true, range: [...smith.dmg], acc: swing.acc, dmg: swing.dmg, crit: swing.crit, limit: 1, fx: [] },
-    { id: 'spent', name: '[임시] 힘 빠져 쓰러져 있기', launch: [1, 2, 3, 4], side: 'self', ranks: [], acc: 0, dmg: 0, crit: 0, fx: [] },
+    { id: 'gather', name: '빛가루 모으기', launch: [1, 2, 3, 4], side: 'self', ranks: [], acc: 0, dmg: 0, crit: 0, fx: [] },
+    { id: 'blast', name: '하루치 빛가루 한 방', launch: [1, 2, 3, 4], side: 'enemy', ranks: [1, 2, 3, 4], all: true, ranged: true, range: [...smith.dmg], acc: swing.acc, dmg: swing.dmg, crit: swing.crit, limit: 1, fx: [] },
+    { ...cane, name: '지팡이로 후리기' },
+    { id: 'spent', name: '엎어져 있기', launch: [1, 2, 3, 4], side: 'self', ranks: [], acc: 0, dmg: 0, crit: 0, fx: [] },
   ];
 }
 
@@ -116,41 +130,66 @@ export function buildQuestFoes(questId: string): { at: Pos; foes: { slot: number
 export function partyProfile(n: Npc): Profile {
   const role = n.partyRole!;
   const lv = levelOf(n);
-  const base = heroOf(ROLE_JOB[role], fullTier(lv), who(n), undefined);
+  const base = heroOf(ROLE_JOB[role], fullTier(lv), who(n), ROLE_ART[role]);
   if (role === 'blast') return { ...base, skills: blastSkills(lv) };
-  return { ...base, skills: renamed(base.skills, ROLE_SKILL_NAMES[role]) };
+  const skills = renamed(base.skills, ROLE_SKILL_NAMES[role]);
+  // 카스퍼는 이 기술에 활을 쏜다. 수치는 그대로이고, 먼 공격 표시는 소리와 기술 그림에만 쓰인다(토벌대는 장신구가 없다)
+  if (role === 'wit') return { ...base, skills: skills.map((s) => (s.id === 'collect' ? { ...s, ranged: true } : s)) };
+  // 아리아의 주먹은 셋째 칸에서도 뛰쳐나가 치고, 친 뒤 한 칸 앞에 선다. 피해와 명중은 그대로다 (2026-12-28 사용자 결정)
+  if (role === 'water') return { ...base, skills: skills.map((s) => (s.id === 'cane' ? { ...s, launch: [1, 2, 3], step: -1 } : s)) };
+  return { ...base, skills };
 }
+
+/** 서는 차례: 다프네 → 카스퍼 → 아리아 → 메이브 (2026-12-28 사용자 결정. 빠진 사람이 있으면 앞으로 당긴다) */
+const LINE: readonly QuestPartyRole[] = ['tank', 'wit', 'water', 'blast'];
+/** 아리아가 들고 나가는 기술: 회복 둘, 눈에 물 뿌리기, 주먹 */
+const WATER_KIT = ['mend', 'mendAll', 'glare', 'cane'];
+const kitOf = (role: QuestPartyRole, p: Profile, rank: number) => (role === 'blast' ? p.skills : role === 'water' ? p.skills.filter((s) => WATER_KIT.includes(s.id)) : pickSkills(p, rank));
+
+/**
+ * 아리아의 회복. 크게 다친 사람(autoAct와 같은 기준인 체력 40% 아래)이 둘 이상이거나, 한 사람을 고치는 물을 못 쓰는 칸이면 다 같이 젖는다.
+ * 한 사람만 다쳤고 mend를 쓸 수 있으면 autoAct가 그것을 쓴다
+ */
+function wetAll(b: Battle, u: Fighter): boolean {
+  const weak = b.heroes.filter((x) => x.hp < x.max * 0.4).length;
+  const can = (id: string) => u.skills.some((s) => s.id === id && !whyNot(b, u, s));
+  return weak > 0 && (weak > 1 || !can('mend')) && can('mendAll') && act(b, { kind: 'skill', skill: 'mendAll', target: u.id });
+}
+
+type Member = { role: QuestPartyRole; npc: Npc; from: number };
+type Rival = { slot: number; ref: Foe; from: number };
+/** 끝까지 돌린 판: 적어 둘 결과와, 화면이 다시 보여 줄 사건 */
+export interface FoughtOut { fight: PartyFight; events: BattleEvent[]; outcome: Outcome | null }
 
 /**
  * 토벌대 대열 전투를 한 판 끝까지 돌리고 입력·결과를 돌려준다.
  * G, P, 주민의 몸을 고치지 않는다.
  */
-export function simulateQuestBattle(
-  seed: number,
-  members: readonly { role: QuestPartyRole; npc: Npc; from: number }[],
-  rawFoes: readonly { slot: number; ref: Foe; from: number }[],
-  light = QUEST_BATTLE_LIGHT,
-): PartyFight {
+export const simulateQuestBattle = (seed: number, members: readonly Member[], rawFoes: readonly Rival[], light = QUEST_BATTLE_LIGHT): PartyFight =>
+  fightOut(seed, members, rawFoes, light).fight;
+
+/** 결과를 정할 때(simulateQuestBattle)도 다시 볼 때(replayQuestFight)도 이 하나로 돌린다 */
+function fightOut(seed: number, members: readonly Member[], rawFoes: readonly Rival[], light: number): FoughtOut {
   const crewInput = members.map((m) => ({ role: m.role, from: m.from }));
   const foeInput = rawFoes.map((f) => ({ slot: f.slot, ratio: f.from }));
 
   if (!members.length || !rawFoes.length) {
-    return {
+    return { events: [], outcome: null, fight: {
       seed, light, crew: crewInput, foeFrom: foeInput,
       won: rawFoes.length === 0, rounds: 0,
       crewAfter: crewInput.map((c) => ({ role: c.role, ratio: c.from })),
       firedRound: null,
       blastHit: [],
       foeAfter: foeInput.map((f) => ({ slot: f.slot, ratio: f.ratio })),
-    };
+    } };
   }
 
   const line = members
     .map((m, i) => ({ ...m, i, p: partyProfile(m.npc) }))
-    .sort((x, y) => likes(x.p) - likes(y.p) || x.i - y.i);
+    .sort((x, y) => LINE.indexOf(x.role) - LINE.indexOf(y.role) || x.i - y.i);
 
   const party: Fighter[] = line.map((c, at) => {
-    const skills = c.role === 'blast' ? c.p.skills : pickSkills(c.p, at + 1);
+    const skills = kitOf(c.role, c.p, at + 1);
     const u = mkUnit(c.p, 'hero', c.i, skills);
     u.hp = Math.max(1, Math.round(u.max * c.from));
     return u;
@@ -216,6 +255,7 @@ export function simulateQuestBattle(
       continue;
     }
 
+    if (u.id === heroByRole.get('water')?.id && wetAll(b, u)) continue;
     autoAct(b);
   }
 
@@ -250,11 +290,34 @@ export function simulateQuestBattle(
   }
   const blastHit = [...blastHitSet].sort((a, z) => a - z);
 
-  return {
+  return { events: b.events, outcome: b.outcome, fight: {
     seed, light, crew: crewInput, foeFrom: foeInput,
     won, rounds: b.round, crewAfter, firedRound, blastHit, foeAfter,
     ...(capped ? { capped } : {}),
-  };
+  } };
+}
+
+/** 결과에서 견줄 것만 (입력은 그대로 넣었으므로 볼 필요가 없다) */
+const resultOf = (f: PartyFight, hits: boolean) => JSON.stringify([
+  f.won, f.rounds, f.firedRound, f.crewAfter.map((c) => [c.role, c.ratio]), f.foeAfter.map((x) => [x.slot, x.ratio]), hits && f.blastHit,
+]);
+
+/**
+ * 적어 둔 판을 다시 돌린다 (구경 화면). fight에 적힌 시드·밝기·시작 체력만 쓰고, 지금 몸·적의 체력·시각·주인공은 읽지 않는다.
+ * 그사이 규칙이 바뀌어 결과가 달라졌으면 null: 거짓 장면을 보여 주지 않는다.
+ */
+export function replayQuestFight(questId: string, fight: PartyFight): FoughtOut | null {
+  const post = POSTS.find((p) => p.id === questId);
+  if (!post && questId !== 'forestKing') return null;
+  const members = fight.crew.flatMap(({ role, from }) => {
+    const npc = G.npcs.find((n) => isPartyMember(n) && n.partyRole === role);
+    return npc ? [{ role, npc, from }] : [];
+  });
+  const foes = fight.foeFrom.flatMap(({ slot, ratio }) => (post && !post.foes[slot] ? [] : [{ slot, ref: post ? makePostFoe(post, slot) : makeForestKing(), from: ratio }]));
+  if (!members.length || !foes.length || members.length !== fight.crew.length || foes.length !== fight.foeFrom.length) return null;
+  const out = fightOut(fight.seed, members, foes, fight.light);
+  const hits = !!fight.blastHit; // 1단계 때 적은 판에는 없다
+  return resultOf(out.fight, hits) === resultOf(fight, hits) ? out : null;
 }
 
 /** 현재 마을 상태와 날짜·의뢰로 토벌대 대열 전투를 한 번 돌린다 */

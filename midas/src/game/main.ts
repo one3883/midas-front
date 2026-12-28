@@ -37,6 +37,7 @@ import { joyWalk } from './ui/joystick';
 import { initIcons } from './render/sprites';
 import { CB, startCombat } from './combat/combat';
 import { duelOpen } from './combat/duel';
+import { fightWatchOpen, fightWatchTick } from './ui/fightWatch';
 import { attackCommand, move } from './player/actions';
 import { moveHint, render } from './render/render';
 import { movementView } from './units/npcAI';
@@ -80,11 +81,11 @@ if (manaOn) {
 }
 function update() {
   try {
-    // 멈춤(G.paused)은 대화창·잡화점 진열대·전투·낚시 미니게임이 열렸을 때뿐이다. 모두 아닌데 멈춰 있으면(이벤트를 놓쳐 남은 경우) 푼다.
+    // 멈춤(G.paused)은 대화창·잡화점 진열대·전투·싸움 구경·낚시 미니게임이 열렸을 때뿐이다. 모두 아닌데 멈춰 있으면(이벤트를 놓쳐 남은 경우) 푼다.
     // 이게 남아 있으면 전투 밖에서만 조이스틱·누르기로 걷지 못한다
     // 오프닝이 떠 있는 동안에는 세계를 멈춰 둔다
     if (openingOpen()) G.paused = true;
-    else if (G.paused && !dialogOpen() && !CB && !duelOpen() && !storeOpen() && !limbShopOpen() && !furnaceOpen() && !fishingMinigameOpen()) G.paused = false;
+    else if (G.paused && !dialogOpen() && !CB && !duelOpen() && !fightWatchOpen() && !storeOpen() && !limbShopOpen() && !furnaceOpen() && !fishingMinigameOpen()) G.paused = false;
     // 잠자는 중: 이 프레임에 밤을 조금 흘리고 그리기만 한다 (걷기·시계는 쉰다. player/sleepRun.ts)
     if (sleepRunTick()) {
       render();
@@ -98,6 +99,7 @@ function update() {
     joyWalk();
     autoWalkTick();
     clockFrame();
+    fightWatchTick(); // 토벌대의 싸움 자리에 들어섰으면 구경을 연다 (ui/fightWatch.ts)
     render();
   } catch (err) {
     console.error('[midas update error]', err);

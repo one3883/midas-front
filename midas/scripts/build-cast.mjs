@@ -24,17 +24,20 @@ const CUT = join(HERE, 'scripts/cutout-art.mjs');
 const HEIGHT = 900;
 
 let n = 0;
-const made = { attack: 0, hit: 0 };
+const SKILL = join(HERE, 'art/combat/cast-skill');
+mkdirSync(SKILL, { recursive: true });
+const made = { attack: 0, hit: 0, skill: 0 };
 /** 원본 파일 (제 것, 없으면 null). 왼쪽을 보면 _L */
 const poseSrc = (id, pose) => {
   const right = join(ATTACK_SRC, `${id}-${pose}.png`);
   const left = join(ATTACK_SRC, `${id}-${pose}_L.png`);
   return existsSync(right) ? { file: right, flip: false } : existsSync(left) ? { file: left, flip: true } : null;
 };
-const cutPose = (id, pose, dir, src, scale, hole) => {
-  const a = [CUT, src.file, join(dir, `${id}.png`), '--trim', '--scale', String(scale), '--canvas', String(HEIGHT)];
+const cutPose = (name, dir, src, scale, hole, punch) => {
+  const a = [CUT, src.file, join(dir, `${name}.png`), '--trim', '--scale', String(scale), '--canvas', String(HEIGHT)];
   if (src.flip) a.push('--flip');
   if (hole) a.push('--hole', String(hole));
+  if (punch) a.push('--punch', punch);
   execFileSync(process.execPath, a, { stdio: 'pipe' });
 };
 for (const c of cast) {
@@ -50,9 +53,16 @@ for (const c of cast) {
   for (const [pose, dir] of POSES) {
     const src = poseSrc(c.id, pose);
     if (!src) continue;
-    cutPose(c.id, pose, dir, src, scale, c.hole);
+    cutPose(c.id, dir, src, scale * (c.attackScale ?? 1), c.hole);
     made[pose]++;
+  }
+  // 기술마다 따로 그린 그림 (cast.ts CastEntry.skillArt)
+  for (const [name, o] of Object.entries(c.skillArt ?? {})) {
+    const src = poseSrc(c.id, name);
+    if (!src) continue;
+    cutPose(`${c.id}-${name}`, SKILL, src, scale * (o.scale ?? c.attackScale ?? 1), o.hole ?? c.hole, o.punch);
+    made.skill++;
   }
 }
 // 제 원본이 없는 사람은 따로 오리지 않는다. 게임이 같은 직업·성별(또는 poseFrom) 그림을 함께 쓴다 (battle/cast.ts poseIds)
-console.log(`출연진 그림 ${n}장 → art/combat/cast/, 공격 그림 ${made.attack}장 → cast-attack/, 피격 그림 ${made.hit}장 → cast-hit/`);
+console.log(`출연진 그림 ${n}장 → art/combat/cast/, 공격 그림 ${made.attack}장 → cast-attack/, 피격 그림 ${made.hit}장 → cast-hit/, 기술 그림 ${made.skill}장 → cast-skill/`);

@@ -39,6 +39,8 @@ import { openRecord } from './recordPanel';
 import { devViewEnabled, openDevView } from './devView';
 import { canSleep, sleep } from '../player/stamina';
 import { tieredName } from '../rules/tools';
+import { openFightWatch } from './fightWatch';
+import { watchableTrip } from '../village/questWatch';
 import { BASE_H, BASE_W, cam, ctx, fingerDots, smallDots } from '../render/screen';
 import { MINIMAP_SEASON_COLORS } from '../render/seasons';
 import { FIGURE } from '../render/manaPeople';
@@ -486,6 +488,8 @@ function drawSelection() {
   if (!big) button('sel-rec', recX, y + 2, '정보', () => openRecord(u as Npc | Foe), { dark: true }, recW);
   let followW = watch ? button('sel-follow', x + 3, y + H + 2, '따라가기', () => toggleFollow(u), { on: followed() === u, quiet: true, h }) + 2 : 0;
   if (big) followW += button('sel-rec', x + 3 + followW, y + H + 2, '정보', () => openRecord(u as Npc | Foe), { h }, 42) + 2;
+  // 토벌대가 맞붙어 있으면 이미 치른 판을 지금 시각만큼 보여 준다 (ui/fightWatch.ts)
+  if (watchableTrip(u)) followW += button('sel-fight', x + 3 + followW, y + H + 2, '구경한다', () => openFightWatch(u), { h: smallDots() ? watchBtnH() : undefined }) + 2;
   // 관전: 이 사람이 얽힌 일과 그 원인 (village/chronicle.ts involvedLines)
   const told = watch ? chronicleIdOf(u) : undefined;
   if (told !== undefined) {

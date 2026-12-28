@@ -8,6 +8,7 @@ import { isFoeUnit } from '../units/awareness';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { FIGHTERS } from '../units/people';
 import { awareOf } from '../village/awareness';
+import { fightWatchOpen } from './fightWatch';
 import type { MusicTrack } from './music';
 import { openingOpen } from './opening';
 
@@ -24,6 +25,7 @@ export function worldMusicTrack(): MusicTrack | null {
   }
   const duel = duelTension();
   if (duel !== null) return duel ? 'threat' : 'battle';
+  if (fightWatchOpen()) return 'battle';
   if (P.story === 'ch4chase') return 'threat';
 
   // 주인공이 보는 추격과 이미 발견한 길 위 조우만 음악에 반영한다.

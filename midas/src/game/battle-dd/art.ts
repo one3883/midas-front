@@ -1,5 +1,5 @@
 // 대열 전투 시험판의 그림 주소. 사람은 출연진 그림, 짐승·뒤틀린 자·미카는 제 전투 그림을 쓴다.
-import { castAttackUrl, castUrl } from '../battle/castArt';
+import { castAttackUrl, castHitUrl, castSkillUrl, castUrl } from '../battle/castArt';
 import { LOOKS } from './monsters';
 import type { Profile } from './roster';
 import mikaDash from '../../../art/combat/hero/hero-m-01-jetdash.png';
@@ -10,6 +10,7 @@ import heroineAttack from '../../../art/combat/heroine-attack.png';
 import claraIdle from '../../../art/combat/hero/clara-idle.png';
 import claraAttack from '../../../art/combat/hero/clara-attack.png';
 import classmateAttack from '../../../art/combat/hero/classmate-attack.png';
+import blastScene from '../../../art/combat/scene/partyBlast-f-01.webp';
 
 const own = import.meta.glob(['../../../art/combat/{bear,dog,dolphin,forest-king,fox,frogfolk,kraken,moose,shark,sixleg,snake,tentacle}-{idle,attack}.png', '../../../art/combat/twisted/*.png', '../../../art/combat/hero/hero-m-01-{idle,attack,awake,hit}.png'], { eager: true, import: 'default' }) as Record<string, string>;
 const file = (name: string) => own[`../../../art/combat/${name}.png`];
@@ -21,13 +22,24 @@ const WIDE = new Set(['bear', 'dog', 'dolphin', 'fox', 'frogfolk', 'moose', 'sha
 /** 서 있는 그림. 미카는 오른팔이 깨어 있는 동안 다른 그림으로 선다 */
 export const idleUrl = (p: Profile, awake = false): string => (awake ? ownUrl(p.art, 'awake') : undefined) ?? NAMED[p.art]?.[0] ?? ownUrl(p.art, 'idle') ?? castUrl(p.art) ?? '';
 export const attackUrl = (p: Profile) => NAMED[p.art]?.[1] ?? ownUrl(p.art, 'attack') ?? castAttackUrl(p.art) ?? idleUrl(p);
-/** 맞는 그림. 지금은 미카만 있다. 없으면 서 있는 그림으로 맞는다 */
-export const hitUrl = (p: Profile): string | undefined => ownUrl(p.art, 'hit');
+/** 맞는 그림. 미카와 토벌대 네 사람이 있다. 없으면 서 있는 그림으로 맞는다 */
+export const hitUrl = (p: Profile): string | undefined => ownUrl(p.art, 'hit') ?? castHitUrl(p.art) ?? undefined;
 /** 미카가 제 오른팔을 다루는 기술은 무기를 든 그림이 맞지 않아 서 있는 그림으로 쓴다 */
 const STANDING = new Set(['wake', 'sleep', 'hold']);
-export const usesPose = (p: Profile, skill = '') => !(p.art === 'mika' && STANDING.has(skill));
+/** 메이브의 공격 그림은 지팡이로 후리는 것이라, 한 방(장면이 따로 있다)과 엎어지기는 서 있는 그림으로 한다 */
+export const usesPose = (p: Profile, skill = '') => !(p.art === 'mika' && STANDING.has(skill)) && !(p.art === 'partyBlast-f-01' && ['blast', 'spent'].includes(skill));
 /** 기술마다 따로 그린 공격 그림 (그림 이름 → 기술 id). 없는 기술은 attackUrl을 쓴다 */
 const SKILL_ART: Record<string, Record<string, string>> = { mika: { dash: mikaDash, smash: mikaSlam, rake: mikaShot } };
+/** 출연진의 기술 그림: 기술 id → 동작 이름 (cast.json skillArt) */
+const CAST_SKILLS: Record<string, Record<string, string>> = {
+  'partyBlast-f-01': { gather: 'gather' },
+  'partyTank-f-01': { steel: 'guard' },
+  'partyWater-f-01': { mend: 'fan', mendAll: 'fan', cane: 'fist', resolve: 'fist' },
+  'partyWit-m-01': { collect: 'bow', prey: 'boost' },
+};
+for (const [id, list] of Object.entries(CAST_SKILLS)) SKILL_ART[id] = Object.fromEntries(Object.entries(list).flatMap(([skill, name]) => { const url = castSkillUrl(id, name); return url ? [[skill, url]] : []; }));
+/** 쓰는 순간 전투 칸을 가득 채우는 장면 (토벌대 메이브의 한 방) */
+export const sceneUrl = (p: Profile, skill = ''): string | undefined => (p.art === 'partyBlast-f-01' && skill === 'blast' ? blastScene : undefined);
 export const skillUrls = (p: Profile): Record<string, string> => SKILL_ART[p.art] ?? {};
 /** 옆으로 긴 짐승 그림 */
 export const isBeast = (p: Profile) => WIDE.has(p.art);

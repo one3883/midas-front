@@ -6,7 +6,7 @@
 import { startFieldHit, startFieldSwing } from '../combat/effects';
 import { hash01 } from '../core/random';
 import { G } from '../core/state';
-import type { Foe, Npc, Plan } from '../core/types';
+import type { Foe, Npc, PartyTrip, Plan } from '../core/types';
 import { I, W, epass } from '../map/map';
 import { bfs, canStep, cheb } from '../map/path';
 import { P } from '../player/player';
@@ -32,6 +32,12 @@ const fighters = () => {
 export const partyFights = (f: Pick<Foe, 'post' | 'forestKing'>) => !!fightAt(questIdOf(f)) && fighters().length > 0;
 /** 보든 안 보든 지금 토벌대가 이 자리에서 싸우는 중인가 (시간당 회복을 멈추는 기준) */
 export const partyFighting = (f: Pick<Foe, 'post' | 'forestKing'>) => !!fightAt(questIdOf(f));
+
+/** 네 사람이 자리에 닿아 지금 맞붙어 있는 토벌 (village/questWatch.ts) */
+export const partyFightNow = (): PartyTrip | null => (fighters().length ? fightAt(tripToday()?.id) : null);
+/** 고른 사람이나 적이 그 토벌에 끼어 있나 */
+export const inPartyFight = (u: Npc | Foe, trip: PartyTrip) => ('kind' in u ? questIdOf(u) === trip.id
+  : !!u.partyRole && u.key === 'questFight' && !isDowned(u.body) && cheb(u, { x: trip.spots[0][0], y: trip.spots[0][1] }) <= AT_FIELD);
 
 /** 한 번 친다 (그림과 소리뿐) */
 function blow(a: Npc | Foe, t: Npc | Foe, k: number) {

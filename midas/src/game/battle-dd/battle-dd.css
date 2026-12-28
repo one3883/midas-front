@@ -71,6 +71,10 @@
 /* 오른팔이 깨는 순간: 하얗게 번쩍였다가 가라앉는다 */
 .care .dd-fig.awake.acting .dd-body { animation: dd-wake .6s ease-out; }
 @keyframes dd-wake { 0% { filter: brightness(4) drop-shadow(0 0 3cqh #9fdcff); transform: scale(1.12); } 100% { filter: none; transform: none; } }
+.dd-cut { position: absolute; inset: 0; z-index: 45; background: #000 50% 0 / cover; pointer-events: none; animation: dd-cut .28s ease-out, dd-cut-drift 2s .28s ease-out forwards; transition: opacity .4s; }
+.dd-cut.out { opacity: 0; }
+@keyframes dd-cut { 0% { filter: brightness(6); transform: scale(1.18); } 100% { filter: none; transform: scale(1.04); } }
+@keyframes dd-cut-drift { from { transform: scale(1.04); } to { transform: scale(1.1); } }
 .quake .dd-scene { animation: dd-quake .4s; }
 @keyframes dd-quake { 20% { transform: translate(1cqw, -1cqh); } 40% { transform: translate(-1cqw, 1cqh); } 60% { transform: translate(.6cqw, .6cqh); } 80% { transform: translate(-.4cqw, -.4cqh); } }
 .dd-fig.focus { z-index: 30 !important; } .dd-fig.focus .dd-body { transform: scale(1.18); }
@@ -185,6 +189,19 @@
 .su-grow { display: flex; flex-wrap: wrap; gap: .4cqh .8cqw; align-items: center; margin-top: .6cqh; }
 .su-step { display: inline-flex; align-items: center; gap: .4cqw; } .su-step b { min-width: 6.5cqw; text-align: center; }
 .su-grow button { min-width: 3cqw; padding: .5cqh .7cqw; }
+
+/* 구경 화면 (ui/fightWatch.ts). 단추는 무대 밖에 두어 세로로 든 휴대폰에서도 손끝만 하게 남긴다 */
+.dd-stage.watch .dd-tabs, .dd-stage.watch .dd-box, .dd-stage.watch .dd-kit { display: none; } .dd-stage.watch .dd-panel { grid-template-columns: 1fr 43cqw; }
+.dd-face img.bust { top: 0; height: 100%; width: 100%; object-fit: cover; image-rendering: pixelated; }
+.dd-skills > span { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: .6cqh; padding: .4cqh .1cqw; color: #e9d3b0; text-align: center; background: #15100d; border: .3cqh solid #2f2721; }
+.dd-skills > span.on { border-color: var(--gold); background: radial-gradient(#3a2a20, #120d0a); }
+.dd-watch-bar { position: fixed; z-index: 95; right: max(1.5vw, env(safe-area-inset-right)); bottom: max(2vh, env(safe-area-inset-bottom)); display: flex; gap: 8px; }
+.dd-watch-bar button, .dd-watch-end button { min-width: 56px; min-height: 44px; padding: 6px 16px; font: 700 clamp(14px, 1.3vw, 22px) 'Noto Serif KR', 'Batang', serif; color: #e8dcc0; background: #241a14; border: 2px solid #57493d; cursor: pointer; touch-action: manipulation; }
+.dd-watch-bar button.on { color: #d9b56a; border-color: #d9b56a; }
+.dd-watch-end { position: fixed; inset: 0; z-index: 96; display: grid; place-items: center; padding: 16px; text-align: center; background: #000b; }
+.dd-watch-end h2 { margin: 0 0 20px; font: 700 clamp(22px, 4vw, 56px)/1.3 'Noto Serif KR', 'Batang', serif; color: #d9b56a; word-break: keep-all; }
+.dd-watch-end button { margin: 4px; border-color: #d9b56a; }
+@media (orientation: portrait) { .dd-watch-bar { left: 0; right: 0; bottom: 12vh; justify-content: center; } }
 
 /* 휴대폰 가로 화면: 아래 창을 키우고 글씨를 크게, 덜 중요한 줄은 뺀다 */
 @media (max-height: 520px) {

@@ -70,6 +70,9 @@ const PARTY_PORTRAITS: Record<NonNullable<Npc['partyRole']>, string> = {
   wit: partyWitUrl,
 };
 
+/** 구경 화면(ui/fightWatch.ts)이 쓰는 토벌대 얼굴 주소 */
+export const partyPortraitUrl = (role: NonNullable<Npc['partyRole']>) => PARTY_PORTRAITS[role];
+
 const rawPortraitUrls = import.meta.glob(
   [
     '../../../art/portraits/**/*.png',

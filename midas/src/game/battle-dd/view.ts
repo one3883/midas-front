@@ -1,7 +1,7 @@
 // 대열 전투 시험판 화면 (DOM). 규칙은 engine.ts가 정하고 여기서는 사건을 차례로 보여 준다.
 // 사건마다 그때의 모습(snap)이 실려 있어, 연출이 끝난 만큼만 체력·칸이 바뀐다.
 import { backdropUrl } from '../battle/backdrops';
-import { attackUrl, facesLeft, hitUrl, idleUrl, isBeast, skillUrls, tintOf, usesPose } from './art';
+import { attackUrl, facesLeft, hitUrl, idleUrl, isBeast, sceneUrl, skillUrls, tintOf, usesPose } from './art';
 import {
   act, actor, afterFight, canEat, canFlee, critChance, damageRange, drain, eat, hitChance, isGentle, moveTargets, newTrip, ranksIn, skillsOf, startFight, stat, targetsOf, unitOf, whyNot,
   type BagItem, type Battle, type BattleEvent, type Offer, type Pick, type Snap, type Trip, type Unit,
@@ -14,7 +14,6 @@ import { playSfx, unlockSfx } from '../ui/sfx';
 import { castSound, hitSound, swingSound, voiceOf, wakesArm } from './sound';
 import { T, buffSign, dots, fallenWord, skillText } from './words';
 
-const wait = (ms: number) => new Promise<void>((r) => { setTimeout(r, ms); });
 const el = (cls: string, html = '', tag = 'div') => {
   const e = document.createElement(tag);
   e.className = cls;
@@ -28,7 +27,12 @@ export interface Kit { weapon?: { id: string; name: string }; armor?: { id: stri
 /** 마을에서 넘어온 싸움 한 판. 편성과 이어지는 싸움 없이 이 판만 치른다 (combat/rowDuel.ts) */
 export interface WorldFight { battle: Battle; onDone: (b: Battle) => void; /** 대본 싸움의 끝 카드. 없으면 보통 끝 카드 */ ending?: (b: Battle) => { title: string; note: string } | null; /** 물건 그림을 캔버스에 그린다 */ icon?: (id: string, cv: HTMLCanvasElement) => void; kit?: (id: string) => Kit }
 
-export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: string | null; world?: WorldFight }): { destroy: () => void } {
+/** 이미 치른 판을 보기만 한다 (ui/fightWatch.ts). 사건은 다 정해져 있고 화면은 아무 수도 두지 않는다 */
+export interface WatchFight { events: readonly BattleEvent[]; /** 다 본 뒤 카드의 글 */ end: string; /** 왼쪽 창의 얼굴 (hero0…) */ face: (id: string) => string; onClose: () => void }
+/** 구경하는 빠르기. 다시 열어도 고른 대로 둔다 */
+let watchSpeed = 1;
+
+export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: string | null; world?: WorldFight; watch?: WatchFight }): { destroy: () => void } {
   const stage = el('dd-stage');
   stage.innerHTML = `<div class="dd-scene"><div class="dd-bg"></div><div class="dd-shade"></div><div class="dd-field"></div></div>
     <div class="dd-top"><span class="dd-round"></span><span class="dd-light"></span><span class="dd-order"></span></div><div class="dd-banner"></div>
@@ -42,9 +46,16 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
   const paint = (name: string) => { const bg = backdropUrl(name); if (bg) $('.dd-bg').style.backgroundImage = `url("${bg}")`; };
   paint(opts.backdrop ?? 'forest');
 
+  const watch = opts.watch;
   let b: Battle;
   let trip: Trip | null = null;
   let closed = false;
+  // 닫힌 뒤에는 끝나지 않는다: 남은 연출과 소리가 뒤늦게 튀어나오지 않게
+  const wait = (ms: number) => new Promise<void>((r) => { setTimeout(() => { if (!closed) r(); }, ms / (watch ? watchSpeed : 1)); });
+  /** 구경: 마지막으로 보인 모습, 눌러 고른 우리 편, 방금 쓴 기술 */
+  let now: Snap | null = null;
+  let picked: string | null = null;
+  let using: { id: string; skill?: string } | null = null;
   let figs = new Map<string, HTMLElement>();
   let busy = true;
   let choice: Choice | null = null;
@@ -66,7 +77,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
       <div class="dd-corpse"></div><div class="dd-odds"></div>
       <div class="dd-plate"><div class="dd-hp"><i></i><b></b></div><div class="dd-stress"></div><div class="dd-tags"></div></div><div class="dd-floats"></div>`;
     // 기술 그림을 미리 읽어 둔다. 처음 쓸 때 비지 않게
-    for (const url of [...Object.values(skillUrls(u.profile)), idleUrl(u.profile, true)]) new Image().src = url;
+    for (const url of [...Object.values(skillUrls(u.profile)), idleUrl(u.profile, true), ...u.skills.flatMap((s) => sceneUrl(u.profile, s.id) ?? [])]) new Image().src = url;
     f.addEventListener('click', () => tapUnit(u.id));
     field.append(f);
     return f;
@@ -114,9 +125,11 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     $('.dd-light').textContent = `불빛 ${s.light}`;
     $('.dd-order').innerHTML = [s.turn, ...s.order].map((id) => all.find((u) => u.id === id)).filter((u) => !!u)
       .map((u) => `<i class="${u.side}${u.id === s.turn ? ' now' : ''}">${T(u.profile.name)}</i>`).join('');
+    if (watch) { now = s; watchPanel(); }
   }
+  const fallen = () => fallenWord(watch ? { script: null } : b);
   function tags(u: Unit): [string, string][] {
-    if (u.corpse) return [['dim', fallenWord(b)]];
+    if (u.corpse) return [['dim', fallen()]];
     const sum = (k: string) => u.dots.filter((d) => d.kind === k).reduce((n, d) => n + d.n, 0);
     const list: [string, string][] = [];
     if (u.held) list.push(['bad', `${T(u.held.profile.name)} ${u.held.hp}/${u.held.max}`]);
@@ -184,7 +197,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
       case 'say': float(e.id, e.text, 'say'); draw(e.snap); return wait(800);
       case 'door': shout('죽음의 문턱', 'bad big'); playSfx('dread'); draw(e.snap); return wait(1300);
       case 'endure': float(e.id, '버틴다!', 'good'); playSfx('dread'); draw(e.snap); return wait(800);
-      case 'death': playSfx('death'); if (e.id.startsWith('hero')) shout(b.script ? '쓰러졌다' : '숨이 끊어졌다', 'bad big'); draw(e.snap); return wait(e.id.startsWith('hero') ? 1500 : 500);
+      case 'death': playSfx('death'); if (e.id.startsWith('hero')) shout(watch || b.script ? '쓰러졌다' : '숨이 끊어졌다', 'bad big'); draw(e.snap); return wait(e.id.startsWith('hero') ? 1500 : 500);
       case 'change': draw(e.snap); shout(e.snap.foes.find((u) => u.id === e.id)?.profile.name ?? '', 'bad'); playSfx('bad'); return wait(900);
       case 'ask': draw(e.snap); shout(e.name, 'bad big'); playSfx('dread'); return wait(1300);
       case 'leave': draw(e.snap); shout(e.end === 'calm' ? '싸움을 거둔다' : '사로잡았다', 'good'); playSfx('good'); return wait(1100);
@@ -198,6 +211,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     const actor = [...e.snap.heroes, ...e.snap.foes].find((u) => u.id === e.actor);
     const pose = me?.querySelector<HTMLImageElement>('.attack');
     if (actor && pose) pose.src = skillUrls(actor.profile)[e.skill ?? ''] ?? attackUrl(actor.profile);
+    if (watch) { using = { id: e.actor, skill: e.skill }; watchPanel(); }
     shout(e.name);
     await wait(260);
     stage.classList.add('cine', e.hostile ? 'fight' : 'care');
@@ -210,6 +224,18 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     const cast = castSound(e.name, actor?.profile, e.hostile);
     if (cast) playSfx(cast);
     else if (e.hostile && e.hits.some((h) => h.dmg || h.miss)) playSfx(swingSound(e.name, skill?.ranged, actor?.profile));
+    // 장면이 따로 있는 기술은 전투 칸을 가득 채웠다가, 걷히면서 맞는 모습이 나온다
+    const scene = actor && sceneUrl(actor.profile, e.skill);
+    if (scene) {
+      const cut = el('dd-cut');
+      cut.style.backgroundImage = `url("${scene}")`;
+      field.after(cut);
+      stage.classList.add('quake');
+      await wait(1500);
+      stage.classList.remove('quake');
+      cut.classList.add('out');
+      setTimeout(() => cut.remove(), 450);
+    }
     // 치는 기술만이 아니라 돕는 기술도 전투 그림으로 쓴다
     if (actor && usesPose(actor.profile, e.skill)) me?.classList.add('pose');
     hit.forEach((f) => f.classList.add('target'));
@@ -279,12 +305,21 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     else if (u) desc.innerHTML = choice?.kind === 'move' ? '바꿀 자리의 동료를 누른다' : choice?.kind === 'skill' ? `<b>${T(choice.s.name)}</b>${describe(u, choice.s, valid)}` : choice ? offerText(choice, valid) : '쓸 기술이 없다. 자리를 옮기거나 차례를 넘긴다';
     right();
   }
+  /** 구경할 때의 아래 창. 누른 사람, 없으면 차례인 사람을 보인다 */
+  function watchPanel() {
+    if (!now) return;
+    const s = now, of = (id: string | null) => s.heroes.find((u) => u.id === id);
+    const me = of(picked) ?? of(s.turn) ?? of(shown) ?? s.heroes[0];
+    if (me) left(me, false);
+    const it = [...s.foes, ...s.heroes].find((u) => u.id === looked) ?? s.foes.find((u) => !u.corpse);
+    $('.dd-it').innerHTML = it ? info(it) : '';
+  }
   /** 왼쪽 창: 얼굴·이름·기술 줄, 체력·긴장·능력치, 무기와 방어구 */
   function left(u: Unit, live: boolean) {
     if (shown !== u.id) {
       shown = u.id;
-      $('.dd-face').innerHTML = `<img src="${idleUrl(u.profile)}" alt="">`;
-      const job = HEROES.find((h) => h.key === u.profile.key)?.name;
+      $('.dd-face').innerHTML = watch ? `<img class="bust" src="${watch.face(u.id)}" alt="">` : `<img src="${idleUrl(u.profile)}" alt="">`;
+      const job = watch ? undefined : HEROES.find((h) => h.key === u.profile.key)?.name;
       $('.dd-name').innerHTML = `<b>${T(u.profile.name)}</b>${job && job !== u.profile.name ? `<span>${T(job)}</span>` : ''}<em></em>`;
       $('.dd-kit').innerHTML = kit(u);
       paintIcons($('.dd-kit'));
@@ -295,6 +330,10 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     $('.dd-stats').innerHTML = stats(u);
     const list = skillsOf(u);
     skills.classList.toggle('many', list.length > 4);
+    if (watch) {
+      skills.innerHTML = list.map((s) => `<span class="k-${s.side}${using?.id === u.id && using.skill === s.id ? ' on' : ''}">${icon(skillIcon(s))}<b>${T(s.name)}</b></span>`).join('');
+      return;
+    }
     skills.innerHTML = list.map((s, i) => {
       const on = live && choice?.kind === 'skill' && choice.s === s;
       return `<button data-skill="${s.id}" class="k-${s.side}${on ? ' on' : ''}" ${whyNot(b, u, s) ? 'disabled' : ''}>${icon(skillIcon(s))}<b>${T(s.name)}</b>${dots(s)}<small>${i + 1}</small></button>`;
@@ -383,7 +422,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
   }
   /** 누른 상대를 오른쪽 창 위 두 줄에 줄여 적는다 */
   function info(u: Unit): string {
-    return `<h3>${T(u.profile.name)}${u.corpse ? ` (${fallenWord(b)})` : ''}${u.mind ? ` <em class="${u.mind.good ? 'good' : 'bad'}">${T(u.mind.name)}</em>` : ''}</h3>
+    return `<h3>${T(u.profile.name)}${u.corpse ? ` (${fallen()})` : ''}${u.mind ? ` <em class="${u.mind.good ? 'good' : 'bad'}">${T(u.mind.name)}</em>` : ''}</h3>
       <p>체력 <b>${u.hp}/${u.max}</b>${u.side === 'hero' ? ` · 긴장 <b>${u.stress}</b>` : ''} · 회피 ${stat(u, 'dodge')} · 방어 ${stat(u, 'prot')}% · 속도 ${stat(u, 'spd')}</p>
       <p class="res">저항: 기절 ${stat(u, 'stunRes')} · 출혈 ${stat(u, 'bleedRes')} · 중독 ${stat(u, 'blightRes')} · 이동 ${stat(u, 'moveRes')} · 약화 ${stat(u, 'debuffRes')}</p>${u.hero || u.corpse ? '' : `<p class="res">${u.skills.map((s) => T(s.name)).join(' · ')}</p>`}`;
   }
@@ -396,6 +435,12 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     if (s) choice = { kind: 'skill', s };
   }
   function tapUnit(id: string) {
+    if (watch) {
+      if (id.startsWith('hero')) picked = id;
+      looked = id;
+      watchPanel();
+      return;
+    }
     if (busy) return;
     looked = id;
     if (b.ask) { void go({ kind: 'offer', target: id }); return; }
@@ -490,6 +535,46 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     panel();
     void run();
   }
+
+  // ── 구경 ──
+  /** 처음부터 지금까지 벌어진 만큼 보여 준다 */
+  async function replay(w: WatchFight) {
+    clear();
+    picked = using = null;
+    for (const e of w.events) await play(e);
+    await wait(700);
+    const card = el('dd-watch-end', `<div><h2>${w.end}</h2><button data-watch="again">처음부터 다시</button><button data-watch="close">돌아가기</button></div>`);
+    card.addEventListener('click', (ev) => {
+      const what = (ev.target as HTMLElement).closest('button')?.dataset.watch;
+      if (what === 'close') w.onClose();
+      else if (what) { card.remove(); void replay(w); }
+    });
+    root.append(card);
+  }
+  function mountWatch(w: WatchFight) {
+    stage.classList.add('watch');
+    const bar = el('dd-watch-bar', '<button data-speed="1">1배</button><button data-speed="2">2배</button><button data-watch="close">그만 본다</button>');
+    const mark = () => bar.querySelectorAll<HTMLElement>('[data-speed]').forEach((x) => x.classList.toggle('on', Number(x.dataset.speed) === watchSpeed));
+    bar.addEventListener('click', (ev) => {
+      const btn = (ev.target as HTMLElement).closest('button');
+      if (btn?.dataset.speed) { watchSpeed = Number(btn.dataset.speed); mark(); }
+      else if (btn) w.onClose();
+    });
+    mark();
+    root.append(bar);
+    // Esc를 여기서 삼켜, 닫은 바로 그 키로 게임 메뉴까지 열리지 않게 한다
+    const onEsc = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Escape') return;
+      ev.stopPropagation();
+      ev.preventDefault();
+      w.onClose();
+    };
+    window.addEventListener('keydown', onEsc, true);
+    unlockSfx();
+    void replay(w);
+    return { destroy() { closed = true; window.removeEventListener('keydown', onEsc, true); root.replaceChildren(); } };
+  }
+  if (watch) return mountWatch(watch);
 
   function pressSkill(i: number) {
     const u = busy ? null : actor(b);

@@ -20,3 +20,11 @@ const firstPose = (urls: Record<string, string>, dir: string, id: string): strin
 
 /** 출연진 id의 공격 그림 주소. 아무도 없으면 null (그때는 대기 그림으로 돌진한다) */
 export const castAttackUrl = (id: string): string | null => firstPose(attackUrls, 'cast-attack', id);
+
+// 맞는 그림 (art/combat/cast-hit/<id>.png). 없으면 대기 그림으로 맞는다
+const hitUrls = import.meta.glob('../../../art/combat/cast-hit/*.png', { eager: true, import: 'default' }) as Record<string, string>;
+export const castHitUrl = (id: string): string | null => firstPose(hitUrls, 'cast-hit', id);
+
+// 기술마다 따로 그린 그림 (art/combat/cast-skill/<id>-<동작>.png)
+const skillUrls = import.meta.glob('../../../art/combat/cast-skill/*.png', { eager: true, import: 'default' }) as Record<string, string>;
+export const castSkillUrl = (id: string, name: string): string | undefined => skillUrls[`../../../art/combat/cast-skill/${id}-${name}.png`];
