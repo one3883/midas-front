@@ -448,7 +448,6 @@ export function applyForestKing(over: Outcome | null, foe: Foe) {
       log('숲의 왕이 무너진다. 이끼 낀 갑옷 속에서 주먹만 한 핵이 굴러 나온다. 다른 핵보다 무겁고, 아직 따뜻하다.');
       break;
     case 'subdued':
-      foe.hp = 1;
       foe.provoked = false;
       foe.sleep = Math.max(foe.sleep || 0, 120);
       log('숲의 왕이 무릎을 꿇고 쓰러진다. 돌 틈으로 숨만 오간다. 핵은 몸속에 그대로 있다.');

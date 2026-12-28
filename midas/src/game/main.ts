@@ -66,6 +66,7 @@ setupBackgroundMusic(worldMusicTrack);
 if (new URLSearchParams(location.search).has('creator')) enterCreatorMode();
 let stageReady = () => {};
 playOpening(new Promise<void>((done) => { stageReady = done; }), (kind) => {
+  G.gameSeed = 1 + Math.floor(Math.random() * 1_000_000);
   if (kind === 'watch') return startWatching();
   startChapter6();
   if (kind === 'test') enterTestMode();

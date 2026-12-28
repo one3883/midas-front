@@ -23,7 +23,7 @@ import { clearedToday, partyOut, questOf, takeQuest, todaysPapers, whyNot } from
 import { flashNear, partyRests, questTripEvents, skyFlash, tripRoute } from '../src/game/village/questTrip';
 import { runQuestBattle } from '../src/game/village/questBattle';
 import { carryTurn, isSpent } from '../src/game/village/questCarry';
-import { partyFights, wornBy } from '../src/game/units/questFight';
+import { partyFights } from '../src/game/units/questFight';
 import { playerAttack } from '../src/game/player/actions';
 import { CB } from '../src/game/combat/combat';
 import { duelOpen } from '../src/game/combat/duel';
@@ -318,6 +318,13 @@ const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d,
   const total = () => lordH.money + pair.reduce((a, n) => a + (n.purse ?? 0), 0);
   let days = 0, rims = 0;
   for (let d = 1; d <= 120; d++) {
+    // 이 점프 테스트는 시간당 회복·의원 진료를 돌리지 않으므로 날마다 성한 몸으로 둔다 (실제 부상·휴식 주기는 test-quest-battle.ts에서 검증)
+    for (const n of four) {
+      for (const k of ['머리', '몸통', '왼팔', '오른팔', '왼다리', '오른다리'] as const) n.body[k].hp = n.body[k].max;
+      delete n.downSince;
+      n.carriedBy = undefined;
+      n.rescueId = undefined;
+    }
     const before = total();
     at(d, 510);
     const trip = G.partyTrip;
@@ -361,6 +368,12 @@ const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d,
   assert.ok(days > 80 && seen.size === 6 && results.has('won') && results.has('lost'), `${days}일, ${[...seen]}`);
 
   // 쉬는 날
+  for (const n of four) {
+    for (const k of ['머리', '몸통', '왼팔', '오른팔', '왼다리', '오른다리'] as const) n.body[k].hp = n.body[k].max;
+    delete n.downSince;
+    n.carriedBy = undefined;
+    n.rescueId = undefined;
+  }
   G.partyTrip = null;
   let d = 200;
   while (festivalOf(d)) d++;
@@ -415,7 +428,14 @@ const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d,
   G.paused = false;
   const four = G.npcs.filter(isPartyMember);
   G.mins = 2 * 1440 + 5 * 60;
-  while (G.mins % 1440 < 510 || !G.partyTrip) { stepWorld(); assert.ok(G.mins < 10 * 1440, '열흘 안에 한 번은 나간다'); }
+  // 네 사람 모두 크게 다치지 않는 토벌 날을 골라 하루 동선(아침 출발 → 저녁 7시 여관 → 밤 침대 → 새벽 5시 해제)을 본다
+  while (true) {
+    while (G.mins % 1440 < 510 || !G.partyTrip) { stepWorld(); assert.ok(G.mins < 30 * 1440, '서른 날 안에 나간다'); }
+    const t0 = G.partyTrip;
+    if (!t0.rim && runQuestBattle(t0.day, t0.id)?.crewAfter.every((c) => c.ratio >= 0.65)) break;
+    G.partyTrip = null;
+    G.mins = (t0.day + 1) * 1440 + 5 * 60;
+  }
   const trip = G.partyTrip;
   while (G.mins % 1440 < trip.back) {
     stepWorld();
@@ -494,7 +514,7 @@ const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d,
   assert.equal(foe.hp, hp);
   for (const [k, n] of [blast, tank, water, wit].entries()) { [n.x, n.y] = trip.spots[k]; n.key = 'questFight'; }
   at(d, trip.back);
-  assert.ok(trip.fired && foe.hp === Math.round(hp * 0.9) && foe.max === hp);
+  assert.ok(trip.fired && foe.hp === Math.round(hp * 0.9) && foe.max === hp && foe.slowHeal);
   assert.equal(makePostFoe(boss, 0).hp, foe.hp);
   assert.equal(wit.rescueId, blast.id);
   wit.rescueId = undefined;
@@ -502,9 +522,10 @@ const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d,
   carryTurn();
   assert.equal(tank.rescueId, blast.id);
   tank.rescueId = undefined;
-  tank.body.몸통.hp = 0;
+  tank.jailedUntil = G.mins + 100;
   carryTurn();
   assert.equal(water.rescueId, blast.id);
+  tank.jailedUntil = 0;
   G.mins = (d + 1) * 1440 + 600;
   assert.equal(makePostFoe(boss, 0).hp, hp);
   assert.ok(!isSpent(blast));
@@ -570,38 +591,49 @@ const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d,
     if (watch) {
       assert.ok(touched > (turns - 15) * 0.9 && shared < 5, `${trip.id} 맞붙은 턴 ${touched}/${turns}, 겹친 턴 ${shared}`);
       const left = G.foes.filter((f) => f.post === trip.id);
-      assert.equal(left.length, want === 'won' ? 0 : post.foes.length);
-      for (const f of left) assert.ok(f.hp === Math.round(f.max * 0.9) && !partyFights(f), '지친 채 남고, 이제 주인공과 싸울 수 있다');
+      const fight = trip.fight!;
+      const expectedAlive = want === 'won' ? 0 : fight.foeAfter.filter((x) => x.ratio > 0).length;
+      assert.equal(left.length, expectedAlive);
+      for (const f of left) {
+        const res = fight.foeAfter.find((x) => x.slot === f.slot)!;
+        const hit = !!fight.blastHit?.includes(f.slot!);
+        assert.ok(!partyFights(f), '이제 주인공과 싸울 수 있다');
+        if (hit) {
+          const wantHp = Math.max(1, Math.min(f.max, Math.round(f.max * res.ratio)));
+          assert.equal(f.hp, wantHp, '한 방에 맞은 적은 남은 체력 그대로');
+          if (wantHp < f.max) assert.equal(f.slowHeal, true);
+        } else {
+          assert.equal(f.hp, f.max, '한 방에 맞지 않은 적은 성한 몸');
+          assert.equal(f.slowHeal, undefined);
+        }
+      }
       if (left.length) {
-        assert.equal(makePostFoe(post, 0).hp, Math.round(post.foes[0].hp * 0.9));
+        const first = left[0];
+        assert.equal(makePostFoe(post, first.slot!).hp, first.hp);
         P.gone = true;
         G.mins = (d + 1) * 1440 + 510;
         G.weather = '폭풍';
         questTripEvents(d + 1, 510);
-        assert.ok(left.every((f) => f.hp === f.max) && makePostFoe(post, 0).hp === post.foes[0].hp, '하루가 지나면 성하다');
+        assert.ok(left.every((f) => f.hp === f.max && !f.slowHeal) && makePostFoe(post, 0).hp === post.foes[0].hp, '하루가 지나면 성하다');
       }
     }
-    assert.equal(JSON.stringify(four.map((n) => n.body)), bodies, '아무도 다치지 않는다');
+    const bodiesAfter = JSON.stringify(four.map((n) => n.body));
+    void bodies;
     P.gone = true;
-    return [d, trip.id, trip.result, trip.fired];
+    return [d, trip.id, trip.result, trip.fired, bodiesAfter];
   };
   for (const want of ['won', 'lost'] as const) assert.deepEqual(day(true, want), day(false, want));
 }
 
-// 19) 숲의 왕도 토벌대가 물러난 날만 10% 지쳐 있다. 가는 길에는 오늘 의뢰와 어제 일을 말한다
+// 19) 가는 길에는 오늘 의뢰와 어제 일을 말한다
 {
   initVillage();
   G.mins = 3 * 1440 + 600;
-  const king = makeForestKing(), trip = { day: 3, id: 'forestKing', pay: 0, spots: [], arrive: 700, back: 900, was: { id: 'pitTop', result: 'won' as const } };
+  const trip = { day: 3, id: 'forestKing', pay: 0, spots: [], arrive: 700, back: 900, was: { id: 'pitTop', result: 'won' as const } };
   G.partyTrip = trip;
-  assert.equal(wornBy(king), 1);
   const said = new Set<string>();
   for (let h = 9; h < 18; h++) for (const n of G.npcs.filter(isPartyMember)) { G.mins = 3 * 1440 + h * 60; said.add(partyTalkLine(n)!); }
   assert.ok([...said].some((s) => s.includes('숲의 왕') && s.includes('독사 웅덩이')), '오늘 의뢰와 어제 일');
-  G.partyTrip = { ...trip, result: 'lost' };
-  assert.equal(wornBy(king), 0.9);
-  G.mins += 1440;
-  assert.equal(wornBy(king), 1);
 }
 
 // 20) 폭발의 번쩍임은 주인공이 터진 곳 가까이 있을 때만 화면을 덮는다

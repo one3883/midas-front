@@ -6,7 +6,7 @@
 // 들고 있는 표시는 쓰러진 사람을 옮길 때와 같은 rescueId·carriedBy를 쓴다. 그래서 그림(머리 위로 들기)과 내려놓기 규칙도 같다.
 import { G } from '../core/state';
 import type { Npc, Pos, QuestPartyRole } from '../core/types';
-import { bidA, I, innH } from '../map/map';
+import { bidA, clinicH, I, innH, workFloors } from '../map/map';
 import { cheb, roadPath } from '../map/path';
 import { isDowned } from '../units/body';
 import { innSeatChoices, innSeats, playerSeat } from '../units/seats';
@@ -29,11 +29,16 @@ const night = () => G.mins >= G.partyTrip!.day * 1440 + HOME_TIME;
 export const inOwnBed = (p: Npc) => { const [x, y] = bedOfBlast(p); return p.x === x && p.y === y; };
 const settled = (p: Npc) => (night() ? inOwnBed(p) : bidA[I(p.x, p.y)] === innH.id);
 
-/** 매 턴 (questTripEvents): 옮겨야 하는데 드는 사람이 없으면 한 사람에게 맡긴다 */
+const inClinic = (u: { x: number; y: number }) => workFloors(clinicH).some(([x, y]) => x === u.x && y === u.y);
+
+/** 매 턴 (questTripEvents): 옮겨야 하는데 드는 사람이 없으면 한 사람에게 맡긴다. 쓰러진 동료가 있으면 그쪽을 먼저 옮긴다 */
 export function carryTurn() {
   const p = member('blast');
   if (!p || !isSpent(p) || isDowned(p.body) || p.carriedBy !== undefined || settled(p) || G.npcs.some((n) => n.rescueId === p.id)) return;
+  // 쓰러져 아직 아무도 맡지 않은 토벌대 동료가 있으면 성한 동료는 그쪽을 먼저 옮겨야 한다
+  const downedUnassigned = G.npcs.filter((m) => !!m.partyRole && isDowned(m.body) && m.carriedBy === undefined && !inClinic(m) && !G.npcs.some((r) => r.rescueId === m.id));
   const able = CARRIERS.map(member).filter((m): m is Npc => !!m && !isDowned(m.body) && !((m.jailedUntil ?? 0) > G.mins) && m.rescueId === undefined && m.corpse === undefined);
+  if (able.length <= downedUnassigned.length) return;
   const n = able.find((m) => bidA[I(m.x, m.y)] === bidA[I(p.x, p.y)]) ?? able[0]; // 먼저 돌아간 사람보다 같은 자리에 있는 사람이 든다
   if (!n) return;
   n.rescueId = p.id;

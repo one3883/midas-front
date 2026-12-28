@@ -9,12 +9,12 @@ import { act, actor, autoAct, canFlee, mkUnit, newBattle, type Battle, type Unit
 import { fullTier } from '../battle-dd/growth';
 import type { Profile, Skill } from '../battle-dd/roster';
 import { bodyRatio, foeOf, heroOf, levelOf, likes, pickSkills, renamed, slotOf } from '../combat/rowDuel';
-import { hash01 } from '../core/random';
+import { questHash } from './questHash';
 import { G } from '../core/state';
 import type { Foe, Npc, PartyFight, Pos, QuestPartyRole } from '../core/types';
 import { POSTS } from '../map/southwestPosts';
 import { isDowned } from '../units/body';
-import { FOREST_KING_ANCHOR, makeForestKing } from '../units/forestKing';
+import { FOREST_KING_ANCHOR, forestKingOf, makeForestKing } from '../units/forestKing';
 import { who } from '../units/people';
 import { isPartyMember, PARTY_ROLES } from './questParty';
 import { makePostFoe } from './southwestPosts';
@@ -81,9 +81,9 @@ function blastSkills(level: number): Skill[] {
   ];
 }
 
-/** 날짜와 의뢰 자리로 판의 시드를 만든다 (세계 난수 미사용) */
+/** 게임 시드와 날짜, 의뢰 자리로 판의 시드를 만든다 (세계 난수 미사용) */
 export function questBattleSeed(day: number, at: Pos): number {
-  return Math.floor(hash01(day, at[0] * 1000 + at[1], 9137) * 0x7fffffff) | 0;
+  return Math.floor(questHash(day, at[0] * 1000 + at[1], 9137) * 0x7fffffff) | 0;
 }
 
 /** 지금 싸움에 나설 수 있는 토벌대 사람 (지도 위 위치를 보지 않는다) */
@@ -93,18 +93,21 @@ export function readyPartyMembers(): Npc[] {
     .filter((n): n is Npc => !!n && !isDowned(n.body) && !(n.jailedUntil && G.mins < n.jailedUntil));
 }
 
-/** 의뢰 자리의 적 목록과 좌표 (G.foes에 넣지 않고 판에만 세운다) */
+/** 의뢰 자리의 적 목록과 좌표 (G.foes에 넣지 않고 판에만 세운다. 숲의 왕은 G.foes의 현재 체력을 읽는다) */
 export function buildQuestFoes(questId: string): { at: Pos; foes: { slot: number; ref: Foe; from: number }[] } | null {
   if (questId === 'forestKing') {
-    const fk = makeForestKing();
-    return { at: FOREST_KING_ANCHOR, foes: [{ slot: 0, ref: fk, from: 1 }] };
+    const existing = forestKingOf();
+    const fk = existing ?? makeForestKing();
+    const from = existing ? Math.max(0, Math.min(1, existing.hp / existing.max)) : 1;
+    return { at: FOREST_KING_ANCHOR, foes: [{ slot: 0, ref: fk, from }] };
   }
   const post = POSTS.find((p) => p.id === questId);
   if (!post) return null;
   const top = post.foes.find((f) => f.boss) ?? post.foes[0];
-  const foes = post.foes.map((_, slot) => {
+  const foes = post.foes.flatMap((_, slot) => {
     const ref = makePostFoe(post, slot);
-    return { slot, ref, from: 1 };
+    // makePostFoe가 오늘의 postFoeState를 읽는다.
+    return ref.hp > 0 ? [{ slot, ref, from: ref.hp / ref.max }] : [];
   });
   return { at: [top.at[0], top.at[1]], foes };
 }
@@ -137,6 +140,7 @@ export function simulateQuestBattle(
       won: rawFoes.length === 0, rounds: 0,
       crewAfter: crewInput.map((c) => ({ role: c.role, ratio: c.from })),
       firedRound: null,
+      blastHit: [],
       foeAfter: foeInput.map((f) => ({ slot: f.slot, ratio: f.ratio })),
     };
   }
@@ -229,9 +233,26 @@ export function simulateQuestBattle(
       return { slot, ratio: alive ? unit.hp / unit.max : 0 };
     });
 
+  // 판의 사건(strike)에서 메이브의 한 방에 실제로 맞은 적(miss가 아닌 것)의 slot만 적는다
+  const blastHitSet = new Set<number>();
+  if (blastUnit) {
+    const slotById = new Map(foeUnits.map(({ slot, unit }) => [unit.id, slot]));
+    for (const ev of b.events) {
+      if (ev.t === 'strike' && ev.actor === blastUnit.id && ev.skill === 'blast') {
+        for (const h of ev.hits) {
+          if (!h.miss) {
+            const slot = slotById.get(h.id);
+            if (slot !== undefined) blastHitSet.add(slot);
+          }
+        }
+      }
+    }
+  }
+  const blastHit = [...blastHitSet].sort((a, z) => a - z);
+
   return {
     seed, light, crew: crewInput, foeFrom: foeInput,
-    won, rounds: b.round, crewAfter, firedRound, foeAfter,
+    won, rounds: b.round, crewAfter, firedRound, blastHit, foeAfter,
     ...(capped ? { capped } : {}),
   };
 }

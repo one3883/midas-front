@@ -6,6 +6,7 @@
 //   - 품삯은 영주 금고에서 나온다. 맡을 때 떼어 두므로 돌아와서 못 받는 일이 없고, 놓거나 기한이 지나면 금고로 돌아간다.
 //   - 한 번에 한 장만 맡는다. 주인공이 이긴 것만 친다. 토벌대 네 사람이 들고 나간 종이는 돌아설 때까지 맡지 못한다.
 import { hash01 } from '../core/random';
+import { questHash } from './questHash';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Npc, Pos } from '../core/types';
@@ -115,7 +116,7 @@ const postStanding = (id: string, day: number) => (id === KING ? !!forestKingOf(
 
 /** 오늘 붙은 종이. 오늘 치운 것은 도장이 찍힌 채 남고, 맡은 종이는 날이 바뀌어도 맨 앞에 남는다 */
 export function todaysPapers(day = dayOf()): Quest[] {
-  const there = ALL.map((q, i) => ({ q, k: hash01(day, i, 7193) })).filter(({ q }) => standing(q.id, day) || clearedToday(q.id, day)).sort((a, b) => a.k - b.k).map(({ q }) => q);
+  const there = ALL.map((q, i) => ({ q, k: questHash(day, i, 7193) })).filter(({ q }) => standing(q.id, day) || clearedToday(q.id, day)).sort((a, b) => a.k - b.k).map(({ q }) => q);
   const papers = [...there.filter((q) => q.skulls < 4).slice(0, ORDINARY), ...there.filter((q) => q.skulls >= 4).slice(0, BOSSES)];
   const boss = hash01(day, 977, 7193) < ETERNAL_ODDS && ETERNAL.find((q) => q.id === nextBoss());
   if (boss) papers.push(boss);

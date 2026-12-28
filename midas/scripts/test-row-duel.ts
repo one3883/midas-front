@@ -388,7 +388,7 @@ const meetKing = () => {
   s.row.battle.left.foe0 = 'subdued';
   s.row.battle.outcome = 'win';
   close(s);
-  assert.ok(G.foes.includes(king) && king.hp === 1 && king.sleep >= 118 && countItem(P.inv, FOREST_KING_CORE) === 0);
+  assert.ok(G.foes.includes(king) && king.hp === king.max && king.sleep >= 118 && countItem(P.inv, FOREST_KING_CORE) === 0);
   closeAll();
 }
 // ───────── 대본 싸움 ─────────

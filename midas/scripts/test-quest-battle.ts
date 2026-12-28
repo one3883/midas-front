@@ -1,23 +1,32 @@
 // 토벌대 실제 대열 전투 테스트 (village/questBattle.ts).
 // 승률 숫자를 검사하지 않고 결정성·불변성·slot 짝짓기·숲의 왕 처리·저장 호환만 검증한다.
 import assert from 'node:assert/strict';
-import { eventRandom, seedEvents } from '../src/game/core/random';
+import { damageRange, mkUnit } from '../src/game/battle-dd/engine';
+import { fullTier } from '../src/game/battle-dd/growth';
+import { FOES as ROW_FOES } from '../src/game/battle-dd/monsters';
+import { eventRandom, hash01, seedEvents } from '../src/game/core/random';
 import { G } from '../src/game/core/state';
 import { initVillage } from '../src/game/initVillage';
-import { lordH } from '../src/game/map/map';
+import { applyRow, bodyRatio, heroOf, levelOf, makeRowDuel } from '../src/game/combat/rowDuel';
+import { clinicH, lordH, workFloors } from '../src/game/map/map';
 import { POSTS } from '../src/game/map/southwestPosts';
+import { hardUp } from '../src/game/rules/hardship';
 import { addItem, countItem } from '../src/game/player/inventory';
 import { P } from '../src/game/player/player';
 import { loadGame, saveGame } from '../src/game/save';
 import { logLines } from '../src/game/ui/log';
-import { FOREST_KING_CORE, forestKingOf, makeForestKing } from '../src/game/units/forestKing';
-import { damageRange, mkUnit } from '../src/game/battle-dd/engine';
-import { fullTier } from '../src/game/battle-dd/growth';
-import { FOES as ROW_FOES } from '../src/game/battle-dd/monsters';
-import { heroOf, levelOf } from '../src/game/combat/rowDuel';
-import { buildQuestFoes, partyProfile, QUEST_BATTLE_LIGHT, readyPartyMembers, runQuestBattle, simulateQuestBattle } from '../src/game/village/questBattle';
-import { isPartyMember } from '../src/game/village/questParty';
+import { heal, isDowned } from '../src/game/units/body';
+import { ensureForestKing, FOREST_KING_ANCHOR, FOREST_KING_CORE, forestKingOf, makeForestKing } from '../src/game/units/forestKing';
+import { stepDownedDeaths } from '../src/game/village/economy';
+import { downedTurn, rescuerDeliver, rescuerOf, treatInClinic } from '../src/game/village/downedHelp';
+import { buildQuestFoes, partyProfile, questBattleSeed, QUEST_BATTLE_LIGHT, readyPartyMembers, runQuestBattle, simulateQuestBattle } from '../src/game/village/questBattle';
+import { carryTurn } from '../src/game/village/questCarry';
+import { collectPay, ETERNAL_TERMS, questOf, questWon, takeQuest, todaysPapers } from '../src/game/village/questBoard';
+import { isPartyMember, TRIP_HOME, TRIP_START } from '../src/game/village/questParty';
 import { questTripEvents, tripRoute } from '../src/game/village/questTrip';
+import { makePostFoe, postFought, postManned, southwestPostsTurn, watchFoes } from '../src/game/village/southwestPosts';
+import { doctorTreatDowned } from '../src/game/village/tradeEconomy';
+import { combatClock, stepWorld } from '../src/game/world';
 
 const store = new Map<string, string>();
 (globalThis as Record<string, unknown>).localStorage = {
@@ -189,6 +198,490 @@ const store = new Map<string, string>();
     damageRange(mkUnit(smith, 'hero', 0, smith.skills), dummyFoe, swing),
     '한 방의 피해 범위가 smith.swing과 같다',
   );
+}
+
+// 7) 돌아선 뒤 저장했다 불러와도 두 번 다치지 않는다. 다친 몸으로 도착하면 fight 입력 비율도 낮고, 주인공은 바뀌지 않는다
+{
+  initVillage();
+  P.story = 'main';
+  G.paused = false;
+  const post = POSTS.find((p) => p.id === 'pitMiddle')!;
+  const route = tripRoute({ id: post.id, at: post.foes[0].at as [number, number] })!;
+  const d = 14;
+  const tank = G.npcs.find((n) => n.partyRole === 'tank')!;
+  tank.body.몸통.hp = Math.max(1, Math.floor(tank.body.몸통.max / 2));
+  const tankRatio = bodyRatio(tank.body);
+  assert.ok(tankRatio < 1, '다친 몸의 체력 비율이 1보다 낮다');
+  const pSnap = JSON.stringify({ body: P.body, stress: P.stress, stamina: P.stamina });
+
+  G.mins = d * 1440 + 600;
+  G.partyTrip = { day: d, id: post.id, pay: 15, spots: route.spots, arrive: 600, back: 960 };
+  questTripEvents(d, 600);
+  const fight = G.partyTrip.fight!;
+  assert.equal(fight.crew.find((c) => c.role === 'tank')!.from, tankRatio, '다친 몸으로 도착하면 fight 입력의 체력 비율도 낮다');
+
+  G.mins = d * 1440 + 960;
+  questTripEvents(d, 960);
+  const bodiesAfterFinish = JSON.stringify(G.npcs.filter(isPartyMember).map((n) => n.body));
+  assert.equal(JSON.stringify({ body: P.body, stress: P.stress, stamina: P.stamina }), pSnap, '주인공의 몸·긴장·기력이 바뀌지 않는다');
+
+  saveGame();
+  loadGame();
+  questTripEvents(d, 962);
+  assert.equal(JSON.stringify(G.npcs.filter(isPartyMember).map((n) => n.body)), bodiesAfterFinish, '저장했다 불러와도 두 번 다치지 않는다');
+}
+
+// 8) 숨이 끊어진 판에서 쓰러져 살아 있고 의원에서 일어나며, 사흘 지나도 죽지 않는다. 메이브+쓰러진 동료, 4명 모두 쓰러진 날에도 멈추지 않는다
+{
+  initVillage();
+  P.story = 'main';
+  G.paused = false;
+  const d = 16;
+  const post = POSTS.find((p) => p.id === 'pitBottom')!;
+  const route = tripRoute({ id: post.id, at: post.foes[0].at as [number, number] })!;
+  const four = G.npcs.filter(isPartyMember);
+  four.forEach((n, i) => { [n.x, n.y] = route.spots[i]; n.key = 'questFight'; });
+
+  // 8-a) 1명(tank) 숨 끊어짐 + 메이브(blast)는 성함(fired → isSpent) → 둘을 옮겨야 하는 날
+  G.mins = d * 1440 + 960;
+  G.partyTrip = {
+    day: d, id: post.id, pay: 20, spots: route.spots, arrive: 600, back: 960,
+    fight: {
+      seed: 1, light: 100,
+      crew: [{ role: 'blast', from: 1 }, { role: 'tank', from: 1 }, { role: 'water', from: 1 }, { role: 'wit', from: 1 }],
+      foeFrom: post.foes.map((_, slot) => ({ slot, ratio: 1 })),
+      won: false, rounds: 5,
+      crewAfter: [{ role: 'blast', ratio: 0.8 }, { role: 'tank', ratio: 0 }, { role: 'water', ratio: 0.9 }, { role: 'wit', ratio: 0.9 }],
+      firedRound: 2, blastHit: [0],
+      foeAfter: post.foes.map((_, slot) => ({ slot, ratio: 0.5 })),
+    },
+  };
+  questTripEvents(d, 960);
+  const tank = G.npcs.find((n) => n.partyRole === 'tank')!;
+  const blast = G.npcs.find((n) => n.partyRole === 'blast')!;
+  assert.ok(G.npcs.includes(tank) && isDowned(tank.body), '숨이 끊어진 사람은 죽지 않고 쓰러져 있다');
+  assert.equal(tank.downSince, d);
+  const tankRescuer = rescuerOf(tank);
+  assert.ok(tankRescuer && isPartyMember(tankRescuer), '동료가 쓰러진 사람을 먼저 옮기러 붙는다');
+  const blastCarrier = G.npcs.find((n) => n.rescueId === blast.id);
+  assert.ok(blastCarrier && blastCarrier !== tankRescuer, '남은 동료가 메이브를 든다 (겹치지 않음)');
+
+  // 사흘이 지나도 토벌대는 쓰러짐으로 죽지 않는다
+  stepDownedDeaths(d + 5);
+  assert.ok(G.npcs.includes(tank), '토벌대는 쓰러진 채 사흘이 지나도 죽지 않는다');
+
+  // 의원에 옮겨지면 의원이 일으킨다
+  const doc = G.npcs.find((n) => n.job === '의원')!;
+  doc.home.items = { ...(doc.home.items ?? {}), herb: 5 };
+  tank.home.money = Math.max(tank.home.money, 50);
+  const [cx, cy] = workFloors(clinicH)[0];
+  doc.x = cx; doc.y = cy; doc.key = 'work';
+  tankRescuer.x = cx; tankRescuer.y = cy;
+  tank.carriedBy = tankRescuer.id;
+  rescuerDeliver(tankRescuer, tank);
+  if (isDowned(tank.body)) treatInClinic(tank);
+  assert.ok(!isDowned(tank.body), '의원에 옮겨지면 일어난다');
+
+  // 8-b) 네 사람이 모두 쓰러진 날에도 멈추지 않는다
+  initVillage();
+  G.paused = false;
+  const fourAll = G.npcs.filter(isPartyMember);
+  fourAll.forEach((n, i) => { [n.x, n.y] = route.spots[i]; });
+  G.mins = d * 1440 + 960;
+  G.partyTrip = {
+    day: d, id: post.id, pay: 20, spots: route.spots, arrive: 600, back: 960,
+    fight: {
+      seed: 2, light: 100,
+      crew: [{ role: 'blast', from: 1 }, { role: 'tank', from: 1 }, { role: 'water', from: 1 }, { role: 'wit', from: 1 }],
+      foeFrom: post.foes.map((_, slot) => ({ slot, ratio: 1 })),
+      won: false, rounds: 4,
+      crewAfter: [{ role: 'blast', ratio: 0 }, { role: 'tank', ratio: 0 }, { role: 'water', ratio: 0 }, { role: 'wit', ratio: 0 }],
+      firedRound: null, blastHit: [],
+      foeAfter: post.foes.map((_, slot) => ({ slot, ratio: 0.7 })),
+    },
+  };
+  questTripEvents(d, 960);
+  carryTurn();
+  downedTurn(960, 16);
+  for (let i = 0; i < 10; i++) stepWorld();
+  assert.ok(fourAll.every((n) => G.npcs.includes(n) && isDowned(n.body)), '네 사람이 모두 쓰러져도 멈추지 않고 살아 있다');
+}
+
+// 9) 한 방에 맞은 적만 지친 채 남는다. 빗나간 적과 쏘지 못한 판의 적은 성하다
+{
+  initVillage();
+  const post = POSTS.find((p) => p.id === 'pitBottom')!;
+  const route = tripRoute({ id: post.id, at: post.foes[0].at as [number, number] })!;
+  const d = 17;
+  G.mins = d * 1440 + 960;
+  // slot 0만 한 방에 맞고, slot 1은 빗나감
+  G.partyTrip = {
+    day: d, id: post.id, pay: 20, spots: route.spots, arrive: 600, back: 960,
+    fight: {
+      seed: 3, light: 100,
+      crew: [{ role: 'blast', from: 1 }],
+      foeFrom: post.foes.map((_, slot) => ({ slot, ratio: 1 })),
+      won: false, rounds: 3,
+      crewAfter: [{ role: 'blast', ratio: 0.8 }],
+      firedRound: 2, blastHit: [0],
+      foeAfter: post.foes.map((_, slot) => ({ slot, ratio: 0.5 })),
+    },
+  };
+  questTripEvents(d, 960);
+  const f0 = makePostFoe(post, 0), f1 = makePostFoe(post, 1);
+  assert.equal(f0.hp, Math.round(post.foes[0].hp * 0.5), '한 방에 맞은 slot 0은 남은 체력 그대로');
+  assert.equal(f0.slowHeal, true, '한 방에 맞은 적은 더디게 아문다');
+  assert.equal(f1.hp, post.foes[1].hp, '빗나간 slot 1은 성한 몸');
+  assert.equal(f1.slowHeal, undefined);
+
+  // 쏘지 못한 판(firedRound: null, blastHit: [])
+  G.partyTrip = {
+    day: d, id: post.id, pay: 20, spots: route.spots, arrive: 600, back: 960,
+    fight: {
+      seed: 4, light: 100,
+      crew: [{ role: 'blast', from: 1 }],
+      foeFrom: post.foes.map((_, slot) => ({ slot, ratio: 1 })),
+      won: false, rounds: 2,
+      crewAfter: [{ role: 'blast', ratio: 0.8 }],
+      firedRound: null, blastHit: [],
+      foeAfter: post.foes.map((_, slot) => ({ slot, ratio: 0.5 })),
+    },
+  };
+  questTripEvents(d, 960);
+  for (let slot = 0; slot < post.foes.length; slot++) {
+    const f = makePostFoe(post, slot);
+    assert.equal(f.hp, post.foes[slot].hp, '쏘지 못한 판의 적은 모두 성하다');
+    assert.equal(f.slowHeal, undefined);
+  }
+}
+
+// 10) 숲의 왕: 시간당 1씩 낫고 자정을 넘겨도 이어지며 다 나으면 풀린다. 저장·불러오기, 주인공 전투, 이틀 연속 토벌 시작 체력
+{
+  initVillage();
+  P.story = 'main';
+  P.gone = true;
+  G.paused = false;
+  if (!forestKingOf()) G.foes.push(makeForestKing());
+  const fk = forestKingOf()!;
+  const d = 22;
+  G.mins = d * 1440 + 23 * 60; // 23:00
+  G.partyTrip = {
+    day: d, id: 'forestKing', pay: 60, spots: [[44, 211]], arrive: 600, back: 23 * 60,
+    fight: {
+      seed: 5, light: 100,
+      crew: [{ role: 'blast', from: 1 }],
+      foeFrom: [{ slot: 0, ratio: 1 }],
+      won: false, rounds: 3,
+      crewAfter: [{ role: 'blast', ratio: 0.8 }],
+      firedRound: 2, blastHit: [0],
+      foeAfter: [{ slot: 0, ratio: (fk.max - 3) / fk.max }],
+    },
+  };
+  questTripEvents(d, 23 * 60);
+  assert.equal(fk.hp, fk.max - 3);
+  assert.equal(fk.slowHeal, true);
+
+  // 이틀 잇달아 왕에게 가면 덜 나은 체력으로 시작한다
+  const nextBuilt = buildQuestFoes('forestKing')!;
+  assert.equal(nextBuilt.foes[0].from, fk.hp / fk.max, '다음 판은 덜 나은 왕의 체력으로 시작한다');
+
+  // 2시간(60턴) 흘려 자정(23:00 → 다음 날 01:00)을 넘긴다
+  for (let i = 0; i < 60; i++) stepWorld();
+  assert.equal(fk.hp, fk.max - 1, '자정을 넘겨도 한 시간에 1씩 낫는다');
+  assert.equal(fk.slowHeal, true);
+
+  // 저장했다 불러와도 그대로다
+  saveGame();
+  loadGame();
+  const fkLoaded = forestKingOf()!;
+  assert.equal(fkLoaded.hp, fkLoaded.max - 1);
+  assert.equal(fkLoaded.slowHeal, true);
+
+  // 한 방에 맞은 왕을 주인공이 때리고 달아나면 그 상처도 남는다
+  P.gone = false;
+  const duelHit = makeRowDuel(fkLoaded, [], [], null);
+  duelHit.foes[0].unit.hp = Math.max(1, Math.floor(duelHit.foes[0].unit.max * 0.5));
+  duelHit.battle.outcome = 'fled';
+  applyRow(duelHit);
+  assert.ok(fkLoaded.hp < fkLoaded.max - 1 && fkLoaded.slowHeal, '더디게 아무는 왕은 주인공이 낸 상처도 남는다');
+
+  // 다 나으면 상태가 풀린다
+  fkLoaded.hp = fkLoaded.max - 1;
+  P.gone = true;
+  for (let i = 0; i < 30; i++) stepWorld();
+  assert.equal(fkLoaded.hp, fkLoaded.max);
+  assert.equal(fkLoaded.slowHeal, undefined, '다 나으면 더디게 아묾 상태가 풀린다');
+
+  // 맞지 않은 왕은 주인공이 때리고 달아나면 성한 몸으로 돌아간다
+  P.gone = false;
+  const duelFresh = makeRowDuel(fkLoaded, [], [], null);
+  duelFresh.foes[0].unit.hp = Math.max(1, Math.floor(duelFresh.foes[0].unit.max * 0.5));
+  duelFresh.battle.outcome = 'fled';
+  applyRow(duelFresh);
+  assert.equal(fkLoaded.hp, fkLoaded.max, '맞지 않은 왕은 성한 몸으로 돌아간다');
+  assert.equal(fkLoaded.slowHeal, undefined);
+}
+
+// 11) 구역의 적은 곁에서 봤을 때와 뒤늦게 갔을 때 체력이 같다. 죽은 적은 멀어졌다 와도·불러와도 다시 서지 않는다. 남은 적만 이겨도 의뢰가 끝난다
+{
+  const setupPost = (watchAtStart: boolean) => {
+    initVillage();
+    P.story = 'main';
+    G.paused = false;
+    const post = POSTS.find((p) => p.id === 'pitBottom')!;
+    const route = tripRoute({ id: post.id, at: post.foes[0].at as [number, number] })!;
+    let d = 25;
+    while (!todaysPapers(d).some((q) => q.id === post.id)) d++;
+    G.mins = d * 1440 + 14 * 60; // 14:00
+    if (watchAtStart) {
+      P.gone = false;
+      [P.x, P.y] = route.spots[0];
+      southwestPostsTurn();
+      assert.equal(G.foes.filter((f) => f.post === post.id).length, post.foes.length);
+    } else {
+      P.gone = false;
+      [P.x, P.y] = [156, 167]; // 마을 안 (멀리)
+      southwestPostsTurn();
+    }
+    G.partyTrip = {
+      day: d, id: post.id, pay: 20, spots: route.spots, arrive: 600, back: 14 * 60,
+      fight: {
+        seed: 6, light: 100,
+        crew: [{ role: 'blast', from: 1 }],
+        foeFrom: post.foes.map((_, slot) => ({ slot, ratio: 1 })),
+        won: false, rounds: 3,
+        crewAfter: [{ role: 'blast', ratio: 0.8 }],
+        firedRound: 2, blastHit: [1],
+        foeAfter: post.foes.map((_, slot) => ({ slot, ratio: slot === 0 ? 0 : 0.4 })),
+      },
+    };
+    questTripEvents(d, 14 * 60);
+    // 2시간(60턴) 경과
+    for (let i = 0; i < 60; i++) stepWorld();
+    if (!watchAtStart) {
+      [P.x, P.y] = route.spots[0];
+      southwestPostsTurn();
+    }
+    return { post, route, foes: G.foes.filter((f) => f.post === post.id).sort((a, b) => (a.slot ?? 0) - (b.slot ?? 0)) };
+  };
+
+  const nearRun = setupPost(true);
+  const lateRun = setupPost(false);
+  assert.equal(nearRun.foes.length, nearRun.post.foes.length - 1, '죽은 slot 0은 서지 않는다');
+  assert.deepEqual(
+    nearRun.foes.map((f) => ({ slot: f.slot, hp: f.hp, slowHeal: f.slowHeal })),
+    lateRun.foes.map((f) => ({ slot: f.slot, hp: f.hp, slowHeal: f.slowHeal })),
+    '곁에서 봤을 때와 뒤늦게 갔을 때 남은 적과 체력이 같다',
+  );
+
+  // 멀어졌다 와도, 저장했다 불러와도 죽은 slot 0은 그날 다시 서지 않는다
+  [P.x, P.y] = [156, 167];
+  southwestPostsTurn();
+  assert.equal(G.foes.filter((f) => f.post === lateRun.post.id).length, 0);
+  saveGame();
+  loadGame();
+  [P.x, P.y] = lateRun.route.spots[0];
+  southwestPostsTurn();
+  const respawned = G.foes.filter((f) => f.post === lateRun.post.id);
+  assert.ok(respawned.every((f) => f.slot !== 0), '죽은 적은 멀어졌다 와도·불러와도 그날 다시 서지 않는다');
+
+  // 남은 적만 이겨도 의뢰가 끝나고, 토벌대가 쓰러뜨린 적의 전리품은 나오지 않는다
+  lordH.money = 1000;
+  assert.ok(takeQuest(lateRun.post.id), '토벌대가 진 의뢰를 주인공이 맡을 수 있다');
+  const [lead, ...pack] = respawned;
+  const row = makeRowDuel(lead, pack, [], null);
+  assert.equal(row.foes.length, lateRun.post.foes.length - 1, '토벌대가 죽인 적은 대열 전투에 나오지 않는다');
+  for (const s of row.foes) { s.unit.hp = 0; row.battle.slain[s.unit.id] = 'hero0'; }
+  row.battle.foes = [];
+  row.battle.outcome = 'win';
+  applyRow(row);
+  postFought(respawned, true, []);
+  questWon(lateRun.post.id);
+  assert.equal(G.questBoard?.taken?.won, true, '남은 적만 이겨도 맡은 의뢰가 끝난다');
+  assert.ok(collectPay() > 0, '의뢰 품삯을 받는다');
+}
+
+// 도착 전 주인공이 적 하나를 쓰러뜨리고 물러난 날.
+{
+  initVillage();
+  P.story = 'main';
+  G.paused = false;
+  const post = POSTS.find((p) => p.id === 'rocks')!;
+  const d = 25;
+  G.mins = d * 1440 + 600;
+  G.partyTrip = { day: d, id: post.id, pay: 0, spots: [], arrive: 602, back: 900 };
+  const foes = post.foes.map((_, slot) => makePostFoe(post, slot));
+  G.foes.push(...foes);
+  const row = makeRowDuel(foes[0], foes.slice(1), [], null);
+  row.foes[0].unit.hp = 0;
+  row.battle.slain[row.foes[0].unit.id] = 'hero0';
+  row.battle.outcome = 'fled';
+  applyRow(row);
+  assert.equal(G.partyTrip.foeState?.[0].hp, 0);
+  G.partyTrip.foeState![1] = { hp: foes[1].max - 8, at: G.mins, slowHeal: true };
+  G.mins += 2;
+  questTripEvents(d, 602);
+  const trip = G.partyTrip!;
+  assert.ok(trip.fight && !trip.fight.foeFrom.some((f) => f.slot === 0));
+  assert.equal(trip.fight.foeFrom.find((f) => f.slot === 1)?.ratio, (foes[1].max - 8) / foes[1].max);
+  // 패배 반영 경로는 판의 난수와 독립적으로 검증한다.
+  trip.fight.won = false;
+  G.mins = d * 1440 + trip.back;
+  questTripEvents(d, trip.back);
+  assert.equal(trip.result, 'lost');
+  assert.equal(trip.foeState?.[0].hp, 0);
+  const absent = () => assert.ok(!G.foes.some((f) => f.post === post.id && f.slot === 0));
+  absent();
+  [P.x, P.y] = [156, 167];
+  southwestPostsTurn();
+  [P.x, P.y] = post.foes[0].at;
+  southwestPostsTurn();
+  absent();
+  saveGame();
+  loadGame();
+  absent();
+  P.spectator = true;
+  P.gone = true;
+  southwestPostsTurn();
+  const watched = watchFoes().filter((f) => f.post === post.id);
+  assert.ok(watched.length && watched.every((f) => f.slot !== 0));
+  P.spectator = false;
+}
+
+for (const advance of [stepWorld, combatClock]) {
+  initVillage();
+  P.story = 'free';
+  P.gone = true;
+  G.paused = false;
+  G.mins = 26 * 1440 + 2 * 60;
+  const king = forestKingOf() ?? makeForestKing();
+  if (!forestKingOf()) G.foes.push(king);
+  king.hp = king.max - 8;
+  king.slowHeal = true;
+  for (let i = 0; i < 29; i++) advance();
+  assert.equal(king.hp, king.max - 8);
+  advance();
+  assert.equal(king.hp, king.max - 7);
+}
+
+// 시드 없는 저장의 게시판과 출발 순서를 기존 해시 식으로 대조한다.
+{
+  initVillage();
+  G.gameSeed = undefined;
+  G.weather = '맑음';
+  lordH.money = 1000;
+  const day = 2;
+  G.mins = day * 1440 + TRIP_START;
+  G.forestKingDeadDay = -99;
+  ensureForestKing(day);
+  const oldOrder = [...POSTS.map((p) => p.id), 'forestKing']
+    .map((id, i) => ({ q: questOf(id)!, k: hash01(day, i, 7193) }))
+    .filter(({ q }) => q.id === 'forestKing' ? !!forestKingOf() : postManned(POSTS.find((p) => p.id === q.id)!, day))
+    .sort((a, b) => a.k - b.k).map(({ q }) => q);
+  const oldPapers = [...oldOrder.filter((q) => q.skulls < 4).slice(0, 3), ...oldOrder.filter((q) => q.skulls >= 4).slice(0, 2)];
+  assert.deepEqual(todaysPapers(day).filter((q) => !(q.id in ETERNAL_TERMS)).map((q) => q.id), oldPapers.map((q) => q.id));
+  const oldPick = oldPapers.sort((a, b) => hash01(day, a.at[0], 8821) - hash01(day, b.at[0], 8821)).find(tripRoute);
+  questTripEvents(day, TRIP_START);
+  assert.equal(G.partyTrip?.id, oldPick?.id);
+  const [x, y] = FOREST_KING_ANCHOR;
+  assert.equal(questBattleSeed(day, [x, y]), Math.floor(hash01(day, x * 1000 + y, 9137) * 0x7fffffff));
+}
+
+for (const spectator of [false, true]) {
+  initVillage();
+  P.spectator = spectator;
+  P.gone = spectator;
+  G.gameSeed = undefined;
+  saveGame();
+  const key = spectator ? 'midas-watch-v16' : 'midas-deungjan-v16';
+  assert.ok(!('gameSeed' in JSON.parse(store.get(key)!)));
+  G.gameSeed = 2345;
+  loadGame();
+  assert.equal(G.gameSeed, undefined);
+  G.gameSeed = 9876;
+  saveGame();
+  G.gameSeed = 123;
+  loadGame();
+  assert.equal(G.gameSeed, 9876);
+}
+
+// 네 시드는 같은 마을 저장에서 출발한다.
+initVillage();
+P.story = 'free';
+P.spectator = false;
+P.gone = true;
+G.paused = false;
+G.gameSeed = undefined;
+G.forestKingDeadDay = -99;
+G.weather = '맑음';
+G.mins = 2 * 1440;
+saveGame();
+const measurementStart = store.get('midas-deungjan-v16')!;
+
+/** 날짜를 건너뛰는 측정. 이동·마을 결산은 생략하고 토벌과 시간당 회복만 진행한다. */
+function measureTrips(gameSeed: number, reload = false) {
+  seedEvents(412);
+  store.set('midas-deungjan-v16', measurementStart);
+  loadGame();
+  G.gameSeed = gameSeed;
+  const days = [];
+  for (let day = 2; day < 22; day++) {
+    const at = (t: number) => { G.mins = day * 1440 + t; };
+    at(0);
+    ensureForestKing(day);
+    const crew = G.npcs.filter(isPartyMember);
+    const doc = G.npcs.find((n) => n.job === '의원');
+    let times = [...new Set([...Array.from({ length: 24 }, (_, h) => h * 60), TRIP_START, TRIP_HOME])].sort((a, b) => a - b);
+    while (times.length) {
+      const t = times.shift()!;
+      at(t);
+      if (t % 60 === 0) {
+        for (const n of crew) if (!hardUp(n.home) && !isDowned(n.body)) heal(n.body);
+        const king = forestKingOf();
+        if (king?.slowHeal && !(G.partyTrip?.id === 'forestKing' && G.partyTrip.day === day
+          && t >= G.partyTrip.arrive && !G.partyTrip.result)) {
+          king.hp = Math.min(king.max, king.hp + 1);
+          if (king.hp === king.max) delete king.slowHeal;
+        }
+      }
+      // 아침 한 번, 이송이 끝났다고 보고 실제 진료의 약초·비용·거절 규칙을 적용한다.
+      if (t === 8 * 60 && doc) for (const n of crew) if (isDowned(n.body)) doctorTreatDowned(doc, n);
+      const current = G.partyTrip;
+      if (t !== TRIP_START && t !== TRIP_HOME && !(current?.day === day && (t === current.arrive || t === current.back))) continue;
+      questTripEvents(day, t);
+      const trip = G.partyTrip;
+      if (t === TRIP_START && trip?.day === day) {
+        // 도착·귀환을 정시 회복 사이에 처리한다.
+        times = [...new Set([...times, trip.arrive, trip.back])].sort((a, b) => a - b);
+        for (const n of crew) n.key = 'questFight';
+      }
+    }
+    const trip = G.partyTrip?.day === day ? G.partyTrip : null;
+    days.push({
+      day, id: trip?.id, result: trip?.result, foeAfter: trip?.fight?.foeAfter,
+      crewHp: crew.map((n) => Object.values(n.body).map((p) => p.hp)),
+      foeState: trip?.foeState, kingHp: forestKingOf()?.hp,
+      kingFell: G.forestKingDeadDay === day,
+    });
+    if (reload && day === 11) {
+      saveGame();
+      G.gameSeed = 0;
+      loadGame();
+      assert.equal(G.gameSeed, gameSeed);
+    }
+  }
+  return days;
+}
+
+const started = performance.now();
+const measurements = [412, 413, 414, 415].map((seed) => ({ seed, days: measureTrips(seed) }));
+console.log('20일 × 4 측정', ((performance.now() - started) / 1000).toFixed(2), '초');
+assert.deepEqual(measureTrips(412), measurements[0].days);
+assert.deepEqual(measureTrips(412, true), measurements[0].days);
+assert.notDeepEqual(measurements[0].days.map(({ id, result }) => [id, result]), measurements[1].days.map(({ id, result }) => [id, result]));
+for (const { seed, days } of measurements) {
+  console.log('20일', seed, days.filter((d) => d.id).map((d) => `${d.day}:${d.id}/${d.result}`).join(' '),
+    '숲의 왕', days.filter((d) => d.kingFell).map((d) => d.day).join(',') || '-');
 }
 
 console.log('test-quest-battle: OK');

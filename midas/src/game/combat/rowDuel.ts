@@ -39,7 +39,7 @@ import { npcDie, who } from '../units/people';
 import { gearEndLine, allyFighterKey, applyForestKing, applyOther, duelFoeId, npcCastId, ownCast, personFate, tallyFoes, type DuelScript, type FoeEnd } from './duel';
 import { duelBackdrop } from './duelBackdrop';
 import { postById, postSpec } from '../units/postZones';
-import { wornBy } from '../units/questFight';
+import { syncPostFoeState } from '../village/southwestPosts';
 import { baitInBag, isNamedTwisted, negotiateFoodName, negotiateFoodsInBag } from './pacify';
 
 /** 묶인 친구의 오른팔: 분사를 부를 때마다 굶주림이 이만큼 오르고, 이만큼이면 움직이지 않는다 */
@@ -244,8 +244,8 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
   const spent: RowDuel['spent'] = { silver: 0, foods: [], bracelet: 0, relics: [], scares: {} };
   const battle = newBattle((Math.imul(G.mins | 0, 2654435761) ^ G.tick) | 0, party, foes.map((f) => f.p), {
     light: lightNow(),
-    // 숲의 왕은 늘 성한 몸으로 맞는다 (조금씩 깎아 잡지 못한다). 토벌대가 물러난 날만 10% 지쳐 있다
-    foeHp: foes.map(({ ref }) => (isFoeUnit(ref) && ref.forestKing ? wornBy(ref) : isFoeUnit(ref) ? ref.hp / ref.max : bodyRatio(ref.body))),
+    // 의뢰 자리의 적과 숲의 왕도 지금 체력으로 맞는다 (상처 규칙: 더디게 아무는 적만 상처가 남는다)
+    foeHp: foes.map(({ ref }) => (isFoeUnit(ref) ? ref.hp / ref.max : bodyRatio(ref.body))),
     talk: script?.noParley ? undefined : talkOf(slots, spent),
     script: script && ruleOf(script),
   });
@@ -457,7 +457,9 @@ export function applyRow(row: RowDuel) {
     if (isFoeUnit(f)) {
       const scared = row.spent.scares[row.foes[i].unit.id];
       if (scared) f.scares = (f.scares ?? 0) + scared;
-      if (e.over !== 'win' && !f.forestKing) f.hp = Math.min(f.hp, Math.max(1, Math.ceil(f.max * e.ratio)));
+      if (e.over !== 'win' && !f.post && !f.forestKing) {
+        f.hp = Math.min(f.hp, Math.max(1, Math.ceil(f.max * e.ratio)));
+      }
       if (e.over === 'subdued' && e.gearEnd) {
         // 유물 제압은 때려눕힌 것이 아니라 체력을 1로 깎지 않는다. 사람은 처분 창이 뒤를 정한다
         if (e.gearEnd === 'dew' && !e.profile.surrenders) {
@@ -467,6 +469,14 @@ export function applyRow(row: RowDuel) {
         log(gearEndLine(f.name, e.gearEnd));
       } else if (f.forestKing) applyForestKing(e.over, f);
       else if (applyOther(e, f, foes.length > 1)) kills.push(f);
+      if (f.post || f.forestKing) {
+        // 제압으로 체력이 1이 되는 처리까지 끝난 뒤 상처 규칙을 적용한다.
+        if (e.over !== 'win') {
+          if (f.slowHeal) f.hp = Math.min(f.hp, Math.max(1, Math.ceil(f.max * e.ratio)));
+          else f.hp = f.max;
+        }
+        if (f.post) syncPostFoeState(f, e.over === 'win');
+      }
       return;
     }
     if (e.over !== 'win') hurtBody(f.body, bodyRatio(f.body) - e.ratio);

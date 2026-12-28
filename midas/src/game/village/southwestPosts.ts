@@ -16,7 +16,6 @@ import { P, pMonster } from '../player/player';
 import { MAT_COLOR } from '../units/people';
 import { postFoeStep } from '../units/postFoes';
 import { postById, postSpec } from '../units/postZones';
-import { wornBy } from '../units/questFight';
 
 /** 저장에 남는 것. near = 지금 곁이라 살펴본 자리, won = 자리마다 마지막으로 이긴 날 */
 export interface SouthwestPosts { near: string[]; won: Record<string, number> }
@@ -32,13 +31,38 @@ export function postManned(p: Post, day = dayOf()): boolean {
   if (G.partyTrip?.day === day && G.partyTrip.id === p.id && G.partyTrip.result === 'won') return false; // 토벌대가 이긴 자리는 그날만 빈다
   return p.chance === undefined || hash01(day, p.rect[0], 6151) < p.chance;
 }
-/** 이 적이 나올 때의 체력. 토벌대가 물러난 자리와 한 방을 맞은 크레이터 보스는 그날 10% 깎인 채다 (units/questFight.ts) */
-export const postHp = (f: Pick<Foe, 'post' | 'max'>) => Math.round(f.max * wornBy(f));
+/** 오늘 구역 적(slot)의 현재 체력과 더디게 아묾 상태. 그날 쓰러졌으면 null */
+export function postFoeState(postId: string, slot: number, max: number): { hp: number; slowHeal?: true } | null {
+  const trip = G.partyTrip;
+  if (!trip || trip.day !== dayOf() || trip.id !== postId || !trip.foeState) return { hp: max };
+  const st = trip.foeState[slot];
+  if (!st) return { hp: max };
+  if (st.hp <= 0) return null;
+  if (!st.slowHeal) return { hp: Math.min(max, st.hp) };
+  const elapsed = Math.max(0, Math.floor(G.mins / 60) - Math.floor(st.at / 60));
+  const hp = Math.min(max, st.hp + elapsed);
+  return hp < max ? { hp, slowHeal: true } : { hp };
+}
+
+/** 주인공과의 싸움 결과를 오늘 구역 적 상태(PartyTrip.foeState)에 적는다 */
+export function syncPostFoeState(f: Foe, dead: boolean) {
+  if (!f.post || f.slot === undefined) return;
+  const trip = G.partyTrip;
+  if (!trip || trip.day !== dayOf() || trip.id !== f.post) return;
+  trip.foeState ??= {};
+  if (dead) trip.foeState[f.slot] = { hp: 0, at: G.mins };
+  else if (f.slowHeal && f.hp < f.max) trip.foeState[f.slot] = { hp: f.hp, at: G.mins, slowHeal: true };
+  else trip.foeState[f.slot] = { hp: f.max, at: G.mins };
+}
+
 export const makePostFoe = (p: Post, slot: number): Foe => {
   const s = p.foes[slot];
+  const st = postFoeState(p.id, slot, s.hp);
   return {
-    kind: s.kind, name: s.name, mat: s.mat, color: s.mat ? MAT_COLOR[s.mat] : undefined, x: s.at[0], y: s.at[1], hp: postHp({ post: p.id, max: s.hp }), max: s.hp, armor: 0, dmg: 3, hit: 0.5, sleep: 0,
-    aggr: true, sight: p.gate ? 12 : 8, facing: [0, p.gate === 'rocks' ? 1 : -1], desc: s.desc, tr: s.kind === 'bandit' ? { ...TRAITS } : undefined, post: p.id, slot, gate: p.gate,
+    kind: s.kind, name: s.name, mat: s.mat, color: s.mat ? MAT_COLOR[s.mat] : undefined, x: s.at[0], y: s.at[1],
+    hp: st ? st.hp : 0, max: s.hp, armor: 0, dmg: 3, hit: 0.5, sleep: 0,
+    aggr: true, sight: p.gate ? 12 : 8, facing: [0, p.gate === 'rocks' ? 1 : -1], desc: s.desc, tr: s.kind === 'bandit' ? { ...TRAITS } : undefined,
+    post: p.id, slot, gate: p.gate, ...(st?.slowHeal ? { slowHeal: true as const } : {}),
   };
 };
 
@@ -52,13 +76,18 @@ function watchPostsTurn() {
   shown = POSTS.flatMap((p) => {
     if (!postManned(p)) return [];
     const here = shown.filter((f) => f.post === p.id);
-    return here.length ? here : p.foes.map((_, slot) => makePostFoe(p, slot));
+    if (!here.length) return p.foes.map((_, slot) => makePostFoe(p, slot)).filter((f) => f.hp > 0);
+    return here.filter((f) => {
+      const st = postFoeState(p.id, f.slot ?? 0, f.max);
+      if (!st) return false;
+      f.hp = st.hp;
+      if (st.slowHeal) f.slowHeal = true;
+      else delete f.slowHeal;
+      return true;
+    });
   });
   if (G.sel && 'post' in G.sel && G.sel.post && !shown.includes(G.sel as Foe)) G.sel = null;
-  for (const f of shown) {
-    f.hp = postHp(f);
-    postFoeStep(f, shown);
-  }
+  for (const f of shown) postFoeStep(f, shown);
 }
 
 /** 매 턴 (world.ts): 다가가면 적을 세우고 멀어지면 거둔다. 외출 길에는 정해진 싸움만 있으므로 세우지 않는다 */
@@ -71,7 +100,7 @@ export function southwestPostsTurn() {
     if (!near && d <= NEAR) {
       G.swPosts ??= { near: [], won: {} };
       G.swPosts.near.push(p.id);
-      if (postManned(p)) p.foes.forEach((_, slot) => G.foes.push(makePostFoe(p, slot)));
+      if (postManned(p)) p.foes.forEach((_, slot) => { const f = makePostFoe(p, slot); if (f.hp > 0) G.foes.push(f); });
     } else if (near && d > FAR) {
       G.swPosts!.near = G.swPosts!.near.filter((id) => id !== p.id);
       if (G.sel && 'post' in G.sel && G.sel.post === p.id) G.sel = null;
@@ -85,7 +114,7 @@ export function postFought(foes: readonly Foe[], won: boolean, calm: readonly Fo
   const id = foes.find((f) => f.post)?.post;
   if (!id) return;
   const rest = G.foes.filter((f) => f.post === id);
-  if (!won) { for (const f of rest) f.hp = postHp(f); return; }
+  if (!won) { for (const f of rest) if (!f.slowHeal) f.hp = f.max; return; }
   const deep = ETERNAL_POSTS.find((p) => p.id === id);
   if (deep) (G.eternal ??= { won: {}, pressed: {}, open: [] }).won[deep.boss] = Math.floor(dayOf() / SEASON_DAYS); // 이터널 던전은 계절로 센다 (village/eternal.ts)
   else {

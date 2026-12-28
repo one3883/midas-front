@@ -25,6 +25,8 @@ import { setCallback } from './callbacks';
 import { addHouseLog, addNpcLog } from './farmEconomy';
 import { recordPlayerBond } from './lifeStories';
 import { rumor } from './rumor';
+import { isSpent } from './questCarry';
+import { isPartyMember } from './questParty';
 import { doctorTreatDowned, type DownedCare, PLAYER_DOWNED_FEE } from './tradeEconomy';
 
 /** 업혀 가는 사람의 carriedBy: 주인공이 업었다 */
@@ -183,20 +185,37 @@ export function downedActionLabel(): string | null {
 const busy = (n: Npc) =>
   n.rescueId !== undefined || n.corpse !== undefined || n.inspectCorpse !== undefined || !!n.follow || !!n.chaseP || !!n.watch ||
   !!n.plead || !!n.alarm || !!n.transforming || n.key === 'fight' || n.key === 'sleep' || !!n.outsider || n.job === '아이' ||
-  isDowned(n.body) || (n.jailedUntil ?? 0) > G.mins;
+  isDowned(n.body) || isSpent(n) || (n.jailedUntil ?? 0) > G.mins;
 
 /** 같은 공간(둘 다 실외이거나 같은 건물 안)인가 */
 const sameSpace = (a: XY, b: XY) => bidA[I(a.x, a.y)] === bidA[I(b.x, b.y)];
 
-/** 이 쓰러진 사람을 업으러 갈 사람: 식구 가운데 가장 가까운 사람, 식구가 없으면 곁에 있는 마음 약한 이웃 */
+/** 이 쓰러진 사람을 업으러 갈 사람: 토벌대면 동료 먼저, 그다음 식구 가운데 가장 가까운 사람, 없으면 곁의 마음 약한 이웃 */
 function pickRescuer(p: Npc): Npc | undefined {
   const byDist = (list: Npc[]) => list.sort((a, b) => cheb(a, p) - cheb(b, p) || a.id - b.id)[0];
+  if (isPartyMember(p)) {
+    const mates = G.npcs.filter((m) => m !== p && isPartyMember(m) && !busy(m));
+    if (mates.length) return byDist(mates);
+  }
   const kin = family(p.home).filter((m) => m !== p && !busy(m));
   if (kin.length) return byDist(kin);
   return byDist(G.npcs.filter((n) => n !== p && !busy(n) && n.tr.인정 >= NEIGHBOR_KINDNESS && sameSpace(n, p) && cheb(n, p) <= NEIGHBOR_RANGE));
 }
 
 const witnessed = (n: Npc, p: Npc) => p.home === P.home || n.home === P.home || awareOf(n.x, n.y, 'sight') === 'seen';
+
+/** 쓰러진 사람 하나에게 업어 갈 사람을 붙여 준다 */
+export function assignRescuer(p: Npc): Npc | undefined {
+  if (!isDowned(p.body) || p.carriedBy !== undefined || inClinic(p) || rescuerOf(p)) return undefined;
+  const n = pickRescuer(p);
+  if (!n) return undefined;
+  n.rescueId = p.id;
+  n.key = 'rescue';
+  n.path = [];
+  n.label = `쓰러진 ${J(p.name, '을', '를')} 업으러 간다`;
+  if (witnessed(n, p)) log(`${J(who(n), '이', '가')} 쓰러진 ${who(p)} 쪽으로 달려간다.`);
+  return n;
+}
 
 export function downedTurn(t: number, h: number) {
   // 업은 사람이 사라졌거나 일을 그만두었으면 업힌 사람을 그 자리에 둔다
@@ -213,16 +232,7 @@ export function downedTurn(t: number, h: number) {
     }
   }
   if (t % 10 !== 0 || h < 6 || h >= 21) return;
-  for (const p of G.npcs) {
-    if (!isDowned(p.body) || p.carriedBy !== undefined || inClinic(p) || rescuerOf(p)) continue;
-    const n = pickRescuer(p);
-    if (!n) continue;
-    n.rescueId = p.id;
-    n.key = 'rescue';
-    n.path = [];
-    n.label = `쓰러진 ${J(p.name, '을', '를')} 업으러 간다`;
-    if (witnessed(n, p)) log(`${J(who(n), '이', '가')} 쓰러진 ${who(p)} 쪽으로 달려간다.`);
-  }
+  for (const p of G.npcs) assignRescuer(p);
 }
 
 /** 주민이 쓰러진 사람 곁에 닿아 업었다 (units/npcAI.ts rescueDuty) */

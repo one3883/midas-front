@@ -27,6 +27,7 @@ import { endPlayer } from './ui/endings';
 import { log, quietly } from './ui/log';
 import { heal } from './units/body';
 import { updateFoe } from './units/foes';
+import { partyFighting } from './units/questFight';
 import { senseTurn } from './units/perception';
 import { stepSwim, updateAquatic } from './units/lakeLife';
 import { checkDiscovery } from './units/awareness';
@@ -74,6 +75,16 @@ import { stepHomeOrder } from './village/homeWorks';
 import { stepPlayerLife } from './village/playerLife';
 import { regrowGathered } from './rules/gathering';
 
+/** 더디게 아무는 적의 상처는 정시에 1씩 낫는다. */
+function healSlowFoes(t: number) {
+  if (t % 60 !== 0) return;
+  for (const f of G.foes) {
+    if (!f.slowHeal || partyFighting(f)) continue;
+    f.hp = Math.min(f.max, f.hp + 1);
+    if (f.hp >= f.max) delete f.slowHeal;
+  }
+}
+
 /**
  * 전투 중의 시간 (1라운드마다 한 번).
  * 전투 중엔 G.paused라 stepWorld가 돌지 않는다. 대신 시계와 정해진 시각의 사건, 빛만 흘린다.
@@ -87,6 +98,7 @@ export function combatClock() {
   const d = dayOf();
   const t = G.mins - d * 1440;
   quietly(() => {
+    healSlowFoes(t);
     timedEvents(d, t);
     for (const a of G.npcs.slice()) if (a.transforming && G.mins >= a.transforming.until) finishTransform(a);
     stepArtisanMoodTick();
@@ -139,6 +151,7 @@ function* worldTurn(): Generator<void, void> {
   const d = dayOf();
   const t = G.mins - d * 1440;
 
+  healSlowFoes(t);
   timedEvents(d, t);
   stepSuppers(); // 집 저녁상 치우기. 21시 결산(timedEvents)이 상에서 먹은 몫을 읽은 뒤여야 한다 (village/supperService.ts)
   stepDishes(); // 여관 상 치우기와 멈춘 서빙 정리 (village/innService.ts)

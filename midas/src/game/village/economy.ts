@@ -978,6 +978,7 @@ export function stepDownedDeaths(d: number) {
       continue;
     }
     if (d - n.downSince < DOWNED_DAYS) continue;
+    if (n.partyRole) continue; // 토벌대 네 사람은 토벌에서 쓰러져도 죽지 않는다 (docs/quest-board-party.md)
     const home = n.home;
     const died = npcDie(n, '쓰러진 채 일어나지 못하고');
     rumor(`${houseName(home)} 집 ${J(n.name, '이', '가')} 끝내 일어나지 못했대. 의원 손이 닿지 않았다나.`, B.indexOf(home), died.id);

@@ -30,18 +30,8 @@ const fighters = () => {
 
 /** 토벌대와 맞붙은 적인가. 그동안은 주인공을 돌아보지 않고 주인공도 끼어들지 못한다 */
 export const partyFights = (f: Pick<Foe, 'post' | 'forestKing'>) => !!fightAt(questIdOf(f)) && fighters().length > 0;
-/** 토벌대에게 시달려 오늘 하루 지친 자리인가: 물러난 자리, 크레이터 턱에서 한 방을 쏜 날의 보스 */
-export const partyTired = (id: string | undefined) => {
-  const trip = tripToday();
-  return !!trip && trip.id === id && (trip.rim ? !!trip.fired : trip.result === 'lost');
-};
-/** 토벌대 때문에 남은 체력의 비율. 싸우는 동안 조금씩 깎여 끝에는 10%가 준다 */
-export function wornBy(f: Pick<Foe, 'post' | 'forestKing'>): number {
-  if (partyTired(questIdOf(f))) return 0.9;
-  if (!partyFights(f)) return 1;
-  const trip = tripToday()!;
-  return 1 - 0.1 * Math.min(1, (G.mins % 1440 - trip.arrive) / (trip.back - trip.arrive));
-}
+/** 보든 안 보든 지금 토벌대가 이 자리에서 싸우는 중인가 (시간당 회복을 멈추는 기준) */
+export const partyFighting = (f: Pick<Foe, 'post' | 'forestKing'>) => !!fightAt(questIdOf(f));
 
 /** 한 번 친다 (그림과 소리뿐) */
 function blow(a: Npc | Foe, t: Npc | Foe, k: number) {

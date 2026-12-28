@@ -61,6 +61,7 @@ const paceStats: Record<string, number> = {};
 if (mode === 'report') paceObserver.record = (ev, how) => { const k = `${ev}·${how}`; paceStats[k] = (paceStats[k] ?? 0) + 1; };
 seedEvents(seed);
 initVillage();
+G.gameSeed = seed;
 const artisanHomes = Object.entries(ARTISAN_START_STOCK).flatMap(([job, stock]) => {
   const artisan = G.npcs.find((n) => n.job === job);
   return artisan ? [{ job, home: artisan.home, materials: Object.keys(stock) }] : [];

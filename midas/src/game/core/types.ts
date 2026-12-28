@@ -67,6 +67,8 @@ export interface PartyFight {
   rounds: number;
   crewAfter: { role: QuestPartyRole; ratio: number }[];
   firedRound: number | null;
+  /** 메이브의 한 방에 실제로 맞은 적의 slot 목록 (빗나간 적은 포함하지 않는다) */
+  blastHit?: number[];
   foeAfter: { slot: number; ratio: number }[];
   capped?: true;
 }
@@ -89,6 +91,8 @@ export interface PartyTrip {
   fired?: true;
   /** 도착 뒤 실제로 돌린 대열 전투의 입력과 결과 (village/questBattle.ts) */
   fight?: PartyFight;
+  /** 그날 구역 적(slot)별 남은 체력과 적은 시각(G.mins). hp=0이면 그날 다시 서지 않는다 */
+  foeState?: Record<number, { hp: number; at: number; slowHeal?: true }>;
 }
 
 export interface ArtisanMood {
@@ -743,6 +747,7 @@ export interface Foe {
   warnedAt?: number; // 영역 안에서 주인공에게 처음 경고한 시각 (G.mins)
   post?: string; // 남서 구역을 지키는 적: 자리 이름 (map/southwestPosts.ts POSTS). 구역을 나가지 않는다
   slot?: number; // 그 자리의 대열에서 몇째인가 (post와 함께)
+  slowHeal?: true; // 메이브의 한 방에 맞아 상처가 더디게 아문다 (시간당 1 회복, 다 나으면 풀린다)
   dungeon?: number; // 회관 던전의 적 번호 (map/dungeonPlan.ts DUNGEON_FOES). 주인공이 던전에 있는 동안만 있다
   swWild?: boolean; // 남서 가을빛 구릉 출현표 몫 (선택 필드)
   follow?: boolean;

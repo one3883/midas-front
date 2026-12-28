@@ -8,9 +8,10 @@
 //   18:00  이긴 품삯을 나눈다. 숙소에 묵는 두 사람이 있으면 집값을 모으라고 그 둘이 다 갖는다
 //
 // 의뢰 고르기는 날짜 해시, 승패는 도착할 때 고정된 시드로 실제로 싸워 정하므로(questBattle.ts) 보든 안 보든 같고 마을 난수(chance·rpick)를 건드리지 않는다. 걷는 일과는 questParty.ts partyPlanFor.
-import { hash01 } from '../core/random';
+import { hurtBody } from '../combat/rowDuel';
+import { questHash } from './questHash';
 import { G, glowers } from '../core/state';
-import type { Npc, PartyTrip, Pos } from '../core/types';
+import type { Npc, PartyFight, PartyTrip, Pos } from '../core/types';
 import { W, epass, lordH } from '../map/map';
 import { D4, roadPath } from '../map/path';
 import { POSTS } from '../map/southwestPosts';
@@ -19,7 +20,8 @@ import { playSfx } from '../ui/sfx';
 import { isDowned, isInjured } from '../units/body';
 import { forestKingFell, forestKingOf } from '../units/forestKing';
 import { postCells } from '../units/postZones';
-import { postHp, postManned } from './southwestPosts';
+import { postManned } from './southwestPosts';
+import { assignRescuer } from './downedHelp';
 import { runQuestBattle } from './questBattle';
 import { carryTurn } from './questCarry';
 import { addNpcLog } from './farmEconomy';
@@ -88,7 +90,7 @@ function setOut(d: number, was?: PartyTrip['was']) {
   }
   const papers = todaysPapers()
     .filter((q) => !q.food && !q.goods && !(q.id in ETERNAL_TERMS) && q.id !== G.questBoard?.taken?.id && !playerCleared(q.id) && lordH.money >= q.pay + LORD_RESERVE)
-    .map((q) => ({ q, k: hash01(d, q.at[0], 8821) }))
+    .map((q) => ({ q, k: questHash(d, q.at[0], 8821) }))
     .sort((a, b) => a.k - b.k);
   for (const { q } of papers) {
     const route = tripRoute(q);
@@ -110,25 +112,110 @@ function fire(trip: PartyTrip) {
   if (!P.gone && Math.max(Math.abs(P.x - n.x), Math.abs(P.y - n.y)) <= 60) playSfx('cast_burst'); // 큰 소리는 60칸까지 들린다
 }
 
+/** 판의 결과를 토벌대 네 사람의 몸에 한 번만 옮긴다. 숨이 끊어진 사람은 죽지 않고 쓰러진다(isDowned) */
+function applyPartyWounds(d: number, fight: PartyFight) {
+  for (const from of fight.crew) {
+    const after = fight.crewAfter.find((c) => c.role === from.role);
+    const n = G.npcs.find((m) => m.partyRole === from.role);
+    if (!after || !n) continue;
+    if (after.ratio <= 0) {
+      hurtBody(n.body, from.from);
+      n.body.몸통.hp = 0;
+      n.downSince = d;
+      n.key = null;
+      n.path = [];
+      n.anchor = null;
+    } else {
+      hurtBody(n.body, from.from - after.ratio);
+    }
+  }
+}
+
+/** 진 판의 적 상처를 반영한다: 체력 0은 사라지고, 한 방에 맞았거나 이미 더디게 아물던 적만 상처가 남는다 */
+function applyLostFoes(trip: PartyTrip) {
+  const fight = trip.fight;
+  if (!fight) return;
+  const hitSet = new Set(fight.blastHit ?? []);
+  if (trip.id === 'forestKing') {
+    const fk = forestKingOf();
+    if (!fk) return;
+    const res = fight.foeAfter.find((f) => f.slot === 0);
+    if (hitSet.has(0) || fk.slowHeal) {
+      fk.hp = Math.max(1, Math.min(fk.max, Math.round(fk.max * (res?.ratio ?? 1))));
+      if (fk.hp < fk.max) fk.slowHeal = true;
+      else delete fk.slowHeal;
+    } else {
+      fk.hp = fk.max;
+      delete fk.slowHeal;
+    }
+    return;
+  }
+  const post = POSTS.find((p) => p.id === trip.id);
+  if (!post) return;
+  const state: NonNullable<PartyTrip['foeState']> = {};
+  for (let slot = 0; slot < post.foes.length; slot++) {
+    const spec = post.foes[slot];
+    const res = fight.foeAfter.find((f) => f.slot === slot);
+    const ratio = res?.ratio ?? 1;
+    const live = G.foes.find((f) => f.post === trip.id && f.slot === slot);
+    if (ratio <= 0 || trip.foeState?.[slot]?.hp === 0) {
+      state[slot] = { hp: 0, at: G.mins };
+      if (live) {
+        if (G.sel === live) G.sel = null;
+        G.foes = G.foes.filter((f) => f !== live);
+      }
+      continue;
+    }
+    const prevSlow = !!live?.slowHeal || !!trip.foeState?.[slot]?.slowHeal;
+    if (hitSet.has(slot) || prevSlow) {
+      const hp = Math.max(1, Math.min(spec.hp, Math.round(spec.hp * ratio)));
+      const slow = hp < spec.hp;
+      state[slot] = { hp, at: G.mins, ...(slow ? { slowHeal: true as const } : {}) };
+      if (live) {
+        live.hp = hp;
+        if (slow) live.slowHeal = true;
+        else delete live.slowHeal;
+      }
+    } else {
+      state[slot] = { hp: spec.hp, at: G.mins };
+      if (live) {
+        live.hp = live.max;
+        delete live.slowHeal;
+      }
+    }
+  }
+  trip.foeState = state;
+}
+
 /** 낮 싸움이 끝나 돌아선다 */
 function finish(d: number) {
   const trip = G.partyTrip!;
   fire(trip);
   if (trip.rim) {
     trip.result = 'rim';
-    if (trip.fired) for (const f of G.foes) if (f.post === 'crater') f.hp = Math.min(f.hp, postHp(f)); // 곁에서 보고 있었으면 서 있던 보스도 그 자리에서 깎인다
+    if (trip.fired) {
+      const crater = POSTS.find((p) => p.id === 'crater');
+      const hp = crater ? Math.round(crater.foes[0].hp * 0.9) : 0;
+      if (crater) trip.foeState = { 0: { hp, at: G.mins, slowHeal: true } };
+      for (const f of G.foes) if (f.post === 'crater') { f.hp = Math.min(f.hp, hp); f.slowHeal = true; } // 곁에서 보고 있었으면 서 있던 보스도 그 자리에서 깎이고 더디게 아문다
+    }
     return;
   }
   if (playerCleared(trip.id, d)) {
     trip.result = 'empty';
-  } else {
-    if (!trip.fight) trip.fight = runQuestBattle(d, trip.id) ?? undefined; // 옛 저장·시간 건너뛰기
-    trip.result = trip.fight?.won ? 'won' : 'lost';
+    lordH.money += trip.pay;
+    trip.pay = 0;
+    return;
   }
+  if (!trip.fight) trip.fight = runQuestBattle(d, trip.id) ?? undefined; // 옛 저장·시간 건너뛰기
+  trip.result = trip.fight?.won ? 'won' : 'lost';
+  if (trip.fight) applyPartyWounds(d, trip.fight);
+  // 쓰러진 동료가 있으면 메이브를 들기 전에 먼저 의원 이송을 맡긴다
+  for (const n of living()) if (isDowned(n.body)) assignRescuer(n);
   if (trip.result !== 'won') {
     lordH.money += trip.pay; // 못 받은 품삯은 금고로 돌아간다
     trip.pay = 0;
-    for (const f of G.foes) if (f.post === trip.id) f.hp = Math.min(f.hp, postHp(f)); // 곁에서 보고 있었으면 서 있던 적은 지친 채 남는다
+    applyLostFoes(trip);
     return;
   }
   if (trip.id === 'forestKing') {
@@ -168,7 +255,7 @@ export function questTripEvents(d: number, t: number) {
   const old = G.partyTrip;
   if (old && (d - old.day > 1 || (d !== old.day && t >= TRIP_START))) { // 다음 토벌에 나설 때까지 남겨 둔다: 새벽까지 꼼짝 못 하는 폭발과 어제 이야기가 읽는다
     if (!old.result) lordH.money += old.pay; // 날을 건너뛴 판: 떼어 둔 품삯을 돌려준다
-    for (const f of G.foes) if (f.post === old.id && f.aggr) f.hp = f.max; // 밤새 곁에 있었어도 지친 것은 하루뿐이다
+    for (const f of G.foes) if (f.post === old.id && f.aggr) { f.hp = f.max; delete f.slowHeal; } // 구역 적의 지침은 하루뿐이다 (숲의 왕은 별도)
     G.partyTrip = null;
   }
   carryTurn();
