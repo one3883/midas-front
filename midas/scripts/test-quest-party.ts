@@ -1,5 +1,6 @@
 // 여관 의뢰 게시판 토벌대 네 사람 1단계 (village/questParty.ts):
 // 새 판·옛 저장 호환, 사는 곳·침대·골목 서쪽 집 제외·집 사기, 하루 일과, 대사, 고정 인물 제외, 검은 고양이.
+import * as partyLines from '../src/game/village/questPartyLines';
 import assert from 'node:assert/strict';
 import { G } from '../src/game/core/state';
 import { initVillage } from '../src/game/initVillage';
@@ -650,6 +651,20 @@ const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d,
     const line = partyTalkLine(n)!;
     assert.ok(line && !/[{}|]|undefined|\[임시\]|변환/.test(line), line);
   }
+  // 이름과 장소 뒤의 조사는 {was|을|를}처럼 적는다. 바로 붙이면 "숲의 왕를"이 된다
+  const bare = JSON.stringify(partyLines).match(/\{\w+\}(으로|이라|이다|[은는이가을를과와로라다야])(?![가-힣])/g);
+  assert.equal(bare, null, `조사를 맞추지 않은 빈칸: ${bare}`);
+  for (const weather of ['맑음', '비', '눈', '폭풍'] as const) {
+    G.weather = weather;
+    G.partyTrip = null;
+    G.partyCore = undefined;
+    for (const n of four) for (let d = 0; d < 12; d++) for (const h of [9, 13, 17]) {
+      G.mins = d * 1440 + h * 60;
+      const line = partyTalkLine(n)!;
+      assert.ok(line && !/[{}|]|undefined|\[임시\]|변환/.test(line), `${weather}: ${line}`);
+    }
+  }
+  G.weather = '맑음';
   G.partyTrip = null;
   G.partyCore = { held: 0, stocked: 1 };
   const before = JSON.stringify(G.partyCore);

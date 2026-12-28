@@ -16,7 +16,7 @@ import { QUEST_SIGN } from '../rules/wayfinding';
 import { VILLAGE_CORE_PRICE } from '../rules/trade';
 import { isSpent } from './questCarry';
 import { coreCourier } from './questCoreDelivery';
-import { CARRYING, CORE_HELD, CORE_STOCKED, DAILY, EMPTY, HOME, INN, LOST, MORNING, OUT, placeLine, REST, RIM_BACK, RIM_OUT, SPENT, TODAY, WAS, WET, WON } from './questPartyLines';
+import { CARRYING, CORE_HELD, CORE_STOCKED, DAILY, EMPTY, HOME, INN, LOST, MORNING, OUT, placeLines, REST, RIM_BACK, RIM_OUT, SPENT, TODAY, WAS, WET, WON, type WetWeather } from './questPartyLines';
 
 /** 토벌대 네 사람의 역할 순서 */
 export const PARTY_ROLES: readonly QuestPartyRole[] = ['blast', 'tank', 'water', 'wit'];
@@ -154,14 +154,17 @@ function fill(line: string, trip: PartyTrip | null): string {
 }
 
 /** 오늘 토벌 이야기. 나가기 전과 쉬는 날에는 없다 */
-function tripLines(role: QuestPartyRole, trip: PartyTrip): readonly string[] {
+function tripLines(role: QuestPartyRole, trip: PartyTrip, roll: (salt: number) => number): readonly string[] {
   if (trip.rim) return (trip.result ? RIM_BACK : RIM_OUT)[role];
   if (trip.result === 'empty') return EMPTY[role];
   if (trip.result) return (trip.result === 'won' ? WON : LOST)[role];
-  // 가는 길에는 오늘 의뢰와 어제 일, 그 자리의 적 이야기도 한다
-  const today = `${TODAY[role]} ${WAS[role][trip.was?.result ?? 'off']}`;
-  return [...OUT[role], today, today, placeLine(trip.id, role), placeLine(trip.id, role)];
+  // 가는 길에는 오늘 의뢰와 어제 일, 그 자리의 적 이야기가 고루 나오게 세 갈래에서 하나씩 고른다
+  const pick = (list: readonly string[], salt: number) => list[Math.floor(roll(salt) * list.length)];
+  const today = `${pick(TODAY[role], 53)} ${pick(WAS[role][trip.was?.result ?? 'off'], 71)}`;
+  return [pick(OUT[role], 89), today, pick(placeLines(trip.id, role), 107)];
 }
+
+const isWet = (w: string | undefined): w is WetWeather => w === '비' || w === '눈' || w === '폭풍';
 
 /**
  * 토벌대 네 사람에게 말을 걸었을 때의 대사 (세계 난수 미사용. 문장은 questPartyLines.ts).
@@ -177,10 +180,10 @@ export function partyTalkLine(n: Npc): string | null {
     [n.rescueId !== undefined && G.npcs.some((m) => m.id === n.rescueId && isSpent(m)), 0.6, CARRYING[role] ?? []],
     [!!G.partyCore?.held, 0.4, CORE_HELD[role]],
     [!!G.partyCore?.stocked, 0.2, CORE_STOCKED[role]],
-    [!!trip, 0.6, trip ? tripLines(role, trip) : []],
+    [!!trip, 0.6, trip ? tripLines(role, trip, roll) : []],
     [h >= 6 && h < MEET_END, 0.5, MORNING[role]],
     [h >= 18 && h < 21, 0.4, INN[role]],
-    [!!G.weather && ['비', '눈', '폭풍'].includes(G.weather), 0.2, WET[role]],
+    [isWet(G.weather), 0.2, isWet(G.weather) ? WET[G.weather][role] : []],
     [!trip && h >= MEET_END && h < 18, 0.3, REST[role]],
   ];
   const lines = now.find(([on, share, list], i) => on && list.length > 0 && roll(31 + i) < share)?.[2]
