@@ -57,6 +57,20 @@ export interface Expedition {
   done: boolean; // 17:00에 돌아와 정산했나
 }
 
+/** 토벌대 대열 전투 한 판의 입력과 결과 (village/questBattle.ts) */
+export interface PartyFight {
+  seed: number;
+  light: number;
+  crew: { role: QuestPartyRole; from: number }[];
+  foeFrom: { slot: number; ratio: number }[];
+  won: boolean;
+  rounds: number;
+  crewAfter: { role: QuestPartyRole; ratio: number }[];
+  firedRound: number | null;
+  foeAfter: { slot: number; ratio: number }[];
+  capped?: true;
+}
+
 /** 토벌대 네 사람의 오늘 토벌 (village/questTrip.ts) */
 export interface PartyTrip {
   day: number;
@@ -73,6 +87,8 @@ export interface PartyTrip {
   rim?: true;
   /** 폭발이 오늘 한 방을 쐈다 (village/questCarry.ts) */
   fired?: true;
+  /** 도착 뒤 실제로 돌린 대열 전투의 입력과 결과 (village/questBattle.ts) */
+  fight?: PartyFight;
 }
 
 export interface ArtisanMood {

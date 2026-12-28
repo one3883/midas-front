@@ -1,7 +1,7 @@
 // 토벌대 세 사람과 의뢰 자리의 적이 지도 위에서 싸우는 모습 (docs/quest-board-party.md "길에서 만나면").
 //
 //   - 적은 주인공이 가까이 있을 때만 세계에 있다(village/southwestPosts.ts). 그래서 싸움도 그때만 보인다.
-//   - 결과는 날짜로 정해지고 돌아설 때 나온다(village/questTrip.ts). 여기서는 아무도 다치지 않고 우연도 쓰지 않는다: 보든 안 보든 결과가 같다.
+//   - 결과는 도착할 때 고정된 시드로 실제로 싸워 정해지고 돌아설 때 반영된다(village/questBattle.ts·questTrip.ts). 여기서는 아무도 다치지 않고 우연도 쓰지 않는다: 보든 안 보든 결과가 같다.
 //   - 견습·물·꾀가 달려들고 폭발은 뒤에 남는다. 폭발이 빛나기 시작하면 셋은 물러난다.
 import { startFieldHit, startFieldSwing } from '../combat/effects';
 import { hash01 } from '../core/random';

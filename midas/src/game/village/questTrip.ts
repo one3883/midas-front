@@ -7,7 +7,7 @@
 //             이겼으면 그 자리는 오늘만 빈다. 주인공이 먼저 비웠으면 허탕이다
 //   18:00  이긴 품삯을 나눈다. 숙소에 묵는 두 사람이 있으면 집값을 모으라고 그 둘이 다 갖는다
 //
-// 고르기와 결과는 날짜로 정하는 해시라 마을 난수(chance·rpick)를 건드리지 않는다. 걷는 일과는 questParty.ts partyPlanFor.
+// 의뢰 고르기는 날짜 해시, 승패는 도착할 때 고정된 시드로 실제로 싸워 정하므로(questBattle.ts) 보든 안 보든 같고 마을 난수(chance·rpick)를 건드리지 않는다. 걷는 일과는 questParty.ts partyPlanFor.
 import { hash01 } from '../core/random';
 import { G, glowers } from '../core/state';
 import type { Npc, PartyTrip, Pos } from '../core/types';
@@ -17,16 +17,16 @@ import { POSTS } from '../map/southwestPosts';
 import { P } from '../player/player';
 import { playSfx } from '../ui/sfx';
 import { isDowned, isInjured } from '../units/body';
+import { forestKingFell, forestKingOf } from '../units/forestKing';
 import { postCells } from '../units/postZones';
 import { postHp, postManned } from './southwestPosts';
+import { runQuestBattle } from './questBattle';
 import { carryTurn } from './questCarry';
 import { addNpcLog } from './farmEconomy';
 import { festivalOf } from './festival';
 import { BLAST_GATHER, isPartyMember, questBoardSpots, onTrip, tripToday, TRIP_HOME, TRIP_START } from './questParty';
 import { ETERNAL_TERMS, LORD_RESERVE, playerCleared, questOf, todaysPapers, type Quest } from './questBoard';
 
-/** 해골 수마다 이길 확률 (임시값). 돌문 보스와 숲의 왕(4·5)에게는 늘 진다: 주인공이 잡을 몫이다 */
-export const WIN_CHANCE: readonly number[] = [0, 0.6, 0.5, 0.35, 0, 0];
 /** 한 턴(2분)에 네 칸 걷는다 (core/clock의 걸음 박자). 남과 부딪혀 멈추는 몫을 더 잡는다 */
 const CELLS_PER_MIN = 2, SLACK = 12;
 
@@ -112,18 +112,32 @@ function fire(trip: PartyTrip) {
 
 /** 낮 싸움이 끝나 돌아선다 */
 function finish(d: number) {
-  const trip = G.partyTrip!, q = questOf(trip.id)!;
+  const trip = G.partyTrip!;
   fire(trip);
   if (trip.rim) {
     trip.result = 'rim';
     if (trip.fired) for (const f of G.foes) if (f.post === 'crater') f.hp = Math.min(f.hp, postHp(f)); // 곁에서 보고 있었으면 서 있던 보스도 그 자리에서 깎인다
     return;
   }
-  trip.result = playerCleared(trip.id, d) ? 'empty' : hash01(d, q.at[1], 8839) < WIN_CHANCE[q.skulls] ? 'won' : 'lost';
+  if (playerCleared(trip.id, d)) {
+    trip.result = 'empty';
+  } else {
+    if (!trip.fight) trip.fight = runQuestBattle(d, trip.id) ?? undefined; // 옛 저장·시간 건너뛰기
+    trip.result = trip.fight?.won ? 'won' : 'lost';
+  }
   if (trip.result !== 'won') {
     lordH.money += trip.pay; // 못 받은 품삯은 금고로 돌아간다
     trip.pay = 0;
     for (const f of G.foes) if (f.post === trip.id) f.hp = Math.min(f.hp, postHp(f)); // 곁에서 보고 있었으면 서 있던 적은 지친 채 남는다
+    return;
+  }
+  if (trip.id === 'forestKing') {
+    const fk = forestKingOf();
+    if (fk) {
+      if (G.sel === fk) G.sel = null;
+      G.foes = G.foes.filter((f) => f !== fk);
+    }
+    forestKingFell(); // 주인공이 보지 않았으면 기록하지 않고, 핵과 forestKingWon()도 주지 않는다
     return;
   }
   // 주인공이 곁에 있어 서 있던 적도 함께 거둔다 (southwestPosts.ts postManned는 오늘 그 자리를 빈 것으로 본다)
@@ -161,6 +175,10 @@ export function questTripEvents(d: number, t: number) {
   if (t === TRIP_START) setOut(d, old && old.day === d - 1 && old.result ? { id: old.id, result: old.result } : undefined);
   const trip = tripToday();
   if (!trip) return;
+  // 도착한 첫 턴에 대열 전투를 한 번만 돌려 결과를 적어 둔다 (크레이터 날에는 돌리지 않는다)
+  if (!trip.result && !trip.rim && !trip.fight && t >= trip.arrive) {
+    trip.fight = runQuestBattle(d, trip.id) ?? undefined;
+  }
   if (t === trip.back - BLAST_GATHER) {
     const n = G.npcs.find((m) => m.partyRole === 'blast');
     if (n && onTrip(n)) glowers.push({ n, c: [...DUST], until: G.mins + BLAST_GATHER });

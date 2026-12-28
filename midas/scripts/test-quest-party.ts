@@ -20,7 +20,8 @@ import { festivalOf } from '../src/game/village/festival';
 import { ensureLifeRecords, ensureNpcRel, recordPlayerBond } from '../src/game/village/lifeStories';
 import { maybeJealousy, stepConfront } from '../src/game/village/socialDrama';
 import { clearedToday, partyOut, questOf, takeQuest, todaysPapers, whyNot } from '../src/game/village/questBoard';
-import { WIN_CHANCE, flashNear, partyRests, questTripEvents, skyFlash, tripRoute } from '../src/game/village/questTrip';
+import { flashNear, partyRests, questTripEvents, skyFlash, tripRoute } from '../src/game/village/questTrip';
+import { runQuestBattle } from '../src/game/village/questBattle';
 import { carryTurn, isSpent } from '../src/game/village/questCarry';
 import { partyFights, wornBy } from '../src/game/units/questFight';
 import { playerAttack } from '../src/game/player/actions';
@@ -310,7 +311,7 @@ const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d,
 {
   initVillage();
   G.weather = '맑음';
-  lordH.money = 1000;
+  lordH.money = 3000;
   if (!forestKingOf()) G.foes.push(makeForestKing());
   const four = G.npcs.filter(isPartyMember), pair = four.filter((n) => n.lodger), seen = new Set<string>(), results = new Set<string>();
   for (const id of ['altar', 'yard', 'ochre', 'crater']) assert.equal(tripRoute(questOf(id)!), null, `${id}: 돌문·다리 너머는 아직 못 간다`);
@@ -345,11 +346,11 @@ const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d,
     assert.deepEqual(['questOut', 'questFight', 'questBack', 'tavern'], [9, trip.arrive / 60, trip.back / 60, 18].map((h) => plan(four[0], h).key));
     at(d, trip.back);
     results.add(trip.result!);
-    if (WIN_CHANCE[q.skulls] === 0) assert.equal(trip.result, 'lost', '보스와 숲의 왕에게는 늘 진다');
+    assert.ok(trip.fight, '도착 뒤 실제로 돌린 대열 전투 결과가 남는다');
     if (post) assert.equal(postManned(post), trip.result !== 'won', '이긴 자리는 오늘 비어 있다');
     assert.equal(clearedToday(q.id), trip.result === 'won');
-    if (trip.result === 'won') assert.ok(post!.chance !== undefined || postManned(post!, d + 1), '다음 날에는 다시 나온다');
-    else assert.notEqual(whyNot(q), 'out', '지고 돌아서면 다시 맡을 수 있다');
+    if (trip.result === 'won' && post) assert.ok(post.chance !== undefined || postManned(post, d + 1), '다음 날에는 다시 나온다');
+    else if (trip.result !== 'won') assert.notEqual(whyNot(q), 'out', '지고 돌아서면 다시 맡을 수 있다');
     const purse = pair.map((n) => n.purse ?? 0);
     at(d, 1080);
     at(d, 1082);
@@ -458,7 +459,7 @@ const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d,
 {
   initVillage();
   G.weather = '맑음';
-  lordH.money = 1000;
+  lordH.money = 3000;
   let d = 1;
   for (; d < 400; d++) {
     G.partyTrip = G.swPosts = null;
@@ -544,7 +545,7 @@ const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d,
       G.foes = [];
       at(d, 510);
       const trip = G.partyTrip as typeof G.partyTrip, q = trip && questOf(trip.id);
-      if (trip && !trip.rim && q && ['pitTop', 'pitMiddle', 'pitBottom'].includes(trip.id) && (hash01(d, q.at[1], 8839) < WIN_CHANCE[q.skulls] ? 'won' : 'lost') === want) break;
+      if (trip && !trip.rim && q && ['pitTop', 'pitMiddle', 'pitBottom'].includes(trip.id) && (runQuestBattle(d, trip.id)?.won ? 'won' : 'lost') === want) break;
     }
     const trip = G.partyTrip!, post = POSTS.find((p) => p.id === trip.id)!;
     G.mins = d * 1440 + trip.arrive;

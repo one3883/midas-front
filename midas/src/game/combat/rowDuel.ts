@@ -56,7 +56,7 @@ const JOB: Record<string, string> = {
 };
 /** 싸우는 일을 하는 사람의 의지 단계. 나머지는 갓 나선 사람(0) */
 const TRAINED: Record<string, number> = { 기사: 3, 교사: 3, 경비대장: 3, 헌터: 2, '상단 호위': 2, 경비병: 1, '숲 사냥꾼': 1 };
-const levelOf = (n: Npc) => (n.name === IRON_KNIGHT ? 5 : TRAINED[n.job] ?? 0);
+export const levelOf = (n: Npc) => (n.name === IRON_KNIGHT ? 5 : TRAINED[n.job] ?? 0);
 /** 주인공의 무기 → 직업과 무기 등급. 묶인 친구의 팔이 움직이면 무기와 상관없이 미카의 싸움을 한다 */
 const WEAPON: Record<string, [string, number]> = {
   staff: ['captain', 1], handAxe: ['hunter', 2], flail: ['captain', 2], longsword: ['knight', 3], spear: ['guard', 3], battleAxe: ['guard', 3], greatsword: ['smith', 3],
@@ -68,21 +68,21 @@ const DOLPHIN: Record<string, string> = {
 };
 /** 아직 아무것도 들지 않은 주인공(새 1장·4장): 맨손 길잡이의 기술 넷에 이름만 바꿔 단다 */
 const BARE = { slice: '주먹질', close: '돌 던지기', aim: '숨 고르고 노리기', vein: '할퀴기' };
-const renamed = (skills: Skill[], names: Record<string, string>): Skill[] => skills.map((s) => (names[s.id] ? { ...s, name: names[s.id] } : s));
-const heroOf = (key: string, tier: Tier, name: string, art: string | undefined): Profile => {
+export const renamed = (skills: Skill[], names: Record<string, string>): Skill[] => skills.map((s) => (names[s.id] ? { ...s, name: names[s.id] } : s));
+export const heroOf = (key: string, tier: Tier, name: string, art: string | undefined): Profile => {
   const p = grown(HEROES.find((h) => h.key === key)!, tier);
   return { ...p, name, art: art ?? p.art, forge: forgeOf(tier) };
 };
 
 /** 칸마다 쓸 수 있는 자리로 본, 서기 좋은 칸 */
-const likes = (p: Profile) => {
+export const likes = (p: Profile) => {
   const all = p.skills.filter((s) => s.side === 'enemy').flatMap((s) => s.launch);
   return all.length ? all.reduce((n, r) => n + r, 0) / all.length : 2.5;
 };
 /** 자리가 정해진 적(남서 구역)은 자료에 적힌 차례대로 선다 */
-const slotOf = (u: Unit) => (isFoeUnit(u) && u.post ? u.slot ?? 0 : 0);
+export const slotOf = (u: Unit) => (isFoeUnit(u) && u.post ? u.slot ?? 0 : 0);
 /** 그 칸에서 쓸 수 있는 기술부터 넷. 오른팔을 쓰는 사람은 모두 들고 나간다 */
-const pickSkills = (p: Profile, rank: number) => (p.key === 'mika' ? p.skills : [...p.skills].sort((x, y) => Number(y.launch.includes(rank)) - Number(x.launch.includes(rank))).slice(0, 4));
+export const pickSkills = (p: Profile, rank: number) => (p.key === 'mika' ? p.skills : [...p.skills].sort((x, y) => Number(y.launch.includes(rank)) - Number(x.launch.includes(rank))).slice(0, 4));
 
 // ───────── 세계 적 → 원작 적 ─────────
 
@@ -120,7 +120,7 @@ const foeInfo = (u: Unit): FoeProfile | null => {
   return id === 'twisted' ? twistedFoe(u.mat, isNamedTwisted(u)) : FOES[id];
 };
 /** i는 적 가운데 몇째인지, nth는 도적 가운데 몇째인지 */
-function foeOf(u: Unit, script?: DuelScript, i = 0, nth = 0): Profile {
+export function foeOf(u: Unit, script?: DuelScript, i = 0, nth = 0): Profile {
   // 대본이 사람으로 세운 적: 이름과 그림은 대본이 정하고, 수치는 갓 나선 사람(0단계)과 맞서는 도적이다
   if (script?.foeName) {
     const p = ROW_FOES.brigand_cutthroat_A;
