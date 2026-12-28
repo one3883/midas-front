@@ -6,6 +6,7 @@
 // 사람과 적은 모두 Anim(가만히 + 걷기 시트)으로 만들어 drawUnit()으로 그린다.
 
 import { outOfSight } from '../map/cellars';
+import { CB } from '../combat/combat';
 import type { Body, CarryBundle, Foe, Item, Npc, PartName, PlacedMachine, Player, RGB } from '../core/types';
 import { BEAST_LOOKS, BEAST_ROW, beastDyed, beastFrame, beastTone, drawBeast, foeBeast, type BeastLook, type BeastName } from './manaBeast';
 import { darkCreatureTone, twistedSheetName } from '../battle/foeArt';
@@ -386,7 +387,7 @@ export function foeBubbleOf(f: Foe, nowMins = 0): BubbleContent | null {
   if (f.sleep > 0) return e('sleepy');
   if (f.fleeing) return e('fear');
   if ((f.calmUntil ?? 0) > nowMins || f.follow || (f.needTier ?? 0) >= 3) return e('love');
-  if (f.hp <= f.max * 0.4) return e('sweat');
+  if (CB?.fighters.some((fighter) => fighter.ref === f) && f.hp <= f.max * 0.4) return e('sweat');
   if ((f.chaseUntil ?? 0) > nowMins || f.provoked) return e('angry');
   return null;
 }

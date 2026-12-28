@@ -3,7 +3,7 @@
 //   08:30  게시판에서 한 장을 뗀다. 걸어서 닿는 자리만 고르고, 주인공이 맡은 것은 고르지 않는다. 품삯은 영주 금고에서 떼어 둔다
 //   7일에 하루는 의뢰 대신 크레이터 턱에 올라 아래의 보스에게 한 방만 쏘고 온다
 //   낮     그 자리 바로 밖까지 걸어가 낮 내내 싸운다. 저녁 6시에 여관에 닿도록 돌아서는 때를 길이로 정한다
-//   돌아설 때  폭발이 한 방을 쏘고 쓰러진다. 주인공이 가까이 있으면 화면이 번쩍인다. 그 뒤로는 동료가 들고 다닌다 (questCarry.ts)
+//   돌아설 때  판에서 한 방을 쏜 날(크레이터 날 포함)이면 폭발이 쏘고 쓰러진다. 주인공이 가까이 있으면 화면이 번쩍인다. 그 뒤로는 동료가 들고 다닌다 (questCarry.ts)
 //             이겼으면 그 자리는 오늘만 빈다. 주인공이 먼저 비웠으면 허탕이다
 //   18:00  이긴 품삯을 나눈다. 숙소에 묵는 두 사람이 있으면 집값을 모으라고 그 둘이 다 갖는다
 //
@@ -18,7 +18,7 @@ import { POSTS } from '../map/southwestPosts';
 import { P } from '../player/player';
 import { playSfx } from '../ui/sfx';
 import { isDowned, isInjured } from '../units/body';
-import { forestKingFell, forestKingOf } from '../units/forestKing';
+import { FOREST_KING_NAME, forestKingFell, forestKingOf } from '../units/forestKing';
 import { postCells } from '../units/postZones';
 import { postManned } from './southwestPosts';
 import { assignRescuer } from './downedHelp';
@@ -101,6 +101,9 @@ function setOut(d: number, was?: PartyTrip['was']) {
     return;
   }
 }
+
+/** 실제 판에서 폭발이 한 방을 쐈나. 못 쏜 날과 허탕 친 날에는 번쩍이지도 쓰러지지도 않는다 */
+const shotInFight = (trip: PartyTrip) => typeof trip.fight?.firedRound === 'number';
 
 /** 폭발이 하루치 빛가루를 한꺼번에 띄워 터뜨리고 쓰러진다 */
 function fire(trip: PartyTrip) {
@@ -188,11 +191,28 @@ function applyLostFoes(trip: PartyTrip) {
   trip.foeState = state;
 }
 
+/** 판에 섰던 적과 돌아설 때 본 상처만 대화용으로 남긴다. */
+function rememberFight(trip: PartyTrip) {
+  const fight = trip.fight;
+  if (!fight?.foeFrom.length) return;
+  const king = trip.id === 'forestKing';
+  const postFoes = POSTS.find((p) => p.id === trip.id)?.foes;
+  G.partyTale = {
+    day: trip.day, id: trip.id, won: fight.won, fired: fight.firedRound !== null,
+    foes: fight.foeFrom.map(({ slot, ratio }) => ({
+      slot, name: king ? FOREST_KING_NAME : postFoes![slot].name,
+      from: ratio, after: fight.foeAfter.find((f) => f.slot === slot)?.ratio ?? ratio,
+      hit: fight.blastHit?.includes(slot) ?? false,
+      slowHeal: !!(king ? forestKingOf()?.slowHeal : trip.foeState?.[slot]?.slowHeal),
+    })),
+  };
+}
+
 /** 낮 싸움이 끝나 돌아선다 */
 function finish(d: number) {
   const trip = G.partyTrip!;
-  fire(trip);
   if (trip.rim) {
+    fire(trip);
     trip.result = 'rim';
     if (trip.fired) {
       const crater = POSTS.find((p) => p.id === 'crater');
@@ -209,6 +229,7 @@ function finish(d: number) {
     return;
   }
   if (!trip.fight) trip.fight = runQuestBattle(d, trip.id) ?? undefined; // 옛 저장·시간 건너뛰기
+  if (shotInFight(trip)) fire(trip);
   trip.result = trip.fight?.won ? 'won' : 'lost';
   if (trip.fight) applyPartyWounds(d, trip.fight);
   // 쓰러진 동료가 있으면 메이브를 들기 전에 먼저 의원 이송을 맡긴다
@@ -217,6 +238,7 @@ function finish(d: number) {
     lordH.money += trip.pay; // 못 받은 품삯은 금고로 돌아간다
     trip.pay = 0;
     applyLostFoes(trip);
+    rememberFight(trip);
     return;
   }
   if (trip.id === 'forestKing') {
@@ -227,11 +249,13 @@ function finish(d: number) {
     }
     forestKingFell();
     (G.partyCore ??= { held: 0, stocked: 0 }).held++;
+    rememberFight(trip);
     return;
   }
   // 주인공이 곁에 있어 서 있던 적도 함께 거둔다 (southwestPosts.ts postManned는 오늘 그 자리를 빈 것으로 본다)
   if (G.sel && 'post' in G.sel && G.sel.post === trip.id) G.sel = null;
   G.foes = G.foes.filter((f) => f.post !== trip.id);
+  rememberFight(trip);
 }
 
 /** 이긴 품삯을 나눈다 */
@@ -261,7 +285,7 @@ export function questTripEvents(d: number, t: number) {
   if (!trip.result && !trip.rim && !trip.fight && t >= trip.arrive) {
     trip.fight = runQuestBattle(d, trip.id) ?? undefined;
   }
-  if (t === trip.back - BLAST_GATHER) {
+  if (t === trip.back - BLAST_GATHER && (trip.rim || (shotInFight(trip) && !playerCleared(trip.id, d)))) {
     const n = G.npcs.find((m) => m.partyRole === 'blast');
     if (n && onTrip(n)) glowers.push({ n, c: [...DUST], until: G.mins + BLAST_GATHER });
   }

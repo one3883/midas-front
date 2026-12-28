@@ -4,7 +4,7 @@ import * as partyLines from '../src/game/village/questPartyLines';
 import assert from 'node:assert/strict';
 import { G } from '../src/game/core/state';
 import { initVillage } from '../src/game/initVillage';
-import { hash01, seedEvents } from '../src/game/core/random';
+import { eventRandom, hash01, seedEvents } from '../src/game/core/random';
 import { dayOf } from '../src/game/core/time';
 import { B, guardH, houses, innH, lodgeH, lordH, pass, VISIT, wizardH } from '../src/game/map/map';
 import { P } from '../src/game/player/player';
@@ -25,9 +25,18 @@ import { flashNear, partyRests, questTripEvents, skyFlash, tripRoute } from '../
 import { runQuestBattle } from '../src/game/village/questBattle';
 import { carryTurn, isSpent } from '../src/game/village/questCarry';
 import { partyFights } from '../src/game/units/questFight';
-import { playerAttack } from '../src/game/player/actions';
-import { CB } from '../src/game/combat/combat';
-import { duelOpen } from '../src/game/combat/duel';
+import { playerAttack, talk } from '../src/game/player/actions';
+import { CB, endCombat, startCombat } from '../src/game/combat/combat';
+import { duelOpen, startDuel } from '../src/game/combat/duel';
+import { setRowView, type RowDuel } from '../src/game/combat/rowDuel';
+import { foeBubbleOf } from '../src/game/render/sprites';
+import { cam, drawOn } from '../src/game/render/screen';
+import { loadUiAssets } from '../src/game/ui/assets';
+import { drawHpBars } from '../src/game/ui/hud';
+import { foeHealthNote } from '../src/game/ui/recordPanel';
+import { dialogOpen, frontText, pickChoice, pickLastChoice } from '../src/game/ui/choice';
+import { itemName, tasteOf } from '../src/game/village/gifts';
+import { addItem } from '../src/game/player/inventory';
 import { innSeats } from '../src/game/units/seats';
 import { makePostFoe, postLoot, postManned, southwestPostsTurn } from '../src/game/village/southwestPosts';
 import { POSTS } from '../src/game/map/southwestPosts';
@@ -36,7 +45,7 @@ import { postCells } from '../src/game/units/postZones';
 import { cheb } from '../src/game/map/path';
 import { senseThreatsFor, sensePeopleFor } from '../src/game/units/perception';
 import { forestKingOf, makeForestKing } from '../src/game/units/forestKing';
-import type { Foe, QuestPartyRole } from '../src/game/core/types';
+import type { Foe, PartyTale, QuestPartyRole } from '../src/game/core/types';
 import { I, W } from '../src/game/map/map';
 import { newcomers } from '../src/game/village/visitors';
 import { stepWorld } from '../src/game/world';
@@ -336,8 +345,10 @@ const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d,
       assert.ok(trip.id === 'crater' && trip.pay === 0 && !partyOut('crater') && trip.arrive < trip.back - 60);
       assert.ok(trip.spots.every(([x, y]) => pass(x, y) && !postCells(POSTS.find((p) => p.id === 'crater')!).has(I(x, y))), '턱에 설 뿐 구덩이에 들어가지 않는다');
       assert.ok(trip.spots.every(([x]) => Math.abs(x - STONE_GATES.find((g) => g.id === 'crater')!.gate[0]) > 3), '돌문 앞을 막지 않는다');
+      const previousTale = G.partyTale;
       at(d, trip.back);
       assert.equal(trip.result, 'rim');
+      assert.equal(G.partyTale, previousTale, '크레이터 날은 마지막 싸움 이야기를 덮지 않는다');
       assert.ok(postManned(POSTS.find((p) => p.id === 'crater')!), '보스는 죽지 않는다');
       at(d, 1080);
       assert.equal(total(), before);
@@ -402,8 +413,11 @@ const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d,
   do { d++; G.partyTrip = G.questBoard = null; at(d, 510); } while (!G.partyTrip || G.partyTrip.rim || G.partyTrip.id === 'forestKing');
   const trip = G.partyTrip, held = lordH.money;
   G.swPosts = { near: [], won: { [trip.id]: d } };
+  const previousTale = G.partyTale;
   at(d, trip.back);
   assert.equal(trip.result, 'empty');
+  assert.ok(!trip.fired, '허탕 친 날에는 쏘지 않는다');
+  assert.equal(G.partyTale, previousTale, '허탕은 마지막 싸움 이야기를 덮지 않는다');
   assert.equal(lordH.money, held + questOf(trip.id)!.pay, '못 받은 품삯은 금고로 돌아간다');
   G.swPosts = null;
 
@@ -689,6 +703,239 @@ const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d,
   P.gone = true;
   [P.x, P.y] = [100, 200];
   assert.ok(!flashNear(), '관전에서는 화면을 덮지 않는다');
+}
+
+// 21) 토벌대가 아무 일 없이 돌아오는 날과 달리, 지고 다친 다음 날은 오늘 판이 없어도 어제 일을 기억한다.
+{
+  initVillage();
+  const day = 22;
+  const four = G.npcs.filter(isPartyMember);
+  const tank = four.find((n) => n.partyRole === 'tank')!;
+  const king = forestKingOf() ?? makeForestKing();
+  G.foes = [king];
+  G.forestKingDeadDay = -99;
+  G.weather = '맑음';
+  G.mins = day * 1440 + 16 * 60;
+  G.partyTrip = { day, id: 'forestKing', pay: 0, spots: [], arrive: 700, back: 16 * 60, fight: {
+    seed: 5, light: 100, crew: [{ role: 'tank', from: 1 }], foeFrom: [{ slot: 0, ratio: 1 }],
+    won: false, rounds: 3, crewAfter: [{ role: 'tank', ratio: 0 }], firedRound: 2, blastHit: [0],
+    foeAfter: [{ slot: 0, ratio: 0.3 }],
+  } };
+  questTripEvents(day, 16 * 60);
+  const tale = { day, id: 'forestKing', won: false, fired: true,
+    foes: [{ slot: 0, name: king.name, from: 1, after: 0.3, hit: true, slowHeal: true }] } satisfies PartyTale;
+  assert.deepEqual(G.partyTale, tale);
+  assert.equal(king.hp, Math.round(king.max * 0.3));
+  assert.equal(tank.body.몸통.hp, 0);
+
+  G.mins = (day + 1) * 1440 + 510;
+  assert.ok(partyRests(day + 1), '다친 사람이 있어 쉬는 날');
+  questTripEvents(day + 1, 510);
+  assert.equal(G.partyTrip, null);
+  const speaker = four.find((n) => n.partyRole === 'wit')!;
+  speaker.key = 'eve';
+  speaker.bond = 30;
+  const minute = Array.from({ length: 60 }, (_, i) => 540 + i)
+    .find((t) => hash01(speaker.id, day + 1, t / 60 + 40) < 0.5)!;
+  G.mins = (day + 1) * 1440 + minute;
+  const line = partyTalkLine(speaker)!;
+  assert.match(line, /어제.*숲의 왕/);
+  assert.match(line, /상처/);
+  speaker.bond = 29;
+  assert.notEqual(partyTalkLine(speaker), line);
+  speaker.bond = 30;
+
+  saveGame();
+  loadGame();
+  const loaded = G.npcs.find((n) => n.id === speaker.id)!;
+  assert.equal(partyTalkLine(loaded), line);
+  assert.deepEqual(G.partyTale, tale);
+
+  // 관전은 다른 저장을 쓰지만 같은 선택 필드도 저장한다.
+  P.spectator = true;
+  saveGame();
+  G.partyTale = undefined;
+  loadGame();
+  assert.deepEqual(G.partyTale, tale);
+  const watchKey = 'midas-watch-v16';
+  const old = JSON.parse(store.get(watchKey)!);
+  delete old.partyTale;
+  store.set(watchKey, JSON.stringify(old));
+  loadGame();
+  assert.equal(G.partyTale, undefined, '옛 저장을 읽을 때 직전 판의 기억이 딸려오지 않는다');
+
+  P.spectator = false;
+  loadGame();
+  const npc = G.npcs.find((n) => n.id === speaker.id)!;
+  G.npcs = [npc];
+  G.sel = npc;
+  P.story = 'free';
+  P.gone = false;
+  G.paused = false;
+  [P.x, P.y] = [npc.x, npc.y];
+  seedEvents(412);
+  const next = eventRandom();
+  seedEvents(412);
+  const hp = forestKingOf()!.hp;
+  talk();
+  assert.ok(frontText().includes(line), frontText());
+  assert.equal(eventRandom(), next, '직접 말을 걸어도 세계 난수 미사용');
+  assert.deepEqual(G.partyTale, tale);
+  assert.equal(forestKingOf()!.hp, hp);
+  pickLastChoice();
+  G.foes = G.foes.filter((f) => !f.forestKing);
+  G.forestKingDeadDay = day + 1;
+  assert.notEqual(partyTalkLine(npc), line, '숲의 왕을 잡은 뒤에는 진 싸움을 다시 말하지 않는다');
+}
+
+// 22) 대사 갈래, 하나만 고르는 적, 지난 싸움의 시점과 남은 상처 안내.
+{
+  initVillage();
+  const day = 22;
+  const n = G.npcs.find((npc) => npc.partyRole === 'blast')!;
+  n.bond = 30;
+  G.weather = '맑음';
+  const foe = { slot: 0, name: '보초', from: 1, after: 0.3, hit: true, slowHeal: true };
+  const tale: PartyTale = { day, id: 'rocks', won: false, fired: true, foes: [foe] };
+  G.partyTale = tale;
+  const readOn = (d: number, start = 540) => {
+    const t = Array.from({ length: 60 }, (_, i) => start + i).find((m) => hash01(n.id, d, m / 60 + 40) < 0.5)!;
+    G.mins = d * 1440 + t;
+    return partyTalkLine(n)!;
+  };
+  const expected = (texts: readonly string[], name = '보초', when = '어제') => texts.map((s) => s
+    .replaceAll('{when}', when).replaceAll('{place}', '바위 무더기').replaceAll('{blast|의|의}', '메이브의')
+    .replaceAll('{foe|은|는}', `${name}는`).replaceAll('{foe|이|가}', `${name}가`));
+  const has = (text: string, set: readonly string[], name?: string, when?: string) => {
+    assert.ok(expected(set, name, when).some((s) => text.includes(s)), text);
+  };
+  let said = readOn(day + 1);
+  has(said, partyLines.TALE_AFTER.weary.blast);
+  has(said, partyLines.TALE_BLAST.hit.blast);
+  assert.ok(!partyLines.TALE_HEAL.blast.some((s) => said.includes(s)), '이튿날 구역 상처 설명은 현재 토벌 기록이 빠지면 하지 않는다');
+  Object.assign(foe, { after: 0.6, hit: false, slowHeal: false });
+  said = readOn(day + 1);
+  has(said, partyLines.TALE_AFTER.hurt.blast);
+  has(said, partyLines.TALE_BLAST.miss.blast);
+  Object.assign(foe, { from: 0.7, after: 0.7 });
+  tale.fired = false;
+  said = readOn(day + 1);
+  has(said, partyLines.TALE_AFTER.steady.blast);
+  has(said, partyLines.TALE_BLAST.unfired.blast);
+  foe.slowHeal = true;
+  has(readOn(day + 1), partyLines.TALE_BLAST.old.blast);
+  Object.assign(foe, { hit: true, slowHeal: false });
+  tale.fired = true;
+  has(readOn(day + 1), partyLines.TALE_BLAST.glance.blast);
+  assert.ok(readOn(day + 3).includes(partyLines.TALE_OLD.blast));
+
+  tale.foes = [
+    { ...foe, name: '전사', slot: 3, after: 0, slowHeal: true },
+    { ...foe, name: '궁수', slot: 1, after: 0.1 },
+    { ...foe, name: '사수', slot: 2, after: 0.4, slowHeal: true },
+    { ...foe, name: '보초', slot: 0, after: 0.4, slowHeal: true },
+    { ...foe, name: '마부', slot: 4, after: 0.5, slowHeal: true },
+  ];
+  G.partyTrip = { day: day + 1, id: 'forestKing', pay: 0, spots: [], arrive: 700, back: 900 };
+  said = readOn(day + 1);
+  has(said, partyLines.TALE_AFTER.weary.blast);
+  assert.ok(!/전사|궁수|사수|마부|숲의 왕/.test(said), '살아 있던 적 가운데 상처·남은 비율·slot 순서로 지난 싸움의 적 하나만 말한다');
+  tale.won = true;
+  has(readOn(day + 1), partyLines.TALE_AFTER.won.blast);
+  G.swPosts = { near: [], won: { rocks: day + 1 } };
+  assert.ok(!expected(partyLines.TALE_AFTER.won.blast).some((s) => readOn(day + 1).includes(s)), '주인공이 처리한 자리는 이야기를 하지 않는다');
+}
+
+// 23) 네 사람 모두 보통 말 걸기와 실제 선물 선택지가 된다. 아리아와 카스퍼는 숙소에 있는 판이다.
+{
+  initVillage();
+  P.story = 'free';
+  P.gone = false;
+  G.paused = false;
+  G.mins = 22 * 1440 + 10 * 60;
+  const four = G.npcs.filter(isPartyMember);
+  for (const n of four) {
+    if (n.partyRole === 'water' || n.partyRole === 'wit') {
+      assert.equal(n.lodger, true);
+      assert.ok(lodgeH!.floors.some(([x, y]) => n.x === x && n.y === y));
+    }
+    n.key = 'eve';
+    n.bond = 0;
+    [P.x, P.y] = [n.x, n.y];
+    G.sel = n;
+    const gift = tasteOf(n).loved;
+    addItem(P.inv, gift, 1);
+    talk();
+    assert.equal(n.bond, 2, `${n.name}: 오늘 첫 대화 +2`);
+    assert.ok(pickLastChoice());
+    talk();
+    assert.equal(n.bond, 2, `${n.name}: 같은 날은 대화로 또 오르지 않음`);
+    assert.ok(pickChoice('선물한다'), `${n.name}: 선물 메뉴`);
+    assert.ok(pickChoice(itemName(gift)), `${n.name}: 선물을 건넨다`);
+    assert.equal(n.bond, 8, `${n.name}: 좋아하는 첫 선물 +6`);
+    assert.ok(pickLastChoice());
+    assert.ok(!dialogOpen());
+  }
+}
+
+// 24) 정보 창과 땀은 이 적이 전투에 들어왔을 때만 체력을 드러낸다.
+{
+  initVillage();
+  const f = makeForestKing();
+  f.hp = 3;
+  G.foes = [f];
+  [P.x, P.y] = [f.x - 3, f.y];
+  P.story = 'free';
+  P.gone = false;
+  P.spectator = false;
+  Object.assign(globalThis, {
+    Image: class {
+      complete = true;
+      naturalWidth = 100;
+      onload?: () => void;
+      set src(_url: string) { this.onload?.(); }
+    },
+    document: { createElement: () => ({ getContext: () => ({ drawImage() {}, getImageData: () => ({ data: [] }), putImageData() {} }) }) },
+  });
+  await loadUiAssets();
+  Object.assign(cam, { camX: f.x - 8, camY: f.y - 8, ox: 0, oy: 0, cell: 8 });
+  const barXs: number[] = [];
+  const drawBars = () => drawOn({ drawImage: (...args: unknown[]) => barXs.push(args[5] as number) } as unknown as CanvasRenderingContext2D, drawHpBars);
+  assert.equal(foeHealthNote(f), '');
+  assert.equal(foeBubbleOf(f), null);
+  drawBars();
+  assert.deepEqual(barXs, [], '필드에서는 다친 적의 체력바를 그리지 않는다');
+  P.spectator = true;
+  assert.equal(foeHealthNote(f), '');
+  assert.equal(foeBubbleOf(f), null);
+  drawBars();
+  assert.deepEqual(barXs, [], '관전에서도 다친 적의 체력바를 그리지 않는다');
+  P.spectator = false;
+  startCombat([f], '선제공격', {});
+  assert.ok(CB, '대본 지도 전투');
+  drawBars();
+  assert.ok(barXs.some((x) => x >= 62 && x <= 73), '지도 전투가 열리면 적의 체력바를 그린다');
+  assert.equal(foeHealthNote(f), `체력 ${f.hp}/${f.max}`);
+  assert.equal(foeHealthNote(makeForestKing()), '');
+  const bubble = foeBubbleOf(f);
+  assert.equal(bubble?.kind === 'emotion' && bubble.emotion, 'sweat');
+  endCombat('escape');
+  f.sleep = 0;
+  let row: RowDuel | undefined;
+  setRowView((view) => { row = view; return { destroy() {} }; });
+  // 왕이 이겼던 판의 느리게 낫는 몸으로 이튿날, 정시 회복을 거친 체력 비율 그대로 판에 선다.
+  f.slowHeal = true;
+  G.mins = 23 * 1440 + 58;
+  G.paused = false;
+  P.gone = true;
+  stepWorld();
+  assert.equal(f.hp, 4);
+  P.gone = false;
+  startDuel(f);
+  const body = row!.foes[0].unit;
+  assert.equal(body.hp, Math.max(1, Math.round(body.max * f.hp / f.max)));
+  assert.equal(foeHealthNote(f), `체력 ${body.hp}/${body.max}`);
+  assert.equal(foeHealthNote(makeForestKing()), '', '엉뚱한 적은 대열 전투가 열려 있어도 숨긴다');
 }
 
 console.log('test-quest-party: OK');

@@ -14,9 +14,11 @@ import { houses, innH } from '../map/map';
 import { POSTS } from '../map/southwestPosts';
 import { QUEST_SIGN } from '../rules/wayfinding';
 import { VILLAGE_CORE_PRICE } from '../rules/trade';
+import { bondLabel } from '../units/relations';
 import { isSpent } from './questCarry';
 import { coreCourier } from './questCoreDelivery';
-import { CARRYING, CORE_HELD, CORE_STOCKED, DAILY, EMPTY, HOME, INN, LOST, MORNING, OUT, placeLines, REST, RIM_BACK, RIM_OUT, SPENT, TODAY, WAS, WET, WON, type WetWeather } from './questPartyLines';
+import { AFTER_SHOT, CARRYING, CORE_HELD, CORE_STOCKED, DAILY, EMPTY, HOME, INN, LOST, MORNING, NO_SHOT, OUT, placeLines, REST, RIM_BACK, RIM_OUT, SPENT, TODAY, WAS, WET, WON, type WetWeather } from './questPartyLines';
+import { TALE_AFTER, TALE_BLAST, TALE_FADE, TALE_HEAL, TALE_OLD } from './questPartyLines';
 
 /** 토벌대 네 사람의 역할 순서 */
 export const PARTY_ROLES: readonly QuestPartyRole[] = ['blast', 'tank', 'water', 'wit'];
@@ -145,10 +147,11 @@ export function partyPlanFor(n: Npc, h: number): Plan | null {
 const questName = (id: string) => POSTS.find((p) => p.id === id)?.name ?? '숲의 왕';
 
 /** 대사의 빈칸을 채운다. {이름|이|가}처럼 적힌 것은 조사까지 맞춘다 */
-function fill(line: string, trip: PartyTrip | null): string {
+function fill(line: string, trip: PartyTrip | null, taleWords?: { place: string; when: string; foe: string }): string {
   const words: Record<string, string> = {
     ...PARTY_NAMES, price: `${VILLAGE_CORE_PRICE}`,
     place: trip ? questName(trip.id) : '', was: trip?.was ? questName(trip.was.id) : '',
+    ...taleWords,
   };
   return line.replace(/\{(\w+)(?:\|([^|}]*)\|([^}]*))?\}/g, (_, key: string, a?: string, b?: string) => J(words[key], a ?? '', b ?? ''));
 }
@@ -157,7 +160,10 @@ function fill(line: string, trip: PartyTrip | null): string {
 function tripLines(role: QuestPartyRole, trip: PartyTrip, roll: (salt: number) => number): readonly string[] {
   if (trip.rim) return (trip.result ? RIM_BACK : RIM_OUT)[role];
   if (trip.result === 'empty') return EMPTY[role];
-  if (trip.result) return (trip.result === 'won' ? WON : LOST)[role];
+  if (trip.result) {
+    const won = trip.result === 'won';
+    return [...(won ? WON : LOST)[role], ...((trip.fired ? AFTER_SHOT : NO_SHOT)[won ? 'won' : 'lost'][role] ?? [])];
+  }
   // 가는 길에는 오늘 의뢰와 어제 일, 그 자리의 적 이야기가 고루 나오게 세 갈래에서 하나씩 고른다
   const pick = (list: readonly string[], salt: number) => list[Math.floor(roll(salt) * list.length)];
   const today = `${pick(TODAY[role], 53)} ${pick(WAS[role][trip.was?.result ?? 'off'], 71)}`;
@@ -165,6 +171,37 @@ function tripLines(role: QuestPartyRole, trip: PartyTrip, roll: (salt: number) =
 }
 
 const isWet = (w: string | undefined): w is WetWeather => w === '비' || w === '눈' || w === '폭풍';
+const TALE_SHARE = 0.5;
+
+function taleLine(n: Npc, role: QuestPartyRole, roll: (salt: number) => number): string | null {
+  const tale = G.partyTale;
+  const bond = bondLabel(n.bond);
+  if (!tale || (bond !== '친한 사이' && bond !== '가까운 사람')) return null;
+  const king = tale.id === 'forestKing';
+  if (king) {
+    // 토벌대가 직접 쓰러뜨린 날은 승리로 기억한다. 패배 뒤 누군가 왕을 잡았다면 그 이야기는 끝났다.
+    if (G.forestKingDeadDay > tale.day || (!tale.won && (!G.foes.some((f) => f.forestKing) || G.forestKingDeadDay === tale.day))) return null;
+  } else if ((G.swPosts?.won[tale.id] ?? -Infinity) >= tale.day) return null;
+
+  const age = dayOf() - tale.day;
+  const when = age === 0 ? '오늘' : age === 1 ? '어제' : '며칠 전';
+  const place = questName(tale.id);
+  const pick = (lines: readonly string[], salt: number) => lines[Math.floor(roll(salt) * lines.length)];
+  if (tale.won) return fill(pick(TALE_AFTER.won[role], 127), null, { place, when, foe: '' });
+
+  const foe = tale.foes.filter((f) => f.after > 0)
+    .sort((a, b) => Number(b.slowHeal) - Number(a.slowHeal) || a.after - b.after || a.slot - b.slot)[0];
+  if (!foe) return null;
+  const after = foe.after >= foe.from ? 'steady' : foe.after <= 0.4 ? 'weary' : 'hurt';
+  const blast = foe.hit ? (foe.slowHeal ? 'hit' : 'glance') : foe.slowHeal ? 'old' : tale.fired ? 'miss' : 'unfired';
+  const lines = [pick(TALE_AFTER[after][role], 127), pick(TALE_BLAST[blast][role], 149)];
+  if (foe.slowHeal && (king || (G.partyTrip?.id === tale.id && G.partyTrip.day === tale.day)) && roll(167) < TALE_SHARE) {
+    lines.push(pick(TALE_HEAL[role], 181));
+  }
+  if (!foe.slowHeal && !foe.hit && after !== 'steady' && roll(167) < TALE_SHARE) lines.push(pick(TALE_FADE[role], 181));
+  if (age > 2) lines.push(TALE_OLD[role]);
+  return fill(lines.join(' '), null, { when, place, foe: foe.name });
+}
 
 /**
  * 토벌대 네 사람에게 말을 걸었을 때의 대사 (세계 난수 미사용. 문장은 questPartyLines.ts).
@@ -175,18 +212,21 @@ export function partyTalkLine(n: Npc): string | null {
   if (!role) return null;
   const h = hourOf(), trip = tripToday();
   const roll = (salt: number) => hash01(n.id, dayOf(), h + salt);
-  const now: [on: boolean, share: number, lines: readonly string[]][] = [
-    [isSpent(n), 0.6, SPENT],
-    [n.rescueId !== undefined && G.npcs.some((m) => m.id === n.rescueId && isSpent(m)), 0.6, CARRYING[role] ?? []],
-    [!!G.partyCore?.held, 0.4, CORE_HELD[role]],
-    [!!G.partyCore?.stocked, 0.2, CORE_STOCKED[role]],
-    [!!trip, 0.6, trip ? tripLines(role, trip, roll) : []],
-    [h >= 6 && h < MEET_END, 0.5, MORNING[role]],
-    [h >= 18 && h < 21, 0.4, INN[role]],
-    [isWet(G.weather), 0.2, isWet(G.weather) ? WET[G.weather][role] : []],
-    [!trip && h >= MEET_END && h < 18, 0.3, REST[role]],
+  const tale = taleLine(n, role, roll);
+  // 기존 대사 후보의 해시를 유지하고 마지막 싸움에만 새 소금값을 쓴다.
+  const now: [on: boolean, share: number, salt: number, lines: readonly string[]][] = [
+    [isSpent(n), 0.6, 31, SPENT],
+    [n.rescueId !== undefined && G.npcs.some((m) => m.id === n.rescueId && isSpent(m)), 0.6, 32, CARRYING[role] ?? []],
+    [!!tale, TALE_SHARE, 40, tale ? [tale] : []],
+    [!!G.partyCore?.held, 0.4, 33, CORE_HELD[role]],
+    [!!G.partyCore?.stocked, 0.2, 34, CORE_STOCKED[role]],
+    [!!trip, 0.6, 35, trip ? tripLines(role, trip, roll) : []],
+    [h >= 6 && h < MEET_END, 0.5, 36, MORNING[role]],
+    [h >= 18 && h < 21, 0.4, 37, INN[role]],
+    [isWet(G.weather), 0.2, 38, isWet(G.weather) ? WET[G.weather][role] : []],
+    [!trip && h >= MEET_END && h < 18, 0.3, 39, REST[role]],
   ];
-  const lines = now.find(([on, share, list], i) => on && list.length > 0 && roll(31 + i) < share)?.[2]
+  const lines = now.find(([on, share, salt, list]) => on && list.length > 0 && roll(salt) < share)?.[3]
     ?? [...DAILY[role], ...(HOME[role]?.[n.lodger ? 'lodger' : 'housed'] ?? [])];
   return fill(lines[Math.floor(roll(17) * lines.length)], trip);
 }

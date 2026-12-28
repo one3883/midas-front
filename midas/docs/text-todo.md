@@ -40,6 +40,10 @@
 
 ## 채운 문장
 
+### 2026-12-28 토벌대의 마지막 싸움 (사용자 요청)
+
+- `village/questPartyLines.ts`에 물러날 때 본 모습과 한 방의 결과, 더디게 아무는 상처 및 오래된 이야기의 끝말을 네 사람의 말투로 채웠다. `TALE_AFTER` 48줄, `TALE_BLAST` 60줄, `TALE_HEAL` 8줄, `TALE_OLD` 4줄이다. 검토하며 Claude가 `TALE_FADE` 8줄과 쏘지 못한 날의 `NO_SHOT` 7줄을 더했다.
+
 ### 2026-12-28 토벌대 네 사람 대사 전면 재작성 (사용자 요청)
 
 - 토벌대 네 사람(메이브·다프네·아리아·카스퍼)의 모든 대사 847줄을 새로 채웠다 (`village/questPartyLines.ts`: `DAILY` 40×4, `HOME` lodger 12×2 / housed 12×2, `MORNING` 10×4, `INN` 12×4, `REST` 10×4, `WET` 비·눈·폭풍 각 4×4, `OUT` 10×4, `PLACE` 6곳×4×4 / `PLACE_REST` 2×4, `TODAY` 3×4, `WAS` 5종×4×4, `WON` 10×4, `LOST` 10×4, `EMPTY` 5×4, `RIM_OUT` 5×4, `RIM_BACK` 5×4, `SPENT` 15, `CARRYING` 8×3, `CORE_HELD` 4×4, `CORE_STOCKED` 8×4). `WET`을 비·눈·폭풍으로 나누고 `PLACE`·`TODAY`·`WAS`를 배열로 확장했다 (`village/questParty.ts`).

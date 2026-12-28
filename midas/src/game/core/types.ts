@@ -95,6 +95,15 @@ export interface PartyTrip {
   foeState?: Record<number, { hp: number; at: number; slowHeal?: true }>;
 }
 
+/** 토벌대가 물러날 때 본 마지막 싸움. 말을 고를 때만 읽는다. */
+export interface PartyTale {
+  day: number;
+  id: string;
+  won: boolean;
+  fired: boolean;
+  foes: { slot: number; name: string; from: number; after: number; hit: boolean; slowHeal: boolean }[];
+}
+
 export interface ArtisanMood {
   npcId: number;
   job: '대장장이' | '재봉사';

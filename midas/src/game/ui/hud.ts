@@ -384,7 +384,7 @@ function hpBar(u: Person | Foe, friendly: boolean, bearer?: Person) {
   });
 }
 
-function drawHpBars() {
+export function drawHpBars() {
   if (CB) {
     for (const f of CB.fighters) if (!f.dead && !f.fled) hpBar(f.ref, f.side === 'p');
     return;
@@ -395,7 +395,6 @@ function drawHpBars() {
   const bearing = new Set(lifted.map((n) => n.carriedBy));
   if (!P.gone && !G.dead && hpOf(P) < 1 && P.carryCorpse === undefined && P.carryDowned === undefined) hpBar(P, true);
   for (const n of G.npcs) if (hpOf(n) < 1 && !bearing.has(n.id)) hpBar(n, attitudeOf(n) !== '적대', n.carriedBy === undefined ? undefined : n.carriedBy === PLAYER_CARRIER ? P : G.npcs.find((o) => o.id === n.carriedBy));
-  for (const f of [...G.foes, ...watchFoes()]) if (!outOfSight(f) && f.hp < f.max) hpBar(f, attitudeOf(f) === '우호');
 }
 
 // ───────── 미니맵 왼쪽 맨 위: 스치는 말과 방금 한 행동의 결과 (ui/log.ts) ─────────

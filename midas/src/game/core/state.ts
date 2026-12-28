@@ -12,7 +12,7 @@ import type { EternalState } from '../village/eternal';
 import type { QuestBoard } from '../village/questBoard';
 import type { QuestErrands } from '../village/questErrands';
 import type { SouthwestPosts } from '../village/southwestPosts';
-import type { ArtisanMood, Expedition, PartyTrip, FestivalState, BarnSite, HomeOrder, ChronicleEntry, LifeMoment, ConstructionSite, Corpse, CraftedRelic, Dish, HomeSupper, FarmAnimal, Foe, PlacedChest, PlacedMachine, Glow, Item, LaborJob, MonthRun, MysteryState, Npc, PendingGrave, Person, RecentEvent, SupplyCrisis, VillageRumor, VillageSecret } from './types';
+import type { ArtisanMood, Expedition, PartyTrip, PartyTale, FestivalState, BarnSite, HomeOrder, ChronicleEntry, LifeMoment, ConstructionSite, Corpse, CraftedRelic, Dish, HomeSupper, FarmAnimal, Foe, PlacedChest, PlacedMachine, Glow, Item, LaborJob, MonthRun, MysteryState, Npc, PendingGrave, Person, RecentEvent, SupplyCrisis, VillageRumor, VillageSecret } from './types';
 
 export const G = {
   partyCore: undefined as {
@@ -126,6 +126,7 @@ export const G = {
   hallDungeon: null as HallDungeon | null, // 회관 비밀 벽과 던전: 쓰러뜨린 적과 비운 궤짝 (village/hallDungeon.ts). 옛 저장에는 없다
   swPosts: null as SouthwestPosts | null, // 남서 구역의 적: 곁이라 살펴본 자리와 이긴 날 (village/southwestPosts.ts). 옛 저장에는 없다
   partyTrip: null as PartyTrip | null, // 토벌대 네 사람의 오늘 토벌 (village/questTrip.ts). 옛 저장에는 없다
+  partyTale: undefined as PartyTale | undefined, // 마지막 싸움의 대화용 기록 (village/questTrip.ts)
   questErrands: null as QuestErrands | null, // 오늘 게시판에 붙은 심부름 (village/questErrands.ts). 옛 저장에는 없다
   questBoard: null as QuestBoard | null, // 여관 게시판에서 맡은 의뢰 (village/questBoard.ts). 옛 저장에는 없다
   eternal: null as EternalState | null, // 이터널 던전: 이긴 계절, 누른 받침대, 열린 문 (village/eternal.ts). 옛 저장에는 없다

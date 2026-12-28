@@ -3,6 +3,7 @@
 // 플레이어가 세계를 들여다보는 메타 창이므로 열고 닫아도 행동·턴·대화 기억을 건드리지 않는다.
 
 import { CB } from '../combat/combat';
+import { duelFighter } from '../combat/duel';
 import { G } from '../core/state';
 import { dayLabel, dayOf } from '../core/time';
 import type { Foe, LifeRecord, Npc } from '../core/types';
@@ -119,10 +120,15 @@ export function npcBodyLines(n: Npc): string[] {
   return [`[몸 상태] ${hurt.join(', ')}`, ...limbLossLines(n.body, n.name === IRON_KNIGHT ? ['왼다리'] : []).map((l) => `· ${l}`)];
 }
 
+export function foeHealthNote(f: Foe): string {
+  const body = duelFighter(f) ?? (CB?.fighters.some((x) => x.ref === f) ? f : undefined);
+  return body ? `체력 ${Math.max(0, body.hp)}/${body.max}` : '';
+}
+
 function foeStatusLines(f: Foe): string[] {
   const fi = CB?.fighters.find((x) => x.ref === f);
   const conds = [
-    `체력 ${Math.max(0, f.hp)}/${f.max}`,
+    foeHealthNote(f),
     `방어 ${f.armor}`,
     fi?.status.bleed.length ? '출혈' : '',
     fi && fi.status.stun > 0 ? '기절' : '',
@@ -353,15 +359,14 @@ function drawInfo(target: Npc | Foe, x: number, y: number, W: number, H: number)
   let note: string;
 
   if (isFoeUnit(target)) {
+    note = [foeHealthNote(target), `방어 ${target.armor}`, target.kind === 'tw' ? target.mat : undefined].filter(Boolean).join(' · ');
     if (target.kind === 'tw') {
       const hName = life?.humanName ?? target.origin ?? target.name;
       title = `${hName} · ${target.nameless ? '이름 없는 자' : '뒤틀린 자'}`;
       sub = life ? `사람이었을 때  ${life.homeName} ${life.humanJob}` : target.desc;
-      note = `체력 ${Math.max(0, target.hp)}/${target.max} · 방어 ${target.armor}${target.mat ? ` · ${target.mat}` : ''}`;
     } else {
       title = life ? `${life.humanName} · ${life.humanJob}` : target.name;
       sub = life ? `${life.homeName} · ${target.name}` : target.desc;
-      note = `체력 ${Math.max(0, target.hp)}/${target.max} · 방어 ${target.armor}`;
     }
   } else {
     title = `${target.name} · ${target.job}`;

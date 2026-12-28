@@ -85,6 +85,7 @@ let ROW: { foe: Unit; pack: Unit[]; mates: Npc[]; row: RowDuel; handle: { destro
 
 /** 대열 전투 화면이 떠 있다 (세계 시계·입력이 멈춘다) */
 export const duelOpen = () => !!ROW;
+export const duelFighter = (ref: Unit) => ROW?.row.foes.find((slot) => slot.ref === ref)?.unit;
 
 const isTenseUnit = (u: Unit): boolean => (
   isFoeUnit(u)

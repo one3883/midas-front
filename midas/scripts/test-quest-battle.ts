@@ -25,7 +25,7 @@ import { ensureForestKing, FOREST_KING_ANCHOR, FOREST_KING_CORE, forestKingOf, m
 import { stepDownedDeaths } from '../src/game/village/economy';
 import { downedTurn, rescuerDeliver, rescuerOf, treatInClinic } from '../src/game/village/downedHelp';
 import { buildQuestFoes, partyProfile, questBattleSeed, QUEST_BATTLE_LIGHT, readyPartyMembers, runQuestBattle, simulateQuestBattle } from '../src/game/village/questBattle';
-import { carryTurn } from '../src/game/village/questCarry';
+import { carryTurn, isSpent } from '../src/game/village/questCarry';
 import { buyPartyCores } from '../src/game/village/questCore';
 import { collectPay, ETERNAL_TERMS, questOf, questWon, takeQuest, todaysPapers } from '../src/game/village/questBoard';
 import { isPartyMember, TRIP_HOME, TRIP_START } from '../src/game/village/questParty';
@@ -375,6 +375,19 @@ let deliveryWinFight: import('../src/game/core/types').PartyFight;
     assert.equal(f.hp, post.foes[slot].hp, '쏘지 못한 판의 적은 모두 성하다');
     assert.equal(f.slowHeal, undefined);
   }
+
+  // 화면도 판을 따른다: 못 쏜 날에는 쓰러지지 않고, 쏜 날에는 새벽까지 꼼짝 못 한다
+  const blast = G.npcs.find((n) => n.partyRole === 'blast')!;
+  for (const firedRound of [null, 2]) {
+    blast.key = 'questFight';
+    G.partyTrip = {
+      day: d, id: post.id, pay: 20, spots: route.spots, arrive: 600, back: 960,
+      fight: { seed: 4, light: 100, crew: [], foeFrom: [], won: false, rounds: 2, crewAfter: [], firedRound, blastHit: [], foeAfter: [] },
+    };
+    questTripEvents(d, 960);
+    assert.equal(!!G.partyTrip.fired, firedRound !== null);
+    assert.equal(isSpent(blast), firedRound !== null);
+  }
 }
 
 // 10) 숲의 왕: 시간당 1씩 낫고 자정을 넘겨도 이어지며 다 나으면 풀린다. 저장·불러오기, 주인공 전투, 이틀 연속 토벌 시작 체력
@@ -552,6 +565,8 @@ let deliveryWinFight: import('../src/game/core/types').PartyFight;
   questTripEvents(d, trip.back);
   assert.equal(trip.result, 'lost');
   assert.equal(trip.foeState?.[0].hp, 0);
+  assert.deepEqual(G.partyTale?.foes.map((f) => f.slot), trip.fight.foeFrom.map((f) => f.slot));
+  assert.ok(!G.partyTale?.foes.some((f) => f.slot === 0), '판에 서지 않은 적은 대화용 기록에도 없다');
   const absent = () => assert.ok(!G.foes.some((f) => f.post === post.id && f.slot === 0));
   absent();
   [P.x, P.y] = [156, 167];

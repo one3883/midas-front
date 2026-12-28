@@ -14,6 +14,7 @@
 
 | 찾는 기능 | 진입점과 담당 파일 |
 | --- | --- |
+| 필드의 적 체력 | `ui/hud.ts drawHpBars`는 전투 밖에서 주인공과 주민의 막대만 그린다. `ui/recordPanel.ts foeHealthNote`와 `render/sprites.ts foeBubbleOf`도 전투 참가 여부를 읽어 적의 수치와 체력에 따른 땀을 가린다. 대열 전투 참가 대상은 `combat/duel.ts duelFighter`로 읽는다. |
 | 오프닝과 새 게임 시작 | `main.ts` → `ui/opening.ts playOpening`(캔버스 위 전체 화면 DOM, 양식 `opening.css`, 글·그림 순서 `OPENING` 표) → [게임 시작]·[테스트]·[관전] 버튼 → 앞의 둘은 `prologue/ch6.ts startChapter6`. [테스트]면 이어서 `player/creatorMode.ts enterTestMode`(`P.tester`: 첫날 도적 없음, `checkIntrusion`·`playerLockedDoor`가 막지 않음). 떠 있는 동안 `openingOpen()`이 참이라 세계가 멈추고 음악이 없다. 상태는 화면에만 있고 저장하지 않는다. 그림은 `art/story/intro-*.webp`. |
 | 관전 모드 | [관전] → `ui/watchMode.ts startWatching`. 세계는 관찰 시뮬과 같은 `P.gone`·`P.story='free'`로 돌고, 판 표시는 `P.spectator` 하나(선택 저장 필드)다. 카메라 자리(`eye`)는 이 모듈, 확대 단계(`watchDots`)는 `render/screen.ts`가 가지며 둘 다 저장하지 않는다. 카메라는 세계에 영향을 주지 않는다(`scripts/test-turn-slice.ts`가 하루를 견준다). `P.x·P.y`를 카메라로 쓰지 않으므로, 화면 코드에서 '보는 자리'가 필요하면 `viewSpot()`을 쓴다. 끌기·휠·두 손가락·방향키는 `ui/input.ts`, 단추는 `ui/hud.ts drawWatchDock`, 저장 키는 `save.ts saveKey`(`midas-watch-v16`). 시간 조절(멈춤·1·3·10배)도 이 모듈이 가지며 저장하지 않는다. `clock.ts clockFrame`이 흐른 시간에 `watchSpeed()`를 곱할 뿐 턴의 크기(2분)와 순서는 그대로이고, 걸음 그림은 `watchPace()`만큼 빨리 옮긴다. 따라가는 이와 들여다보는 방(`sight`)도 이 모듈이 가지며 저장하지 않는다. 어느 방을 그릴지는 `map.ts roomSight(칸)` 하나로 고른다: 본편은 주인공이 선 칸, 관전은 `watchCell()`이다. 고른 주민은 본편처럼 `G.sel`이고, 보는 일은 세계 상태를 만들거나 바꾸지 않는다. 큰일을 글로 알리거나 저절로 멈추지 않는다(2026-12-28). `ui/watchNews.ts`는 고른 사람을 연대기와 잇기만 한다. 연대기 창은 `chronicleText.ts knowsByName`이 관전이면 모두 보여 준다. |
 | 게임 배경음악 | `main.ts`에서 `ui/worldMusic.ts`가 이미 알려진 추격·길목 대치와 전투 상대를 읽어 광장·일반 전투·긴박한 상황 중 한 곡을 고른다. `ui/music.ts`는 첫 실제 입력에 Web Audio를 열고 `art/audio/`의 곡을 전환해 반복 재생한다. 마을 위에 뜬 대열 전투도 같은 재생기를 쓴다. 재생 상태와 MP3는 클라이언트에 있다. 마을 곡은 CC BY 4.0이라 출처 `MUSIC_CREDIT`을 메뉴 제목 줄(`ui/panels.ts drawMenu`)에 보인다. |
@@ -120,6 +121,8 @@
 ## 세계 진행과 재현
 
 `core/state.ts`의 선택 필드 `G.partyCore`는 토벌대가 들고 있는 핵, 잡화점 재고, 주인공의 획득 경로와 학자에게 건넨 핵의 출처를 저장한다. `questTrip.ts`가 승리 뒤 보관분을 늘리고, `questCoreDelivery.ts`가 대원의 잡화점 도착을 확인해 재고로 옮긴다. 진열대 거래는 `questCore.ts`, 의뢰 품삯과 판매 대금의 분배는 `questRewards.ts`가 맡는다. 시드와 마찬가지로 옛 저장을 읽기 전에 필드를 비운다.
+
+선택 필드 `G.partyTale`은 `village/questTrip.ts finish`가 실제 싸움의 상처를 적용한 뒤에 갱신하는 마지막 싸움 한 건이다. 새 마을과 옛 저장에서는 비우고, `save.ts`가 본편과 관전에 각각 보관한다. `village/questParty.ts partyTalkLine`이 대화에서만 읽는다. 싸움의 체력과 승패, 의뢰 선택은 이 필드를 읽지 않는다.
 
 선택 값 `G.gameSeed`는 `core/state.ts`가 소유한다. `main.ts`의 오프닝 콜백에서 시작·테스트·관전 세 갈래로 나뉘기 전에 한 번 정한다. `save.ts`가 각 저장에 보관하고 불러오기 전에 비운다. `village/questHash.ts`는 시드가 없으면 0으로 보고 남서 의뢰 게시 순서, 토벌 대상 선택, 토벌대 대열 전투 시드에만 더한다. `scripts/village-sim.ts`는 마을을 만든 뒤 실행 시드를 넣는다.
 

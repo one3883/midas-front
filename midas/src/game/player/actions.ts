@@ -1294,7 +1294,7 @@ function openNormalTalk(n: Npc, reportOpts: ChoiceOption[]) {
     P.bondTalk[n.id] = dayOf();
     addBond(n, 2);
   }
-  log(`${n.name}: “${line}”`);
+  log(`${n.name}: “${line}”`, n.partyRole ? 'talk' : 'info');
   const sharedHint = n.life?.sharedPartner ? `${J(n.life.sharedPartner, '과', '와')} 겪은 일` : '요즘 마을 일';
   const canDonateMat =
     G.artisanMood?.phase === 'need' &&
