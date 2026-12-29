@@ -101,6 +101,8 @@ function fxText(f: Fx): string {
     case 'summon': return '불러냄';
     case 'dark': return `불빛 ${sign(-n)}`;
     case 'unguard': return '막아 주기 풀림';
+    case 'vigor': return `${who}기력 +${n}`;
+    case 'strip': return '[임시] 이 싸움 동안 방어와 이로운 힘을 벗긴다';
     case 'mode': return n ? '오른팔이 깨어난다' : '오른팔이 잠든다';
   }
 }
@@ -112,6 +114,7 @@ export function skillText(s: Skill): string[] {
   if (s.also) out.push(`${ON[s.also.on]}에 피해 +${s.also.dmg}%`);
   if (s.vsKind) out.push(`${KIND[s.vsKind.kind]}에 피해 +${s.vsKind.dmg}%`);
   if (s.pierce) out.push('방어 무시');
+  if (s.rung) out.push('[임시] 윗사람에게 피해 +50%', '[임시] 굶주린 사람과 도적에게 피해 -50%, 나도 벤다');
   if (s.el) out.push(s.el === 'spark' ? `전기${shockOf(s) ? ` (젖은 상대에게 피해 +${shockOf(s)}%)` : ''}` : EL[s.el]);
   out.push(...s.fx.map(fxText));
   if (s.step) out.push(`${Math.abs(s.step)}칸 ${s.step < 0 ? '앞으로' : '뒤로'}`);

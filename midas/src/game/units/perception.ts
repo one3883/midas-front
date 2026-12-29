@@ -21,6 +21,7 @@ import { awareOf } from '../village/awareness';
 import { onTrip } from '../village/questParty';
 import { canSee } from './awareness';
 import { who } from './people';
+import { hushed, scentless } from './unnoticed';
 
 /** 이만큼(가로·세로 큰 쪽) 가까우면 등 뒤라도 기척으로 안다 */
 export const NEAR_SENSE = 2;
@@ -48,6 +49,7 @@ export function senseOf(viewer: Npc | Foe, t: { x: number; y: number }): SenseHo
   const d = cheb(viewer, t);
   if (d > MAX_SENSE) return null;
   if (canSee(viewer, t)) return 'sight';
+  if (t === P && (hushed() || scentless(viewer))) return null;
   const asleep = 'kind' in viewer ? viewer.sleep > 0 : viewer.key === 'sleep';
   if (!asleep && d <= NEAR_SENSE && clearLine(viewer.x, viewer.y, t.x, t.y)) return 'near';
   return null;

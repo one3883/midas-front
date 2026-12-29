@@ -75,7 +75,14 @@ export interface Unit {
   held: Unit | null;
   /** 쥔 유물의 기벽: 다음 차례에 일어난다(due) · 이 싸움에서는 끝났다(done) (heirloom.ts) */
   quirk?: 'due' | 'done';
+  /** 첫 번째 사다리에 맞았다: 싸움이 끝날 때까지 방어도 이로운 힘도 붙지 않는다 */
+  bare?: true;
+  /** 싸움이 끝나면 세계에서 채울 기력. drank면 갈증의 낫이 피를 마셨다 (combat/rowDuel.ts) */
+  vigor?: number;
+  drank?: true;
 }
+/** 이로운 값을 뺀 나머지. 벗겨진 사람에게는 해로운 것만 붙는다 */
+const harmOnly = (buff: Buffs): Buffs => Object.fromEntries(Object.entries(buff).filter(([key, value]) => buffSign({ [key]: value }) < 0));
 export interface Around { light: number; round: number; ranks: number[]; foes: Kind[]; cheer: Buffs[]; noHeal: boolean }
 export interface Hit { id: string; miss?: boolean; crit?: boolean; dmg?: number; heal?: number; notes: string[]; reflected?: true }
 export interface Snap { heroes: Unit[]; foes: Unit[]; round: number; turn: string | null; order: string[]; light: number; aims: number[] }
@@ -239,7 +246,8 @@ export function stat(u: Unit, s: Stat, skill?: Skill, other?: Unit): number {
   const base = s === 'dodge' ? p.dodge + (hero ? l.dodge : 0) : s === 'prot' ? p.prot : s === 'spd' ? p.spd : s === 'crit' ? p.crit + (hero ? l.crit : l.foeCrit)
     : s === 'acc' ? (hero ? 0 : l.foeAcc) : s === 'dmg' ? (hero ? 0 : l.foeDmg) : s === 'stressTaken' ? (hero ? l.stress : 0)
     : s === 'stunRes' ? p.res.stun : s === 'bleedRes' ? p.res.bleed : s === 'blightRes' ? p.res.blight : s === 'moveRes' ? p.res.move : s === 'debuffRes' ? p.res.debuff : s === 'diseaseRes' ? p.res.disease ?? 0 : 0;
-  return base + u.buffs.reduce((n, x) => n + (!x.only || x.only === skill?.id ? x.buff[s] ?? 0 : 0), 0) + (u.door ? DOOR[s] ?? 0 : 0) + u.at.cheer.reduce((n, x) => n + (x[s] ?? 0), 0) + gearStat(u, s, skill, other);
+  const sum = base + u.buffs.reduce((n, x) => n + (!x.only || x.only === skill?.id ? x.buff[s] ?? 0 : 0), 0) + (u.door ? DOOR[s] ?? 0 : 0) + u.at.cheer.reduce((n, x) => n + ((u.bare ? harmOnly(x) : x)[s] ?? 0), 0) + gearStat(u, s, skill, other);
+  return u.bare && s === 'prot' ? Math.min(0, sum) : sum;
 }
 function gearStat(u: Unit, s: Stat, skill?: Skill, other?: Unit): number {
   let n = 0;
@@ -559,6 +567,7 @@ export function targetsOf(b: Battle, u: Unit, s: Skill): Unit[] {
     if (line.length < 2) return [];
     list = list.filter((x) => !x.door && !x.stuck);
   }
+  if (s.rung) list = list.filter((x) => !x.profile.spared);
   // 숨은 사람은 콕 집어 노릴 수 없다
   return s.sees || (s.all && list.some((x) => !x.hide)) ? list : list.filter((x) => !x.hide);
 }
@@ -588,7 +597,7 @@ export function damageRange(u: Unit, t: Unit, s: Skill): [number, number] {
   if (s.dmg <= -100 || t.profile.foe?.ghost || (s.el === 'blast' && t.wet > 0)) return [0, 0]; // 젖은 폭약은 터지지 않는다
   if (t.tough) return [1, 1];
   const [lo, hi] = s.range ?? u.profile.dmg;
-  const up = s.dmg + stat(u, 'dmg', s, t) + (s.vs && has(t, s.vs.on) ? s.vs.dmg : t.wet > 0 ? shockOf(s) : 0) + (s.also && has(t, s.also.on) ? s.also.dmg : 0) + (s.vsKind && !t.corpse && t.profile.kinds.includes(s.vsKind.kind) ? s.vsKind.dmg : 0)
+  const up = s.dmg + stat(u, 'dmg', s, t) + (s.vs && has(t, s.vs.on) ? s.vs.dmg : t.wet > 0 ? shockOf(s) : 0) + (s.also && has(t, s.also.on) ? s.also.dmg : 0) + (s.vsKind && !t.corpse && t.profile.kinds.includes(s.vsKind.kind) ? s.vsKind.dmg : 0) + (s.rung && !t.corpse ? t.profile.rung ?? 0 : 0)
     + (t.mark > 0 ? stat(u, 'dmgMarked') : 0) + (has(t, 'bleed') ? stat(u, 'dmgBleeding') : 0) + (u.guard ? stat(u, 'dmgGuarded') : 0);
   const k = Math.max(0, 1 + up / 100) * (1 + stat(t, 'dmgTaken') / 100) * (s.pierce ? 1 : 1 - clamp(stat(t, 'prot', undefined, u), 0, 80) / 100);
   return [Math.round(lo * k), Math.round(hi * k)];
@@ -643,6 +652,10 @@ function landStrike(b: Battle, u: Unit, t: Unit, s: Skill, dmg: number, crit: bo
   h.dmg = dmg;
   h.crit = crit;
   const wasCorpse = t.corpse > 0;
+  if (u.profile.thirst && !s.item && s.id !== HEIRLOOM && !wasCorpse && u.side !== t.side) {
+    const drunk = Math.min(dmg, t.tough ? 1 : t.hp);
+    if (drunk > 0) { u.vigor = (u.vigor ?? 0) + drunk; u.drank = true; h.notes.push(`기력 +${drunk}`); }
+  }
   const killed = hurt(b, t, dmg, crit, u);
   const list: { u: Unit; n: number }[] = [];
   if (u.side === 'hero') {
@@ -655,11 +668,18 @@ function landStrike(b: Battle, u: Unit, t: Unit, s: Skill, dmg: number, crit: bo
   const freezes = s.el === 'cold' && t.wet > 0 && !s.fx.some((f) => f.to === 'it' && f.do === 'stun');
   if (!killed && here(b, t)) for (const f of s.fx) if (f.to === 'it') apply(b, u, t, f, h, crit);
   if (freezes && !killed && here(b, t)) apply(b, u, t, { to: 'it', do: 'stun' }, h, crit);
+  // 아랫사람에게서 깎인 절반은 주인에게 돌아온다
+  if (s.rung && !wasCorpse && t.profile.rung === -50 && dmg > 0) {
+    emit(b, { t: 'say', id: u.id, text: `[임시] 칼이 주인도 벤다 (-${dmg})` });
+    hurt(b, u, dmg);
+  }
   if (s.id === HEIRLOOM && !killed && here(b, t) && heirloomHates(u, t)) apply(b, u, t, u.profile.heirloom!.wound, h, crit);
   return h;
 }
 /** 제 차례에 스스로 붙인 힘은 이번 차례를 세지 않는다 */
-function addBuff(b: Battle, u: Unit, buff: Buffs, turns: number, only?: string) {
+function addBuff(b: Battle, u: Unit, given: Buffs, turns: number, only?: string) {
+  const buff = u.bare ? harmOnly(given) : given;
+  if (u.bare && !Object.keys(buff).length) return;
   u.buffs.push({ buff, turns: turns < LONG && b.turn === u.id && u.now < 2 ? turns + 1 : turns, only, from: 'skill' });
 }
 const WORD: Partial<Record<Fx['do'], string>> = { stun: '기절', bleed: '출혈', blight: '중독', burn: '불붙음', shove: '자리', shuffle: '자리', buff: '약해짐', charm: '홀림' };
@@ -683,6 +703,7 @@ function apply(b: Battle, u: Unit, t: Unit, f: Fx, h: Hit, crit = false, foe = u
     if (foe && WORD[f.do]) note(`${WORD[f.do]} 버팀`);
     return;
   }
+  if (t.bare && (f.do === 'riposte' || f.do === 'hide' || f.do === 'guard')) return;
   const n = f.n ?? 0;
   const turns = f.turns ?? 3;
   switch (f.do) {
@@ -738,6 +759,14 @@ function apply(b: Battle, u: Unit, t: Unit, f: Fx, h: Hit, crit = false, foe = u
     case 'unaim': b.aims = []; break;
     case 'dark': b.light = clamp(b.light - n, 0, 100); settleAll(b); break;
     case 'unguard': clearGuard(b, t); break;
+    case 'vigor': t.vigor = (t.vigor ?? 0) + n; emit(b, { t: 'say', id: t.id, text: `기력 +${n}` }); break;
+    case 'strip':
+      t.bare = true;
+      t.buffs = t.buffs.map((x) => (x.from === 'skill' ? { ...x, buff: harmOnly(x.buff) } : x)).filter((x) => x.from !== 'skill' || Object.keys(x.buff).length);
+      t.riposte = t.hide = 0;
+      t.guard = null;
+      note('[임시] 벗겨짐');
+      break;
     case 'charm': charm(b, u, t, turns, note); break;
     case 'cage': cage(b, u, t, n === 1, note); break;
     case 'summon': summon(b, f); break;
@@ -816,6 +845,7 @@ function runSkill(b: Battle, u: Unit, s: Skill, target: Unit, pool = targetsOf(b
     for (const t of list) heirloomScare(t, u);
   }
   u.used[s.id] = (u.used[s.id] ?? 0) + 1;
+  if (s.rung) emit(b, { t: 'say', id: u.id, text: '칼등에서 쉰 숨소리가 난다' });
   // 때린 장면을 먼저 보이고, 그 결과로 생긴 일(문턱·긴장·죽음)을 뒤에 잇는다
   b.hold = [];
   const hits = list.filter((t) => here(b, t)).map((t) => (s.side === 'enemy' ? strike(b, u, t, s, list) : help(b, u, t, s)));

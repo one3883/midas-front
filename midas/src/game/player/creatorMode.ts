@@ -35,7 +35,8 @@ export function enterTestMode() {
   for (const grade of GRADES) {
     for (const r of GAME_RELICS.filter((ornament) => ornament.grade === grade && ornament.gear).slice(0, 3)) receiveGameRelic(P, r.id);
   }
-  for (const r of GAME_RELICS) if (r.skill) receiveGameRelic(P, r.id);
+  for (const r of GAME_RELICS) if (r.skill || r.daily || r.weapon) receiveGameRelic(P, r.id);
+  P.firstLadder = 1;
   // 온몸으로 만든 유물 넷: 역할과 기벽을 하나씩 본다 (docs/relic-economy-plan.md 3단계)
   const upper = G.npcs.filter((n) => n.home === lordH).map((n) => n.id);
   const heroes = GAME_RELICS.filter((r) => r.grade === '영웅' && r.gear && !P.relicBag?.includes(r.id) && !G.familyRelics.some((x) => x.relicId === r.id));

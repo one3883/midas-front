@@ -5,7 +5,8 @@ import { G } from '../core/state';
 import type { Foe, Npc } from '../core/types';
 import { P, pMonster } from '../player/player';
 import { countItem } from '../player/inventory';
-import { weaponAttacks } from '../rules/weapons';
+import { GEAR, weaponAttacks } from '../rules/weapons';
+import { canSwingLadder } from './firstLadder';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { armDmg, lostParts } from '../units/body';
 import { equipped } from '../player/relics';
@@ -45,16 +46,20 @@ export interface Attack {
   devote?: boolean; // 전신 헌신: 반경 2칸 모두(같은 편 포함), 쓴 자는 죽는다
   finisher?: boolean; // 팔 내리치기 (필살기)
   cut?: boolean; // 빛나는 부위 베기 (서툰 적이 변환 중인 부위를 자른다)
+  thirst?: true; // 갈증의 낫
+  rung?: true; // 첫 번째 사다리 (combat/firstLadder.ts)
   uses?: 'dew' | 'ndew' | 'wand' | 'charges' | 'soap' | 'rubberBand' | 'bolt' | 'cannon' | 'hook'; // 쓰면 줄어드는 것 (bolt·cannon: 팔 의수 탄과 내구도, 쏜 뒤 한 차례 장전 — combat/limbArms.ts)
 }
 
 /** 지도와 대열이 함께 쓰는 공격 유물 수치. */
 export function playerRelicStrikes(): (Attack & { relic: string })[] {
-  const strikes: (Attack & { relic: 'bracelet' | 'wand' | 'excalibur' | 'skyCloak' })[] = [
+  const strikes: (Attack & { relic: 'bracelet' | 'wand' | 'excalibur' | 'skyCloak' | 'firstLadder' })[] = [
     { relic: 'bracelet', n: '공기포', range: 3, dmg: [4, 6], acc: 90, ignore: true, push: true },
     { relic: 'wand', n: '번개 지팡이', range: 3, dmg: [5, 8], acc: 85, ignore: true, uses: 'wand' },
     { relic: 'excalibur', n: '엑스칼리버 일격', range: 1, dmg: [10, 15], acc: 95, ignore: true, glow: true },
     { relic: 'skyCloak', n: '바람 도약', range: 3, dmg: [4, 7], acc: 92, push: true },
+    // 세기는 대검의 내려치기를 그대로 빌린다
+    ...(canSwingLadder() ? [{ relic: 'firstLadder' as const, n: '첫 번째 사다리', range: 1, dmg: GEAR.greatsword.attacks![0].dmg, acc: GEAR.greatsword.attacks![0].acc, rung: true as const }] : []),
   ];
   return strikes.filter((a) => P[a.relic] && equipped(a.relic) && relicAwake(P, a.relic));
 }

@@ -2,7 +2,7 @@
 import materials from '../../../data/codex/materials.json';
 import { isIdle, TRINKETS, SLOTS, type Trinket } from '../battle-dd/gear';
 import type { Fx, Skill } from '../battle-dd/roster';
-import { gearText } from '../battle-dd/words';
+import { gearText, skillText } from '../battle-dd/words';
 import { relicAwake, type RelicOwner } from './relicWear';
 
 export const RELIC_ICON_COLS = 32;
@@ -26,12 +26,36 @@ export interface GameRelic {
   lines: { text: string; idle?: boolean }[];
   gear?: Trinket;
   skill?: Skill;
+  /** 싸움 밖에서 하루 한 번 쓴다 (player/fieldRelics.ts) */
+  daily?: true;
+  /** 무기 칸에 든다 (rules/weapons.ts RELIC_WEAPONS). 주민은 지니지 않는다 */
+  weapon?: true;
 }
 
 const trinkets = new Map(TRINKETS.map((t) => [t.id, t]));
 export const UNUSED_TRINKETS = TRINKETS.filter((t) => t.fx.every(isIdle));
 export const PARTLY_IDLE = TRINKETS.filter((t) => t.fx.some(isIdle) && !t.fx.every(isIdle));
 export const OMITTED_MATERIALS = materials.filter((e) => e.group === '소모품' && !effects[e.id]);
+// ───────── 새 유물 (docs/relic-economy-plan.md 4단계). 아이콘 묶음이 목록 순서라 늘 맨 뒤에 더한다 ─────────
+/** 적 하나를 한 차례 쉬게 한다. 명중은 사흘 이슬(95)을 빌린다 */
+const daze = (id: string, name: string, icon: string, desc: string, more: Partial<Skill> = {}): GameRelic => {
+  const skill: Skill = { id, item: id, name, launch: ranks, ranks, side: 'enemy', acc: 95, crit: 0, dmg: -100, noCrit: true, ranged: true, limit: 1, ...more, fx: [{ to: 'it', do: 'stun' }, ...(more.fx ?? [])] };
+  return { id, name, grade: '일반', icon, desc, lines: skillText(skill).map((text) => ({ text })), skill };
+};
+const daily = (id: string, name: string, grade: string, icon: string, line: string, desc: string): GameRelic => ({ id, name, grade, icon, desc, lines: [{ text: line }], daily: true });
+export const SCYTHE = 'thirst_scythe';
+/** 뼈조각이 돌려주는 기력은 집 저녁밥(rules/stamina.ts STAMINA_DINNER)과 같다 */
+const NEW_RELICS: GameRelic[] = [
+  daily('use:wick', '꺼지지 않는 심지', '일반', 't28.15', '[임시] 하루 한 번, 추운 집을 보온석처럼 하룻밤 데운다', '[임시] 기름도 심지도 줄지 않는 초. 보온석을 사지 못한 집의 하룻밤을 대신한다.'),
+  daily('use:hush_bell', '소리 먹는 방울', '일반', 't28.0', '[임시] 하루 한 번, 한 시간 동안 발소리가 나지 않는다', '[임시] 흔들면 둘레의 소리가 사라진다. 등 뒤로 지나가도 기척을 모른다.'),
+  daily('use:scent_mask', '냄새 지우는 향', '일반', 't18.8', '[임시] 하루 한 번, 한 시간 동안 들짐승이 알아채지 못한다', '[임시] 피우면 사람 냄새가 지워진다. 사람과 뒤틀린 자는 속지 않는다.'),
+  daze('use:dazzle', '눈부신 가루', 't62.3', '[임시] 뿌리면 눈앞이 하얗게 타오른다. 맞은 쪽은 한 차례를 놓친다.'),
+  daze('use:cold_bone', '체온을 뺏는 뼈조각', 't58.12', '[임시] 닿은 몸의 온기를 빨아들여 쥔 사람에게 옮긴다. 빼앗긴 쪽은 한 차례 얼어붙는다.', { el: 'cold', fx: [{ to: 'me', do: 'vigor', n: 10 }] }),
+  daily('use:fold_map', '길 접는 지도', '희귀', 't26.1', '[임시] 하루 한 번, 집으로 돌아간다 (싸움과 던전에서는 못 쓴다)', '[임시] 접힌 자리를 맞대면 두 곳이 한 곳이 된다. 늘 집 쪽으로만 접힌다.'),
+  daily('use:memory_eye', '기억을 비추는 눈알', '희귀', 't58.15', '[임시] 하루 한 번, 마을이 숨긴 일의 단서 하나를 본다', '[임시] 오래 들여다보면 남의 밤이 비친다. 얼굴은 끝내 보이지 않는다.'),
+  { id: SCYTHE, name: '갈증의 낫', grade: '영웅', icon: 't30.13', weapon: true, desc: '[임시] 베어 낸 만큼 쥔 사람의 기운을 채운다. 싸움이 끝나면 낫 대신 사람이 굶주린다.',
+    lines: [{ text: '[임시] 양손 무기' }, { text: '[임시] 준 피해만큼 기력을 채운다' }, { text: '[임시] 싸움 뒤 크게 배고프다' }] },
+];
 export const GAME_RELICS: readonly GameRelic[] = [
   ...entries.flatMap((e): GameRelic[] => {
     const t = trinkets.get(e.id);
@@ -50,6 +74,7 @@ export const GAME_RELICS: readonly GameRelic[] = [
     return [{ id, name: e.name, grade: '일반', icon: e.icon, desc: e.desc,
       lines: e.effects.slice(0, e.id === 'provision' ? 1 : undefined).map((text) => ({ text })), skill }];
   }),
+  ...NEW_RELICS,
 ];
 const byId = new Map(GAME_RELICS.map((r) => [r.id, r]));
 export const gameRelic = (id: string) => byId.get(id);

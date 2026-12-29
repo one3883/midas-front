@@ -26,6 +26,8 @@ export interface Fx {
   to: 'it' | 'me' | 'mates';
   do: 'stun' | 'bleed' | 'blight' | 'burn' | 'wet' | 'drowsy' | 'dread' | 'shove' | 'shuffle' | 'mark' | 'unmark' | 'unstun' | 'buff' | 'heal' | 'calm' | 'stress'
     | 'healPct' | 'cleanse' | 'cleanseDebuff' | 'cure' | 'guard' | 'guarded' | 'riposte' | 'hide' | 'unhide' | 'clear' | 'mode'
+    // 유물만 쓰는 것: 끝난 뒤 주인의 기력을 채운다 · 이 싸움 동안 방어와 이로운 힘을 벗긴다
+    | 'vigor' | 'strip'
     // 적만 쓰는 것: 즉사 · 칠 칸 가리키기/지우기 · 홀리기 · 가두기 · 불러내기 · 불빛 줄이기 · 막아 주기 풀기
     | 'kill' | 'aim' | 'unaim' | 'charm' | 'cage' | 'summon' | 'dark' | 'unguard';
   n?: number;
@@ -86,6 +88,8 @@ export interface Skill {
   noBack?: boolean;
   extra?: number;
   ask?: boolean;
+  /** 첫 번째 사다리: 상대의 처지(Profile.rung)에 따라 피해가 갈리고, 아랫사람을 베면 주인도 다친다 */
+  rung?: true;
   fx: Fx[];
 }
 /** 적이 기술(pick)·상대(aim)·덤 차례(extra)를 고르는 줄. 원작 두뇌 자료의 조건 이름을 줄여 적었다 */
@@ -189,6 +193,11 @@ export interface Profile {
   heirloom?: Heirloom;
   /** 적으로 선 마을 사람의 번호. 유물의 원한이 본다 */
   person?: number;
+  /** 첫 번째 사다리가 보는 처지: 윗사람 50 · 굶주린 사람과 도적 -50. spared면 겨누지 못한다 (combat/firstLadder.ts) */
+  rung?: 50 | -50;
+  spared?: true;
+  /** 갈증의 낫을 들었다: 무기로 준 피해를 센다 */
+  thirst?: true;
   skills: Skill[];
 }
 

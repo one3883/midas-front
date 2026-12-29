@@ -52,6 +52,12 @@ export function tickFull() {
   syncFullBandLog();
 }
 
+/** 한꺼번에 허기진다 (갈증의 낫) */
+export function famish(amount: number) {
+  P.full = Math.max(0, P.full - amount);
+  syncFullBandLog();
+}
+
 /** 배부름을 채운다. 30 이상이 되면 굶은 날을 끊는다 */
 export function eat(amount: number, msg = '') {
   P.full = Math.min(FULL_MAX, P.full + amount);

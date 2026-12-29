@@ -123,6 +123,9 @@ for (const [id, name] of Object.entries(CROP_SHEET)) {
   icons[id === 'lampWheat' ? 'seed' : `${id}Seed`] = [file, 1, 1];
 }
 for (const id of ['dewPeony', 'whiteBellflower', 'basinSongi', 'goldSunflower']) { icons[id] = ['@', `carry|${id}`]; icons[`${id}Seed`] = [EXTRA, 3, 1]; }
+// 새 유물 둘 (묶음의 자리가 밀리지 않게 맨 뒤에 더한다)
+icons.firstLadder = [TF, 13, 29];
+icons.thirst_scythe = [TF, 13, 30];
 export const ICONS: Readonly<Record<string, IconSource>> = icons;
 export const ICON_COLS = 16;
 export const ICON_SHEET_H = Math.ceil(Object.keys(icons).length / ICON_COLS) * 16;

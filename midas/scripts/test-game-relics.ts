@@ -27,7 +27,7 @@ assert.equal(PARTLY_IDLE.length, 94);
 assert.equal(GAME_RELICS.filter((r) => r.gear).length, 486);
 assert.deepEqual(OMITTED_MATERIALS.map((r) => r.id), ['shovel', 'firewood', 'skeleton_key', 'dog_treats']);
 assert.equal(new Set(GAME_RELICS.map((r) => r.id)).size, GAME_RELICS.length);
-assert.equal(GAME_RELICS.filter((r) => r.skill).length, 7);
+assert.equal(GAME_RELICS.filter((r) => r.skill).length, 9);
 
 const health = GAME_RELICS.find((r) => r.gear?.fx.some((f) => f.stat === 'maxHp' && f.n >= 15 && !f.if))!;
 const restricted = GAME_RELICS.find((r) => TRINKETS.find((t) => t.id === r.id)?.who)!;
@@ -52,7 +52,7 @@ for (const u of [gearRow.hero, gearRow.mates[0].unit]) {
 }
 assert.ok(makeRowDuel(normal, [], [], null).foes[0].unit.gear.length);
 
-const items = GAME_RELICS.filter((r) => r.skill);
+const items = GAME_RELICS.filter((r) => r.skill?.side === 'self'); // 적에게 쓰는 둘은 test-new-relics가 본다
 for (const r of items) assert.ok(receiveGameRelic(P, r.id));
 P.relicBag?.forEach((id) => assert.ok(gameRelic(id)));
 G.pdew = 1;

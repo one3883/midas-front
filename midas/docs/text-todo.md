@@ -1,5 +1,6 @@
 # 제미나이에게 맡길 문장 목록
 
+- **새 유물 4단계 (2026-12-29)** 새 유물 여덟의 효과 줄과 설명(`rules/gameRelics.ts NEW_RELICS`), 첫 번째 사다리 설명(`ui/bagPanel.ts RELIC_DESC`), 심지·방울·향·지도·눈알을 쓸 때와 못 쓸 때의 안내(`player/fieldRelics.ts`), 남의 집에 심지를 켜 주는 선택지와 기록(`player/actions.ts householdHelpOptions`), 칼을 들 때·들지 못할 때(`player/relics.ts`, `combat/combatInput.ts`), 싸움 안의 짧은 말 `벗겨짐`·`칼이 주인도 벤다`와 기술 설명(`battle-dd/engine.ts`·`words.ts`, `combat/combat.ts`). 사다리 글에서 근원지의 비밀을 암시하지 않는다. "칼등에서 쉰 숨소리가 난다"는 사용자가 정한 문장이라 고치지 않는다.
 - **유물의 내력 (2026-12-29)** 누가 언제 왜 몸을 바꿨나를 짧은 문장으로 잇는 글과, 내력을 모르는 유물의 글(`rules/relicOrigin.ts`). 상점 설명 칸이 세 줄이라 짧아야 한다.
 - **유물 내구도 (2026-12-29)** 힘이 다한 유물의 안내(`player/relicUse.ts asleepLine`), 대장간 되살리기의 설명·재료 없음·결과(`village/npcStores.ts mendEntries`, `village/relicTrade.ts mendForPlayer`), 온몸을 다른 유물에 쓴 기록과 소문(`mendForPlayer`), 재료 설명에 더한 말(`ui/storePanel.ts`), 전설의 능력치 줄 머리말 `끼우고 싸우면`(`ui/bagPanel.ts`).
 - **유물 기벽 3단계 (2026-12-29)** 낫의 기술 이름 하나(`combat/familyArms.ts`). 기벽이 일어날 때의 말 넷은 사용자가 정한 문장이라 고치지 않는다.

@@ -20,6 +20,7 @@ import { startCombat } from '../combat/combat';
 import { FIGHTERS } from './people';
 import { partyFights } from './questFight';
 import { postRoused } from './postZones';
+import { scentless } from './unnoticed';
 
 /** 지도 위의 유닛 (플레이어 말고) */
 export type Unit = Npc | Foe;
@@ -101,7 +102,7 @@ export function face(u: Unit | Player, dx: number, dy: number) {
 /** viewer가 지금 t를 볼 수 있는지 */
 export function canSee(viewer: Unit, t: { x: number; y: number }): boolean {
   const asleep = isFoeUnit(viewer) ? viewer.sleep > 0 : viewer.key === 'sleep';
-  if (asleep) return false;
+  if (asleep || (t === P && scentless(viewer))) return false;
   const dx = t.x - viewer.x;
   const dy = t.y - viewer.y;
   const d = Math.max(Math.abs(dx), Math.abs(dy));

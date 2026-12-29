@@ -126,9 +126,10 @@ export function canSponsorWarmth(h: Building): boolean {
 }
 
 /** 낮이나 밤 결산 전 대납도 그날 밤 몫으로 쓴다. 23시 추위가 지난 뒤에는 이튿날 몫이다. */
-export function sponsorWarmth(h: Building): boolean {
-  if (!canSponsorWarmth(h) || G.money < G.stonePrice) return false;
-  G.money -= G.stonePrice;
+export function sponsorWarmth(h: Building, free = false): boolean {
+  const price = free ? 0 : G.stonePrice;
+  if (!canSponsorWarmth(h) || G.money < price) return false;
+  G.money -= price;
   h.stonePaidDay = warmthAidDay();
   h.noStone = false;
   h.coldNights = 0;

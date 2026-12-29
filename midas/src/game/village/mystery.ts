@@ -35,6 +35,8 @@ import { addLifeEvent, recordPlayerBond } from './lifeStories';
 import { emitSlander, rumor } from './rumor';
 
 const has = (c: string) => G.clues.includes(c);
+const SIGN = () => `${FALLEN_HOUSE}의 문단속이 풀려 있다. 문 앞을 살피거나 경비대장에게 사건을 물어볼 수 있다.`;
+const SHADOW = () => `단서 [탐문]: 흉기는 마을 바깥 물건이고, 사건 당일 밤 ${innH.name} 뒷문으로 그림자가 드나들었다. (힌트: 17:00~21:00 ${innH.name} 탐문)`;
 const alive = (n: Npc | null | undefined) => !!n && G.npcs.includes(n);
 const add = (c: string) => {
   if (!has(c)) G.clues.push(c);
@@ -273,7 +275,7 @@ export function stepMysteryProximity() {
   if (m.stage === 0 && !m.nearNoticed && (nearDoor || inside)) {
     m.nearNoticed = true;
     add('start');
-    log(`${FALLEN_HOUSE}의 문단속이 풀려 있다. 문 앞을 살피거나 경비대장에게 사건을 물어볼 수 있다.`);
+    log(SIGN());
     return;
   }
 
@@ -500,7 +502,7 @@ export function mysteryOptions(n: Npc): ChoiceOption[] {
             n,
             `“빛을 안 받는 검은 칼자국에 붉은 흙 섞인 보온석 그을음이라고? 마을 대장간 쇠로는 그런 자국이 안 나와. 그보다 사건 당일 밤 ${innH.name} 뒷문으로 급히 들어가던 그림자가 있었다는 얘길 들었어. 저녁(17:00~21:00) 여관 단골들에게 물어봐.”`,
           );
-          log(`단서 [탐문]: 흉기는 마을 바깥 물건이고, 사건 당일 밤 ${innH.name} 뒷문으로 그림자가 드나들었다. (힌트: 17:00~21:00 ${innH.name} 탐문)`);
+          log(SHADOW());
         },
       },
     ];
@@ -731,4 +733,20 @@ export function openMysteryResolution(k: Npc) {
       },
     },
   ], k);
+}
+
+/** 기억을 비추는 눈알이 비추는 초반 단서 하나 (player/fieldRelics.ts). 용의자·물증·범인은 비추지 않는다 */
+export function glimpseMystery(): string | undefined {
+  const m = G.mystery;
+  if (!m || G.mysteryEnd) return undefined;
+  if (m.stage === 0 && !m.nearNoticed) {
+    m.nearNoticed = true;
+    add('start');
+    return SIGN();
+  }
+  if (m.stage === 2 && !m.askedSmithOrDepot) {
+    m.askedSmithOrDepot = true;
+    return SHADOW();
+  }
+  return undefined;
 }

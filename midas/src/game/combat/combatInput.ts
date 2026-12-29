@@ -15,6 +15,9 @@ import { H, I, W } from '../map/map';
 import { stepSound } from '../player/footstep';
 import { D8, cheb } from '../map/path';
 import { P } from '../player/player';
+import { hushed } from '../units/unnoticed';
+import type { Unit } from '../units/awareness';
+import { spared } from './firstLadder';
 import { render } from '../render/render';
 import { playSfx } from '../ui/sfx';
 import { walkPath } from './ai';
@@ -216,6 +219,7 @@ export function confirmAim() {
 function playerStrike(a: Attack, at: Cell) {
   if (!CB) return;
   const t = aimKind(a) === 'self' ? targetsFor(a)[0] : (fighterAt(at.x, at.y) ?? targetsFor(a)[0]);
+  if (a.rung && t && spared(t.ref as Unit)) return blog(`[임시] ${t.name}에게는 이 칼을 들 수 없다.`);
   aim = aimFor = null;
   // 오른팔: 빛도 모으기도 없이 바로 나간다 (대신 말을 안 들을 수 있다)
   if (a.arm) armStrike(a, at);
@@ -261,7 +265,7 @@ export function combatStep(dx: number, dy: number) {
   P.y = ny;
   CB.movesLeft--;
   springCombatStep(); // 용수철 다리는 한 칸마다 내구도 -1 (player/limbs.ts)
-  playSfx(stepSound(P.x, P.y));
+  if (!hushed()) playSfx(stepSound(P.x, P.y));
   render();
   checkEnd(); // 탈출 칸에 섰는지
 }

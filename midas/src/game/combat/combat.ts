@@ -12,6 +12,9 @@
 //   한쪽이 전멸(또는 달아남)하면 endCombat → 탐험으로 돌아간다
 // 전투 중에는 G.paused = true라서 세계 시간이 멈춘다.
 
+import { gainStamina } from '../player/stamina';
+import { DINNER, famish } from '../player/hunger';
+import { rungOf } from './firstLadder';
 import { rememberPlayerFight } from '../village/playerGrudge';
 import { J } from '../core/korean';
 import { R, chance, rint } from '../core/random';
@@ -103,6 +106,7 @@ const MAX_ALLY = 4;
 /** 전투에 선 한 명 */
 export interface Fighter {
   relicUsed?: string[];
+  drank?: true; // 갈증의 낫이 피를 마셨다. 싸움이 끝나면 배고프다
   ref: Person | Foe; // 지도 위의 원래 대상 (위치·체력은 여기 그대로 있다)
   side: 'p' | 'e'; // p = 우리 편, e = 적
   isP: boolean;
@@ -735,7 +739,8 @@ export function hit(c: Fighter, atk: Attack, t: Fighter) {
     } else blog(`${J(t.name, '은', '는')} ${atk.n}에 흔들리지 않는다.`);
     return;
   }
-  let d = rint(atk.dmg[0], atk.dmg[1]) * (c.isP ? creatorAttackMul() : 1);
+  const rung = atk.rung ? rungOf(t.ref as Unit) : undefined;
+  let d = Math.round(rint(atk.dmg[0], atk.dmg[1]) * (1 + (rung ?? 0) / 100)) * (c.isP ? creatorAttackMul() : 1);
   const crit = !sleeping && chance(0.06);
   if (c.isP && P.affl === '결의') d += 2;
   if (crit) d = Math.ceil(d * 1.5);
@@ -747,6 +752,11 @@ export function hit(c: Fighter, atk: Attack, t: Fighter) {
   if (t.status.guard > 0) {
     d = Math.ceil(d / 2);
     t.status.guard--;
+  }
+  if (atk.rung) {
+    // 맞은 몸의 방어와 버티던 힘은 이 싸움이 끝날 때까지 돌아오지 않는다
+    t.armor = t.status.guard = 0;
+    blog('칼등에서 쉰 숨소리가 난다.');
   }
   if (d <= 0) {
     impact(c.ref, t.ref, 'block');
@@ -760,7 +770,16 @@ export function hit(c: Fighter, atk: Attack, t: Fighter) {
     if (c.isP) addStress(-8);
   }
   const isSlash = /단검|베기|창|할퀴기|물어뜯기|일격|엑스칼리버/.test(atk.n);
+  const drunk = t.isFoe ? Math.min(d, (t.ref as Foe).hp) : d;
   const blocked = applyDmg(t, d, c, !!atk.nonlethal, atk.n);
+  if (atk.thirst && c.isP && !blocked) {
+    gainStamina(drunk, '');
+    c.drank = true;
+  }
+  if (rung === -50 && !blocked) {
+    blog(`[임시] 칼이 주인도 벤다. ${c.name}에게 ${d}.`);
+    applyDmg(c, d, null, false, atk.n);
+  }
   impact(c.ref, t.ref, blocked ? 'block' : 'hit');
   if (blocked) playSfx('block');
   else {
@@ -1242,6 +1261,7 @@ export function endCombat(res: CombatResult) {
   for (const f of B0.fighters) endCharge(f); // 모으던 빛은 모두 꺼진다
   CB = null;
   B0.settleGratitude?.();
+  if (B0.pc.drank) famish(DINNER);
 
   const loot = claimKills(B0.kills);
   // 살아남은 사람·적

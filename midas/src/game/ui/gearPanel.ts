@@ -10,9 +10,9 @@ import { SLOTS } from '../battle-dd/gear';
 import { bodyRelicOf, FORM_NAME } from '../rules/familyRelics';
 import { originOf } from '../rules/relicOrigin';
 import { drawGameRelicIcon } from './gameRelicIcons';
-import { ITEM_NAMES, countItem } from '../player/inventory';
+import { ITEM_NAMES } from '../player/inventory';
 import { P } from '../player/player';
-import { GEAR, GEAR_IDS, GEAR_SLOTS, SLOT_NAME, armorSummary, equipGear, equippedIn, unequipGear, type GearSlot } from '../rules/weapons';
+import { gearInfo, spareGear, GEAR_SLOTS, SLOT_NAME, armorSummary, equipGear, equippedIn, unequipGear, type GearSlot } from '../rules/weapons';
 import { ctx } from '../render/screen';
 import { corners, nine } from './assets';
 import { choose } from './choice';
@@ -90,14 +90,14 @@ export function openGearSlot(slot: GearSlot) {
     log(r.msg);
     if (r.ok) playSfx('click');
   };
-  const own = GEAR_IDS.filter((id) => GEAR[id].slot === slot && countItem(P.inv, id) > 0);
+  const own = spareGear(P, slot);
   const opts = [
     {
       label: cur ? `[벗기] ${ITEM_NAMES[cur]}` : slot === 'weapon' ? '[벗기] (지금 단검)' : '[벗기] (비어 있다)',
       fn: () => report(unequipGear(P, slot, !!CB)),
     },
     ...own.map((id) => ({
-      label: `${ITEM_NAMES[id]}${GEAR[id].hands === 2 ? ' (양손)' : ''}`,
+      label: `${ITEM_NAMES[id]}${gearInfo(id)?.hands === 2 ? ' (양손)' : ''}`,
       fn: () => report(equipGear(P, id, !!CB)),
     })),
     { label: '그만둔다', fn: () => {} },

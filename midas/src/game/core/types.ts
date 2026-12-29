@@ -821,6 +821,9 @@ export interface Player {
   wand?: number; // 옛 저장과 같은 보유 값
   excalibur?: number; // 대장장이 유물 '엑스칼리버'
   skyCloak?: number; // 재봉사 유물 '하늘을 나는 옷'
+  firstLadder?: number; // 회관 던전의 전설 유물 '첫 번째 사다리' (combat/firstLadder.ts)
+  hushUntil?: number; // 소리 먹는 방울: 이 시각까지 발소리가 없다 (units/unnoticed.ts)
+  scentUntil?: number; // 냄새 지우는 향: 이 시각까지 들짐승이 모른다
   skeletonKey?: number; // 잠긴 금고·궤짝을 소모 없이 따는 유물 '만능 열쇠'
   endlessCan?: number; // 희귀 유물 '마르지 않는 물뿌리개'. 있으면 쓰던 물뿌리개가 이것으로 바뀐 것이다 (칸을 따로 쓰지 않는다)
   soap?: number; // 변환·기세를 씻어내는 유물 '힘 씻는 비누'

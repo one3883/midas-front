@@ -23,7 +23,9 @@ import { playerAttack, throwDew } from './actions';
 import { P, pMonster } from './player';
 import { asleepLine, playerDur } from './relicUse';
 import type { Trinket } from '../battle-dd/gear';
-import { gameRelic } from '../rules/gameRelics';
+import { GAME_RELICS, gameRelic } from '../rules/gameRelics';
+import { canSwingLadder, spared } from '../combat/firstLadder';
+import { fieldRelic } from './fieldRelics';
 
 
 interface Relic {
@@ -42,8 +44,11 @@ export const RELICS: Record<string, Relic> = {
   doll: { name: '대역 인형', grade: '희귀', useLabel: '', count: () => P.doll },
   excalibur: { name: '엑스칼리버', grade: '전설', useLabel: '성검 일격', count: () => P.excalibur ?? 0 },
   skyCloak: { name: '하늘을 나는 옷', grade: '전설', useLabel: '바람 도약', count: () => P.skyCloak ?? 0 },
+  firstLadder: { name: '첫 번째 사다리', grade: '전설', useLabel: '휘두르기', count: () => P.firstLadder ?? 0 },
   skeletonKey: { name: '만능 열쇠', grade: '희귀', useLabel: '', count: () => P.skeletonKey ?? 0 },
 };
+// 싸움 밖에서 하루 한 번 쓰는 유물 (rules/gameRelics.ts daily). 가졌는지는 P.relicBag이 안다
+for (const r of GAME_RELICS) if (r.daily) RELICS[r.id] = { name: r.name, grade: r.grade as Relic['grade'], useLabel: '쓰기', count: () => Number(!!P.relicBag?.includes(r.id)) };
 
 /** 가진 유물들 */
 export const ownedRelics = () => Object.keys(RELICS).filter((id) => RELICS[id].count() > 0);
@@ -113,7 +118,7 @@ export function relicMenu() {
 }
 
 /** 아이템 줄에 끼운 전설이 싸울 때 함께 올려 주는 능력치. 새 수치 대신 전설 장신구 하나의 효과를 그대로 빌린다 (2026-12-29 사용자 결정) */
-const LENT: Record<string, string> = { excalibur: 'ancestors_pen', skyCloak: 'ancestors_coat' };
+const LENT: Record<string, string> = { excalibur: 'ancestors_pen', skyCloak: 'ancestors_coat', firstLadder: 'ancestors_signet_ring' };
 export const lentLines = (id: string): string[] => (LENT[id] ? gameRelic(LENT[id])!.lines.filter((l) => !l.idle).map((l) => l.text) : []);
 export const legendGear = (): Trinket[] => Object.keys(LENT).filter((id) => RELICS[id].count() > 0 && equipped(id))
   .map((id) => ({ ...gameRelic(LENT[id])!.gear!, id, name: G.craftedRelics[id]?.name ?? RELICS[id].name }));
@@ -125,6 +130,7 @@ export function fireHeldRelic() {
   const r = RELICS[id];
   if (r.count() <= 0) return log(`${J(r.name, '이', '가')} 다 떨어졌다.`);
   if (playerDur(id) === 0) return log(asleepLine(id));
+  if (gameRelic(id)?.daily) return fieldRelic(id);
   if (id === 'dew') return throwDew();
   if (id === 'soap') { playSfx('relic_use'); return aim('비누 씻기', 2, '힘 씻는 비누에서 하얀 거품 기운이 피어오른다.'); }
   if (id === 'rubberBand') { playSfx('relic_use'); return aim('고무줄 포박', 3, '늘어나는 고무줄을 손가락에 팽팽히 걸어 겨눈다.'); }
@@ -134,16 +140,22 @@ export function fireHeldRelic() {
   if (id === 'wand') { playSfx('relic_use'); return aim('번개 지팡이', 3, '지팡이 끝을 겨눈다.'); }
   if (id === 'excalibur') { playSfx('relic_use'); return aim('엑스칼리버 일격', 1, `${G.craftedRelics.excalibur?.name ?? '엑스칼리버'}을(를) 높이 치켜든다.`); }
   if (id === 'skyCloak') { playSfx('relic_use'); return aim('바람 도약', 3, `${G.craftedRelics.skyCloak?.name ?? '하늘을 나는 옷'}이 바람을 머금고 떠오른다.`); }
+  if (id === 'firstLadder') {
+    if (!canSwingLadder()) return log('[임시] 남은 기력으로는 이 칼을 들지 못한다.');
+    playSfx('relic_use');
+    return aim(RELICS.firstLadder.name, 1, '[임시] 붉은 금과 어금니를 박은 칼을 든다.', spared);
+  }
 }
 
 /**
  * 사거리 공격 유물을 겨눈다: 사거리 안의 상대(고른 사람 → 가장 가까운 적)와 싸움을 건다.
  * 내 차례가 먼저 오면 그 유물 공격을 골라 둔 채로 시작한다 (대상을 누르면 바로 쏜다).
  */
-function aim(atkName: string, range: number, line: string) {
+function aim(atkName: string, range: number, line: string, barred?: (u: Unit) => boolean) {
   const inRange = (u: Unit) => cheb(u, P) <= range;
   const sel = G.sel && inRange(G.sel) ? G.sel : null;
   const target = sel ?? G.foes.filter((f) => inRange(f) && !f.follow && !(f.nameless && pMonster())).sort((a, b) => cheb(a, P) - cheb(b, P))[0];
+  if (target && barred?.(target)) return log(`[임시] ${isFoeUnit(target) ? target.name : who(target)}에게는 이 칼을 들 수 없다.`);
   if (!target) return log(`${range}칸 안에 겨눌 상대가 없다. 마을 사람을 겨누려면 먼저 지도에서 그 사람을 누른다.`);
   const fire = () => {
     log(line);

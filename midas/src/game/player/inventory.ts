@@ -67,6 +67,7 @@ export const ITEM_NAMES: Record<string, string> = {
   torch: '횃불',
   excalibur: '엑스칼리버',
   skyCloak: '하늘을 나는 옷',
+  firstLadder: '첫 번째 사다리',
   skeletonKey: '만능 열쇠',
   endlessCan: '마르지 않는 물뿌리개', // 가방에는 wateringCan 그대로 두고 이름·그림만 바뀐다 (P.endlessCan)
   lockpick: '자물쇠 따개',
@@ -77,6 +78,7 @@ export const ITEM_NAMES: Record<string, string> = {
   handAxe: '손도끼',
   flail: '쇠도리깨',
   battleAxe: '전투 도끼',
+  thirst_scythe: '갈증의 낫',
   plateHelm: '판금 투구',
   plateArmor: '판금 흉갑',
   plateBoots: '판금 장화',

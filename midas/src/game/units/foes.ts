@@ -22,6 +22,7 @@ import { log } from '../ui/log';
 import { emitWitnessedRumor, rumor } from '../village/rumor';
 import { awareOf } from '../village/awareness';
 import { face, sightOf } from './awareness';
+import { scentless, WILDLIFE_KINDS } from './unnoticed';
 import { MAT_COLOR } from './people';
 import { postFoeStep } from './postFoes';
 import { attachBanditLife, attachWildTwistedLife } from '../village/lifeStories';
@@ -86,7 +87,7 @@ export function sixleg(x: number, y: number): Foe {
   return { kind: 'sixleg', name: '여섯다리 짐승', x, y, hp: 14, max: 14, armor: 1, dmg: 3, hit: 0.5, sleep: 0, aggr: false, sight: 5, color: [150, 120, 90], facing: rpick(D8) as [number, number], desc: '알둥지 마법사가 빚다 버린 여섯 다리 짐승. 무리 지어 다니며 사람을 경계한다. 건드리면 무리가 함께 덤빈다.' };
 }
 
-export const WILDLIFE_KINDS = new Set<Foe['kind']>(['dog', 'beast', 'sixleg', 'bear', 'snake', 'moose', 'fox', 'badger', 'squirrel']);
+export { WILDLIFE_KINDS };
 export const PREDATOR_KINDS = new Set<Foe['kind']>(['bear', 'snake', 'dog', 'beast']);
 
 export function makeBear(x: number, y: number, facing?: Pos): Foe {
@@ -489,6 +490,7 @@ function pickFoeTarget(f: Foe): ChasePlan | null {
   for (const t of pool) {
     if (t.isPlayer && pMonster() && f.kind === 'tw') continue; // 뒤틀린 자끼리는 건드리지 않는다
     if (outlaw && inTown(t)) continue; // 성 안 사람은 노리지 않는다
+    if (t.isPlayer && scentless(f)) continue; // 냄새 지우는 향
     const key = personKey(t);
     const trackingThis = f.targetKey === key && tracking;
     if (t.isPlayer && f.kind === 'bear' && f.den && !f.provoked) {
@@ -655,7 +657,7 @@ function stepFoe(f: Foe, tick: number) {
     const range = f.denRange ?? BEAR_DEN_RANGE;
     const denPos = { x: f.den[0], y: f.den[1] };
     const pDenDist = P.gone ? 1e9 : cheb(P, denPos);
-    const pInDen = pDenDist <= range;
+    const pInDen = pDenDist <= range && !scentless(f);
     if (!pInDen) f.warnedAt = undefined;
     if (f.targetKey === 'P' && pDenDist > range + BEAR_CHASE_EXTRA) {
       f.targetKey = undefined;

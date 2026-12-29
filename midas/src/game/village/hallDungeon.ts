@@ -35,9 +35,9 @@ export interface HallDungeon {
   taken: number[];
 }
 
-/** 궤짝 속. 유물 방의 것은 대역 인형 하나다 */
-export const LOOT: readonly ({ item: string; n: number } | { money: number } | { relic: 'doll' })[] = [
-  { item: 'ingotIron', n: 3 }, { item: 'oreCoal', n: 5 }, { money: 120 }, { item: 'ingotCopper', n: 5 }, { relic: 'doll' },
+/** 궤짝 속. 대역 인형은 보물 방, 첫 번째 사다리는 유물 방에 있다. 저장이 번호로 비운 궤짝을 기억하므로 새 것은 뒤에 더한다 */
+export const LOOT: readonly ({ item: string; n: number } | { money: number } | { relic: 'doll' | 'firstLadder' })[] = [
+  { item: 'ingotIron', n: 3 }, { item: 'oreCoal', n: 5 }, { money: 120 }, { item: 'ingotCopper', n: 5 }, { relic: 'doll' }, { relic: 'firstLadder' },
 ];
 const CRATES = DUNGEON_ROOM.items.filter((f) => f.loot !== undefined).map((f) => ({ k: f.loot!, x: (MANOR_DUNGEON?.x ?? 0) + f.x, y: (MANOR_DUNGEON?.y ?? 0) + f.y }));
 
@@ -84,7 +84,8 @@ function openCrate(k: number) {
     G.money += got.money;
     log(`${got.money}닢을 얻었다.`);
   } else {
-    P.doll += 1;
+    if (got.relic === 'doll') P.doll += 1;
+    else P.firstLadder = 1;
     equipRelic(got.relic);
   }
   state().taken.push(k);

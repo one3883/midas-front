@@ -29,7 +29,7 @@ import { RELICS, equipped, legendGear } from '../player/relics';
 import { spendRelic } from '../player/relicUse';
 import { relicAwake } from '../rules/relicWear';
 import { wornFamilyRelic } from '../rules/familyRelics';
-import { MAX_STAMINA } from '../player/stamina';
+import { gainStamina, MAX_STAMINA } from '../player/stamina';
 import { outingLunch, takeLunch } from './outing';
 import { bondAppealChance, bribeFoodChance, bribeSilverCost, scareChance, surrenderChance, type ScareMethod } from '../rules/combatPeace';
 import { armorBonus, equippedIn } from '../rules/weapons';
@@ -46,7 +46,9 @@ import { duelBackdrop } from './duelBackdrop';
 import { HEIRLOOM } from '../battle-dd/heirloom';
 import { withCraft } from './materialSkills';
 import { wearHeld, withFamilyRelic, withPlayerRelic } from './familyArms';
-import { battleRelicGear, battleRelicSkills } from '../rules/gameRelics';
+import { battleRelicGear, battleRelicSkills, SCYTHE } from '../rules/gameRelics';
+import { DINNER, famish } from '../player/hunger';
+import { rungOf, spared } from './firstLadder';
 import { playerRelicStrikes } from './attacks';
 import { postById, postSpec } from '../units/postZones';
 import { syncPostFoeState } from '../village/southwestPosts';
@@ -80,7 +82,7 @@ function withAce(p: Profile, n: Npc): Profile {
 }
 /** 주인공의 무기 → 직업과 무기 등급. 묶인 친구의 팔이 움직이면 무기와 상관없이 미카의 싸움을 한다 */
 const WEAPON: Record<string, [string, number]> = {
-  staff: ['captain', 1], handAxe: ['hunter', 2], flail: ['captain', 2], longsword: ['knight', 3], spear: ['guard', 3], battleAxe: ['guard', 3], greatsword: ['smith', 3],
+  staff: ['captain', 1], handAxe: ['hunter', 2], flail: ['captain', 2], longsword: ['knight', 3], spear: ['guard', 3], battleAxe: ['guard', 3], [SCYTHE]: ['guard', 3], greatsword: ['smith', 3],
 };
 /** 주인공이 들 수 있는 가장 센 무기의 등급. 식구로 만든 유물이 빌린다 */
 const BEST_WEAPON = Math.max(...Object.values(WEAPON).map(([, rank]) => rank));
@@ -244,7 +246,7 @@ function legacyRelicSkills(): Skill[] {
     id: `item:${atk.relic}`, item: atk.relic, name: atk.n, launch: [1, 2, 3, 4],
     side: 'enemy', ranks: atk.range === 1 ? [1, 2] : [1, 2, 3, 4],
     dmg: 0, acc: atk.acc, crit: 0, range: atk.dmg, pierce: atk.ignore, ranged: atk.range > 1,
-    limit: 1, fx: atk.push ? [{ to: 'it', do: 'shove', n: 1 }] : [],
+    limit: 1, fx: atk.push ? [{ to: 'it', do: 'shove', n: 1 }] : atk.rung ? [{ to: 'it', do: 'strip' }] : [], rung: atk.rung,
     ...(atk.relic === 'wand' ? { el: 'spark' as const } : {}),
   }));
 }
@@ -258,7 +260,9 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
   const armor = bare ? 0 : Math.min(4, armorBonus(P).armor);
   const level = bare ? 0 : Math.max(levelFor(Math.max(weapon, armor)), P.stage >= 3 ? 3 : P.stage >= 2 ? 1 : 0);
   const self = heroOf(armUp ? 'mika' : job, { level, weapon, armor, skill: capOf(level) }, pname(), P.gender === 'F' ? 'heroine' : 'mika');
-  const me = bare ? { ...self, skills: renamed(self.skills.filter((s) => s.id in BARE), BARE) } : self;
+  // 무기 단계가 오른팔 기술의 세기에도 들어가므로(heroOf) 낫의 갈증도 함께 따라간다
+  const scythe = !bare && equippedIn(P, 'weapon') === SCYTHE;
+  const me = bare ? { ...self, skills: renamed(self.skills.filter((s) => s.id in BARE), BARE) } : scythe ? { ...self, thirst: true as const } : self;
 
   const mine = bare ? me : withPlayerRelic(me, BEST_WEAPON);
   const crew: { ref: Npc | Foe | null; p: Profile; from: number }[] = [{ ref: null, p: { ...me, heirloom: mine.heirloom, worldGear: bare ? undefined : [...battleRelicGear(P), ...legendGear()] }, from: bodyRatio(P.body, friendArm) }];
@@ -285,7 +289,7 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
   const unitOf = (i: number) => all.find((u) => u.id === `hero${i}`)!;
 
   const bandits = [foe, ...pack].filter((u) => duelFoeId(u) === 'bandit');
-  let foes = [foe, ...pack].map((ref, i) => ({ ref, p: foeOf(ref, script, i, Math.max(0, bandits.indexOf(ref as Foe))) })).sort((x, y) => slotOf(x.ref) - slotOf(y.ref) || likes(x.p) - likes(y.p));
+  let foes = [foe, ...pack].map((ref, i) => ({ ref, p: { ...foeOf(ref, script, i, Math.max(0, bandits.indexOf(ref as Foe))), rung: rungOf(ref), ...(spared(ref) && { spared: true as const }) } })).sort((x, y) => slotOf(x.ref) - slotOf(y.ref) || likes(x.p) - likes(y.p));
   // 네 칸을 넘으면 큰 적도 한 칸씩 선다
   if (foes.reduce((n, f) => n + f.p.size, 0) > 4) foes = foes.map((f) => ({ ...f, p: { ...f.p, size: 1 } }));
 
@@ -490,6 +494,9 @@ export function applyRow(row: RowDuel) {
   P.stress = Math.max(0, Math.min(200, (P.stress || 0) + row.hero.stress - row.stress));
   if (P.stress < 100) P.affl = null;
   P.stamina = Math.max(0, P.stamina - Math.round((MAX_STAMINA * 2 * b.round) / 100));
+  // 유물이 채운 기력은 싸움에 든 기력을 뺀 뒤에 찬다. 낫이 피를 마셨으면 저녁 한 끼만큼 배고프다
+  if (row.hero.vigor) gainStamina(row.hero.vigor, '');
+  if (row.hero.drank) famish(DINNER);
   if (P.arm) P.arm.hunger = Math.min(100, P.arm.hunger + ARM.perUse * (row.hero.used.wake ?? 0));
 
   // 동료: 숨이 끊어졌으면 세계에서도 죽는다. 살았으면 다친 몸으로 일과에 돌아간다

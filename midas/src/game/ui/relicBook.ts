@@ -20,7 +20,8 @@ const FORMS = {
   bow: { name: '활', icon: 'bow' },
   scythe: { name: '낫', icon: 'sickle' },
 };
-const legacy = Object.entries(RELICS).map(([id, r]) => {
+/** 부를 때 만든다. 유물 표(player/relics.ts)가 이 파일보다 늦게 준비될 수 있다 */
+const legacy = () => Object.entries(RELICS).filter(([id]) => !gameRelic(id)).map(([id, r]) => {
   const lore = RELIC_LORE.find((x) => x.id === id);
   return { id, name: r.name, icon: id, grade: r.grade, lines: lore?.line ? [{ text: lore.line }] : [],
     get desc() { return lore?.tale ?? describeItem(id); }, owned: r.count };
@@ -37,7 +38,7 @@ export function relicBookEntries(): Entry[] {
   const hasSeen = (id: string) => !!P.seenRelics?.includes(id);
   const other = RELIC_LORE.filter((r) => !Object.hasOwn(RELICS, r.id))
     .map((r) => ({ ...r, icon: r.id, lines: [{ text: r.line }], desc: r.tale, owned: () => 0 }));
-  const special: Entry[] = [...legacy, can, ...other].map(({ owned, ...r }) => ({ ...r, known: !!(P.tester || owned() || hasSeen(r.id)) }));
+  const special: Entry[] = [...legacy(), can, ...other].map(({ owned, ...r }) => ({ ...r, known: !!(P.tester || owned() || hasSeen(r.id)) }));
   for (const [form, r] of Object.entries(FORMS)) {
     const known = G.familyRelics.some((item) => {
       if (item.form !== form || item.state.kind === 'body' || item.state.kind === 'raw') return false;

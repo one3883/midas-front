@@ -15,10 +15,11 @@ import type { Building, FamilyRelic, Npc, StoreRelic } from '../core/types';
 import { vaultRelics } from '../map/dungeonCrates';
 import { B, generalStore, houses, lordH } from '../map/map';
 import { P } from '../player/player';
+import { placeRelicQuietly } from '../player/relics';
 import { wornOutRelics } from '../player/relicUse';
 import { accepts, bodyRelicOf, COLD, FORM_NAME } from '../rules/familyRelics';
 import { familyDur, mended, relicAwake } from '../rules/relicWear';
-import { GAME_RELICS, gameRelic, receiveGameRelic, wearGameRelic } from '../rules/gameRelics';
+import { GAME_RELICS, gameRelic, receiveGameRelic, SCYTHE, wearGameRelic } from '../rules/gameRelics';
 import { ARM, buyback, FINISHED, FIRST_SHELF, LEGEND_WHOLE, RARE_ARM, RELIC_WAIT, WHOLE } from '../rules/relicPrices';
 import { shownPlace } from '../rules/shownNames';
 import { isDowned, lostParts } from '../units/body';
@@ -58,7 +59,7 @@ const idsInWorld = () => new Set([
 
 /** 이 등급에서 하나 고른다. 이미 세상에 있는 것은 뺀다. 그 등급이 다 나왔으면 undefined */
 function pick(grade: string, a: number, b: number, taken: Set<string | undefined>): string | undefined {
-  const pool = GAME_RELICS.filter((r) => r.grade === grade && !taken.has(r.id));
+  const pool = GAME_RELICS.filter((r) => r.grade === grade && !r.weapon && !taken.has(r.id));
   return pool[Math.floor(lot01(a, b, 1723) * pool.length)]?.id;
 }
 
@@ -115,8 +116,10 @@ function wear(n: Npc, id: string) {
 /** 유물이 이 사람 것이 된다 (주인공은 가방으로) */
 function hand(r: Item, n: Npc | typeof P) {
   const { relicId } = r;
-  if (n === P) receiveGameRelic(P, relicId!);
-  else wear(n as Npc, relicId!);
+  if (n === P) {
+    receiveGameRelic(P, relicId!);
+    if (gameRelic(relicId!)?.daily) placeRelicQuietly(relicId!); // 아이템 줄에 빈 칸이 있으면 바로 끼운다
+  } else wear(n as Npc, relicId!);
   if (isBody(r)) r.state = { kind: 'held', makerId: NO_ONE, holderId: n === P ? PLAYER_ID : (n as Npc).id };
   else G.storeRelics = shelf().filter((x) => x !== r);
 }
@@ -364,6 +367,8 @@ export function stepRelicTrade(d: number, t: number) {
   if (t !== 8 * 60) return;
   // 전설은 하루 동안 보이기만 하고 유물 방으로 간다. 같은 아침에 만든 것은 내일까지 진열한다
   for (const r of G.familyRelics) if (r.grade === '전설' && r.state.kind === 'shelf' && G.mins - r.state.at >= RELIC_WAIT) r.state = { kind: 'vault', makerId: NO_ONE };
+  // 갈증의 낫은 주민이 들 수 없는 무기라 가공으로는 나오지 않는다. 세상에 없으면 잡화점에 하나 놓인다
+  if (!idsInWorld().has(SCYTHE)) shelf().push({ key: `stock:${SCYTHE}`, seed: shelf().length, relicId: SCYTHE, state: { kind: 'shelf', at: G.mins } });
   const smith = smithNow();
   if (smith) craftRelics(smith);
 }

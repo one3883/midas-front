@@ -8,7 +8,7 @@ import { B, houses, lordH } from '../src/game/map/map';
 import { WHEAT_ID } from '../src/game/map/crops';
 import { P } from '../src/game/player/player';
 import { setupPrologue } from '../src/game/prologue/ch4';
-import { GAME_RELICS, gameRelic } from '../src/game/rules/gameRelics';
+import { SCYTHE, GAME_RELICS, gameRelic } from '../src/game/rules/gameRelics';
 import { GEAR } from '../src/game/rules/weapons';
 import { loadGame, saveGame } from '../src/game/save';
 import { openStore, storeSnapshot } from '../src/game/ui/storePanel';
@@ -66,6 +66,7 @@ function setup(size = 1) {
   G.foes = [];
   G.familyRelics = [];
   G.storeRelics = [];
+  P.relicBag = [SCYTHE]; // 갈증의 낫이 이미 세상에 있으면 아침 진열이 끼어들지 않는다 (진열은 test-new-relics가 본다)
   const h = houses.find((b) => b.name === '창고지기의 집')!;
   const folk = family(h).filter((n) => n !== G.culprit && !isRoamer(n) && n.job !== '학생').slice(0, size);
   assert.equal(folk.length, size);
@@ -289,7 +290,7 @@ function rich(n: Npc, money: number) {
   assert.equal(relic.state.kind, 'shelf');
   hour(6, 8);
   assert.equal(relic.state.kind, 'vault');
-  const room = LOOT.findIndex((x) => 'relic' in x);
+  const room = LOOT.findIndex((x) => 'relic' in x && x.relic === 'firstLadder');
   assert.equal(room, VAULT);
   G.hallDungeon = { dead: [], taken: [room] };
   assert.ok(!crateEmpty(room), '비운 궤짝에도 새 유물이 들어온다');

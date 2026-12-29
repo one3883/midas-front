@@ -6,6 +6,7 @@
 // 창 위 [소지품]·[제작] 탭(또는 [C] 키, 톱니 메뉴 '제작 (C)')으로 창 전체를 제작 목록으로 바꾼다. 목록 자료는 rules/recipes.ts craftRows가 만들고
 // 여기서는 그리기만 한다: 배운 것은 [만들기]와 지금 만들 수 있는 수, 안 배운 것은 흐리게 누구에게 몇 닢에 배우는지. 넘치면 쪽을 넘긴다.
 
+import { gameRelic } from '../rules/gameRelics';
 import { outingBlocksEating } from '../combat/outing';
 import { J } from '../core/korean';
 import { G } from '../core/state';
@@ -95,6 +96,7 @@ const RELIC_DESC: Record<string, string> = {
   wand: '끝으로 가리키면 번개가 뻗어 나간다. [임시] 싸움마다 한 번 쓴다.',
   doll: '[임시] 지닌 사람이 입을 치명상을 하루에 한 번 대신 맞는다.',
   excalibur: '대장장이가 영감 끝에 벼린 성검. 방어를 가르는 일격을 꽂는다.',
+  firstLadder: '[임시] 붉은 금과 어금니를 박은 칼. 맞은 몸은 그 싸움 동안 방어도 이로운 힘도 잃는다. 윗사람에게 더 깊이 들고, 굶주린 사람과 도적을 베면 주인도 벤다. 휘두를 때마다 최대 기력이 영영 1 준다.',
   skyCloak: '재봉사가 바람을 엮어 지은 외투. 걸음과 회피를 크게 끌어올린다.',
   skeletonKey: '어느 집 자물쇠든 소리 없이 여는 고대 열쇠. 잠긴 금고를 소모 없이 열 수 있다.',
 };
@@ -176,7 +178,7 @@ export function describeItem(id: string): string {
     const tail = `${lent.length ? ` [임시] 끼우고 싸우면: ${lent.join(' · ')}.` : ''}`, head = `${RELICS[id].grade} 유물${dur && ` · ${dur}`}`;
     return (crafted
       ? `${head} (${crafted.maker} 작). ${crafted.story}${crafted.history?.length ? ` 내력: ${crafted.history.join(' → ')}` : ''}`
-      : `${head}. ${RELIC_DESC[id] ?? ''}`) + tail;
+      : `${head}. ${RELIC_DESC[id] ?? gameRelic(id)?.desc ?? ''}`) + tail;
   }
   if (id === 'overnightSeed') return '철을 가리지 않고 하룻밤에 다 자란다. 씨를 남기지 않는다.';
   const sc = seedCrop(id);

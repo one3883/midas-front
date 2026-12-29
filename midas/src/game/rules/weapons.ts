@@ -10,6 +10,7 @@ import { G } from '../core/state';
 import { J } from '../core/korean';
 import type { Npc, Player } from '../core/types';
 import { BAG_FULL_MSG, ITEM_NAMES, addItem, countItem, hasRoom, removeItem } from '../player/inventory';
+import { SCYTHE } from './gameRelics';
 
 export type GearSlot = 'weapon' | 'head' | 'body' | 'feet' | 'shield';
 export const GEAR_SLOTS: GearSlot[] = ['weapon', 'head', 'body', 'feet', 'shield'];
@@ -24,6 +25,7 @@ export interface GearAttack {
   area?: 'adjacent';
   bleed?: number;
   stun?: number;
+  thirst?: true; // 준 피해만큼 기력을 채우고 싸움 뒤 배고프다 (갈증의 낫)
 }
 
 export interface GearStats {
@@ -81,6 +83,20 @@ export const GEAR: Record<string, Gear> = {
 
 export const GEAR_IDS = Object.keys(GEAR);
 
+/** 무기 칸에 드는 유물. 대장간에서 팔지 않고, 가방의 물건이 아니라 유물 가방(P.relicBag)에 있다. 세기는 전투 도끼를 빌린다 */
+export const RELIC_WEAPONS: Record<string, Gear> = {
+  [SCYTHE]: { id: SCYTHE, slot: 'weapon', price: 0, unit: '자루', hands: 2, attacks: [{ n: '갈증의 낫 베기', range: 1, dmg: GEAR.battleAxe.attacks![0].dmg, acc: GEAR.battleAxe.attacks![0].acc, thirst: true }] },
+};
+export const gearInfo = (id = ''): Gear | undefined => GEAR[id] ?? RELIC_WEAPONS[id];
+const isRelic = (id: string) => id in RELIC_WEAPONS;
+/** 벗은 것을 가방에 넣는다. 유물은 유물 가방에 그대로 있어 칸을 쓰지 않는다 */
+const putBack = (inv: Player['inv'], id: string) => isRelic(id) || addItem(inv, id, 1);
+/** 지금 그 칸에 들 수 있는, 가진 장비 */
+export const spareGear = (p: Player, slot: GearSlot): string[] => [
+  ...GEAR_IDS.filter((id) => GEAR[id].slot === slot && countItem(p.inv, id) > 0),
+  ...Object.keys(RELIC_WEAPONS).filter((id) => RELIC_WEAPONS[id].slot === slot && !!p.relicBag?.includes(id) && equippedIn(p, slot) !== id),
+];
+
 const gearOf = (p: Player) => p.gear ?? {};
 const putOn = (g: Gear) => (g.slot === 'weapon' ? '들었다' : g.slot === 'shield' ? '들었다' : '입었다');
 const takeOff = (g: Gear) => (g.slot === 'weapon' || g.slot === 'shield' ? '내려놓았다' : '벗었다');
@@ -92,7 +108,7 @@ export const equippedIn = (p: Player, slot: GearSlot): string | undefined => gea
 export const ownsGear = (p: Player, id: string) => countItem(p.inv, id) > 0 || Object.values(gearOf(p)).includes(id);
 
 /** 양손 무기를 들고 있다 */
-export const twoHanded = (p: Player) => GEAR[equippedIn(p, 'weapon') ?? '']?.hands === 2;
+export const twoHanded = (p: Player) => gearInfo(equippedIn(p, 'weapon'))?.hands === 2;
 
 /**
  * 든 무기의 공격. arms = 자유로운 팔 수, ad = 팔 감점(units/body.ts armDmg: 잃거나 굳힌 팔마다 −1).
@@ -100,7 +116,7 @@ export const twoHanded = (p: Player) => GEAR[equippedIn(p, 'weapon') ?? '']?.han
  * 무기가 없거나 팔이 모자라면(양손 무기에 한 팔) null — 부르는 쪽이 단검(팔이 없으면 물어뜯기)을 넣는다
  */
 export function weaponAttacks(p: Player, arms: number, ad = 0): GearAttack[] | null {
-  const g = GEAR[equippedIn(p, 'weapon') ?? ''];
+  const g = gearInfo(equippedIn(p, 'weapon'));
   if (!g?.attacks || arms < (g.hands ?? 1)) return null;
   return g.attacks.map((a) => ({ ...a, dmg: [Math.max(1, a.dmg[0] + ad), Math.max(2, a.dmg[1] + ad)] as [number, number] }));
 }
@@ -130,11 +146,11 @@ export function armorSummary(p: Player): string {
  * 양손 무기를 들면 방패를 벗는다. inCombat이면 바꾸지 않는다(부르는 쪽이 !!CB를 넘긴다)
  */
 export function equipGear(p: Player, id: string, inCombat = false): { ok: boolean; msg: string } {
-  const g = GEAR[id];
+  const g = gearInfo(id);
   if (!g) return { ok: false, msg: '입을 수 있는 물건이 아니다.' };
   const name = ITEM_NAMES[id];
   if (inCombat) return { ok: false, msg: '싸우는 중에는 갈아입을 틈이 없다.' };
-  if (countItem(p.inv, id) <= 0) return { ok: false, msg: `가방에 ${J(name, '이', '가')} 없다.` };
+  if (isRelic(id) ? !p.relicBag?.includes(id) : countItem(p.inv, id) <= 0) return { ok: false, msg: `가방에 ${J(name, '이', '가')} 없다.` };
   if (g.slot === 'shield' && twoHanded(p)) {
     return { ok: false, msg: `양손 무기 ${J(ITEM_NAMES[equippedIn(p, 'weapon')!], '을', '를')} 든 채로는 방패를 들 수 없다.` };
   }
@@ -142,8 +158,8 @@ export function equipGear(p: Player, id: string, inCombat = false): { ok: boolea
   const dropShield = g.hands === 2 ? equippedIn(p, 'shield') : undefined;
   // 가방을 먼저 복사해 맞춰 보고, 다 들어가면 그때 바꾼다
   const inv = p.inv.map((it) => ({ ...it }));
-  removeItem(inv, id, 1);
-  if (cur && !addItem(inv, cur, 1)) return { ok: false, msg: BAG_FULL_MSG };
+  if (!isRelic(id)) removeItem(inv, id, 1);
+  if (cur && !putBack(inv, cur)) return { ok: false, msg: BAG_FULL_MSG };
   if (dropShield && !addItem(inv, dropShield, 1)) {
     return { ok: false, msg: `가방이 가득 차서 ${J(ITEM_NAMES[dropShield], '을', '를')} 내려놓을 데가 없다. 양손 무기를 들려면 방패를 넣을 자리가 있어야 한다.` };
   }
@@ -160,12 +176,12 @@ export function unequipGear(p: Player, slot: GearSlot, inCombat = false): { ok: 
   const id = equippedIn(p, slot);
   if (!id) return { ok: false, msg: `${SLOT_NAME[slot]} 칸이 비어 있다.` };
   if (inCombat) return { ok: false, msg: '싸우는 중에는 갈아입을 틈이 없다.' };
-  if (!hasRoom(p.inv, id)) return { ok: false, msg: BAG_FULL_MSG };
-  addItem(p.inv, id, 1);
+  if (!isRelic(id) && !hasRoom(p.inv, id)) return { ok: false, msg: BAG_FULL_MSG };
+  putBack(p.inv, id);
   const gear = { ...gearOf(p) };
   delete gear[slot];
   p.gear = gear;
-  return { ok: true, msg: `${J(ITEM_NAMES[id], '을', '를')} ${takeOff(GEAR[id])}.` };
+  return { ok: true, msg: `${J(ITEM_NAMES[id], '을', '를')} ${takeOff(gearInfo(id)!)}.` };
 }
 
 /** 대장장이에게 무기·방어구를 산다. 값은 그 집 돈이 된다. 같은 것은 둘 사지 않는다(입은 것도 친다) */

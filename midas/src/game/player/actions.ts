@@ -40,6 +40,8 @@ import { choose, say } from '../ui/choice';
 import { log } from '../ui/log';
 import { playSfx } from '../ui/sfx';
 import { stepSound } from './footstep';
+import { lightWick, wickReady } from './fieldRelics';
+import { hushed } from '../units/unnoticed';
 import { RIDE_STEP, carryRider, horseOffers, riding } from '../village/horses';
 import { LINES, talkLine } from '../units/dialogue';
 import { family, who } from '../units/people';
@@ -293,7 +295,7 @@ export function move(dx: number, dy: number) {
   syncCarriedDowned(); // 업은 쓰러진 사람도 같은 칸으로 (village/downedHelp.ts)
   if (!wasIndoor && indoor(P.x, P.y)) P.enteredAt = G.mins;
   if (wasIndoor !== indoor(P.x, P.y) || t === DOOR || warpThrough) playSfx('door');
-  else playSfx(stepSound(P.x, P.y));
+  else if (!hushed()) playSfx(stepSound(P.x, P.y));
   // 떨어진 물건 줍기
   const it = G.items.find((i) => i.x === P.x && i.y === P.y);
   if (it && it.kind === 'good' && it.id && !hasRoom(P.inv, it.id)) log(`${J(ITEM_NAMES[it.id] ?? it.id, '이', '가')} 떨어져 있다. ${BAG_FULL_MSG}`); // 줍지 않고 그 자리에 둔다
@@ -1142,6 +1144,23 @@ function householdHelpOptions(n: Npc, given = () => {}, back = () => {}): Choice
         recordHouseholdHelp(h, PLAYER_ID, aid.id);
         log(`${J(n.name, '네', '네')} 겨울 보온석 값 ${G.stonePrice}닢을 대신 치러 주었다.`);
         rumorOf('playerPaidStone', { player: P.name, who: n.name }, '', aid.id);
+        given();
+      },
+    });
+  }
+  if (needsWarmth && wickReady()) {
+    opts.push({
+      label: '[임시] 꺼지지 않는 심지를 켜 준다 (호감 +12)',
+      fn: () => {
+        const cause = findRecentChronicle(['noStone'], (e) => e.houses.includes(houseIdx), h.coldNights || 1);
+        if (!lightWick(h)) return;
+        for (const m of family(h)) addBond(m, 12);
+        const text = `[임시] ${P.name} 쪽에서 ${n.name}네 집에 꺼지지 않는 심지를 켜 주었다.`;
+        recordPlayerBond(n, text, undefined, true);
+        setCallback(n, 'coldHelp');
+        const aid = addChronicle({ kind: 'aid', text, who: [n.id], houses: [houseIdx], causeId: cause?.id, witnessed: true });
+        recordHouseholdHelp(h, PLAYER_ID, aid.id);
+        log(text);
         given();
       },
     });
