@@ -95,7 +95,7 @@ function field(slot: Slot, watch: boolean) {
 
 const [, self, slot, mode] = process.argv;
 if (mode) {
-  setWatchView((w) => { assert.ok(w.events.length && w.end && !/undefined|\[임시\]/.test(w.end)); w.face('hero0'); return { destroy() {} }; });
+  setWatchView((w) => { assert.ok(w.events.length && w.end && !/undefined|\[임시\]/.test(w.end)); assert.equal(w.onJoin, undefined); w.face('hero0'); return { destroy() {} }; });
   const out = field(slot as Slot, mode === 'watch'), [trip] = out as [KnightTrip];
   process.stdout.write(`\n@@${slot} ${trip.result} ${trip.fight!.rounds}라운드 @@${createHash('sha256').update(JSON.stringify(out)).digest('hex')}`);
   process.exit(0);

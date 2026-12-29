@@ -23,7 +23,7 @@ import { thankSaver } from '../village/traces';
 import { startFieldSwing, startSwing } from './effects';
 import { wearHeld } from './familyArms';
 import { killFoe } from './fieldCombat';
-import { bodyRatio, foeOf, likes, mateProfile, pickSkills, hurtBody } from './rowDuel';
+import { bodyRatio, foeOf, joiningRank, makeJoinedRow, mateProfile, pickSkills, hurtBody, type FoeSlot, type Mate } from './rowDuel';
 
 interface Member {
   unit: string;
@@ -65,12 +65,14 @@ const hpRatio = (u: Foe | Npc) => 'kind' in u ? u.hp / u.max : bodyRatio(u.body)
 const findFight = (ref: number | string | undefined) => ref === undefined ? undefined : G.fieldBattles?.find((b) => b.members.some((m) => m.ref === ref));
 export const npcFieldBattle = (n: Npc) => findFight(n.id);
 export const foeFieldBattle = (f: Foe) => findFight(f.fieldBattleKey);
+export const fieldBattleOf = (u: Npc | Foe) => 'kind' in u ? foeFieldBattle(u) : npcFieldBattle(u);
+export const fieldParticipants = (b: FieldBattle) => b.members.flatMap((m) => refOf(m) ?? []);
+export const fieldHasRoom = (b: FieldBattle) => b.members.filter((m) => typeof m.ref === 'number').length < RULES.ranks;
 export const fieldFootage = (b: FieldBattle): BattleEvent[] => footage.get(b) ?? [{ t: 'round', snap: battleSnapshot(b.engine) }];
 
 function addHero(b: FieldBattle, n: Npc, foe: Foe) {
   const profile = mateProfile(n);
-  const line = b.engine.heroes;
-  const rank = line.filter((u) => likes(u.profile) <= likes(profile)).length + 1;
+  const rank = joiningRank(b.engine, profile);
   const worldHp = hpRatio(n);
   const u = joinWorldBattle(b.engine, mkUnit(profile, 'hero', b.nextHero++, pickSkills(profile, rank)), worldHp, rank - 1);
   b.members.push({ unit: u.id, ref: n.id, from: u.hp / u.max, applied: 0, worldHp });
@@ -117,7 +119,7 @@ export function fieldEngage(n: Npc, f: Foe): boolean {
   const seed = Math.floor(hash01(dayOf(), G.mins, salt) * 2 ** 32);
   const h = hourOf();
   const light = h >= 6 && h < 18 ? 100 : indoor(f.x, f.y) || (h >= 5 && h < 20) ? 75 : 40;
-  const battle: FieldBattle = { key, engine: newBattle(seed, [], [], { light, surprise: false, worldRounds: true }), members: [], nextHero: 0 };
+  const battle: FieldBattle = { key, engine: newBattle(seed, [], [], { light, surprise: false, worldRounds: true }), members: [], nextHero: 1 };
   addHero(battle, n, f);
   addFoe(battle, f);
   (G.fieldBattles ??= []).push(battle);
@@ -177,6 +179,27 @@ function readMapHealth(b: FieldBattle) {
     m.from += (u.hp - before) / u.max;
     m.worldHp = ratio;
   }
+}
+
+export function takeFieldBattle(b: FieldBattle, companions: Npc[]) {
+  const engine = b.engine;
+  if (!G.fieldBattles?.includes(b) || !fieldHasRoom(b) || !engine.worldRounds || engine.outcome ||
+      !engine.closed || engine.turn || engine.ask || engine.queue.length) return null;
+  const mates: Mate[] = [], foes: FoeSlot[] = [];
+  const units = [...engine.heroes, ...engine.foes, ...engine.foes.flatMap((u) => u.held ?? [])];
+  for (const m of b.members) {
+    const ref = refOf(m), unit = units.find((u) => u.id === m.unit);
+    if (!ref || !unit) return null;
+    if ('kind' in ref) foes.push({ ref, unit });
+    else mates.push({ ref, unit, from: 0, wornUses: m.relic });
+  }
+  if (!foes.length || !mates.length) return null;
+  readMapHealth(b);
+  for (const m of mates) m.from = Math.max(1, m.unit.hp) / m.unit.max;
+  for (const f of foes) f.from = f.unit.hp / f.unit.max;
+  const row = makeJoinedRow(engine, mates, foes, companions.slice(0, RULES.ranks - mates.length - 1), b.nextHero);
+  endFieldBattle(b);
+  return row;
 }
 
 function mapStrikes(b: FieldBattle, events: BattleEvent[]) {

@@ -12,6 +12,10 @@ function roomAt(x: number, y: number): number {
   return b?.warp && b.door[0] === x && b.door[1] === y ? -1 : room;
 }
 
+export function samePlayerSpace(x: number, y: number): boolean {
+  return roomAt(x, y) === roomAt(P.x, P.y);
+}
+
 /** 실내 워프 좌표는 소리나 창틈 빛이 바깥에 닿는 문 좌표로 바꾼다. */
 export function awareOf(x: number, y: number, how: 'sight' | 'sound' | 'light'): 'seen' | 'heard' | null {
   if (observing()) return 'seen';

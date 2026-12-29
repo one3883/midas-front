@@ -3,8 +3,8 @@
 import { mountBattle, type WatchFight } from '../battle-dd/view';
 import type { Outcome } from '../battle-dd/engine';
 import { CB } from '../combat/combat';
-import { duelOpen } from '../combat/duel';
-import { fieldFootage, foeFieldBattle, npcFieldBattle } from '../combat/fieldRow';
+import { canJoinFieldDuel, duelOpen, joinFieldDuel } from '../combat/duel';
+import { fieldBattleOf, fieldFootage, fieldHasRoom } from '../combat/fieldRow';
 import { duelBackdrop } from '../combat/duelBackdrop';
 import { G } from '../core/state';
 import { finishTurn } from '../core/turn';
@@ -63,8 +63,16 @@ export function fightWatchTick() {
 
 /** 고른 상대의 [구경한다] (ui/hud.ts) */
 const watchableField = (u: Npc | Foe) =>
-  !P.gone && !P.spectator && awareOf(u.x, u.y, 'sight') === 'seen' && ('kind' in u ? foeFieldBattle(u) : npcFieldBattle(u));
+  !P.gone && !P.spectator && awareOf(u.x, u.y, 'sight') === 'seen' && fieldBattleOf(u);
 export const canWatchFight = (u: Npc | Foe) => !!watchableField(u) || !!watchableTrip(u);
+export const canJoinFight = (u: Npc | Foe) => {
+  const field = fieldBattleOf(u);
+  return !!field && canJoinFieldDuel(field);
+};
+export function joinFight(u: Npc | Foe) {
+  const field = fieldBattleOf(u);
+  if (field) joinFieldDuel(field);
+}
 
 export function openFightWatch(u: Npc | Foe) {
   const field = watchableField(u);
@@ -79,6 +87,10 @@ export function openFightWatch(u: Npc | Foe) {
       return n && portraitUrl(n);
     },
     onClose: closeFightWatch,
+    onJoin: fieldHasRoom(field) && canJoinFieldDuel(field) ? () => {
+      closeFightWatch();
+      joinFieldDuel(field);
+    } : undefined,
   }, duelBackdrop(u.x, u.y) ?? 'plateau');
 }
 

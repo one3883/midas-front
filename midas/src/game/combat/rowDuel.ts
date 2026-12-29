@@ -14,7 +14,7 @@ import { G } from '../core/state';
 import { hourOf } from '../core/time';
 import type { Body, Foe, Npc, PartName } from '../core/types';
 import '../battle-dd/battle-dd.css';
-import { mkUnit, newBattle, type BagItem, type Battle, type Offer, type Script, type Talk, type Unit as Fighter } from '../battle-dd/engine';
+import { battleSnapshot, joinWorldBattle, mkUnit, newBattle, resumeBattle, type BagItem, type Battle, type Offer, type Script, type Talk, type Unit as Fighter } from '../battle-dd/engine';
 import { capOf, forgeOf, fullTier, grown, type Tier } from '../battle-dd/growth';
 import { FOES as ROW_FOES } from '../battle-dd/monsters';
 import { HEROES, LONG, type Profile, type Skill } from '../battle-dd/roster';
@@ -34,6 +34,7 @@ import { outingLunch, takeLunch } from './outing';
 import { bondAppealChance, bribeFoodChance, bribeSilverCost, scareChance, surrenderChance, type ScareMethod } from '../rules/combatPeace';
 import { armorBonus, equippedIn } from '../rules/weapons';
 import { paintItem } from '../ui/itemIcons';
+import { portraitUrl } from '../ui/portrait';
 import { log } from '../ui/log';
 import type { Unit } from '../units/awareness';
 import { isFoeUnit } from '../units/awareness';
@@ -222,8 +223,8 @@ export function hurtBody(body: Body, lost: number, friendArm = false) {
 
 // ───────── 판 ─────────
 
-interface Mate { ref: Npc | Foe; unit: Fighter; from: number }
-interface FoeSlot { ref: Unit; unit: Fighter; peace?: FoeEnd['peace']; gearEnd?: FoeEnd['gearEnd'] }
+export interface Mate { ref: Npc | Foe; unit: Fighter; from: number; wornUses?: number }
+export interface FoeSlot { ref: Unit; unit: Fighter; peace?: FoeEnd['peace']; gearEnd?: FoeEnd['gearEnd']; from?: number }
 type Relic = 'dew' | 'soap' | 'rubberBand';
 export interface RowDuel {
   battle: Battle;
@@ -232,6 +233,7 @@ export interface RowDuel {
   from: number;
   stress: number;
   friendArm: boolean;
+  joinedAfter?: number;
   mates: Mate[];
   foes: FoeSlot[];
   /** 말 걸기로 내준 것 */
@@ -256,12 +258,15 @@ function legacyRelicSkills(): Skill[] {
   }));
 }
 
-/** 세계에서 판을 만든다. 화면도 세계 기록도 건드리지 않는다 */
-export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | null, script?: DuelScript): RowDuel {
+/** 싸움 밖에서 쌓인 긴장. 들어서자마자 무너지지 않게 99까지만 들고 간다 */
+const startStress = () => Math.min(99, P.stress || 0);
+
+/** 처음 나서는 판과 이어받는 판에서 주인공이 들고 나오는 몸과 기술 */
+function playerForRow(foes: Unit[], script?: DuelScript) {
   const bare = !!script?.bareHands;
   const friendArm = !!P.arm && !bare;
   // 대본 싸움은 보는 눈과 상관없이 정해진 대로 싸운다
-  const armUp = !!P.arm && !bare && P.arm.hunger < ARM.stop && (!!script || !armHidden([foe, ...pack]));
+  const armUp = !!P.arm && !bare && P.arm.hunger < ARM.stop && (!!script || !armHidden(foes));
   const [job, weapon] = WEAPON[(!bare && equippedIn(P, 'weapon')) || ''] ?? ['scout', 0];
   const armor = bare ? 0 : Math.min(4, armorBonus(P).armor);
   const level = bare ? 0 : Math.max(levelFor(Math.max(weapon, armor)), P.stage >= 3 ? 3 : P.stage >= 2 ? 1 : 0);
@@ -271,23 +276,35 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
   const me = bare ? { ...self, skills: renamed(self.skills.filter((s) => s.id in BARE), BARE) } : scythe ? { ...self, thirst: true as const } : self;
 
   const mine = bare ? me : withPlayerRelic(me, BEST_WEAPON);
-  const crew: { ref: Npc | Foe | null; p: Profile; from: number }[] = [{ ref: null, p: { ...me, heirloom: mine.heirloom, worldGear: bare ? undefined : [...battleRelicGear(P), ...legendGear()] }, from: bodyRatio(P.body, friendArm) }];
+  const profile = { ...me, heirloom: mine.heirloom, worldGear: bare ? undefined : [...battleRelicGear(P), ...legendGear()] };
+  const from = bodyRatio(P.body, friendArm);
+  const unit = (rank: number, id: number, stress: number) => {
+    const extra = bare ? [] : [...mine.skills.filter((s) => s.id === HEIRLOOM), ...battleRelicSkills(P), ...legacyRelicSkills()];
+    const u = mkUnit(profile, 'hero', id, [...pickSkills(profile, rank), ...extra]);
+    u.hp = Math.max(1, Math.round(u.max * from));
+    u.stress = stress;
+    // 제작자 모드의 기존 몸 보호와 피해 규칙
+    if (creatorOn()) u.buffs.push({ buff: { dmgTaken: -100, stressTaken: -100, bleedRes: 999, blightRes: 999, dmg: (creatorAttackMul() - 1) * 100 }, turns: LONG, from: 'skill' });
+    return u;
+  };
+  return { profile, from, friendArm, unit };
+}
+
+/** 세계에서 판을 만든다. 화면도 세계 기록도 건드리지 않는다 */
+export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | null, script?: DuelScript): RowDuel {
+  const player = playerForRow([foe, ...pack], script);
+  const crew: { ref: Npc | Foe | null; p: Profile; from: number }[] = [{ ref: null, p: player.profile, from: player.from }];
   for (const n of mates) crew.push({ ref: n, p: mateProfile(n, script?.allyCast), from: bodyRatio(n.body) });
   if (beast) {
     const p = heroOf('guard', fullTier(0), beast.name, 'dolphin');
     crew.push({ ref: beast, p: { ...p, kinds: ['beast'], skills: renamed(p.skills, DOLPHIN) }, from: Math.min(1, beast.hp / beast.max) });
   }
   const line = crew.map((c, i) => ({ ...c, i })).sort((x, y) => likes(x.p) - likes(y.p) || x.i - y.i);
-  const stress = Math.min(99, P.stress || 0);
+  const stress = startStress();
   const party = line.map((c, at) => {
-    const extra = c.i === 0 && !bare ? [...mine.skills.filter((s) => s.id === HEIRLOOM), ...battleRelicSkills(P), ...legacyRelicSkills()] : []; // 주인공은 제 기술 넷에 유물 기술을 더 든다
-    const u = mkUnit(c.p, 'hero', c.i, [...pickSkills(c.p, at + 1), ...extra]);
+    if (!c.ref) return player.unit(at + 1, c.i, stress);
+    const u = mkUnit(c.p, 'hero', c.i, pickSkills(c.p, at + 1));
     u.hp = Math.max(1, Math.round(u.max * c.from));
-    if (!c.ref) {
-      u.stress = stress;
-      // 제작자 모드: 다치지도 긴장하지도 않고, 주는 피해에 배율을 곱한다 (player/creatorMode.ts)
-      if (creatorOn()) u.buffs.push({ buff: { dmgTaken: -100, stressTaken: -100, bleedRes: 999, blightRes: 999, dmg: (creatorAttackMul() - 1) * 100 }, turns: LONG, from: 'skill' });
-    }
     return u;
   });
   // 판은 party 배열을 그대로 대열로 쓴다. 첫 차례 전에 쓰러져 대열에서 빠져도 찾을 수 있게 따로 적어 둔다
@@ -318,9 +335,31 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
   });
   foes.forEach((f, i) => slots.push({ ref: f.ref, unit: battle.foes.find((u) => u.id === `foe${i}`)! }));
   return {
-    battle, hero: unitOf(0), from: crew[0].from, stress, friendArm, foes: slots, spent, script,
+    battle, hero: unitOf(0), from: player.from, stress, friendArm: player.friendArm, foes: slots, spent, script,
     mates: crew.slice(1).map((c, i) => ({ ref: c.ref!, unit: unitOf(i + 1), from: c.from })),
   };
+}
+
+export const joiningRank = (battle: Battle, profile: Profile) => battle.heroes.filter((u) => likes(u.profile) <= likes(profile)).length + 1;
+export const rowRounds = (row: RowDuel) => row.battle.round - (row.joinedAfter ?? 0);
+
+/** 라운드 사이의 같은 엔진을 주인공 전투로 넘긴다. */
+export function makeJoinedRow(battle: Battle, mates: Mate[], foes: FoeSlot[], companions: Npc[], nextHero: number): RowDuel {
+  const player = playerForRow(foes.map((s) => s.ref));
+  const stress = startStress();
+  const id = mates.some((m) => m.unit.id === 'hero0') ? nextHero++ : 0;
+  const rank = joiningRank(battle, player.profile);
+  const hero = joinWorldBattle(battle, player.unit(rank, id, stress), player.from, rank - 1);
+  for (const n of companions) {
+    const p = mateProfile(n), at = joiningRank(battle, p);
+    const unit = joinWorldBattle(battle, mkUnit(p, 'hero', nextHero++, pickSkills(p, at)), bodyRatio(n.body), at - 1);
+    mates.push({ ref: n, unit, from: unit.hp / unit.max });
+  }
+  const spent: RowDuel['spent'] = { silver: 0, foods: [], bracelet: 0, relics: [], scares: {} };
+  battle.talk = talkOf(foes, spent, hero.id);
+  delete battle.worldRounds;
+  battle.events = [{ t: 'round', snap: battleSnapshot(battle) }];
+  return { battle, hero, from: hero.hp / hero.max, stress, friendArm: player.friendArm, foes, mates, spent, joinedAfter: battle.round };
 }
 
 /** 대본 → 판의 규칙. 대본 싸움은 주인공이 쓰러지면 거기서 끝난다 */
@@ -342,7 +381,7 @@ export const heroActed = (row: RowDuel) => Object.values(row.hero.used).some((n)
 const HUNGRY_AT = 3;
 const RELIC_CHANCE = 0.85;
 
-function talkOf(slots: FoeSlot[], spent: RowDuel['spent']): Talk {
+function talkOf(slots: FoeSlot[], spent: RowDuel['spent'], playerId = 'hero0'): Talk {
   const slot = (t: Fighter) => slots.find((s) => s.unit.id === t.id);
   const given = (id: string) => spent.foods.filter((x) => x === id).length;
   const cost = (u: Unit, ratio: number) => bribeSilverCost(u.tr!, ratio);
@@ -380,7 +419,7 @@ function talkOf(slots: FoeSlot[], spent: RowDuel['spent']): Talk {
     if (info?.scare && isFoeUnit(u)) {
       const scare = (method: ScareMethod, name: string, why?: string) => list.push({ id: method, name, chance: scareChance(method, info.scare === 'large', (u.scares ?? 0) + (spent.scares[t.id] ?? 0) + 1, ratio), end: 'calm', item: true, why });
       scare('torch', '횃불로 겁주기', countItem(P.inv, 'torch') > 0 ? undefined : '횃불이 없다');
-      if (equipped('bracelet') && P.bracelet && relicAwake(P, 'bracelet') && !spent.bracelet && !b.heroes.find((u) => u.id === 'hero0')?.used['item:bracelet']) scare('bracelet', '팔찌로 겁주기');
+      if (equipped('bracelet') && P.bracelet && relicAwake(P, 'bracelet') && !spent.bracelet && !b.heroes.find((u) => u.id === playerId)?.used['item:bracelet']) scare('bracelet', '팔찌로 겁주기');
     }
     if (relicsLeft('dew') > 0) list.push({ id: 'dew', name: '사흘 이슬 뿌리기', chance: RELIC_CHANCE, end: 'subdued', item: true });
     if (talks && relicsLeft('soap') > 0) list.push({ id: 'soap', name: '힘 씻는 비누 바르기', chance: RELIC_CHANCE, end: 'subdued', item: true, why: ratio > 0.75 ? '아직 힘이 남아 있어 바를 수 없다' : undefined });
@@ -430,7 +469,7 @@ function talkOf(slots: FoeSlot[], spent: RowDuel['spent']): Talk {
       .map((id): BagItem => ({ id, name: negotiateFoodName(id), n: foodLeft(id), uses: ['food', 'feed'] }));
     return [...relics, { id: 'torch', name: ITEM_NAMES.torch, n: countItem(P.inv, 'torch'), uses: ['torch'] }, ...foods].filter((x) => x.n > 0);
   };
-  return { who: 'hero0', offers, used, bag };
+  return { who: playerId, offers, used, bag };
 }
 
 // ───────── 화면 ─────────
@@ -438,7 +477,7 @@ function talkOf(slots: FoeSlot[], spent: RowDuel['spent']): Talk {
 type RowView = (row: RowDuel, onDone: () => void) => { destroy: () => void };
 /** 주인공이 든 무기와 입은 방어구. 동료의 것은 세계에 물건으로 있지 않아 단계만 보인다 */
 const kitOf = (row: RowDuel, id: string): Kit => {
-  if (id !== 'hero0' || row.script?.bareHands) return {};
+  if (id !== row.hero.id || row.script?.bareHands) return {};
   const weapon = equippedIn(P, 'weapon');
   const armor = equippedIn(P, 'body') ?? equippedIn(P, 'shield') ?? equippedIn(P, 'head') ?? equippedIn(P, 'feet');
   return { weapon: weapon ? { id: weapon, name: ITEM_NAMES[weapon] } : { id: 'dagger', name: '단검' }, armor: armor ? { id: armor, name: ITEM_NAMES[armor] } : undefined };
@@ -447,7 +486,17 @@ const domView: RowView = (row, onDone) => {
   const el = document.createElement('div');
   el.className = 'dd-overlay';
   document.body.appendChild(el);
-  const h = mountBattle(el, { backdrop: postById(row.foes.map((s) => s.ref).find((u) => isFoeUnit(u))?.post)?.backdrop ?? duelBackdrop(P.x, P.y, row.foes.some((s) => isFoeUnit(s.ref) && !!s.ref.forestKing)) ?? null, world: { battle: row.battle, onDone, ending: () => scriptEnding(row), icon: paintItem, kit: (id) => kitOf(row, id) } });
+  if (row.joinedAfter !== undefined) resumeBattle(row.battle);
+  const h = mountBattle(el, {
+    backdrop: postById(row.foes.map((s) => s.ref).find((u) => isFoeUnit(u))?.post)?.backdrop ?? duelBackdrop(P.x, P.y, row.foes.some((s) => isFoeUnit(s.ref) && !!s.ref.forestKing)) ?? null,
+    world: {
+      battle: row.battle, playerId: row.hero.id, onDone, ending: () => scriptEnding(row), icon: paintItem, kit: (id) => kitOf(row, id),
+      face: row.joinedAfter === undefined ? undefined : (id) => {
+        const n = row.mates.find((m) => m.unit.id === id)?.ref;
+        return n && !isFoeUnit(n) ? portraitUrl(n) : undefined;
+      },
+    },
+  });
   return { destroy() { h.destroy(); el.remove(); } };
 };
 let view = domView;
@@ -485,7 +534,8 @@ function wearUsed(row: RowDuel) {
     const worn = row.hero.used[HEIRLOOM] ? wornFamilyRelic() : undefined;
     if (worn) spendRelic(worn.relicId!, row.hero.used[HEIRLOOM]);
   }
-  for (const m of [...row.mates, ...row.foes]) if (!isFoeUnit(m.ref)) wearHeld(m.ref, m.unit.used[HEIRLOOM]);
+  for (const m of row.mates) if (!isFoeUnit(m.ref)) wearHeld(m.ref, Math.max(0, (m.unit.used[HEIRLOOM] ?? 0) - (m.wornUses ?? 0)));
+  for (const m of row.foes) if (!isFoeUnit(m.ref)) wearHeld(m.ref, m.unit.used[HEIRLOOM]);
 }
 
 /** 몸·긴장·물건·동료·적의 결과를 세계에 적는다 (화면 없이 테스트에서도 부른다) */
@@ -499,7 +549,7 @@ export function applyRow(row: RowDuel) {
   wearUsed(row);
   P.stress = Math.max(0, Math.min(200, (P.stress || 0) + row.hero.stress - row.stress));
   if (P.stress < 100) P.affl = null;
-  P.stamina = Math.max(0, P.stamina - Math.round((MAX_STAMINA * 2 * b.round) / 100));
+  P.stamina = Math.max(0, P.stamina - Math.round((MAX_STAMINA * 2 * rowRounds(row)) / 100));
   // 유물이 채운 기력은 싸움에 든 기력을 뺀 뒤에 찬다. 낫이 피를 마셨으면 저녁 한 끼만큼 배고프다
   if (row.hero.vigor) gainStamina(row.hero.vigor, '');
   if (row.hero.drank) famish(DINNER);
@@ -541,7 +591,10 @@ export function applyRow(row: RowDuel) {
       const scared = row.spent.scares[row.foes[i].unit.id];
       if (scared) f.scares = (f.scares ?? 0) + scared;
       if (e.over !== 'win' && !f.post && !f.forestKing) {
-        f.hp = Math.min(f.hp, Math.max(1, Math.ceil(f.max * e.ratio)));
+        const from = row.foes[i].from;
+        f.hp = from === undefined ? Math.min(f.hp, Math.max(1, Math.ceil(f.max * e.ratio))) :
+          Math.max(1, f.hp - Math.round(Math.max(0, from - e.ratio) * f.max));
+        if (from !== undefined) e.ratio = f.hp / f.max;
       }
       if (e.over === 'subdued' && e.gearEnd) {
         // 유물 제압은 때려눕힌 것이 아니라 체력을 1로 깎지 않는다. 사람은 처분 창이 뒤를 정한다
@@ -566,7 +619,7 @@ export function applyRow(row: RowDuel) {
     const by = b.slain[row.foes[i].unit.id];
     const mate = row.mates.find((m) => m.unit.id === by)?.ref;
     const others = ends.flatMap((x, j) => { const u = foes[j]; return u !== f && !isFoeUnit(u) && x.over === 'subdued' ? [u] : []; });
-    personFate(e, f, !by ? null : mate && !isFoeUnit(mate) ? mate : by === 'hero0' ? 'hero' : null, [...alive, ...others]);
+    personFate(e, f, !by ? null : mate && !isFoeUnit(mate) ? mate : by === row.hero.id ? 'hero' : null, [...alive, ...others]);
   });
   tallyFoes(foes, ends, kills, leadName, fell);
 }

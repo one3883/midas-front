@@ -390,6 +390,11 @@ export function startWorldRound(b: Battle) {
   advance(b);
 }
 
+/** 지도에서 이어받은 판을 다음 선택 차례까지 진행한다. */
+export function resumeBattle(b: Battle) {
+  advance(b);
+}
+
 // ── 긴장·붕괴 ─────────────────────────────────────────────
 function addStress(b: Battle, list: { u: Unit; n: number }[]) {
   const real = list.filter(({ u }) => u.hero && here(b, u))

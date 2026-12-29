@@ -133,7 +133,7 @@ function dayAtField(want: 'won' | 'lost', watch: boolean) {
 const [, self, want, mode] = process.argv;
 if (want === 'won' || want === 'lost') {
   let shown = 0;
-  setWatchView((w) => { shown++; assert.ok(w.events.length && w.face('hero0') !== w.face('hero1') && !/\[임시\]/.test(w.end)); return { destroy() {} }; });
+  setWatchView((w) => { shown++; assert.ok(w.events.length && w.face('hero0') !== w.face('hero1') && !/\[임시\]/.test(w.end)); assert.equal(w.onJoin, undefined); return { destroy() {} }; });
   const day = dayAtField(want, mode === 'watch');
   assert.ok(mode !== 'watch' || shown > 5);
   process.stdout.write(`\n@@${createHash('sha256').update(JSON.stringify(day)).digest('hex')}`);

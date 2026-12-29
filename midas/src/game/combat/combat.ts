@@ -67,7 +67,7 @@ import { receive } from '../player/pickup';
 import { forestKingWon } from '../village/questBoard';
 import { postLoot } from '../village/southwestPosts';
 import { seedDropOf } from '../rules/seedDrops';
-import { MAX_MATES, duelAllies, duelBeastAlly, duelOpen, duelPack, duelTarget, startDuel } from './duel';
+import { MAX_MATES, duelAllies, duelBeastAlly, duelOpen, duelPack, duelTarget, joinFieldDuel, startDuel } from './duel';
 import { LIMB_HOOK, LIMB_SHIELD, SHOT_COOL, SHOT_LIMBS, type ShotLimb } from '../battle/gear';
 import { cannonNoise, shieldTakes, spendShots, wornArmLimb } from './limbArms';
 import { armorBonus } from '../rules/weapons';
@@ -99,7 +99,7 @@ export interface ScriptOpts {
   onEnd?: (res: CombatResult) => void; // 끝난 뒤 다음 장면을 이어 붙이는 곳
 }
 
-const JOIN_RANGE = 8; // 이 거리 안의 같은 편이 함께 싸운다
+export const JOIN_RANGE = 8; // 이 거리 안의 같은 편이 함께 싸운다
 const MAX_ENEMY = 6;
 const MAX_ALLY = 4;
 
@@ -243,12 +243,12 @@ export function mkFighter(ref: Person | Foe, side: 'p' | 'e'): Fighter {
 }
 
 /** 곁을 따라 걷는 동료(프롤로그 클라라의 반 친구 prologue/classmate.ts, 본편 반 친구 village/classmateCompanion.ts) */
-function isCompanion(u: Npc): boolean {
+export function isCompanion(u: Npc): boolean {
   return (!!u.plannedClassmate || u.mateDay === dayOf()) && !!u.follow && u.attitude === '우호';
 }
 
 /** 싸울 수 있는 유닛인지 (마을 사람은 싸울 줄 아는 직업이고 크게 다치지 않아야 한다) */
-function canFight(u: Unit): boolean {
+export function canFight(u: Unit): boolean {
   if (isFoeUnit(u)) return u.hp > 0;
   // 곁을 따라 걷는 동료도 싸울 줄 몰라도 함께 선다
   const companion = isCompanion(u);
@@ -374,6 +374,9 @@ function beginGratitude(allies: Unit[], gratitude: Map<Npc, Thought>): (() => vo
  * script: 대본 전투 규칙. 주면 참가자가 고정되고 이기는 조건이 바뀐다
  */
 export function startCombat(participants: Unit[], reason: CombatReason, script?: ScriptOpts) {
+  const first = participants[0];
+  const field = !script && reason === '선제공격' && participants.length === 1 && isFoeUnit(first) ? foeFieldBattle(first) : undefined;
+  if (field && joinFieldDuel(field)) return;
   finishTurn(); // 나눠 돌던 턴을 끝내고 자리를 잡는다 (core/turn.ts)
   if (CB || duelOpen() || P.gone || G.dead || !participants.length) return;
   const fieldOf = (u: Unit) => isFoeUnit(u) ? foeFieldBattle(u) : npcFieldBattle(u);

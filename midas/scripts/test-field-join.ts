@@ -1,0 +1,394 @@
+import assert from 'node:assert/strict';
+import { autoAct, drain, resumeBattle, type Outcome } from '../src/game/battle-dd/engine';
+import { HEIRLOOM } from '../src/game/battle-dd/heirloom';
+import { combatSides, earlyAllyOnly, JOIN_RANGE } from '../src/game/combat/combat';
+import { duelOpen, joinFieldDuel } from '../src/game/combat/duel';
+import { endFieldBattle, fieldEngage, foeFieldBattle, stepFieldBattles, type FieldBattle } from '../src/game/combat/fieldRow';
+import { hurtBody, makeRowDuel, setRowView, type RowDuel } from '../src/game/combat/rowDuel';
+import { eventRandom, seedEvents } from '../src/game/core/random';
+import { G } from '../src/game/core/state';
+import { dayOf } from '../src/game/core/time';
+import { beginTurn } from '../src/game/core/turn';
+import type { FamilyRelic, Foe } from '../src/game/core/types';
+import { initVillage } from '../src/game/initVillage';
+import { guardH, indoor, insideTownWalls, pass } from '../src/game/map/map';
+import { playerAttack } from '../src/game/player/actions';
+import { P } from '../src/game/player/player';
+import { MAX_STAMINA } from '../src/game/player/stamina';
+import { cam } from '../src/game/render/screen';
+import { RELIC_MAX, RELIC_WEAR } from '../src/game/rules/relicWear';
+import { loadGame, saveGame } from '../src/game/save';
+import { canJoinFight, closeFightWatch, fightWatchOpen, joinFight, openFightWatch, setWatchView } from '../src/game/ui/fightWatch';
+import { logLines } from '../src/game/ui/log';
+import { panel } from '../src/game/ui/panels';
+import { lostParts } from '../src/game/units/body';
+import { mk } from '../src/game/units/people';
+import { TWISTED_BODY } from '../src/game/units/twistedBody';
+
+const KEY = 'midas-deungjan-v16';
+const store = new Map<string, string>();
+Object.assign(globalThis, { localStorage: {
+  getItem: (key: string) => store.get(key) ?? null,
+  setItem: (key: string, value: string) => store.set(key, value),
+  removeItem: (key: string) => store.delete(key),
+} });
+let opened: RowDuel, done: (battle: RowDuel['battle']) => void;
+setWatchView(() => ({ destroy() {} }));
+setRowView((row, onDone) => {
+  opened = row;
+  done = () => onDone();
+  return { destroy() {} };
+});
+
+function resident(job: string, name: string) {
+  return mk(job, guardH, 30, { name }, () => 0);
+}
+
+function fixture(jobs = ['헌터'], foeCount = 1, start = true) {
+  initVillage();
+  seedEvents(412);
+  G.gameSeed = 412;
+  G.mins = 10 * 60 + 10;
+  G.tick = 0;
+  G.paused = false;
+  G.crisis = null;
+  const [x, y] = Array.from({ length: 100 }, (_, i) => [100, 50 + i] as const).find(([x, y]) =>
+    [-1, 0, 1, 2].every((dx) => [-1, 0, 1].every((dy) => pass(x + dx, y + dy) && !indoor(x + dx, y + dy))))!;
+  Object.assign(P, { x: x + 1, y: y + 1, name: '시험 주인공', gender: 'M', story: 'main', gone: false, stress: 31, stamina: MAX_STAMINA, form: 'human', wantedLevel: 0 });
+  Object.assign(cam, { camX: x - 20, camY: y - 20, cols: 40, rows: 40 });
+  const crew = jobs.map((job, i) => Object.assign(resident(job, `시험 ${i}`), { x: x - 1 + i % 2, y: y - Number(i >= 2), dew: false }));
+  const foes = Array.from({ length: foeCount }, (_, i): Foe => ({
+    kind: 'tw', name: '뒤틀린 자', x, y: y + i, ...TWISTED_BODY, mat: '철', aggr: true, hit: 0.55, sleep: 0, sight: 6, desc: '',
+  }));
+  G.npcs = crew.slice();
+  G.foes = foes.slice();
+  if (start) {
+    for (const n of crew) assert.ok(fieldEngage(n, foes[0]));
+    for (const f of foes.slice(1)) assert.ok(fieldEngage(crew[0], f));
+  }
+  return { crew, foes, fight: foeFieldBattle(foes[0])! };
+}
+
+function nextRound() {
+  G.tick++;
+  G.mins += 2;
+  stepFieldBattles();
+}
+
+function finish(outcome: Outcome, extraRounds = 0) {
+  opened.battle.outcome = outcome;
+  opened.battle.round += extraRounds;
+  done(opened.battle);
+  assert.equal(duelOpen(), false);
+  assert.equal(G.fieldBattles, undefined);
+  assert.ok(G.foes.every((f) => !f.fieldBattleKey));
+}
+
+function oldNumbering(b: FieldBattle) {
+  // 같은 선수로 아직 한 라운드도 돌지 않은 v16 저장을 만든다.
+  for (const m of b.members.filter((m) => typeof m.ref === 'number')) {
+    const u = b.engine.heroes.find((u) => u.id === m.unit)!;
+    m.unit = u.id = `hero${Number(u.id.slice(4)) - 1}`;
+  }
+  b.nextHero--;
+}
+
+function withoutJoining(legacy: boolean) {
+  const { crew: [n], fight } = fixture();
+  if (legacy) oldNumbering(fight);
+  const results = [];
+  for (let i = 0; i < 3 && G.fieldBattles; i++) {
+    nextRound();
+    if (!legacy) { openFightWatch(n); closeFightWatch(); }
+    results.push(structuredClone([
+      fight.engine.rng, fight.engine.round, fight.engine.outcome,
+      [...fight.engine.heroes, ...fight.engine.foes].map((u) => [u.hp, u.stress, u.used, u.dots]),
+      G.npcs.map((x) => x.body), G.foes.map((f) => f.hp),
+    ]));
+  }
+  return JSON.stringify([results, eventRandom()]);
+}
+assert.equal(withoutJoining(true), withoutJoining(false));
+
+{
+  const { crew: [hunter], foes: [foe], fight } = fixture();
+  nextRound();
+  nextRound();
+  assert.equal(fight.engine.round, 2);
+  assert.ok(earlyAllyOnly() && !combatSides([foe]).allies.includes(hunter));
+  const engine = fight.engine, [hunterUnit] = engine.heroes, [foeUnit] = engine.foes;
+  Object.assign(hunterUnit, { hp: 1, door: true, stress: 51, mark: 2, savedBy: undefined });
+  hunterUnit.dots.push({ kind: 'bleed', n: 1, turns: 2 });
+  hunterUnit.used[HEIRLOOM] = 1;
+  hunterUnit.buffs.push({ buff: { stunRes: 5 }, turns: 2, from: 'skill' });
+  const state = (u: typeof hunterUnit) => JSON.stringify([u.id, u.hp, u.stress, u.door, u.dots, u.used, u.buffs, u.mark]);
+  const before = [state(hunterUnit), state(foeUnit), engine.rng];
+  const standard = makeRowDuel(foe, [], [], null);
+  P.inv.push({ id: 'bread', n: 1 });
+  const time = G.mins;
+  openFightWatch(foe);
+  closeFightWatch();
+  assert.ok(canJoinFight(hunter));
+  joinFight(hunter);
+  assert.equal(opened.battle, engine);
+  assert.equal(opened.mates[0].ref, hunter);
+  assert.equal(opened.mates[0].unit, hunterUnit);
+  assert.equal(opened.foes[0].unit, foeUnit);
+  assert.deepEqual([state(hunterUnit), state(foeUnit), engine.rng], before);
+  assert.equal(opened.joinedAfter, 2);
+  assert.equal(opened.battle.round, 2);
+  assert.equal(opened.battle.worldRounds, undefined);
+  assert.equal(opened.hero.stress, P.stress);
+  assert.deepEqual(opened.hero.profile, standard.hero.profile);
+  assert.equal(G.mins, time);
+  if (foe.life) foe.life.humanName = '';
+  const feed = () => engine.talk!.offers(engine, foeUnit, 'bread').find((o) => o.id === 'feed');
+  assert.ok(feed()?.why?.includes('3라운드'));
+  resumeBattle(engine);
+  assert.equal(engine.round, 3);
+  assert.equal(feed()!.why, undefined);
+  assert.ok(engine.turn || engine.ask || engine.outcome);
+  finish('fled');
+}
+
+// 지도에서 입은 상처와 이미 닳은 유물은 이어받기 전에 한 번만 센다.
+{
+  const { crew: [guard], foes: [foe] } = fixture(['경비병'], 1, false);
+  const relic: FamilyRelic = {
+    origin: { id: -10, name: '시험', day: dayOf() }, homeId: guardH.id, grade: '영웅', form: 'sword', habit: 'loyal',
+    grudges: [], grievance: 'family', silentKin: [], protectedKin: [],
+    state: { kind: 'held', makerId: guard.id, holderId: guard.id },
+  };
+  G.familyRelics.push(relic);
+  fieldEngage(guard, foe);
+  const field = foeFieldBattle(foe)!;
+  const [unit] = field.engine.heroes;
+  unit.used[HEIRLOOM] = 1;
+  nextRound();
+  const uses = unit.used[HEIRLOOM];
+  assert.ok(uses >= 1);
+  assert.equal(relic.dur, RELIC_MAX - RELIC_WEAR * uses);
+  hurtBody(guard.body, 0.1);
+  const body = structuredClone(guard.body);
+  const hp = unit.hp, mins = G.mins, stamina = P.stamina;
+  joinFight(guard);
+  assert.ok(unit.hp < hp);
+  assert.equal(opened.mates[0].from, unit.hp / unit.max);
+  unit.used[HEIRLOOM]++;
+  finish('fled', 1);
+  assert.deepEqual(guard.body, body);
+  assert.equal(relic.dur, RELIC_MAX - RELIC_WEAR * (uses + 1));
+  assert.equal(G.mins, mins + 2);
+  assert.equal(P.stamina, stamina - Math.round(MAX_STAMINA * 2 / 100));
+  assert.deepEqual(lostParts(guard.body), []);
+}
+
+function joinBy(action: 'card' | 'attack' | 'watch') {
+  const { crew: [n], foes: [foe] } = fixture();
+  nextRound();
+  saveGame();
+  const saved = store.get(KEY);
+  let watchJoin: (() => void) | undefined;
+  setWatchView((w) => { watchJoin = w.onJoin; return { destroy() {} }; });
+  openFightWatch(n);
+  assert.ok(watchJoin && fightWatchOpen());
+  closeFightWatch();
+  saveGame();
+  assert.equal(store.get(KEY), saved);
+  if (action === 'card') joinFight(n);
+  else if (action === 'attack') playerAttack(foe);
+  else { openFightWatch(n); watchJoin!(); }
+  assert.ok(duelOpen() && !fightWatchOpen());
+  saveGame();
+  assert.equal(store.get(KEY), saved, '전투 화면에서 저장하더라도 옛 판과 새 판을 함께 저장하지 않는다');
+  loadGame();
+  assert.equal(G.fieldBattles, undefined, '전투 화면에서 불러와도 지도 판을 되살리지 않는다');
+  const { talk, ...engine } = opened.battle;
+  assert.ok(talk?.who === opened.hero.id);
+  const state = JSON.stringify([engine, eventRandom()]);
+  finish('fled');
+  return state;
+}
+const byCard = joinBy('card');
+assert.equal(joinBy('attack'), byCard);
+assert.equal(joinBy('watch'), byCard);
+
+{
+  const { crew: [n], foes: [foe], fight } = fixture();
+  Object.assign(P, { x: foe.x + JOIN_RANGE + 1, y: foe.y });
+  assert.equal(canJoinFight(n), false);
+  P.x = foe.x + 1;
+  const camWas = { ...cam };
+  Object.assign(cam, { camX: 0, camY: 0, cols: 1, rows: 1 });
+  assert.equal(canJoinFight(n), false);
+  Object.assign(cam, camWas);
+  n.attitude = '적대';
+  assert.equal(canJoinFight(n), false);
+  n.attitude = '중립';
+  n.arrest = true;
+  assert.equal(canJoinFight(n), false);
+  n.arrest = false;
+  P.form = 'twisted';
+  assert.equal(canJoinFight(n), false);
+  P.form = 'human';
+  P.spectator = true;
+  assert.equal(canJoinFight(n), false);
+  P.spectator = undefined;
+  panel.kind = 'bag';
+  assert.equal(canJoinFight(n), false);
+  panel.kind = null;
+  assert.ok(canJoinFight(n));
+  beginTurn((function* () { endFieldBattle(fight); yield; })());
+  joinFieldDuel(fight);
+  assert.equal(duelOpen(), false);
+}
+
+{
+  const { crew: [n], foes: [foe], fight } = fixture(Array(4).fill('경비병'));
+  const start = logLines.length;
+  joinFight(n);
+  playerAttack(foe);
+  assert.equal(duelOpen(), false);
+  assert.equal(foeFieldBattle(foe), fight);
+  assert.equal(logLines.slice(start).filter((l) => l.t === '엉겨 싸우고 있어 끼어들 틈이 없다.').length, 2);
+}
+
+{
+  const { crew: [n], foes: [foe] } = fixture();
+  n.attitude = '적대';
+  const old = foeFieldBattle(foe)!.engine;
+  playerAttack(foe);
+  assert.ok(duelOpen());
+  assert.notEqual(opened.battle, old);
+  assert.equal(opened.joinedAfter, undefined);
+  finish('fled');
+}
+
+{
+  const { crew: [n], foes: [foe], fight } = fixture();
+  oldNumbering(fight);
+  nextRound();
+  saveGame();
+  loadGame();
+  const f = G.foes.find((f) => f.fieldBattleKey === foe.fieldBattleKey)!;
+  const loaded = foeFieldBattle(f)!;
+  const [old] = loaded.engine.heroes;
+  assert.equal(old.id, 'hero0');
+  const mate = resident('학생', '시험 동료');
+  Object.assign(mate, { x: P.x + 1, y: P.y, follow: true, mateDay: dayOf(), attitude: '우호' });
+  joinFight(f);
+  assert.equal(opened.battle, loaded.engine);
+  assert.equal(opened.mates[0].unit, old);
+  assert.equal(opened.mates[0].ref, G.npcs.find((x) => x.id === n.id));
+  assert.ok(opened.mates.some((m) => m.ref === mate));
+  assert.notEqual(opened.hero.id, old.id);
+  assert.equal(opened.battle.talk?.who, opened.hero.id);
+  finish('fled');
+}
+
+// 먼저 끝난 적의 핵은 주민에게 이미 들어갔다. 남은 적의 핵만 주인공이 받는다.
+{
+  const { crew: [n], foes: [first, second], fight } = fixture(['경비병'], 2);
+  first.origin = '시험 대상';
+  first.originHome = n.home;
+  const [dead] = fight.engine.foes;
+  dead.hp = 0;
+  dead.corpse = 2;
+  fight.engine.slain[dead.id] = fight.engine.heroes[0].id;
+  nextRound();
+  assert.ok(!G.foes.includes(first) && G.foes.includes(second));
+  assert.equal(n.knots, 1);
+  const bodies = G.corpses.filter((c) => c.name === first.origin).length;
+  assert.equal(bodies, 1);
+  joinFight(second);
+  assert.deepEqual(opened.foes.map((s) => s.ref), [second]);
+  const [remaining] = opened.foes;
+  opened.battle.slain[remaining.unit.id] = opened.hero.id;
+  const knots = G.pknots;
+  finish('win', 1);
+  assert.equal(n.knots, 1);
+  assert.equal(G.pknots, knots + 1);
+  assert.equal(G.corpses.filter((c) => c.name === first.origin).length, bodies);
+  assert.ok(!G.foes.includes(second));
+}
+
+{
+  const { crew: [n], foes: [foe] } = fixture(['경비병'], 1, false);
+  foe.kind = 'bandit';
+  G.crisis = { kind: 'bandit', untilDay: dayOf() + 1, reason: '', goods: [] };
+  assert.ok(fieldEngage(n, foe));
+  joinFight(foe);
+  const [slot] = opened.foes;
+  assert.ok(opened.battle.talk!.offers(opened.battle, slot.unit).some((o) => o.id === 'silver'));
+  opened.battle.slain[slot.unit.id] = opened.hero.id;
+  const before = G.money;
+  finish('win', 1);
+  const loot = G.money - before;
+  assert.ok(loot >= 10 && loot <= 29, `도적 한 명의 전리품 ${loot}`);
+  assert.equal(G.crisis, null);
+}
+
+{
+  const { crew: [ordinary, crafted], foes: [foe] } = fixture(['경비병', '경비대장']);
+  crafted.name = '올리버';
+  joinFight(foe);
+  opened.battle.heroes = [opened.hero];
+  finish('win', 1);
+  assert.ok(!G.npcs.includes(ordinary) && G.npcs.includes(crafted));
+  assert.equal(crafted.body.몸통.hp, 0);
+  assert.deepEqual(lostParts(crafted.body).filter((p) => p !== '몸통' && p !== '머리'), []);
+}
+
+{
+  const { foes: [foe] } = fixture();
+  joinFight(foe);
+  const before = [P.x, P.y];
+  opened.battle.heroes = opened.battle.heroes.filter((u) => u !== opened.hero);
+  finish('lose', 1);
+  assert.notDeepEqual([P.x, P.y], before);
+  assert.deepEqual(lostParts(P.body), []);
+}
+
+// 긴장이 높아도 보통 전투와 같은 값으로 들어서고, 성 안에서 오른팔을 감추면 똑같이 알린다.
+{
+  const { crew: [n], foes: [foe] } = fixture(['경비병'], 1, false);
+  foe.kind = 'bandit';
+  const [x, y] = Array.from({ length: 60 * 60 }, (_, i) => [90 + i % 60, 100 + Math.floor(i / 60)] as const).find(([x, y]) =>
+    [-1, 0, 1].every((dx) => pass(x + dx, y) && !indoor(x + dx, y)))!;
+  Object.assign(n, { x: x - 1, y });
+  Object.assign(foe, { x, y });
+  Object.assign(P, { x: x + 1, y });
+  Object.assign(cam, { camX: x - 20, camY: y - 20 });
+  assert.ok(insideTownWalls(x, y) && fieldEngage(n, foe));
+  Object.assign(P, { stress: 190, arm: { hunger: 0 } });
+  const start = logLines.length;
+  joinFight(foe);
+  assert.equal(opened.hero.stress, 99);
+  assert.equal(logLines.slice(start).filter((l) => l.t.includes('오른팔을 감추고')).length, 1);
+  finish('fled');
+  assert.equal(P.stress, 190);
+  P.arm = undefined;
+}
+
+// 어느 라운드에 끼어들어도 끝까지 싸울 수 있고, 뒤에 판이 남지 않는다.
+for (let rounds = 0; rounds < 4; rounds++) for (let seed = 0; seed < 8; seed++) {
+  const { foes: [foe], fight } = fixture(['경비병', '헌터'], 2);
+  fight.engine.rng += seed * 7919;
+  for (let i = 0; i < rounds && G.fieldBattles; i++) nextRound();
+  if (!G.fieldBattles || !G.foes.length) continue;
+  joinFight(G.foes.includes(foe) ? foe : G.foes[0]);
+  assert.ok(duelOpen());
+  const b = opened.battle, mins = G.mins;
+  resumeBattle(b);
+  for (let i = 0; i < 3000 && !b.outcome; i++) autoAct(b);
+  drain(b);
+  assert.ok(b.outcome, `${rounds}라운드 뒤 합류한 판이 끝나지 않는다`);
+  const fought = b.round - opened.joinedAfter!, fell = !b.heroes.includes(opened.hero);
+  done(b);
+  assert.equal(duelOpen(), false);
+  assert.equal(G.fieldBattles, undefined);
+  if (!fell) assert.equal(G.mins, mins + fought * 2);
+  assert.ok(G.foes.every((f) => !f.fieldBattleKey && f.hp > 0));
+}
+
+console.log('마을 대열 합류 확인');

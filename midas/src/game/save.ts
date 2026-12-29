@@ -4,6 +4,7 @@
 // 저장할 때는 번호로 바꾸고(hIdx) 불러올 때 다시 객체로 찾는다(hOf).
 // ※ 나중에 CLAUDE.md 계획대로 IndexedDB(Dexie)로 바꿀 자리.
 
+import { duelOpen } from './combat/duel';
 import { renameSavedText } from './rules/shownNames';
 import { FUGITIVE_JOB } from './village/visitors';
 import { stableTurn } from './village/horses';
@@ -89,7 +90,7 @@ function growKids() {
 
 export function saveGame() {
   finishTurn(); // 턴의 반만 돈 세계를 저장하지 않는다
-  if (G.monthRun || G.paused) {
+  if (G.monthRun || G.paused || duelOpen()) {
     log('지금은 저장할 수 없다.');
     return;
   }
@@ -239,7 +240,7 @@ export function loadGame() {
     log('한 달을 보내는 중에는 불러올 수 없다.');
     return;
   }
-  if (CB) {
+  if (CB || duelOpen()) {
     log('전투 중에는 불러올 수 없다.');
     return;
   }

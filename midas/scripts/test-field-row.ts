@@ -310,13 +310,15 @@ for (const kind of ['tw', 'bandit'] as const) {
   assert.deepEqual(lostParts(captain.body), []);
 }
 
-// 주인공이 공격하면 그때의 적 체력으로 기존 대열 전투가 시작한다.
+// 주인공이 공격하면 그때의 적 체력을 가진 같은 전투원을 이어받는다.
 {
   const { crew: [guard], foes: [foe] } = fixture(['경비병'], 'tw', 412);
   foe.hp = 35;
   fieldEngage(guard, foe);
   nextRound();
-  const hp = foe.hp;
+  const field = foeFieldBattle(foe)!;
+  const [fighter] = field.engine.foes;
+  const hp = fighter.hp;
   P.gone = false;
   Object.assign(P, { x: foe.x - 1, y: foe.y });
   setRowView(() => ({ destroy() {} }));
@@ -324,7 +326,8 @@ for (const kind of ['tw', 'bandit'] as const) {
   assert.equal(G.fieldBattles, undefined);
   assert.ok(duelOpen());
   const opponent = duelFighter(foe)!;
-  assert.equal(opponent.hp, Math.max(1, Math.round(opponent.max * hp / foe.max)));
+  assert.equal(opponent, fighter);
+  assert.equal(opponent.hp, hp);
 }
 
 console.log('마을 대열 전투 확인');

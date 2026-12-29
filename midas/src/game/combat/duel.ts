@@ -26,30 +26,35 @@ import { P, pMonster, pname } from '../player/player';
 import { render } from '../render/render';
 import { wakeInClinic } from '../player/debt';
 import { log } from '../ui/log';
-import { stopObserve } from '../ui/observe';
+import { observing, stopObserve } from '../ui/observe';
+import { dialogOpen } from '../ui/choice';
+import { panelOpen } from '../ui/panels';
 import { playSfx } from '../ui/sfx';
 import { grantHuntedForestCore, forestKingFell } from '../units/forestKing';
 import { postById, postSpec } from '../units/postZones';
 import { forestKingWon, questWon, withClaim } from '../village/questBoard';
 import { postFought } from '../village/southwestPosts';
 import type { Unit } from '../units/awareness';
-import { isFoeUnit } from '../units/awareness';
+import { attitudeOf, isFoeUnit } from '../units/awareness';
 import { recordCombatEncounter } from '../village/lifeStories';
+import { awareOf, samePlayerSpace } from '../village/awareness';
 import { combatClock } from '../world';
 import { type FoeId, type FoeProfile } from '../battle/foes';
 import { armAfterCombat, armHidden } from './rightArm';
 import { outingFell, outingFought } from './outing';
 import { unitAt } from './grid';
 import { banditSurrendered, handleCapturedEnemies, mysteryCombatHook, twistedFed, wildlifeFed, wildlifeScared } from './pacify';
-import { claimKills, personDied, type CombatResult, type Fighter } from './combat';
+import { CB, JOIN_RANGE, canFight, claimKills, isCompanion, personDied, type CombatResult, type Fighter } from './combat';
 import { castFor } from '../battle/cast';
 import { isClara, isClaraFriend } from '../prologue/appearance';
+import { isDowned } from '../units/body';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { FIGHTERS, oldBody, who } from '../units/people';
 import { addBond } from '../units/relations';
 import { addLifeMoment } from '../village/playerLife';
 import { isStrongFoe, TENSE_ENEMY_COUNT } from './tension';
-import { applyRow, heroActed, heroFell, hurtBody, makeRowDuel, rowEnds, showRow, type RowDuel } from './rowDuel';
+import { applyRow, heroActed, heroFell, hurtBody, makeRowDuel, rowEnds, rowRounds, showRow, type RowDuel } from './rowDuel';
+import { fieldHasRoom, fieldParticipants, npcFieldBattle, takeFieldBattle, type FieldBattle } from './fieldRow';
 
 /** 판이나 적 하나의 결과: 쓰러뜨림·물러남·생포·쓰러짐·달아남 */
 export type Outcome = 'win' | 'calm' | 'subdued' | 'lose' | 'fled';
@@ -246,11 +251,51 @@ export function startDuel(foe: Unit, ally: Npc | null = null, pack: Unit[] = [],
   if (pack.length && !post) log(`뒤쪽에 ${pack.length} 더 붙어 서 있다.`);
   if (ally) for (const n of [ally, ...more.slice(0, 2)]) log(`${J(who(n), '이', '가')} 곁으로 와 뒤에 선다.`);
   else if (beast) log(`${J(beast.name, '이', '가')} 곁으로 와 뒤에 선다.`);
-  if (!script && P.arm && armHidden(foes)) log('[임시] 보는 눈이 있다. 소매를 내려 오른팔을 감추고 손에 든 것으로 싸운다.');
   const mates = ally ? [ally, ...more.slice(0, 2)] : [];
   const row = makeRowDuel(foe, pack, mates, ally ? null : beast, script);
+  mountRow(row, foe, pack, mates, settleGratitude, script);
+}
+
+function mountRow(row: RowDuel, foe: Unit, pack: Unit[], mates: Npc[], settleGratitude?: () => void, script?: DuelScript) {
+  if (!script && P.arm && armHidden([foe, ...pack])) log('[임시] 보는 눈이 있다. 소매를 내려 오른팔을 감추고 손에 든 것으로 싸운다.');
   ROW = { foe, pack, mates, row, handle: { destroy() {} }, settleGratitude, script };
   ROW.handle = showRow(row, finishRow);
+}
+
+const nearPlayer = (u: Unit) => cheb(u, P) <= JOIN_RANGE && samePlayerSpace(u.x, u.y);
+
+/** 자리 확인은 누를 때 다시 한다. 빈자리 유무는 꽉 찼을 때의 안내에 따로 쓴다. */
+export function canJoinFieldDuel(field: FieldBattle): boolean {
+  if (P.gone || P.spectator || G.dead || G.monthRun || G.paused || CB || duelOpen() ||
+      dialogOpen() || panelOpen() || observing() || !G.fieldBattles?.includes(field)) return false;
+  const crew = fieldParticipants(field);
+  return !!duelTarget(crew.filter(isFoeUnit)) &&
+    !crew.some((u) => !isFoeUnit(u) && (attitudeOf(u) === '적대' || u.arrest || u.key === 'arrest' || u.chaseP)) &&
+    crew.some((u) => nearPlayer(u) && awareOf(u.x, u.y, 'sight') === 'seen');
+}
+
+/** 선제공격도 이 경로를 쓴다. 합류 조건이 안 맞으면 호출자가 기존 공격을 처리한다. */
+export function joinFieldDuel(field: FieldBattle): boolean {
+  finishTurn();
+  if (!G.fieldBattles?.includes(field)) return true;
+  if (!canJoinFieldDuel(field)) return false;
+  if (!fieldHasRoom(field)) {
+    log('엉겨 싸우고 있어 끼어들 틈이 없다.');
+    return true;
+  }
+  const companions = G.npcs.filter((n) => isCompanion(n) && canFight(n) && !isDowned(n.body) && nearPlayer(n) && !npcFieldBattle(n))
+    .sort((a, b) => cheb(a, P) - cheb(b, P));
+  const row = takeFieldBattle(field, companions);
+  if (!row) return true;
+  const [foe, ...pack] = row.foes.map((s) => s.ref);
+  dropCarriedCorpse(true);
+  recordCombatEncounter([foe, ...pack].filter(isFoeUnit));
+  G.paused = true;
+  G.sel = null;
+  G.inspected = null;
+  log('[임시] 싸움에 끼어든다.');
+  mountRow(row, foe, pack, row.mates.map((m) => m.ref).filter((u): u is Npc => !isFoeUnit(u)));
+  return true;
 }
 
 /** 끝난 대열 전투를 세계로 돌려준다. 한 라운드가 2분이다 */
@@ -273,7 +318,7 @@ function finishRow() {
   withClaim({ mates: mates.filter((n) => n.follow), loner: mates.some((n) => n.loner), killer: killer && !isFoeUnit(killer) ? killer : null }, () => {
     applyRow(row);
     settleGratitude?.();
-    afterDuel(heroFell(row) ? 'lose' : row.battle.outcome, row.battle.round, isFoeUnit(foe) ? foe.name : who(foe), mates, row.foes.map((s) => s.ref), rowEnds(row));
+    afterDuel(heroFell(row) ? 'lose' : row.battle.outcome, rowRounds(row), isFoeUnit(foe) ? foe.name : who(foe), mates, row.foes.map((s) => s.ref), rowEnds(row));
   });
 }
 

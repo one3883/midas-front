@@ -26,10 +26,10 @@ type Choice = { kind: 'skill'; s: Skill } | { kind: 'move' } | { kind: 'offer'; 
 /** 왼쪽 창에 보일 무기와 방어구 */
 export interface Kit { weapon?: { id: string; name: string }; armor?: { id: string; name: string } }
 /** 마을에서 넘어온 싸움 한 판. 편성과 이어지는 싸움 없이 이 판만 치른다 (combat/rowDuel.ts) */
-export interface WorldFight { battle: Battle; onDone: (b: Battle) => void; /** 대본 싸움의 끝 카드. 없으면 보통 끝 카드 */ ending?: (b: Battle) => { title: string; note: string } | null; /** 물건 그림을 캔버스에 그린다 */ icon?: (id: string, cv: HTMLCanvasElement) => void; kit?: (id: string) => Kit }
+export interface WorldFight { battle: Battle; playerId?: string; face?: (id: string) => string | undefined; onDone: (b: Battle) => void; /** 대본 싸움의 끝 카드. 없으면 보통 끝 카드 */ ending?: (b: Battle) => { title: string; note: string } | null; /** 물건 그림을 캔버스에 그린다 */ icon?: (id: string, cv: HTMLCanvasElement) => void; kit?: (id: string) => Kit }
 
 /** 이미 치른 판을 보기만 한다 (ui/fightWatch.ts). 사건은 다 정해져 있고 화면은 아무 수도 두지 않는다 */
-export interface WatchFight { events: readonly BattleEvent[]; /** 다 본 뒤 카드의 글 */ end: string; /** 왼쪽 창의 얼굴 (hero0…). 없으면 서 있는 그림 */ face: (id: string) => string | undefined; onClose: () => void }
+export interface WatchFight { events: readonly BattleEvent[]; /** 다 본 뒤 카드의 글 */ end: string; /** 왼쪽 창의 얼굴. 없으면 서 있는 그림 */ face: (id: string) => string | undefined; onClose: () => void; onJoin?: () => void }
 /** 구경하는 빠르기. 다시 열어도 고른 대로 둔다 */
 let watchSpeed = 1;
 
@@ -48,6 +48,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
   paint(opts.backdrop ?? 'forest');
 
   const watch = opts.watch;
+  const playerId = opts.world?.playerId ?? 'hero0';
   let b: Battle;
   let trip: Trip | null = null;
   let closed = false;
@@ -307,7 +308,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
       f.querySelector('.dd-el')!.textContent = T((t && choice?.kind === 'skill' && elementNote(t, choice.s)) || '');
     }
     // 연출 중에는 마지막 모습을 흐리게 남겨 둔다. 체력과 긴장은 draw가 따라 바꾼다
-    const me = u ?? (shown ? null : b.heroes.find((x) => x.id === 'hero0') ?? b.heroes[0]);
+    const me = u ?? (shown ? null : b.heroes.find((x) => x.id === playerId) ?? b.heroes[0]);
     if (me) left(me, !!u);
     if (ask) desc.textContent = '한 사람을 내놓아야 한다. 누구를 내줄지 누른다';
     else if (u) desc.innerHTML = choice?.kind === 'move' ? '바꿀 자리의 동료를 누른다' : choice?.kind === 'skill' ? `<b>${T(choice.s.name)}</b>${describe(u, choice.s, valid)}` : choice ? offerText(choice, valid) : '쓸 기술이 없다. 자리를 옮기거나 차례를 넘긴다';
@@ -326,7 +327,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
   function left(u: Unit, live: boolean) {
     if (shown !== u.id) {
       shown = u.id;
-      const bust = watch?.face(u.id);
+      const bust = watch?.face(u.id) ?? opts.world?.face?.(u.id);
       $('.dd-face').innerHTML = bust ? `<img class="bust" src="${bust}" alt="">` : `<img src="${idleUrl(u.profile)}" alt="">`;
       const job = watch ? undefined : u.profile.job ?? HEROES.find((h) => h.key === u.profile.key)?.name;
       $('.dd-name').innerHTML = `<b>${T(u.profile.name)}</b>${job && job !== u.profile.name ? `<span>${T(job)}</span>` : ''}<em></em>`;
@@ -383,7 +384,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     paintIcons(box);
   }
   function bagCells(): string {
-    const user = b.heroes.find((u) => u.id === 'hero0');
+    const user = b.heroes.find((u) => u.id === playerId);
     const u = busy ? null : actor(b);
     const itemSkills = user ? skillsOf(user).filter((s) => s.item) : [];
     const list = (b.talk?.bag() ?? []).filter((x) => x.id === 'bracelet' || !itemSkills.some((s) => s.item === x.id));
@@ -494,7 +495,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
   function ending() {
     const won = b.outcome === 'win';
     if (opts.world) {
-      const up = b.heroes.some((u) => u.id === 'hero0');
+      const up = b.heroes.some((u) => u.id === playerId);
       const calm = won && !Object.keys(b.slain).length;
       const text = !up ? (won ? '동료들이 이겼다' : '쓰러졌다') : calm ? '싸움이 그쳤다' : won ? '이겼다' : '빠져나왔다';
       const own = opts.world.ending?.(b);
@@ -555,28 +556,31 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
   }
 
   // ── 구경 ──
+  const joinButton = (w: WatchFight) => w.onJoin ? '<button data-watch="join">끼어든다</button>' : '';
   /** 처음부터 지금까지 벌어진 만큼 보여 준다 */
   async function replay(w: WatchFight) {
     clear();
     picked = using = null;
     for (const e of w.events) await play(e);
     await wait(700);
-    const card = el('dd-watch-end', `<div><h2>${w.end}</h2><button data-watch="again">처음부터 다시</button><button data-watch="close">돌아가기</button></div>`);
+    const card = el('dd-watch-end', `<div><h2>${w.end}</h2><button data-watch="again">처음부터 다시</button><button data-watch="close">돌아가기</button>${joinButton(w)}</div>`);
     card.addEventListener('click', (ev) => {
       const what = (ev.target as HTMLElement).closest('button')?.dataset.watch;
       if (what === 'close') w.onClose();
+      else if (what === 'join') w.onJoin?.();
       else if (what) { card.remove(); void replay(w); }
     });
     root.append(card);
   }
   function mountWatch(w: WatchFight) {
     stage.classList.add('watch');
-    const bar = el('dd-watch-bar', '<button data-speed="1">1배</button><button data-speed="2">2배</button><button data-watch="close">그만 본다</button>');
+    const bar = el('dd-watch-bar', `<button data-speed="1">1배</button><button data-speed="2">2배</button><button data-watch="close">그만 본다</button>${joinButton(w)}`);
     const mark = () => bar.querySelectorAll<HTMLElement>('[data-speed]').forEach((x) => x.classList.toggle('on', Number(x.dataset.speed) === watchSpeed));
     bar.addEventListener('click', (ev) => {
       const btn = (ev.target as HTMLElement).closest('button');
       if (btn?.dataset.speed) { watchSpeed = Number(btn.dataset.speed); mark(); }
-      else if (btn) w.onClose();
+      else if (btn?.dataset.watch === 'join') w.onJoin?.();
+      else if (btn?.dataset.watch === 'close') w.onClose();
     });
     mark();
     root.append(bar);
