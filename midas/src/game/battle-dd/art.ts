@@ -27,7 +27,9 @@ export const hitUrl = (p: Profile): string | undefined => ownUrl(p.art, 'hit') ?
 /** 미카가 제 오른팔을 다루는 기술은 무기를 든 그림이 맞지 않아 서 있는 그림으로 쓴다 */
 const STANDING = new Set(['wake', 'sleep', 'hold', 'back']);
 /** 메이브의 공격 그림은 지팡이로 후리는 것이라, 한 방(장면이 따로 있다)과 엎어지기는 서 있는 그림으로 한다 */
-export const usesPose = (p: Profile, skill = '') => !(p.art === 'mika' && STANDING.has(skill)) && !(p.art === 'partyBlast-f-01' && ['blast', 'spent'].includes(skill));
+export const usesPose = (p: Profile, skill = '') => !(p.art === 'mika' && STANDING.has(skill)) && !(p.art === 'partyBlast-f-01' && ['blast', 'spent'].includes(skill)) && !(Object.hasOwn(CALM, p.art) && CALM[p.art].has(skill));
+/** 무기를 휘두르지 않는 기술은 서 있는 그림으로 쓴다. 라그나의 호통은 아직 제 그림이 없다 */
+const CALM: Record<string, Set<string>> = { ragna: new Set(['guard', 'roar', 'order', 'ready']), oliver: new Set(['shout', 'fire']) };
 /** 기술마다 따로 그린 공격 그림 (그림 이름 → 기술 id). 없는 기술은 attackUrl을 쓴다 */
 const SKILL_ART: Record<string, Record<string, string>> = { mika: { dash: mikaDash, smash: mikaSlam, claw: mikaSlam, rake: mikaShot } };
 /** 출연진의 기술 그림: 기술 id → 동작 이름 (cast.json skillArt) */
@@ -36,8 +38,13 @@ const CAST_SKILLS: Record<string, Record<string, string>> = {
   'partyTank-f-01': { steel: 'guard' },
   'partyWater-f-01': { mend: 'fan', mendAll: 'fan', cane: 'fist', resolve: 'fist' },
   'partyWit-m-01': { collect: 'bow', prey: 'boost' },
+  // 라그나·올리버·샤를로트 (scripts/build-four.mjs). 라그나의 밀어붙이기는 제 그림이 나올 때까지 꿰뚫기 그림을 쓴다
+  ragna: { far: 'far', counter: 'counter', ram: 'far' },
+  oliver: { guard: 'guard' }, // 동료 앞에 끼어드는 순간 (view.ts strike)
 };
 for (const [id, list] of Object.entries(CAST_SKILLS)) SKILL_ART[id] = Object.fromEntries(Object.entries(list).flatMap(([skill, name]) => { const url = castSkillUrl(id, name); return url ? [[skill, url]] : []; }));
+// 샤를로트는 서 있는 그림이 'classmate'라 따로 잇는다. 기술 id는 빌려 온 원래 기술의 것이다 (combat/materialSkills.ts)
+SKILL_ART.classmate = Object.fromEntries(Object.entries({ needle: 'needle', lunge: 'hook', shoveOff: 'lance', pin: 'nails' }).flatMap(([skill, name]) => { const url = castSkillUrl('charlotte', name); return url ? [[skill, url]] : []; }));
 /** 쓰는 순간 전투 칸을 가득 채우는 장면 (토벌대 메이브의 한 방) */
 export const sceneUrl = (p: Profile, skill = ''): string | undefined => (p.art === 'partyBlast-f-01' && skill === 'blast' ? blastScene : undefined);
 export const skillUrls = (p: Profile): Record<string, string> => SKILL_ART[p.art] ?? {};

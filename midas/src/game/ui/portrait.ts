@@ -9,7 +9,7 @@ import { P } from '../player/player';
 import { isClara, isClaraFriend, storyAppearance } from '../prologue/appearance';
 import { BASE_H, BASE_W } from '../render/screen';
 import { IRON_KNIGHT } from '../units/dialogue';
-import { inferGender, oldBody } from '../units/people';
+import { inferGender, isOliver, oldBody } from '../units/people';
 import { lazyImage, portraitCfg as C } from './assets';
 
 const DIR = `${C.out}/`;
@@ -55,6 +55,8 @@ import partyTankUrl from '../../../art/portraits/src/new/견습-sdf_tall_young_w
 import partyWaterUrl from '../../../art/portraits/src/new/물-sdf_cheerful_young_woman_looks_about_20_very_long_bright_sky-_1c527a51-f950-45c6-8999-7192cf347c2e_0.png';
 import partyWitUrl from '../../../art/portraits/src/new/꾀-sdf_ordinary_young_man_looks_about_20_short_messy_brown_hair__9a557219-e73a-4402-8ab1-94f1e9326f9e_0.png';
 /** 직업마다 한 장뿐인 초상화 (사용자가 고른 그림, 2026-12-28) */
+import ragnaUrl from '../../../art/portraits/src/new/라그나.png';
+import oliverUrl from '../../../art/portraits/src/new/올리버.png';
 import tellerUrl from '../../../art/portraits/src/new/점술사-sdf_young_woman_fortune_teller_looks_about_20_long_teal_hair__9b174942-dedb-4cba-82e8-0baec35d4e2b_2.png';
 import catTraderUrl from '../../../art/portraits/src/new/고양이상인-sdf_traveling_merchant_wearing_a_large_painted_wooden_cat_mas_1e2b3679-5ca0-4efc-8e7d-561f5b9f9ced_0.png';
 import bardUrl from '../../../art/portraits/src/new/음유시인-sdf_cheerful_young_man_bard_looks_about_20_wavy_auburn_hair_h_06b454d4-0ddd-431f-b9a0-e62e1e41e474_3.png';
@@ -519,6 +521,8 @@ export function portraitOf(who: Npc | Player | Foe | '철의 기사'): HTMLCanva
   const gender: Gender = who.gender ?? inferGender(who.name, who.isPlayer ? 0 : who.id);
   if (who.isPlayer) return loadImageUrl(playerPortraitUrl);
   if ('partyRole' in who && who.partyRole) return loadImageUrl(PARTY_PORTRAITS[who.partyRole]);
+  if ('loner' in who && who.loner) return loadImageUrl(ragnaUrl);
+  if (isOliver(who)) return loadImageUrl(oliverUrl);
   if (isClara(who)) return loadImageUrl(claraPortraitUrl);
   if (isClaraFriend(who)) return loadImageUrl(claraFriendPortraitUrl);
   if (lookJob && JOB_PORTRAITS[lookJob]) return loadImageUrl(JOB_PORTRAITS[lookJob]);

@@ -7,6 +7,11 @@
 //   --hole: 그림 안에 갇힌 순백 구멍을 지울 최소 넓이(그림 전체 대비). 흰 옷이 먹히면 키우고, 흰 점이 남으면 줄인다.
 //   --punch x,y;x,y: 원본에서 이 점이 든 갇힌 흰 칸만 콕 집어 지운다(머리카락 사이 틈처럼 옷보다 작은 구멍. --hole 1과 함께 쓴다).
 //   --noseed x0,y0,x1,y1: 이 네모 안의 테두리 칸은 배경으로 보지 않는다(그림 끝에서 잘린 흰 칼날이 통째로 뚫리지 않게).
+//   --keep "x,y x,y x,y|x,y …": 이 다각형 안은 희어도 지우지 않는다(흰 배경 위에 그린 하얀 빛 무기).
+//   --erase "x,y x,y x,y|…": 이 다각형 안은 무조건 지운다(발밑의 땅 그림).
+//   --lit 40: 회색 배경 그림. 테두리 색을 배경으로 보고, 그보다 밝은 빛 번짐은 밝은 만큼만 남긴다. 수는 배경으로 볼 색 차이다.
+//   --glow "x,y …|…": --lit일 때 빛 번짐을 남길 다각형. 이 밖의 배경은 모두 지운다(구름진 배경의 얼룩).
+//   --fade 120: 왼쪽 끝 이만큼을 서서히 흐리게 한다(그림 끝에서 잘린 빛).
 //
 // 1) 가장자리에서 시작해 이어진 흰 칸을 배경으로 지운다 (먹선이 둘러싼 옷의 흰 부분은 남는다).
 // 2) 그림 안에 갇힌 큰 흰 구멍(팔과 몸 사이 등)도 아주 흰 칸만이면 배경으로 지운다.
@@ -34,12 +39,41 @@ let { width: W, height: H } = png;
 let d = png.data;
 const N = W * H;
 
+/** 다각형 목록 "x,y x,y|x,y …" → 그 안의 칸이면 1 */
+const mask = (text) => {
+  const m = new Uint8Array(N);
+  for (const poly of text.split('|').filter(Boolean)) {
+    const pts = poly.trim().split(/\s+/).map((p) => p.split(',').map(Number));
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      let inside = false;
+      for (let a = 0, b = pts.length - 1; a < pts.length; b = a++) {
+        const [xa, ya] = pts[a], [xb, yb] = pts[b];
+        if (ya > y !== yb > y && x < ((xb - xa) * (y - ya)) / (yb - ya) + xa) inside = !inside;
+      }
+      if (inside) m[y * W + x] = 1;
+    }
+  }
+  return m;
+};
+const keepMask = mask(opt('--keep', ''));
+const eraseMask = mask(opt('--erase', ''));
+const glowMask = opt('--glow', '') ? mask(opt('--glow', '')) : null;
+const lit = Number(opt('--lit', '0'));
+const fade = Number(opt('--fade', '0'));
+/** 회색 배경의 색: 네 테두리 칸의 가운데 값 */
+const back = [0, 1, 2].map((c) => {
+  const v = [];
+  for (let x = 0; x < W; x++) v.push(d[x * 4 + c], d[((H - 1) * W + x) * 4 + c]);
+  for (let y = 0; y < H; y++) v.push(d[y * W * 4 + c], d[(y * W + W - 1) * 4 + c]);
+  return v.sort((a, b) => a - b)[v.length >> 1];
+});
+
 const minC = (i) => Math.min(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
 const maxC = (i) => Math.max(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
 /** 배경으로 볼 만큼 흰가 (조금 누렇거나 회색 끼어도 된다) */
-const whitish = (i) => minC(i) >= 222 && maxC(i) - minC(i) <= 34;
+const whitish = (i) => !keepMask[i] && (lit ? [0, 1, 2].every((c) => d[i * 4 + c] >= back[c] - lit) && maxC(i) - minC(i) <= 110 : minC(i) >= 222 && maxC(i) - minC(i) <= 34);
 /** 그림 안에 갇힌 구멍은 더 엄격하게: 거의 순백만 */
-const pureWhite = (i) => minC(i) >= 244 && maxC(i) - minC(i) <= 14;
+const pureWhite = (i) => (lit ? [0, 1, 2].every((c) => Math.abs(d[i * 4 + c] - back[c]) <= lit / 2) : !keepMask[i] && minC(i) >= 244 && maxC(i) - minC(i) <= 14);
 
 // 1) 가장자리에서 이어진 흰 칸
 const bg = new Uint8Array(N);
@@ -134,6 +168,25 @@ for (let i = 0; i < N; i++) {
 }
 for (let i = 0; i < N; i++) {
   const p = i * 4;
+  if (eraseMask[i]) {
+    d[p + 3] = 0;
+    continue;
+  }
+  if (lit && (bg[i] || near[i])) {
+    // 배경보다 밝으면 흰빛이, 어두우면 먹선이 그만큼 얹힌 것으로 본다
+    const up = Math.max(...[0, 1, 2].map((c) => (d[p + c] - back[c]) / (255 - back[c])));
+    const down = Math.max(...[0, 1, 2].map((c) => (back[c] - d[p + c]) / back[c]));
+    if (bg[i] && ((glowMask && !glowMask[i]) || down > up)) {
+      d[p + 3] = 0;
+      continue;
+    }
+    const slack = bg[i] ? lit / 255 : 0;
+    const a = Math.min(1, Math.max(0, (Math.max(up, down) - slack) / (1 - slack)));
+    if (!bg[i] && up > down) continue;
+    if (a > 0.02) for (let c = 0; c < 3; c++) d[p + c] = Math.max(0, Math.min(255, Math.round(back[c] + (d[p + c] - back[c]) / Math.max(up, down))));
+    d[p + 3] = a > 0.02 ? Math.round(255 * a) : 0;
+    continue;
+  }
   if (bg[i]) {
     d[p + 3] = 0;
     continue;
@@ -150,6 +203,8 @@ for (let i = 0; i < N; i++) {
   for (let c = 0; c < 3; c++) d[p + c] = Math.max(0, Math.min(255, Math.round(255 - (255 - d[p + c]) / keep)));
   d[p + 3] = Math.round(255 * keep);
 }
+
+if (fade) for (let y = 0; y < H; y++) for (let x = 0; x < Math.min(W, fade); x++) d[(y * W + x) * 4 + 3] = Math.round((d[(y * W + x) * 4 + 3] * x) / fade);
 
 // 3.5) 둘레 자르기·뒤집기
 if (args.includes('--trim')) {

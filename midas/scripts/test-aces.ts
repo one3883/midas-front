@@ -51,6 +51,14 @@ assert.ok(mateProfile(aces[0]).skills.some((s) => s.name === '대검 내려찍�
 assert.ok(!mateProfile(aces[1]).skills.some((s) => s.name.startsWith('대검')));
 assert.deepEqual([aces[1].hair, hairTone(aces[1].hair, 0)], [OLIVER_HAIR, 34]);
 assert.ok(mateProfile(aces[1]).guardSay);
+// 우리 편이든 맞서는 쪽이든 제 전투 그림으로 선다. 자리를 이어받은 대장은 기사 그림이다
+for (const side of [mateProfile, (n: Npc) => foeOf(n)]) {
+  assert.deepEqual(aces.map((n) => side(n).art), ['ragna', 'oliver']);
+  const name = aces[1].name;
+  aces[1].name = '도라';
+  assert.equal(side(aces[1]).art, 'knight-m-01');
+  aces[1].name = name;
+}
 assert.equal(isOliver({ ...aces[1], name: '도라' }), false);
 assert.equal(materialPower('근육'), '몸이 질긴 근육이 된다');
 assert.match(materialPower(aces[0].mat), /찰나/);

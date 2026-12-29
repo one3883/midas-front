@@ -107,11 +107,13 @@ export const heroOf = (key: string, tier: Tier, name: string, art: string | unde
 
 /** 우리 편으로 싸우는 마을 사람: 직업마다 정해 둔 기술과 수치 */
 const captainArt = 'knight-m-01';
+/** 제 전투 그림이 따로 있는 사람 (art/combat/cast/, scripts/build-four.mjs). 자리를 이어받은 다른 경비대장은 기사 그림이다 */
+const ownArt = (n: Npc) => (n.loner ? 'ragna' : isOliver(n) ? 'oliver' : undefined);
 const captainSword = (p: Profile): Profile => ({ ...p, skills: renamed(p.skills, { thrust: '칼 베기' }) });
 export function mateProfile(n: Npc, art?: string): Profile {
   const tier = fullTier(levelOf(n));
   const captain = n === G.captain && n.job === '경비대장';
-  const portrait = art ?? (captain ? captainArt : ownCast(n) ?? npcCastId(n));
+  const portrait = art ?? ownArt(n) ?? (captain ? captainArt : ownCast(n) ?? npcCastId(n));
   const armed = withFamilyRelic(withCraft(withAce(heroOf(JOB[allyFighterKey(n)] ?? 'scout', tier, who(n), portrait), n), n, tier), n, BEST_WEAPON);
   const p = { ...armed, worldGear: battleRelicGear(n) };
   if (captain) {
@@ -176,7 +178,7 @@ export function foeOf(u: Unit, script?: DuelScript, i = 0, nth = 0): Profile {
   }
   if (!isFoeUnit(u)) {
     const captain = u === G.captain && u.job === '경비대장';
-    const p = withFamilyRelic(withCraft(withAce(rival(JOB[allyFighterKey(u)] ?? 'scout', levelOf(u), who(u), captain ? captainArt : npcCastId(u)), u), u, fullTier(levelOf(u))), u, BEST_WEAPON);
+    const p = withFamilyRelic(withCraft(withAce(rival(JOB[allyFighterKey(u)] ?? 'scout', levelOf(u), who(u), ownArt(u) ?? (captain ? captainArt : npcCastId(u))), u), u, fullTier(levelOf(u))), u, BEST_WEAPON);
     return { ...(captain ? captainSword(p) : p), person: u.id, worldGear: battleRelicGear(u) };
   }
   // 남서 구역의 적: 수치는 원작 적, 이름과 그림은 우리 자료 (map/southwestPosts.ts)

@@ -1230,6 +1230,8 @@ Windows PowerShell에서 `midas` 폴더로 옮겨 `node scripts/check-dd.mjs "$e
 
 설정은 사용자가 정했고, 수치는 새로 짓지 않고 있는 기술에서 빌렸다(어느 기술을 빌릴지는 Claude가 골랐다). 확인은 `scripts/test-arm-hair.ts`.
 
+그림에서는 하얀 빛이 바늘·갈고리·창·못이 되고 머리카락은 날리기만 한다(2026-12-29 사용자 결정, `scripts/build-four.mjs`).
+
 **샤를로트: 뻗어 나가는 강철** (`combat/materialSkills.ts`의 `kit`. 직업 기술 대신 이 넷만 든다)
 
 | 기술 | 하는 일 | 빌린 기술 |

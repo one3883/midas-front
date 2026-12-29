@@ -29,7 +29,7 @@ export function swingSound(name: string, ranged = false, from?: Who): SfxFileId 
 }
 /** 몸을 바꿔 쓰는 능력이면 그 소리 (치료처럼 돕는 능력도). 무기와 맨몸 기술은 null */
 export function castSound(name: string, from?: Who, hostile = true): SfxFileId | null {
-  if (hostile && from?.art === 'classmate') return 'transform'; // 샤를로트: 기술 이름은 직업에서 빌렸지만 그림은 머리카락을 창으로 바꿔 찌른다
+  if (hostile && from?.art === 'classmate') return 'transform'; // 샤를로트: 기술 이름은 직업에서 빌렸지만 그림은 하얀 빛이 바늘·갈고리·창·못이 된다
   if (/번개|지팡이로 지지기|지져/.test(name)) return 'cast_bolt';
   if (/얼음|서리|추위|얼리기|얼려/.test(name)) return 'cast_ice';
   if (/빛가루 한 방/.test(name)) return 'cast_burst'; // 토벌대 메이브의 한 방 (지도에서 터질 때와 같은 소리)

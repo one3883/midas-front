@@ -212,10 +212,16 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
   async function strike(e: Extract<BattleEvent, { t: 'strike' }>) {
     const me = figs.get(e.actor);
     const hit = e.hits.map((h) => figs.get(h.id)).filter((f) => !!f);
+    // 동료 앞에 끼어들어 대신 맞는 사람은 막는 그림으로 맞는다. 맞받아치기에는 기술 이름표가 없다
+    for (const h of e.hits) {
+      const u = [...e.snap.heroes, ...e.snap.foes].find((x) => x.id === h.id);
+      const img = figs.get(h.id)?.querySelector<HTMLImageElement>('.hit');
+      if (u && img) img.src = (h.notes.includes('막아 줌') ? skillUrls(u.profile).guard : undefined) ?? hitUrl(u.profile)!;
+    }
     // 공격 그림이 보이기 전에 이번 기술 그림으로 갈아 둔다
     const actor = [...e.snap.heroes, ...e.snap.foes].find((u) => u.id === e.actor);
     const pose = me?.querySelector<HTMLImageElement>('.attack');
-    if (actor && pose) pose.src = skillUrls(actor.profile)[e.skill ?? ''] ?? attackUrl(actor.profile);
+    if (actor && pose) pose.src = skillUrls(actor.profile)[e.skill ?? 'counter'] ?? attackUrl(actor.profile);
     if (watch) { using = { id: e.actor, skill: e.skill }; watchPanel(); }
     shout(e.name);
     await wait(260);
