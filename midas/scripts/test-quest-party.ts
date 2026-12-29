@@ -938,4 +938,43 @@ const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d,
   assert.equal(foeHealthNote(makeForestKing()), '', '엉뚱한 적은 대열 전투가 열려 있어도 숨긴다');
 }
 
+// 연속으로 말을 걸면 적어도 다섯 번은 다른 말을 한다. 형편과 시각을 바꿔 가며 본다
+{
+  initVillage();
+  const four = G.npcs.filter(isPartyMember);
+  P.story = 'free'; P.gone = false; G.foes = []; G.partyTale = undefined; G.weather = '맑음';
+  const trip = { day: 0, id: 'forestKing', pay: 0, spots: [], arrive: 700, back: 900, was: { id: 'pitTop', result: 'won' as const } };
+  for (let day = 40; day < 46; day++) for (const h of [7, 10, 19]) for (const n of four) {
+    G.npcs = [n];
+    G.sel = n;
+    n.key = 'eve';
+    P.heardToday = undefined;
+    G.partyTrip = day % 2 ? { ...trip, day } : null;
+    [P.x, P.y] = [n.x, n.y];
+    const said: string[] = [];
+    for (let k = 0; k < 8; k++) {
+      G.mins = day * 1440 + h * 60;
+      G.paused = false;
+      talk();
+      said.push(P.heardToday!.lines[n.id][k]);
+      assert.ok(frontText().includes(said[k]), frontText());
+      pickLastChoice();
+    }
+    assert.equal(new Set(said).size, 8, `${n.name} ${day}일 ${h}시: ${said.join(' / ')}`);
+    const sentences = said.flatMap((s) => s.split(/(?<=[.!?…]) /));
+    assert.equal(new Set(sentences).size, sentences.length, '이어 붙인 말의 반쪽도 되풀이하지 않는다');
+    assert.ok(said.every((s) => !/[{}|]|undefined|변환/.test(s)));
+    if (day === 40 && h === 10) console.log(`${n.name}: ${said.slice(0, 5).join('\n  ')}`);
+  }
+  // 저장을 거쳐도 오늘 들은 말을 기억하고, 날이 바뀌면 새로 센다. 옛 저장에는 없다
+  const n = G.npcs[0], heard = [...P.heardToday!.lines[n.id]];
+  saveGame();
+  loadGame();
+  assert.deepEqual(P.heardToday!.lines[n.id], heard);
+  P.heardToday = undefined;
+  saveGame();
+  loadGame();
+  assert.equal(P.heardToday, undefined);
+}
+
 console.log('test-quest-party: OK');

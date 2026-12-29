@@ -84,7 +84,7 @@ export function openRelicBook() {
   for (const label of ['전체', ...GRADES]) grade.add(new Option(label));
   const search = element('input');
   search.type = 'search';
-  search.placeholder = '[임시] 이름으로 찾기';
+  search.placeholder = '이름으로 찾기';
   search.setAttribute('aria-label', search.placeholder);
   controls.append(grade, search);
   const body = element('div');

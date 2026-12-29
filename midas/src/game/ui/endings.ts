@@ -34,7 +34,7 @@ export function die(why: string) {
   if (P.doll > 0 && markDailyRelicUse(P, 'doll')) {
     pbody.몸통.hp = Math.max(pbody.몸통.hp, 4);
     pbody.머리.hp = Math.max(pbody.머리.hp, 2);
-    log('[임시] 목에 건 대역 인형이 대신 맞았다. 숨이 돌아온다.');
+    log('목에 건 대역 인형이 대신 맞았다. 숨이 돌아온다.');
     return;
   }
   stepPlayerLife();

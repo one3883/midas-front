@@ -1,12 +1,5 @@
 # 제미나이에게 맡길 문장 목록
 
-- **새 유물 4단계 (2026-12-29)** 새 유물 여덟의 효과 줄과 설명(`rules/gameRelics.ts NEW_RELICS`), 첫 번째 사다리 설명(`ui/bagPanel.ts RELIC_DESC`), 심지·방울·향·지도·눈알을 쓸 때와 못 쓸 때의 안내(`player/fieldRelics.ts`), 남의 집에 심지를 켜 주는 선택지와 기록(`player/actions.ts householdHelpOptions`), 칼을 들 때·들지 못할 때(`player/relics.ts`, `combat/combatInput.ts`), 싸움 안의 짧은 말 `벗겨짐`·`칼이 주인도 벤다`와 기술 설명(`battle-dd/engine.ts`·`words.ts`, `combat/combat.ts`). 사다리 글에서 근원지의 비밀을 암시하지 않는다. "칼등에서 쉰 숨소리가 난다"는 사용자가 정한 문장이라 고치지 않는다.
-- **유물의 내력 (2026-12-29)** 누가 언제 왜 몸을 바꿨나를 짧은 문장으로 잇는 글과, 내력을 모르는 유물의 글(`rules/relicOrigin.ts`). 상점 설명 칸이 세 줄이라 짧아야 한다.
-- **유물 내구도 (2026-12-29)** 힘이 다한 유물의 안내(`player/relicUse.ts asleepLine`), 대장간 되살리기의 설명·재료 없음·결과(`village/npcStores.ts mendEntries`, `village/relicTrade.ts mendForPlayer`), 온몸을 다른 유물에 쓴 기록과 소문(`mendForPlayer`), 재료 설명에 더한 말(`ui/storePanel.ts`), 전설의 능력치 줄 머리말 `끼우고 싸우면`(`ui/bagPanel.ts`).
-- **유물 기벽 3단계 (2026-12-29)** 낫의 기술 이름 하나(`combat/familyArms.ts`). 기벽이 일어날 때의 말 넷은 사용자가 정한 문장이라 고치지 않는다.
-- **유물 유통 2단계 (2026-12-29)** 영주에게 몸을 넘긴 기록과 소문(`village/relicTrade.ts lordBuys`), 재료 구매·가공·가공비를 치른 안내(`buyWare`·`forgeForPlayer`·`payFeeAsPlayer`), 팔을 유물로 만들거나 가공비 때문에 판 기록(`village/economy.ts`), 대화 선택지 둘과 집 사정 한 줄·도움 기록(`player/actions.ts householdHelpOptions`), 재료 설명(`ui/storePanel.ts`·`village/npcStores.ts`), 열리지 않는 영주 금고(`player/storageMenu.ts`). 짧은 낱말이라 `[임시]` 없이 넣은 것: `온몸 재료`·`팔 재료`·`유물 가공`·`맡기기`·`팔지 않음`
-- **유물 도감 1단계 (2026-12-29)** 도감 이름 검색, 장비 창 장신구 두 자리, 오늘 이미 쓴 이슬 안내, 하루 한 번 대신 맞는 대역 인형 문장, 기존 지팡이·팔찌의 싸움마다 한 번 설명(게임 도감·소지품·상점). `ui/relicBook.ts`, `ui/gearPanel.ts`, `player/actions.ts`, `player/relics.ts`, `ui/endings.ts`, `ui/bagPanel.ts`, `village/npcStores.ts`, `data/lore/relics.json`.
-
 게임 코드에 `[임시]`로 시작하는 자리표시 문장을 넣어 두고, 실제 문장은 나중에 제미나이로 한꺼번에 쓴다(2026-12-13 사용자 결정).
 
 ## 쓰는 법
@@ -27,7 +20,6 @@
 
 ## 남은 문장
 
-- 식구를 뒤따르려는 사람 소문 1줄 (2026-12-28): `village/familyDevotion.ts stepFollowing`. 온몸을 바꿔 유물이 된 식구를 보고, 아무도 떠밀지 않았는데 저도 바꾸겠다고 한다. 이웃이 전하는 말투, 빈칸은 집 이름
 - 다듬으면 좋은 글: 카스퍼의 재질이 밀랍에서 `잔재주를 부리는 가루`로 바뀌어 `materials.json`의 [원리]·[바꾸는 자리]와 `village/questPartyLines.ts` 대사 셋에서 밀랍만 가루로 고쳤다 (2026-12-28, `[임시]` 없음)
 - 재질로 할 수 있는 일 24줄 (2026-12-28)
   - `rules/materials.ts POWER`·`materialPower()`: 재질마다 한 줄(예: 석회석 `몸이 잘 부서지는 흰 돌이 된다`)과, 심판 전인 사람·무엇인지 모르는 재질. 작은 창에 들어가는 짧은 글이라 `[임시]` 없이 넣었다. 한 줄에 20자 안쪽이면 좋고 두 줄까지 보인다
@@ -46,6 +38,10 @@
 - 화강암, 모래, 진흙, 점토, 석회석, 이끼 낀 돌, 기름, 연기, 근육, 뼈, 소금, 잿가루, 불, 전기, 쇠, 강철, 금, 기름진 흙
 
 ## 채운 문장
+
+### 2026-12-29 Claude가 채움 (사용자 요청)
+
+유물 1~4단계, 유물의 내력, 내구도, 기벽 기술 이름, 식구를 뒤따르려는 소문 등 남아 있던 `[임시]`를 모두 채웠다(코드 75줄, 남은 `[임시]` 0곳). 대부분은 자리표시 문장을 그대로 쓰고 열 줄 남짓만 다듬었다. 이미 저장된 연대기에 남은 옛 문장은 그대로 보일 수 있다.
 
 ### 2026-12-28 주민 재질과 마법사 사건 (Claude가 채움, 사용자 요청)
 

@@ -23,14 +23,14 @@ export function whyText(w: RelicWhy): string {
   else if (w.money !== undefined) out.push(`집에 남은 돈은 ${w.money}닢이었다.`);
   if (w.sold === 'raw') out.push(`집은 ${w.arm ? ARM.sell : WHOLE.sell}닢에 영주에게 넘겼다.`);
   if (w.sold === 'made') out.push('집은 유물을 영주에게 팔았다.');
-  return `[임시] ${out.join(' ')}`;
+  return out.join(' ');
 }
 
 /** 옛 저장과 게임이 시작하기 전의 식구 유물에는 까닭이 적혀 있지 않다 */
 const bodyText = (r: FamilyRelic) => (r.why ? whyText(r.why)
-  : `[임시] ${r.origin.day > 0 && B[r.homeId] ? `${dayLabel(r.origin.day)}, ${shownPlace(B[r.homeId].name)}의 ` : ''}${J(r.origin.name, '이', '가')} 온몸을 바꿨다.`);
+  : `${r.origin.day > 0 && B[r.homeId] ? `${dayLabel(r.origin.day)}, ${shownPlace(B[r.homeId].name)}의 ` : ''}${J(r.origin.name, '이', '가')} 온몸을 바꿨다.`);
 
-const UNKNOWN = '[임시] 이 마을에서 만든 것이 아니다. 누구의 몸이었는지 적혀 있지 않다.';
+const UNKNOWN = '이 마을에서 만든 것이 아니다. 누구의 몸이었는지 적혀 있지 않다.';
 /** 유물 하나의 내력 */
 export function originOf(relicId: string): string {
   const r = G.familyRelics.find((x) => x.relicId === relicId && x.state.kind !== 'spent');

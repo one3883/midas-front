@@ -205,15 +205,20 @@ function taleLine(n: Npc, role: QuestPartyRole, roll: (salt: number) => number):
   return fill(lines.join(' '), null, { when, place, foe: foe.name });
 }
 
+/** 이미 들은 문장이 하나라도 들어 있나. 여러 문장을 이어 붙인 말이 반쪽만 바뀌어 되풀이되는 것을 막는다 */
+export const heardBefore = (line: string, said: readonly string[]) => line.split(/(?<=[.!?…]) /).some((s) => said.some((x) => x.includes(s)));
+
 /**
  * 토벌대 네 사람에게 말을 걸었을 때의 대사 (세계 난수 미사용. 문장은 questPartyLines.ts).
  * 지금 겪는 일을 먼저 꺼낼 때가 많고, 나머지는 평소 하는 말이다. 어느 하나가 다른 말을 모두 막지 않는다.
+ * said는 오늘 이 사람에게서 이미 들은 말이다. 거기 나온 문장이 하나라도 든 말은 빼고 고른다.
  */
-export function partyTalkLine(n: Npc): string | null {
+export function partyTalkLine(n: Npc, said: readonly string[] = []): string | null {
   const role = n.partyRole;
   if (!role) return null;
   const h = hourOf(), trip = tripToday();
-  const roll = (salt: number) => hash01(n.id, dayOf(), h + salt);
+  // 몇 번째 말인지도 섞어, 같은 시각에 다시 말을 걸면 다른 갈래와 다른 문장이 나온다. 첫말은 0이라 예전 그대로다
+  const roll = (salt: number) => hash01(n.id, dayOf(), h + salt + said.length * 1000);
   const tale = taleLine(n, role, roll);
   // 기존 대사 후보의 해시를 유지하고 마지막 싸움에만 새 소금값을 쓴다.
   const now: [on: boolean, share: number, salt: number, lines: readonly string[]][] = [
@@ -228,7 +233,11 @@ export function partyTalkLine(n: Npc): string | null {
     [isWet(G.weather), 0.2, 38, isWet(G.weather) ? WET[G.weather][role] : []],
     [!trip && h >= MEET_END && h < 18, 0.3, 39, REST[role]],
   ];
-  const lines = now.find(([on, share, salt, list]) => on && list.length > 0 && roll(salt) < share)?.[3]
-    ?? [...DAILY[role], ...(HOME[role]?.[n.lodger ? 'lodger' : 'housed'] ?? [])];
+  const fresh = (list: readonly string[]) => (said.length ? list.map((l) => fill(l, trip)).filter((l) => !heardBefore(l, said)) : list);
+  const daily = [...DAILY[role], ...(HOME[role]?.[n.lodger ? 'lodger' : 'housed'] ?? [])];
+  let lines: readonly string[] = [];
+  for (const [on, share, salt, list] of now) if (!lines.length && on && roll(salt) < share) lines = fresh(list);
+  if (!lines.length) lines = fresh(daily);
+  if (!lines.length) lines = daily; // 하루에 모든 말을 다 들었다
   return fill(lines[Math.floor(roll(17) * lines.length)], trip);
 }

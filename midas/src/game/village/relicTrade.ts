@@ -287,8 +287,8 @@ function lordBuys(r: FamilyRelic, h: Building, folk: Npc[]) {
   if (folk.length && r.why) r.why.sold = 'raw';
   if (folk.length) addHouseLog(h, `영주에게 식구의 몸을 넘김 (+${transferMoney(lordH, h, WHOLE.sell)}닢)`);
   r.state = { kind: 'raw', at: G.mins };
-  const entry = note(h, spot, 'bodySold', `[임시] 가공비를 구하지 못한 집이 온몸을 바꾼 ${J(r.origin.name, '을', '를')} 영주에게 넘겼다.`,
-    `[임시] ${shownPlace(h.name)}에서 무언가를 천에 싸서 잡화점으로 실어 갔대.`, [r.origin.id], r.causeId);
+  const entry = note(h, spot, 'bodySold', `가공비를 구하지 못한 집이 온몸을 바꾼 ${J(r.origin.name, '을', '를')} 영주에게 넘겼다.`,
+    `${shownPlace(h.name)}에서 천에 싼 것을 잡화점으로 실어 갔대. 사람만 한 크기였다던데.`, [r.origin.id], r.causeId);
   r.causeId = entry.id;
   relicObserver.record?.('영주가 몸을 삼', shownPlace(h.name));
 }
@@ -448,7 +448,7 @@ export function buyWare(key: string): Deal {
   lordH.dailyEarned = (lordH.dailyEarned ?? 0) + w.price;
   if (w.raw) {
     (w.item.state as { owner?: number }).owner = PLAYER_ID;
-    return { ok: true, msg: `[임시] 재료를 ${w.price}닢에 샀다. 대장장이에게 맡기면 유물이 된다.` };
+    return { ok: true, msg: `재료를 ${w.price}닢에 샀다. 대장장이에게 맡기면 유물이 된다.` };
   }
   const name = nameOf(w.item);
   hand(w.item, P);
@@ -476,7 +476,7 @@ export function forgeForPlayer(smith: Npc, key: string): Deal {
   if (isBody(r)) tellMade(r, smith);
   const name = nameOf(r), grade = gradeOf(r);
   hand(r, P);
-  return { ok: true, msg: `[임시] ${fee}닢을 치르고 ${grade} 유물 ${J(name, '을', '를')} 받았다.` };
+  return { ok: true, msg: `${fee}닢을 치르고 ${grade} 유물 ${J(name, '을', '를')} 받았다.` };
 }
 
 /** 대장장이가 재료 하나로 주인공의 닳은 유물을 되살린다. 재료는 없어진다 */
@@ -485,7 +485,7 @@ export function mendForPlayer(smith: Npc, relicId: string, key: string): Deal {
   if (!r) return { ok: false, msg: '맡길 재료가 없다.' };
   if (!canWorkNpc(smith)) return { ok: false, msg: '대장장이가 일할 형편이 아니다.' };
   const relic = wornOutRelics().find((x) => x.id === relicId);
-  if (!relic) return { ok: false, msg: '[임시] 되살릴 유물이 없다.' };
+  if (!relic) return { ok: false, msg: '되살릴 유물이 없다.' };
   const fee = costOf(r).craft;
   if (G.money < fee) return poor(fee);
   paySmith(smith, fee);
@@ -494,10 +494,10 @@ export function mendForPlayer(smith: Npc, relicId: string, key: string): Deal {
   if (body) body.dur = now;
   else (P.relicDur ??= {})[relicId] = now;
   if (isBody(r)) {
-    r.causeId = note(B[r.homeId], smith, 'familyRelicMade', `[임시] 대장장이가 온몸을 바꾼 ${r.origin.name}의 몸을 다른 유물을 되살리는 데 썼다.`,
-      '[임시] 대장간에서 온몸 하나를 다른 유물에 녹여 넣었다더라.', [smith.id, r.origin.id], r.causeId).id;
+    r.causeId = note(B[r.homeId], smith, 'familyRelicMade', `대장장이가 온몸을 바꾼 ${r.origin.name}의 몸을 다른 유물을 되살리는 데 썼다.`,
+      '대장간 화로에 사람 하나가 통째로 들어갔다더라. 다른 유물을 살리려고.', [smith.id, r.origin.id], r.causeId).id;
   }
-  return { ok: true, msg: `[임시] ${J(relic.name, '이', '가')} 되살아났다. (내구도 ${relic.dur} → ${now})` };
+  return { ok: true, msg: `${J(relic.name, '이', '가')} 되살아났다. (내구도 ${relic.dur} → ${now})` };
 }
 
 /** 이 집에 가공비를 기다리는 몸이 있나 */
@@ -512,7 +512,7 @@ export function payFeeAsPlayer(r: FamilyRelic, mine: boolean): Deal {
   paySmith(smith, WHOLE.craft);
   r.paid = true;
   if (mine) r.payer = PLAYER_ID;
-  return { ok: true, msg: `[임시] ${r.origin.name}의 가공비 ${WHOLE.craft}닢을 대장장이에게 치렀다.` };
+  return { ok: true, msg: `${r.origin.name}의 가공비 ${WHOLE.craft}닢을 대장장이에게 치렀다.` };
 }
 
 /** 유물 방에서 꺼낸다. 얻은 유물 이름들. 주인공을 받아들이지 않는 것은 그 자리에 남는다 */

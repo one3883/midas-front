@@ -361,9 +361,9 @@ export function finishTransform(a: Npc) {
   // 같은 날 다른 사람이, 또는 같은 집에서 5일 안에 이미 올랐으면 새 줄 없이 아래 소문으로만 남긴다
   const homeIdx = B.indexOf(a.home);
   const arm = tf.isEarth ? undefined : tradeArm(a, tf.forFee);
-  const armTpl = tf.forFee || arm?.kept ? undefined : 'armTraded'; // 아직 [임시]인 두 문장은 틀에 넣지 않는다
-  const armText = arm && (tf.forFee ? `[임시] ${J(a.name, '이', '가')} 식구의 몸을 유물로 만들 돈이 모자라 ${J(mat, '으로', '로')} 굳힌 왼팔을 팔았다.`
-    : arm.kept ? `[임시] ${J(a.name, '이', '가')} ${J(mat, '으로', '로')} 굳힌 왼팔을 잘라 유물로 만들었다.`
+  const armTpl = tf.forFee || arm?.kept ? undefined : 'armTraded'; // 가공비 때문에 판 팔과 유물로 만든 팔은 문장이 달라 틀을 쓰지 않는다
+  const armText = arm && (tf.forFee ? `${J(a.name, '이', '가')} 식구의 몸을 유물로 만들 돈이 모자라 ${J(mat, '으로', '로')} 굳힌 왼팔을 팔았다.`
+    : arm.kept ? `${J(a.name, '이', '가')} ${J(mat, '으로', '로')} 굳힌 왼팔을 잘라 유물로 만들었다.`
       : fill(CHRONICLE_TEMPLATES.armTraded[0], { actor: a.name, mat, price: `${arm.got}` }));
   const bodyEntry = !recentSameKind(BODY_GIVEN, homeIdx) ? addChronicle({
     kind: tf.isEarth ? 'stoneHand' : 'armSold',

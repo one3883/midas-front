@@ -670,7 +670,7 @@ function landStrike(b: Battle, u: Unit, t: Unit, s: Skill, dmg: number, crit: bo
   if (freezes && !killed && here(b, t)) apply(b, u, t, { to: 'it', do: 'stun' }, h, crit);
   // 아랫사람에게서 깎인 절반은 주인에게 돌아온다
   if (s.rung && !wasCorpse && t.profile.rung === -50 && dmg > 0) {
-    emit(b, { t: 'say', id: u.id, text: `[임시] 칼이 주인도 벤다 (-${dmg})` });
+    emit(b, { t: 'say', id: u.id, text: `칼이 주인도 벤다 (-${dmg})` });
     hurt(b, u, dmg);
   }
   if (s.id === HEIRLOOM && !killed && here(b, t) && heirloomHates(u, t)) apply(b, u, t, u.profile.heirloom!.wound, h, crit);
@@ -765,7 +765,7 @@ function apply(b: Battle, u: Unit, t: Unit, f: Fx, h: Hit, crit = false, foe = u
       t.buffs = t.buffs.map((x) => (x.from === 'skill' ? { ...x, buff: harmOnly(x.buff) } : x)).filter((x) => x.from !== 'skill' || Object.keys(x.buff).length);
       t.riposte = t.hide = 0;
       t.guard = null;
-      note('[임시] 벗겨짐');
+      note('벗겨짐');
       break;
     case 'charm': charm(b, u, t, turns, note); break;
     case 'cage': cage(b, u, t, n === 1, note); break;

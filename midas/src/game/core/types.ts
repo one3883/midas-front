@@ -765,6 +765,7 @@ export interface Player {
   hiddenMat: string | null;
   revealed: boolean;
   bondTalk: Record<number, number>; // 사람 id → 마지막으로 말 건 날
+  heardToday?: { day: number; lines: Record<number, string[]> }; // 오늘 토벌대 사람마다 들은 말. 다시 말을 걸면 이것을 빼고 말한다 (player/actions.ts)
   askedNews?: Record<number, number>; // 사람 id → 마지막으로 별일 없는지 물은 날 (village/askNews.ts)
   hunger: number;
   full: number; // 배부름 0~100 (player/hunger.ts). 0이면 굶주림

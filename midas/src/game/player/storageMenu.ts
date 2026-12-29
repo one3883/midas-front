@@ -325,7 +325,7 @@ function wakeSleeperOnLock(h: Building, prob: number): boolean {
 function openNpcSafeMenu(h: Building) {
   // 유물 값이 도는 금고라 따개로도 만능 열쇠로도 열 수 없다 (2026-12-29 사용자 결정)
   if (h === lordH) {
-    log('[임시] 영주의 금고다. 따개도 열쇠도 듣지 않는다.');
+    log('영주의 금고다. 따개를 넣어도 걸리는 것이 없다.');
     return;
   }
   ensureHouseFields(h);

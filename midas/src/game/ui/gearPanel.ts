@@ -57,7 +57,7 @@ export function drawGearStrip(x: number, y: number): number {
     }
     addHit(`worn-relic-${slot}`, sx - 3, row - 2, S + 6, S + 6, () => openWornSlot(slot));
   }
-  text('[임시] 장신구', x + SLOTS * GAP, row + 5, 7, INK);
+  text('장신구', x + SLOTS * GAP, row + 5, 7, INK);
   return 2 * S + 28;
 }
 
@@ -76,7 +76,7 @@ export function openWornSlot(slot: number) {
     if (!CB && !duelOpen() && wearGameRelic(P, id, slot)) playSfx('click');
   };
   const worn = P.wornRelics?.[slot];
-  choose(worn ? `${gameRelic(worn)!.name}${role(worn)}\n${originOf(worn)}` : `[임시] 장신구 ${slot + 1}`, [
+  choose(worn ? `${gameRelic(worn)!.name}${role(worn)}\n${originOf(worn)}` : `장신구 ${slot + 1}`, [
     { label: '[벗기]', fn: () => set(null) },
     ...own.map((r) => ({ label: `${r.name} (${r.grade}${role(r.id)})`, fn: () => set(r.id) })),
     { label: '닫기', fn: () => {} },

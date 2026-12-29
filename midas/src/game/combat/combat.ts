@@ -777,7 +777,7 @@ export function hit(c: Fighter, atk: Attack, t: Fighter) {
     c.drank = true;
   }
   if (rung === -50 && !blocked) {
-    blog(`[임시] 칼이 주인도 벤다. ${c.name}에게 ${d}.`);
+    blog(`칼이 주인도 벤다. ${c.name}에게 ${d}.`);
     applyDmg(c, d, null, false, atk.n);
   }
   impact(c.ref, t.ref, blocked ? 'block' : 'hit');

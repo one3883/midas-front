@@ -606,7 +606,7 @@ function badlyHurt(n: Npc, cause: string, witnessed: boolean, onFeet: boolean) {
   markBandage(n, n.injuredUntil + BANDAGE_EXTRA_DAYS * 1440);
   delete n.injuryTreated;
   if (already) return;
-  const text = `[임시] ${n.job} ${J(n.name, '이', '가')} ${cause} 크게 다쳤다.`;
+  const text = `${n.job} ${J(n.name, '이', '가')} ${cause} 크게 다쳤다.`;
   if (witnessed) log(text);
   addChronicle({ kind: 'injury', text, who: [n.id], houses: [B.indexOf(n.home)], witnessed: witnessed ? true : undefined });
 }

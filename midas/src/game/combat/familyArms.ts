@@ -17,7 +17,7 @@ const FORMS: Record<FamilyRelic['form'], { from: Lent; name: string }> = {
   sword: { from: ['smith', 'hammer'], name: '유물 검으로 베기' },
   shield: { from: ['captain', 'ram'], name: '유물 방패로 밀치기' },
   bow: { from: ['archer', 'snipe'], name: '유물 활로 쏘기' },
-  scythe: { from: ['frost', 'drag'], name: '[임시] 유물 낫으로 끌어내기' },
+  scythe: { from: ['frost', 'drag'], name: '낫을 걸어 끌어내기' },
 };
 /** 겁쟁이가 막는 힘, 원한이 내는 피 */
 const BRACE: Lent = ['captain', 'guard'], WOUND: Lent = ['guard', 'gash'];

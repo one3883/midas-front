@@ -219,7 +219,7 @@ export function confirmAim() {
 function playerStrike(a: Attack, at: Cell) {
   if (!CB) return;
   const t = aimKind(a) === 'self' ? targetsFor(a)[0] : (fighterAt(at.x, at.y) ?? targetsFor(a)[0]);
-  if (a.rung && t && spared(t.ref as Unit)) return blog(`[임시] ${t.name}에게는 이 칼을 들 수 없다.`);
+  if (a.rung && t && spared(t.ref as Unit)) return blog(`${t.name}에게는 이 칼을 들 수 없다.`);
   aim = aimFor = null;
   // 오른팔: 빛도 모으기도 없이 바로 나간다 (대신 말을 안 들을 수 있다)
   if (a.arm) armStrike(a, at);

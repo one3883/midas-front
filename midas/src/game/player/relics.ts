@@ -134,16 +134,16 @@ export function fireHeldRelic() {
   if (id === 'dew') return throwDew();
   if (id === 'soap') { playSfx('relic_use'); return aim('비누 씻기', 2, '힘 씻는 비누에서 하얀 거품 기운이 피어오른다.'); }
   if (id === 'rubberBand') { playSfx('relic_use'); return aim('고무줄 포박', 3, '늘어나는 고무줄을 손가락에 팽팽히 걸어 겨눈다.'); }
-  if (id === 'doll') return log('[임시] 대역 인형은 치명상을 하루에 한 번 대신 받는다.');
+  if (id === 'doll') return log('대역 인형은 치명상을 하루에 한 번 대신 받는다.');
   if (id === 'skeletonKey') return log('만능 열쇠는 지니고만 있으면 된다. 잠긴 남의 집 금고 곁에서 소모 없이 열 수 있다.');
   if (id === 'bracelet') { playSfx('relic_use'); return aim('공기포', 3, '팔찌를 찬 주먹을 겨눈다.'); }
   if (id === 'wand') { playSfx('relic_use'); return aim('번개 지팡이', 3, '지팡이 끝을 겨눈다.'); }
   if (id === 'excalibur') { playSfx('relic_use'); return aim('엑스칼리버 일격', 1, `${G.craftedRelics.excalibur?.name ?? '엑스칼리버'}을(를) 높이 치켜든다.`); }
   if (id === 'skyCloak') { playSfx('relic_use'); return aim('바람 도약', 3, `${G.craftedRelics.skyCloak?.name ?? '하늘을 나는 옷'}이 바람을 머금고 떠오른다.`); }
   if (id === 'firstLadder') {
-    if (!canSwingLadder()) return log('[임시] 남은 기력으로는 이 칼을 들지 못한다.');
+    if (!canSwingLadder()) return log('남은 기력으로는 이 칼을 들지 못한다.');
     playSfx('relic_use');
-    return aim(RELICS.firstLadder.name, 1, '[임시] 붉은 금과 어금니를 박은 칼을 든다.', spared);
+    return aim(RELICS.firstLadder.name, 1, '붉은 금과 어금니를 박은 칼을 든다.', spared);
   }
 }
 
@@ -155,7 +155,7 @@ function aim(atkName: string, range: number, line: string, barred?: (u: Unit) =>
   const inRange = (u: Unit) => cheb(u, P) <= range;
   const sel = G.sel && inRange(G.sel) ? G.sel : null;
   const target = sel ?? G.foes.filter((f) => inRange(f) && !f.follow && !(f.nameless && pMonster())).sort((a, b) => cheb(a, P) - cheb(b, P))[0];
-  if (target && barred?.(target)) return log(`[임시] ${isFoeUnit(target) ? target.name : who(target)}에게는 이 칼을 들 수 없다.`);
+  if (target && barred?.(target)) return log(`${isFoeUnit(target) ? target.name : who(target)}에게는 이 칼을 들 수 없다.`);
   if (!target) return log(`${range}칸 안에 겨눌 상대가 없다. 마을 사람을 겨누려면 먼저 지도에서 그 사람을 누른다.`);
   const fire = () => {
     log(line);

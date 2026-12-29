@@ -354,7 +354,7 @@ function makeMerchantBuyEntries(n: Npc, isCaravan: boolean): ShopEntry[] {
         buy: () => {
           P.doll = 1;
           equipRelic('doll');
-          return '대역 인형을 목에 걸었다. [임시] 치명상을 하루에 한 번 대신 받는다.';
+          return '대역 인형을 목에 걸었다. 치명상을 하루에 한 번 대신 받는다.';
         },
       },
     ];
@@ -911,7 +911,7 @@ export function openBakeryInnStore(n: Npc, initialTab: 'buy' | 'deliver' = 'buy'
 /** 잡화점에서 산 재료를 유물로 만든다 (village/relicTrade.ts) */
 const forgeEntries = (smith: Npc): ShopEntry[] => playerRaws().map(({ key, whole, fee }) => ({
   key: `forge:${key}`, icon: rawIcon(whole), name: whole ? '온몸 재료' : '팔 재료', price: fee,
-  desc: '[임시] 가공비를 치르면 그 자리에서 유물로 만든다. 무엇이 나올지는 만들어 봐야 안다.',
+  desc: '가공비를 치르면 그 자리에서 유물로 만든다. 무엇이 나올지는 만들어 봐야 안다.',
   countLabel: `${fee}`, maxQty: G.money >= fee ? 1 : 0, actionLabel: '맡기기',
   disabledReason: G.money < fee ? `돈이 모자란다 (${fee}닢 필요)` : undefined,
   onTrade: () => forgeForPlayer(smith, key),
@@ -921,10 +921,10 @@ export const mendEntries = (smith: Npc): ShopEntry[] => {
   const raws = playerRaws();
   const kinds = [false, true].flatMap((whole) => raws.find((r) => r.whole === whole) ?? []);
   return wornOutRelics().flatMap(({ id, name, dur }) => (kinds.length ? kinds : [undefined]).map((raw): ShopEntry => {
-    const fee = raw?.fee ?? ARM.craft, why = !raw ? '[임시] 신체 재료가 없다' : G.money < fee ? `돈이 모자란다 (${fee}닢 필요)` : undefined;
+    const fee = raw?.fee ?? ARM.craft, why = !raw ? '신체 재료가 없다' : G.money < fee ? `돈이 모자란다 (${fee}닢 필요)` : undefined;
     return {
       key: `mend:${id}:${raw?.key ?? ''}`, icon: id, name, price: fee,
-      desc: `[임시] 신체 재료를 녹여 넣어 되살린다. 팔 재료는 내구도를 ${MEND.arm} 채우고, 온몸 재료는 가득 채운다. 재료는 없어진다. 잡화점에서 판다.`,
+      desc: `신체 재료를 녹여 넣어 되살린다. 팔 재료는 내구도를 ${MEND.arm} 채우고, 온몸 재료는 가득 채운다. 재료는 없어진다. 잡화점에서 판다.`,
       meta: `내구도 ${dur}/${RELIC_MAX}${raw ? ` · ${raw.whole ? '온몸' : '팔'} 재료 사용` : ''}`,
       countLabel: `${dur}`, maxQty: why ? 0 : 1, actionLabel: '되살리기', disabledReason: why,
       onTrade: () => (raw ? mendForPlayer(smith, id, raw.key) : { ok: false, msg: why! }),

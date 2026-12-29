@@ -312,7 +312,7 @@ function makeRelicEntries(): ShopEntry[] {
     return {
       key: `relic:${w.key}`, icon: r?.id ?? rawIcon(whole), name: r?.name ?? (whole ? '온몸 재료' : '팔 재료'), price: price ?? null,
       desc: (r ? [r.lines.filter((l) => !l.idle).map((l) => l.text).join(' · '), originOf(r.id)]
-        : [rawOrigin(w.item), '[임시] 대장장이에게 맡기면 유물이 되거나, 닳은 유물을 되살린다. 하루가 지나면 영주가 가져간다.']).filter(Boolean).join('\n'),
+        : [rawOrigin(w.item), '대장장이에게 맡기면 유물이 되거나, 닳은 유물을 되살린다. 하루가 지나면 영주가 가져간다.']).filter(Boolean).join('\n'),
       meta: r ? ('origin' in w.item ? `${w.grade} · ${FORM_NAME[w.item.form]}` : w.grade) : `재료 · 가공비 ${whole ? WHOLE.craft : ARM.craft}닢`,
       badge: price === undefined ? '팔지 않음' : owned ? '보유' : undefined,
       countLabel: price === undefined ? '-' : `${price}`,

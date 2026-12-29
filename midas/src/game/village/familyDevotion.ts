@@ -143,7 +143,7 @@ function stepFollowing(h: Building, d: number, reconsider: boolean, teacher: Npc
     .sort((a, b) => distressOf(b.n.thoughts, d) - distressOf(a.n.thoughts, d) || lot01(a.n.id, d, 1) - lot01(b.n.id, d, 1))[0];
   if (!next) return false;
   G.wholePressure[h.id] = { personId: next.n.id, pressers: [], hunger: h.hunger, since: d, after: next.lost.origin.id };
-  const text = `[임시] ${shownPlace(h.name)}에서 식구를 보낸 사람이 저도 온몸을 바꾸겠다고 했대.`;
+  const text = `${shownPlace(h.name)}에서 식구 하나가 유물이 됐잖아. 남은 사람이 저도 온몸을 바꾸겠다고 했대.`;
   note(h, next.n, 'wholePressure', text, text, [next.n.id], next.lost.deathId);
   return true;
 }

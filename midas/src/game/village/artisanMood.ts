@@ -310,7 +310,7 @@ function completeArtisanMood(artisan: Npc, mood: ArtisanMood) {
 /** 재료를 못 구하면 뒤틀리지 않고 슬퍼할 뿐이다 (2026-12-29 사용자 결정). 다음 날부터 하던 일로 돌아간다 */
 function failArtisanMood(artisan: Npc, mood: ArtisanMood) {
   const d = dayOf();
-  const text = `[임시] ${J(artisan.name, '이', '가')} 재료를 구하지 못해 [${mood.relicName}]${J(mood.relicName, '을', '를').slice(mood.relicName.length)} 빚지 못했다.`;
+  const text = `${J(artisan.name, '이', '가')} 재료를 구하지 못해 [${mood.relicName}]${J(mood.relicName, '을', '를').slice(mood.relicName.length)} 빚지 못했다.`;
   const entry = addChronicle({ kind: 'moodFailed', text, who: [artisan.id], houses: [B.indexOf(artisan.home)] });
   rememberAlone(artisan, 'failed', d, entry.id);
   artisan.key = null;

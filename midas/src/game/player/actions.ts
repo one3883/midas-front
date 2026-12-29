@@ -30,7 +30,7 @@ import { classmateTalk, companionOptions } from '../prologue/classmate';
 import { festivalTalk } from '../village/festival';
 import { comingOfAgeTalk } from '../village/comingOfAge';
 import { mateOptions } from '../village/classmateCompanion';
-import { isPartyMember } from '../village/questParty';
+import { heardBefore, isPartyMember, partyTalkLine } from '../village/questParty';
 import { restorePersonOptions } from '../prologue/restore';
 import { outerZoneOfMat, tryGatherOuter } from '../village/outerZones';
 import { carriedCorpseMenu, corpseById, corpseMenu, corpseNearP, nearCrematorium, syncCarriedCorpse } from '../map/corpses';
@@ -1150,12 +1150,12 @@ function householdHelpOptions(n: Npc, given = () => {}, back = () => {}): Choice
   }
   if (needsWarmth && wickReady()) {
     opts.push({
-      label: '[임시] 꺼지지 않는 심지를 켜 준다 (호감 +12)',
+      label: '꺼지지 않는 심지를 켜 준다 (호감 +12)',
       fn: () => {
         const cause = findRecentChronicle(['noStone'], (e) => e.houses.includes(houseIdx), h.coldNights || 1);
         if (!lightWick(h)) return;
         for (const m of family(h)) addBond(m, 12);
-        const text = `[임시] ${P.name} 쪽에서 ${n.name}네 집에 꺼지지 않는 심지를 켜 주었다.`;
+        const text = `${J(P.name, '이', '가')} ${n.name}네 집에 꺼지지 않는 심지를 켜 주었다.`;
         recordPlayerBond(n, text, undefined, true);
         setCallback(n, 'coldHelp');
         const aid = addChronicle({ kind: 'aid', text, who: [n.id], houses: [houseIdx], causeId: cause?.id, witnessed: true });
@@ -1174,7 +1174,7 @@ function householdHelpOptions(n: Npc, given = () => {}, back = () => {}): Choice
       if (!r.ok) return;
       if (!mine) {
         for (const m of family(h)) addBond(m, 15);
-        const text = `[임시] ${P.name} 쪽에서 ${n.name}네 식구의 가공비를 대신 치러 주었다.`;
+        const text = `${J(P.name, '이', '가')} ${n.name}네 식구를 유물로 만들 돈을 대신 치렀다.`;
         recordPlayerBond(n, text, undefined, true);
         const aid = addChronicle({ kind: 'aid', text, who: [n.id], houses: [houseIdx], causeId: body.deathId, witnessed: true });
         recordHouseholdHelp(h, PLAYER_ID, aid.id);
@@ -1183,8 +1183,8 @@ function householdHelpOptions(n: Npc, given = () => {}, back = () => {}): Choice
     };
     const poor = G.money < WHOLE.craft;
     opts.push(
-      { label: `[임시] 가공비를 대신 내준다 (${WHOLE.craft}닢, 유물은 이 집 것)`, disabled: poor, fn: pay(false) },
-      { label: `[임시] 가공비를 내고 유물을 받는다 (${WHOLE.craft}닢)`, disabled: poor, fn: pay(true) },
+      { label: `가공비를 대신 내준다 (${WHOLE.craft}닢, 유물은 이 집 것)`, disabled: poor, fn: pay(false) },
+      { label: `가공비를 내고 유물을 받는다 (${WHOLE.craft}닢)`, disabled: poor, fn: pay(true) },
     );
   }
   if (h.hunger >= 2 || loss) {
@@ -1320,7 +1320,7 @@ function openHouseholdHelp(n: Npc, continueTalk: () => void): boolean {
   if (h.hunger >= 2) why.push('며칠째 굶고 있다.');
   else if (h.hunger === 1) why.push('끼니가 간당간당하다.');
   if (needsWarmth) why.push('겨울 보온석 값을 못 내 추위에 떨고 있다.');
-  if (unpaidBody(h)) why.push('[임시] 온몸을 바꾼 식구의 가공비를 구하고 있다.');
+  if (unpaidBody(h)) why.push('온몸을 바꾼 식구가 아직 집에 있다. 유물로 만들 돈을 구하고 있다.');
   const situation = why.length ? `${n.name}의 집은 ${why.join(' ')}` : undefined;
   n.met = true;
   choose([situation, loss?.text].filter(Boolean).join(' '), [
@@ -1352,8 +1352,19 @@ function sponsorInjury(n: Npc) {
   choose('“치료비까지 내 주다니… 이 빚은 잊지 않을게. 얼른 추스르고 일터로 돌아가야지.”', [{ label: '그만 간다', fn: () => {} }], n);
 }
 
-function openNormalTalk(n: Npc, reportOpts: ChoiceOption[]) {
+/** 주인공이 말을 걸어 듣는 말. 토벌대는 오늘 한 말을 다시 하지 않는다 (지금은 토벌대만, 2026-12-29 사용자 결정) */
+function heardLine(n: Npc): string | null {
   const line = talkLine(n);
+  if (line === null || !n.partyRole) return line;
+  if (P.heardToday?.day !== dayOf()) P.heardToday = { day: dayOf(), lines: {} };
+  const said = P.heardToday.lines[n.id] ??= [];
+  const next = said.length && heardBefore(line, said) ? partyTalkLine(n, said)! : line;
+  said.push(next);
+  return next;
+}
+
+function openNormalTalk(n: Npc, reportOpts: ChoiceOption[]) {
+  const line = heardLine(n);
   if (line === null) {
     log(n.key === 'sleep' ? `${who(n)}: 잠든 숨소리만 들린다.` : `${who(n)}: 빛 속에서 대답이 없다. 몸을 바꾸는 중이다.`);
     step();
@@ -1680,7 +1691,7 @@ export function throwDew() {
     return;
   }
   if (!relicAwake(P, 'dew')) return log(asleepLine('dew'));
-  if (!markDailyRelicUse(P, 'dew')) return log('[임시] 오늘은 사흘 이슬을 이미 썼다.');
+  if (!markDailyRelicUse(P, 'dew')) return log('오늘은 사흘 이슬을 이미 썼다.');
   f.sleep = 300;
   f.provoked = true;
   playSfx('relic_use');

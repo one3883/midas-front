@@ -92,11 +92,11 @@ const RELIC_DESC: Record<string, string> = {
   dew: '한 방울이면 사흘을 잠든다. 뒤틀린 자도 잠재운다.',
   soap: '거품에 닿으면 변환과 살기가 씻겨 힘을 잃고 주저앉는다.',
   rubberBand: '팔다리를 찰나에 휘감아 움직이지 못하게 묶어 둔다.',
-  bracelet: '주먹을 내지르면 공기포 한 발이 터진다. [임시] 싸움마다 한 번 쓴다.',
-  wand: '끝으로 가리키면 번개가 뻗어 나간다. [임시] 싸움마다 한 번 쓴다.',
-  doll: '[임시] 지닌 사람이 입을 치명상을 하루에 한 번 대신 맞는다.',
+  bracelet: '주먹을 내지르면 공기포 한 발이 터진다. 싸움마다 한 번 쓴다.',
+  wand: '끝으로 가리키면 번개가 뻗어 나간다. 싸움마다 한 번 쓴다.',
+  doll: '지닌 사람이 입을 치명상을 하루에 한 번 대신 맞는다.',
   excalibur: '대장장이가 영감 끝에 벼린 성검. 방어를 가르는 일격을 꽂는다.',
-  firstLadder: '[임시] 붉은 금과 어금니를 박은 칼. 맞은 몸은 그 싸움 동안 방어도 이로운 힘도 잃는다. 윗사람에게 더 깊이 들고, 굶주린 사람과 도적을 베면 주인도 벤다. 휘두를 때마다 최대 기력이 영영 1 준다.',
+  firstLadder: '붉은 금과 어금니를 박은 칼. 맞은 몸은 그 싸움 동안 방어도 이로운 힘도 잃는다. 윗사람에게 더 깊이 들고, 굶주린 사람과 도적을 베면 주인도 벤다. 휘두를 때마다 최대 기력이 영영 1 준다.',
   skyCloak: '재봉사가 바람을 엮어 지은 외투. 걸음과 회피를 크게 끌어올린다.',
   skeletonKey: '어느 집 자물쇠든 소리 없이 여는 고대 열쇠. 잠긴 금고를 소모 없이 열 수 있다.',
 };
@@ -175,7 +175,7 @@ export function describeItem(id: string): string {
   if (fish) return `물에서 낚은 ${fish.name}. 먹으면 ${fish.foodMeals}끼를 채우고, 낚시꾼의 집에 ${fish.price}닢에 팔 수 있다.`;
   if (RELICS[id]) {
     const crafted = G.craftedRelics[id], dur = relicDurLabel(id), lent = lentLines(id);
-    const tail = `${lent.length ? ` [임시] 끼우고 싸우면: ${lent.join(' · ')}.` : ''}`, head = `${RELICS[id].grade} 유물${dur && ` · ${dur}`}`;
+    const tail = `${lent.length ? ` 끼우고 싸우면: ${lent.join(' · ')}.` : ''}`, head = `${RELICS[id].grade} 유물${dur && ` · ${dur}`}`;
     return (crafted
       ? `${head} (${crafted.maker} 작). ${crafted.story}${crafted.history?.length ? ` 내력: ${crafted.history.join(' → ')}` : ''}`
       : `${head}. ${RELIC_DESC[id] ?? gameRelic(id)?.desc ?? ''}`) + tail;
