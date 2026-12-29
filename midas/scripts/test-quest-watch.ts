@@ -54,7 +54,8 @@ function dayAtField(want: 'won' | 'lost', watch: boolean) {
     if (t && !t.rim && ['pitTop', 'pitMiddle', 'pitBottom'].includes(t.id) && runQuestBattle(d, t.id)!.won === (want === 'won')) break;
   }
   const trip = G.partyTrip as unknown as PartyTrip, post = POSTS.find((p) => p.id === trip.id)!;
-  four.forEach((n, k) => { [n.x, n.y] = trip.spots[k]; n.key = 'questFight'; n.path = []; });
+  // 싸움 자리에 먼저 놓았으므로 시작 때의 옛 일과와 목표도 버린다.
+  four.forEach((n, k) => { [n.x, n.y] = trip.spots[k]; n.key = null; n.anchor = null; n.path = []; });
   P.gone = false;
   // 네 사람이 설 칸을 비켜 가까운 빈 칸에 선다
   const [sx, sy] = trip.spots[0];

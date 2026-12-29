@@ -321,6 +321,62 @@ function buildNpcIntro(n: Npc, isPlayerHost: boolean): string {
   return base + kinNote + traitNote;
 }
 
+function householdTie(n: Npc, mate: Npc): { tie: LifeTie; rel: NpcRel } {
+  const officialMate = n.home === lordH && mate.job !== '학생' && n.job !== '학생';
+  const tieKind = officialMate ? ('동료' as const) : ('가족' as const);
+  const roleNote = officialMate
+    ? mate.job
+    : mate.age < n.age - 3 || mate.job === '학생'
+      ? `동생 · ${mate.job}`
+      : mate.job;
+  const mem = officialMate
+    ? `관저에서 ${J(mate.job, '으로', '로')} 함께 일한다.`
+    : `한집에서 ${J(mate.job, '으로', '로')} 함께 산다.`;
+  return {
+    tie: { targetId: mate.id, name: mate.name, kind: tieKind, note: roleNote },
+    rel: { targetId: mate.id, name: mate.name, score: 35, memories: [mem] },
+  };
+}
+
+function startingLife(n: Npc, isHost: boolean, ties: LifeTie[], rels: Record<number, NpcRel>, startDay: number): LifeRecord {
+  return {
+    originId: n.id,
+    humanName: n.name,
+    gender: n.gender ?? inferGender(n.name, n.id),
+    humanJob: n.job,
+    homeName: n.home.householdLabel ?? n.home.name,
+    portraitSeed: n.portraitSeed ?? n.id * 7919,
+    backstory: buildNpcIntro(n, isHost),
+    ties,
+    rels,
+    events: [{ day: Math.max(0, startDay - 2), text: `${n.home.householdLabel ?? n.home.name}에서 ${J(n.job, '으로', '로')} 하루를 시작했다.` }],
+    romance: { stage: '없음', score: 0 },
+  };
+}
+
+/** 새 식구의 내력을 만들고, 기존 내력을 보존하며 서로에게 가족 인연을 남긴다. */
+export function addHouseholdMembers(members: readonly Npc[]) {
+  const added = new Set(members);
+  const startDay = dayOf();
+  for (const n of members) n.life = startingLife(n, false, [], {}, startDay);
+  for (const n of family(members[0].home)) {
+    if (!n.life) continue;
+    for (const mate of members) {
+      if (mate === n) continue;
+      const { tie, rel } = householdTie(n, mate);
+      addLifeTie(n.life, tie);
+      (n.life.rels ??= {})[mate.id] = rel;
+    }
+    if (!added.has(n)) {
+      for (const mate of members) {
+        const { tie, rel } = householdTie(mate, n);
+        addLifeTie(mate.life, tie);
+        mate.life!.rels![n.id] = rel;
+      }
+    }
+  }
+}
+
 /** initPeople() 직후 호출해 모든 주민의 초기 사연·가족 인연·양면 사건을 만든다 */
 export function initLifeStories() {
   const playerHome = P?.home ?? houses[5];
@@ -332,33 +388,11 @@ export function initLifeStories() {
     const rels: Record<number, NpcRel> = {};
     for (const mate of family(n.home)) {
       if (mate === n || n.loner || mate.loner) continue; // 같은 숙소에 묵을 뿐 식구가 아니다
-      const officialMate = n.home === lordH && mate.job !== '학생' && n.job !== '학생';
-      const tieKind = officialMate ? ('동료' as const) : ('가족' as const);
-      const roleNote = officialMate
-        ? mate.job
-        : mate.age < n.age - 3 || mate.job === '학생'
-          ? `동생 · ${mate.job}`
-          : mate.job;
-      const mem = officialMate
-        ? `관저에서 ${J(mate.job, '으로', '로')} 함께 일한다.`
-        : `한집에서 ${J(mate.job, '으로', '로')} 함께 산다.`;
-      ties.push({ targetId: mate.id, name: mate.name, kind: tieKind, note: roleNote });
-      rels[mate.id] = { targetId: mate.id, name: mate.name, score: 35, memories: [mem] };
+      const { tie, rel } = householdTie(n, mate);
+      ties.push(tie);
+      rels[mate.id] = rel;
     }
-    const backstory = buildNpcIntro(n, isHost);
-    n.life = {
-      originId: n.id,
-      humanName: n.name,
-      gender: n.gender ?? inferGender(n.name, n.id),
-      humanJob: n.job,
-      homeName: n.home.householdLabel ?? n.home.name,
-      portraitSeed: n.portraitSeed ?? n.id * 7919,
-      backstory,
-      ties,
-      rels,
-      events: [{ day: Math.max(0, startDay - 2), text: `${n.home.householdLabel ?? n.home.name}에서 ${J(n.job, '으로', '로')} 하루를 시작했다.` }],
-      romance: { stage: '없음', score: 0 },
-    };
+    n.life = startingLife(n, isHost, ties, rels, startDay);
   }
 
   // 서로 다른 가구 성인 짝에게 같은 사건의 양면 사연을 배정한다 (최대 4쌍)

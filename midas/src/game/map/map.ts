@@ -462,6 +462,19 @@ export const jailSpot = (): Pos => jailT.find(([x, y]) => pass(x, y)) ?? firstOp
 export const teachSpot: Pos = (() => { const t = school.warp && NEW_ROOMS[school.name]?.teach; return t ? [school.warp!.x + t[0], school.warp!.y + t[1]] : offset(school.door, 0, -3); })();
 /** 집에서 쉬는 칸. 초소에 사는 식구는 유치장에 들어가지 않는다 */
 export const homeFloors = (b: Building): Pos[] => (b === guardH && jailT.length ? b.floors.filter((p) => !jailT.includes(p)) : b.floors);
+
+/** 번호 순서로 침대부터 쓰고, 넘치면 침대가 있는 층의 걸을 수 있는 바닥을 쓴다. */
+export function homeSleepSpot(b: Building, rank: number): Pos | undefined {
+  const beds = b.beds ?? [];
+  if (rank < beds.length) return beds[rank];
+  const first = beds[0];
+  const bedroom = first ? roomSight(...first).rect : b.warp;
+  const used = new Set(beds.map(([x, y]) => I(x, y)));
+  return homeFloors(b).filter(([x, y]) =>
+    pass(x, y) && !used.has(I(x, y)) && (!bedroom ||
+      (x >= bedroom.x && y >= bedroom.y && x < bedroom.x + bedroom.w && y < bedroom.y + bedroom.h)),
+  )[rank - beds.length];
+}
 /**
  * 살림집 식탁: 왼쪽 의자 칸(방 기준). 의자 – 세 칸 식탁 – 의자 순서라 오른쪽 의자는 x + 4다. up = 2층 살림방, hearth = 벽난로 왼쪽 칸(세 칸 너비).
  * 그림(render/manaRooms.ts dining·hearth)과 같은 자리이고 함께 고친다(테스트가 맞는지 본다). 쓰는 곳은 village/supper.ts.

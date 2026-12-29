@@ -1,0 +1,514 @@
+// 유물이 마을을 도는 길 (2026-12-29 사용자 결정, docs/relic-economy-plan.md 2단계).
+//
+//   온몸  하루 동안 가공비를 구한다 → 못 구하면 영주가 산다 → 잡화점에 재료로 하루 → 대장장이가 가공해 진열
+//   팔    가공비가 있으면 그 자리에서 가공, 없으면 영주에게 재료로 넘긴다
+//
+// 구하는 차례: 집 돈·식구 지갑 → 식구마다 이웃 한 집에 부탁 → 외곽 주민이 대신 내고 유물을 가진다 → 식구가 팔을 판다.
+// 새 확률은 가공할 때의 등급뿐이다. 도와줄 마음·내줄 여유·팔을 팔 마음은 기존 부탁(plea.ts)과 온몸 바꾸기의 셈을 그대로 쓴다.
+// 세계 난수를 쓰지 않는다(lot01). 유물 하나는 늘 한 곳에만 있다: 식구의 몸은 FamilyRelic.state, 나머지는 G.storeRelics나 지닌 사람의 가방.
+import { SLOTS } from '../battle-dd/gear';
+import { J } from '../core/korean';
+import { lot01 } from '../core/lot';
+import { G } from '../core/state';
+import { dayOf, hourOf } from '../core/time';
+import type { Building, FamilyRelic, Npc, StoreRelic } from '../core/types';
+import { vaultRelics } from '../map/dungeonCrates';
+import { B, generalStore, houses, lordH } from '../map/map';
+import { P } from '../player/player';
+import { wornOutRelics } from '../player/relicUse';
+import { accepts, bodyRelicOf, COLD, FORM_NAME } from '../rules/familyRelics';
+import { familyDur, mended, relicAwake } from '../rules/relicWear';
+import { GAME_RELICS, gameRelic, receiveGameRelic, wearGameRelic } from '../rules/gameRelics';
+import { ARM, buyback, FINISHED, FIRST_SHELF, LEGEND_WHOLE, RARE_ARM, RELIC_WAIT, WHOLE } from '../rules/relicPrices';
+import { shownPlace } from '../rules/shownNames';
+import { isDowned, lostParts } from '../units/body';
+import { plainMat } from '../rules/materials';
+import { family, SELLABLE } from '../units/people';
+import { PLAYER_ID, thoughtsAbout } from '../units/thoughts';
+import { beginTransform, DESPERATE_CASH } from './economy';
+import { addHouseLog, addNpcLog, canWorkNpc, dailyMealsOf, ensureHouseFields, pantryMealsOf } from './farmEconomy';
+import { burnHands, mayHold, NO_ONE, note, participant, readyAtHome } from './familyDevotion';
+import { canSocializeNow, getNpcRelScore, giveToNeighbor, refuseNeighbor } from './lifeStories';
+import { GIVE_SCORE, pleaWill } from './plea';
+import { relicHook } from './scenes';
+import { privateParticipant } from './secrets';
+import { shopShut } from './shopClosure';
+import { transferMoney } from './tradeEconomy';
+import { isRoamer } from './venture';
+
+type Item = FamilyRelic | StoreRelic;
+const isBody = (r: Item): r is FamilyRelic => 'origin' in r;
+const costOf = (r: Item) => (isBody(r) ? WHOLE : ARM);
+const seedOf = (r: Item) => (isBody(r) ? r.origin.id : r.seed);
+export const itemKey = (r: Item) => (isBody(r) ? `body:${r.origin.id}` : r.key);
+/** 가공하고 재는 값. 시뮬 측정용 (scripts/village-sim.ts) */
+export const relicObserver: { record?: (how: string, who?: string) => void } = {};
+
+const shelf = (): StoreRelic[] => (G.storeRelics ??= firstShelf());
+const items = (): Item[] => [...G.familyRelics, ...shelf()];
+
+/** 대장장이. 다쳤거나 갇혔으면 가공비를 받지 못한다 */
+const smithNow = () => G.npcs.find((n) => n.job === '대장장이' && canWorkNpc(n));
+
+// ───────── 종류 정하기 ─────────
+const idsInWorld = () => new Set([
+  ...(P.relicBag ?? []), ...G.npcs.flatMap((n) => n.relicBag ?? []),
+  ...G.familyRelics.map((r) => r.relicId), ...(G.storeRelics ?? []).map((r) => r.relicId),
+]);
+
+/** 이 등급에서 하나 고른다. 이미 세상에 있는 것은 뺀다. 그 등급이 다 나왔으면 undefined */
+function pick(grade: string, a: number, b: number, taken: Set<string | undefined>): string | undefined {
+  const pool = GAME_RELICS.filter((r) => r.grade === grade && !taken.has(r.id));
+  return pool[Math.floor(lot01(a, b, 1723) * pool.length)]?.id;
+}
+
+/** 새 판의 첫 진열. 판 번호가 정해진 뒤 첫 턴에 고른다 */
+function firstShelf(): StoreRelic[] {
+  const taken = idsInWorld();
+  return FIRST_SHELF.flatMap(([grade, count]) => Array.from({ length: count }, (_, i) => ({ grade, i })))
+    .map(({ grade }, i): StoreRelic => {
+      const relicId = pick(grade, i, 0, taken)!;
+      taken.add(relicId);
+      return { key: `stock:${i}`, seed: i, relicId, state: { kind: 'shelf', at: G.mins } };
+    });
+}
+
+/** 가공한다. 재질과 상관없이 등급과 종류가 정해진다 */
+function forge(r: Item) {
+  if (r.relicId) return;
+  const [a, d, taken] = [seedOf(r), dayOf(), idsInWorld()];
+  // 이미 만들어 둔 유물(사무엘의 검, 옛 저장)은 종류만 정한다. 등급은 그대로다
+  const made = isBody(r) && (r.state.kind === 'home' || r.state.kind === 'held');
+  const lucky = !made && lot01(a, d, 1721) < (isBody(r) ? LEGEND_WHOLE : RARE_ARM);
+  const [high, usual] = isBody(r) ? ['전설', '영웅'] : ['희귀', '일반'];
+  // 한 등급이 모두 세상에 나왔을 때만 같은 것이 또 나온다
+  r.relicId = (lucky ? pick(high, a, d, taken) : undefined) ?? pick(usual, a, d, taken) ?? pick(usual, a, d, new Set(P.relicBag)) ?? pick(usual, a, d, new Set())!;
+  if (isBody(r)) r.grade = gameRelic(r.relicId)!.grade === '전설' ? '전설' : '영웅';
+  else if (r.why) G.relicOrigins[r.relicId] = r.why;
+  relicObserver.record?.(`가공·${gameRelic(r.relicId)!.grade}`);
+}
+
+const nameOf = (r: Item) => gameRelic(r.relicId!)!.name;
+const gradeOf = (r: Item) => gameRelic(r.relicId!)!.grade;
+/** 온몸을 바꾼 유물을 가공한 일은 마을에 알려진다 */
+function tellMade(r: FamilyRelic, smith: Npc) {
+  const entry = note(B[r.homeId], smith, 'familyRelicMade',
+    `대장장이가 온몸을 바꾼 ${r.origin.name}의 몸을 ${r.grade} 유물 ${J(FORM_NAME[r.form], '으로', '로')} 가공했다.`,
+    `대장간에서 ${FORM_NAME[r.form]} 하나를 내왔다더라.`, [smith.id, r.origin.id], r.causeId);
+  r.causeId = entry.id;
+}
+
+// ───────── 지니기 ─────────
+const slotsUsed = (n: Npc) => (n.wornRelics ?? []).slice(0, SLOTS).filter(Boolean).length;
+const holdsBody = (n: Npc) => G.familyRelics.some((r) => (r.state.kind === 'held' && r.state.holderId === n.id) || (r.payer === n.id && r.state.kind === 'body') || (r.state.kind === 'raw' && r.state.owner === n.id));
+const pendingArms = (n: Npc) => shelf().filter((r) => r.state.kind === 'raw' && r.state.owner === n.id).length;
+const hasSlot = (n: Npc) => slotsUsed(n) + pendingArms(n) + Number(G.familyRelics.some((r) => r.payer === n.id && r.state.kind === 'body') || G.familyRelics.some((r) => r.state.kind === 'raw' && r.state.owner === n.id)) < SLOTS;
+/** 이 사람이 이 유물을 지니고 싸울 수 있나 */
+const canCarry = (n: Npc, r: Item) => isRoamer(n) && !isDowned(n.body) && hasSlot(n) && (!r.relicId || !!gameRelic(r.relicId)?.gear) &&
+  (!isBody(r) || (!holdsBody(n) && mayHold(n, r)));
+
+function wear(n: Npc, id: string) {
+  if (!n.relicBag?.includes(id)) (n.relicBag ??= []).push(id);
+  const slot = Array.from({ length: SLOTS }, (_, k) => k).find((k) => !n.wornRelics?.[k]);
+  if (slot !== undefined) wearGameRelic(n, id, slot);
+}
+/** 유물이 이 사람 것이 된다 (주인공은 가방으로) */
+function hand(r: Item, n: Npc | typeof P) {
+  const { relicId } = r;
+  if (n === P) receiveGameRelic(P, relicId!);
+  else wear(n as Npc, relicId!);
+  if (isBody(r)) r.state = { kind: 'held', makerId: NO_ONE, holderId: n === P ? PLAYER_ID : (n as Npc).id };
+  else G.storeRelics = shelf().filter((x) => x !== r);
+}
+const toShelf = (r: Item) => { forge(r); r.state = { kind: 'shelf', at: G.mins }; };
+
+/** 다 만든 유물을 집이 어떻게 하나: 굶거나 빈털터리면 영주에게 팔고, 아니면 외곽 주민인 식구가 쥔다. 쥘 사람이 없어도 판다 */
+function settleHome(r: Item, h: Building): number {
+  const folk = family(h);
+  if (!folk.length) return 0; // 끊긴 집의 것은 집과 함께 영주에게 간다 (wants.ts reclaimEmptyHouses)
+  if (isBody(r)) burnHands(r, folk);
+  const holder = folk.filter((n) => canCarry(n, r)).sort((a, b) => b.tr.의리 - a.tr.의리 || a.id - b.id)[0];
+  const price = buyback(gradeOf(r));
+  const hard = h.hunger > 0 || h.money < DESPERATE_CASH;
+  if (holder && (!hard || !price)) {
+    hand(r, holder);
+    relicObserver.record?.('집이 쥠', holder.name);
+    return 0;
+  }
+  if (!price || (isBody(r) && lordH.money < price)) return 0; // 전설은 팔지 않는다. 금고가 모자라면 기다린다
+  const paid = transferMoney(lordH, h, price);
+  if (r.why) r.why.sold = 'made';
+  addHouseLog(h, `영주에게 유물을 넘김 (+${paid}닢)`);
+  toShelf(r);
+  if (!isBody(r) && !shelf().includes(r)) shelf().push(r);
+  relicObserver.record?.('집이 팖');
+  return paid;
+}
+
+const alive = (id: number) => id === PLAYER_ID || G.npcs.some((n) => n.id === id);
+
+/** 저녁마다: 쥔 사람이 사라진 유물을 집에 돌리고, 집에 남은 유물의 갈 곳을 다시 정한다 */
+export function settleRelics() {
+  for (const r of G.familyRelics) {
+    if (r.state.kind === 'held') {
+      const { holderId, makerId } = r.state;
+      if (alive(holderId)) continue;
+      r.state = { kind: 'home', makerId };
+    }
+    if (r.state.kind !== 'home') continue;
+    forge(r); // 옛 저장에서 가공해 둔 유물
+    settleHome(r, B[r.state.homeId ?? r.homeId]);
+  }
+}
+
+/** 식구가 끊긴 집이 영주에게 돌아갈 때 남은 몸과 유물도 넘어간다. 쥔 사람이 살아 있으면 그 사람 것이다 */
+export function passRelicsToLord(h: Building) {
+  for (const r of G.familyRelics) {
+    if (r.state.kind === 'body') {
+      if (r.homeId !== h.id) continue;
+      if (r.paid) { if (r.payer === undefined) r.payer = NO_ONE; } // 가공비는 이미 치렀다. 완성되면 진열한다
+      else r.state = { kind: 'raw', at: G.mins };
+    } else if (r.state.kind === 'home') {
+      if ((r.state.homeId ?? r.homeId) === h.id) toShelf(r);
+    } else if (r.state.kind === 'held' && r.homeId === h.id && !alive(r.state.holderId)) toShelf(r); // 옛 저장
+  }
+}
+
+/** 지닌 사람이 죽거나 떠났다. 같은 집 식구가 물려받고, 식구가 없으면 영주 물건이 된다 */
+function leaveRelics(n: Npc) {
+  const held = G.familyRelics.filter((r) => r.state.kind === 'held' && r.state.holderId === n.id);
+  if (!held.length && !n.relicBag?.length) return;
+  const kin = n.home.visitor || n.home.id < 0 ? [] : family(n.home).filter((m) => m !== n);
+  for (const r of held) {
+    if (kin.length) r.state = { kind: 'home', makerId: NO_ONE, homeId: n.home.id };
+    else toShelf(r);
+  }
+  for (const id of n.relicBag ?? []) {
+    if (held.some((r) => r.relicId === id)) continue;
+    const heir = kin.find((m) => isRoamer(m) && hasSlot(m)) ?? kin[0];
+    if (heir) wear(heir, id);
+    else shelf().push({ key: `left:${n.id}:${id}`, seed: n.id, relicId: id, state: { kind: 'shelf', at: G.mins } });
+  }
+  n.relicBag = n.wornRelics = undefined;
+}
+relicHook.onGone = leaveRelics;
+
+// ───────── 팔 ─────────
+/** 바꿔서 잘라 낸 팔. 가공비가 있으면 바로 유물이 되고, 없으면 영주가 재료로 산다. 집이 받은 돈과, 연대기 번호를 적어 둘 유물을 돌려준다 */
+export function tradeArm(n: Npc, forFee = false): { got: number; kept: boolean; item: StoreRelic } {
+  const h = n.home, smith = smithNow();
+  const item: StoreRelic = { key: `arm:${n.id}`, seed: n.id, state: { kind: 'raw', at: G.mins }, why: { name: n.name, job: n.job, house: h.name, day: dayOf(), arm: true, hunger: h.hunger, ...(h.money < DESPERATE_CASH && { money: h.money }), ...(forFee && { forFee: true as const }) } };
+  relicObserver.record?.('팔 팔기', n.name);
+  if (smith && h.money >= ARM.craft) {
+    transferMoney(h, smith.home, ARM.craft, smith);
+    forge(item);
+    const got = settleHome(item, h);
+    return { got, kept: item.state.kind === 'raw', item };
+  }
+  const got = transferMoney(lordH, h, ARM.sell);
+  item.why!.sold = 'raw';
+  shelf().push(item);
+  return { got, kept: false, item };
+}
+
+// ───────── 온몸: 가공비 구하기 ─────────
+const pursesOf = (folk: Npc[]) => folk.reduce((sum, n) => sum + (n.purse ?? 0), 0);
+/** 집 돈에서 먼저 내고 모자라는 만큼만 식구 지갑을 턴다 */
+function payFromHome(r: FamilyRelic, h: Building, folk: Npc[], smith: Npc): boolean {
+  if (h.money + pursesOf(folk) < WHOLE.craft) return false;
+  for (const n of folk) {
+    const take = Math.min(n.purse ?? 0, Math.max(0, WHOLE.craft - h.money));
+    if (!take) continue;
+    n.purse! -= take;
+    h.money += take;
+  }
+  transferMoney(h, smith.home, WHOLE.craft, smith);
+  r.paid = true;
+  addHouseLog(h, `대장장이에게 가공비를 치름 (-${WHOLE.craft}닢)`);
+  relicObserver.record?.('가공비·집', shownPlace(h.name));
+  return true;
+}
+
+/** 제 집 이틀치 양식과 보온석 값을 남기고 쓸 수 있는 돈 (plea.ts spareFor와 같다). 마을 회관 돈은 금고라 개인이 쓰지 못한다 */
+function spareCash(h: Building): number {
+  if (h === lordH || h.visitor || h.hunger > 0 || h.noStone) return 0;
+  return Math.max(0, h.money - G.stonePrice - DESPERATE_CASH);
+}
+
+/** 식구 하나가 가장 가까운 이웃에게 모자란 돈을 부탁한다 */
+function askNeighbor(r: FamilyRelic, asker: Npc, short: number, d: number) {
+  const asked = (r.asked ??= []);
+  asked.push(asker.id);
+  const near = G.npcs.filter((m) => m.home !== asker.home && m.home !== P.home && m.home !== lordH && !m.home.visitor && !m.home.hunger && !m.home.noStone && m.job !== '학생' &&
+    !asked.includes(m.id) && !privateParticipant(m.id) && canSocializeNow(m) && thoughtsAbout(asker.thoughts ?? [], m.id, d).sum >= 0)
+    .sort((a, b) => getNpcRelScore(asker, b.id) - getNpcRelScore(asker, a.id) || a.id - b.id)[0];
+  if (!near) return;
+  asked.push(near.id);
+  const place = `${near.name}네 문 앞`, spare = Math.min(short, spareCash(near.home));
+  if (!spare) return addNpcLog(asker, `${near.name}네에 사정해 보았지만 그 집도 내줄 것이 없었다`);
+  if (pleaWill(near, asker, d) < GIVE_SCORE) return refuseNeighbor(near, asker, place, d);
+  const paid = transferMoney(near.home, asker.home, spare);
+  addHouseLog(near.home, `${near.name}: ${asker.name}에게 ${paid}닢 건넴`);
+  giveToNeighbor(near, asker, place, `${paid}닢`, r.deathId);
+  relicObserver.record?.('이웃 도움', near.name);
+}
+
+/** 외곽 주민이 가공비를 대고 유물을 갖는다 */
+function findInvestor(r: FamilyRelic, folk: Npc[], smith: Npc, d: number) {
+  const tie = (n: Npc) => Math.max(0, ...folk.map((m) => getNpcRelScore(n, m.id)));
+  const n = G.npcs.filter((m) => !folk.includes(m) && canSocializeNow(m) && canCarry(m, r) && spareCash(m.home) >= WHOLE.craft)
+    .sort((a, b) => tie(b) - tie(a) || lot01(a.id, d, 1733) - lot01(b.id, d, 1733))[0];
+  if (!n) return false;
+  transferMoney(n.home, smith.home, WHOLE.craft, smith);
+  r.paid = true;
+  r.payer = n.id;
+  addNpcLog(n, `${r.origin.name}의 가공비 ${WHOLE.craft}닢을 대신 치렀다`);
+  relicObserver.record?.('가공비·외곽 주민', n.name);
+  return true;
+}
+
+/** 팔을 팔아 모자란 돈을 메운다. 식구 팔을 다 팔아도 모자라면 아무도 나서지 않는다 */
+function sellArmForFee(r: FamilyRelic, folk: Npc[], short: number) {
+  const willing = folk.filter((n) => participant(n) && SELLABLE.includes(plainMat(n.mat)) && n.job !== '강꾼' && !lostParts(n.body).length &&
+    n.tr.의리 + getNpcRelScore(n, r.origin.id) >= n.tr.자기보호);
+  if (willing.length * ARM.sell < short) return;
+  const n = willing.filter((m) => readyAtHome(m, folk)).sort((a, b) => b.tr.의리 - a.tr.의리 || a.id - b.id)[0];
+  if (!n) return;
+  beginTransform(n, false);
+  n.transforming!.forFee = true;
+}
+
+function lordBuys(r: FamilyRelic, h: Building, folk: Npc[]) {
+  if (r.state.kind !== 'body' || (folk.length && lordH.money < WHOLE.sell)) return;
+  const spot = r.state;
+  if (folk.length && r.why) r.why.sold = 'raw';
+  if (folk.length) addHouseLog(h, `영주에게 식구의 몸을 넘김 (+${transferMoney(lordH, h, WHOLE.sell)}닢)`);
+  r.state = { kind: 'raw', at: G.mins };
+  const entry = note(h, spot, 'bodySold', `[임시] 가공비를 구하지 못한 집이 온몸을 바꾼 ${J(r.origin.name, '을', '를')} 영주에게 넘겼다.`,
+    `[임시] ${shownPlace(h.name)}에서 무언가를 천에 싸서 잡화점으로 실어 갔대.`, [r.origin.id], r.causeId);
+  r.causeId = entry.id;
+  relicObserver.record?.('영주가 몸을 삼', shownPlace(h.name));
+}
+
+/** 집이 한 시간에 한 걸음씩 가공비를 구한다. 부탁과 선투자는 낮에만 한다 */
+function raiseFee(r: FamilyRelic, d: number) {
+  const h = B[r.homeId], folk = family(h);
+  r.due ??= G.mins + RELIC_WAIT;
+  const smith = smithNow();
+  if (folk.length && smith && payFromHome(r, h, folk, smith)) return;
+  if (G.mins >= r.due) return lordBuys(r, h, folk);
+  if (!folk.length || !smith) return;
+  const short = WHOLE.craft - h.money - pursesOf(folk), day = hourOf() >= 8 && hourOf() < 20;
+  const unasked = folk.filter((n) => !r.asked?.includes(n.id) && !privateParticipant(n.id) && !isDowned(n.body) && !(n.jailedUntil && G.mins < n.jailedUntil));
+  if (unasked.length) {
+    const asker = day && unasked.find(canSocializeNow);
+    if (!asker) return;
+    askNeighbor(r, asker, short, d);
+    payFromHome(r, h, folk, smith);
+    return;
+  }
+  if (!r.offered) {
+    if (!day) return;
+    r.offered = true;
+  }
+  if (day && findInvestor(r, folk, smith, d)) return;
+  sellArmForFee(r, folk, short);
+}
+
+// ───────── 대장장이 ─────────
+/** 대장장이가 일하는 때: 값을 치른 것은 모두, 하루를 넘긴 영주의 재료는 영주 돈으로 가공한다 */
+export function craftRelics(smith: Npc) {
+  for (const r of items()) {
+    const { state } = r;
+    if (isBody(r) && state.kind === 'body') {
+      if (!r.paid) continue;
+      const { payer } = r, h = B[r.homeId];
+      const buyer = payer === undefined ? undefined : payer === PLAYER_ID ? P : G.npcs.find((n) => n.id === payer);
+      forge(r);
+      tellMade(r, smith);
+      r.payer = undefined; // 아래 자리 셈에서 제 몫을 두 번 세지 않는다
+      if (buyer && (buyer === P || canCarry(buyer as Npc, r))) hand(r, buyer);
+      else if (payer === NO_ONE) toShelf(r);
+      else {
+        const owner = buyer ? (buyer as Npc).home : h; // 대신 낸 사람이 지닐 몸이 아니면 그 집이 갖거나 판다
+        r.state = { kind: 'home', makerId: smith.id, homeId: owner.id };
+        settleHome(r, owner);
+      }
+      r.payer = payer;
+      continue;
+    }
+    if (state.kind !== 'raw' || state.owner === PLAYER_ID) continue; // 주인공은 직접 대장간에 맡긴다
+    if (state.owner === undefined) {
+      const { craft } = costOf(r);
+      if (G.mins - state.at < RELIC_WAIT || lordH.money < craft) continue;
+      transferMoney(lordH, smith.home, craft, smith);
+      toShelf(r);
+      if (isBody(r)) tellMade(r, smith);
+      continue;
+    }
+    const owner = G.npcs.find((n) => n.id === state.owner);
+    forge(r);
+    if (isBody(r)) tellMade(r, smith);
+    delete state.owner;
+    // 고른 것이 눌러 쓰는 유물이거나 그사이 다쳤으면 지니지 못한다. 그래도 산 사람 것이라 가방에 둔다
+    if (owner) hand(r, owner);
+    else toShelf(r);
+  }
+}
+
+/** 매 턴 불린다 (village/events.ts). 정각마다 한 걸음, 아침 8시에 대장장이와 유물 방 */
+export function stepRelicTrade(d: number, t: number) {
+  shelf(); // 새 판의 첫 진열
+  if (t % 60 !== 0) return;
+  for (const r of G.familyRelics) if (r.state.kind === 'body' && !r.paid) raiseFee(r, d);
+  if (t !== 8 * 60) return;
+  // 전설은 하루 동안 보이기만 하고 유물 방으로 간다. 같은 아침에 만든 것은 내일까지 진열한다
+  for (const r of G.familyRelics) if (r.grade === '전설' && r.state.kind === 'shelf' && G.mins - r.state.at >= RELIC_WAIT) r.state = { kind: 'vault', makerId: NO_ONE };
+  const smith = smithNow();
+  if (smith) craftRelics(smith);
+}
+
+// ───────── 잡화점 ─────────
+export interface Ware { key: string; item: Item; raw: boolean; grade: string; /** 없으면 팔지 않는다 */ price?: number }
+/** 지금 잡화점에 놓인 유물과 재료 */
+export const wares = (): Ware[] => items().flatMap((item): Ware[] => {
+  const { state } = item;
+  if (state.kind === 'shelf') return [{ key: itemKey(item), item, raw: false, grade: gradeOf(item), price: FINISHED[gradeOf(item)] }];
+  return state.kind === 'raw' && state.owner === undefined ? [{ key: itemKey(item), item, raw: true, grade: isBody(item) ? '영웅' : '일반', price: costOf(item).raw }] : [];
+});
+
+const RANK = ['일반', '희귀', '영웅'];
+/** 재료 하나가 다른 유물을 되살리는 데 쓰여 없어진다 */
+function consume(r: Item) {
+  if (isBody(r)) r.state = { kind: 'spent' };
+  else G.storeRelics = shelf().filter((x) => x !== r);
+}
+/** 주민이 지닌 것 가운데 힘이 다한 유물을 되살리는 일. 없으면 undefined */
+function tiredRelic(n: Npc): (() => void) | undefined {
+  const body = G.familyRelics.find((r) => r.state.kind === 'held' && r.state.holderId === n.id && familyDur(r) <= 0);
+  if (body) return () => { body.dur = mended(0, false); };
+  const id = Object.keys(n.relicDur ?? {}).find((k) => !relicAwake(n, k));
+  return id && (() => { n.relicDur![id] = mended(0, false); }) || undefined;
+}
+
+/** 외곽 주민이 저녁에 하나씩 산다. 힘이 다한 유물이 있으면 팔 재료를 사서 그것부터 되살린다. 제 집 이틀치 양식과 보온석 값은 남긴다. 재료는 가공비까지 있어야 산다 */
+export function shopForRelics(d: number) {
+  if (shopShut(generalStore)) return;
+  const folk = G.npcs.filter((n) => isRoamer(n) && canSocializeNow(n)).sort((a, b) => lot01(a.id, d, 1747) - lot01(b.id, d, 1747));
+  for (const n of folk) {
+    ensureHouseFields(n.home);
+    if (!houses.includes(n.home) || pantryMealsOf(n.home) <= dailyMealsOf(n.home) * 2) continue;
+    const smith = smithNow(), cash = spareCash(n.home);
+    const total = (w: Ware) => w.price! + (w.raw ? costOf(w.item).craft : 0);
+    const revive = smith && tiredRelic(n), arm = revive && wares().find((x) => x.raw && !isBody(x.item) && total(x) <= cash);
+    if (revive && arm) {
+      transferMoney(n.home, lordH, arm.price!);
+      transferMoney(n.home, smith.home, ARM.craft, smith);
+      consume(arm.item);
+      revive();
+      addHouseLog(n.home, `${n.name}: 유물 손질 (-${total(arm)}닢)`);
+      relicObserver.record?.('외곽 주민이 되살림', n.name);
+      continue;
+    }
+    const w = wares().filter((x) => x.price !== undefined && total(x) <= cash && (!x.raw || smith) && canCarry(n, x.item))
+      .sort((a, b) => RANK.indexOf(b.grade) - RANK.indexOf(a.grade) || total(a) - total(b) || lot01(n.id, seedOf(a.item), d) - lot01(n.id, seedOf(b.item), d))[0];
+    if (!w) continue;
+    transferMoney(n.home, lordH, w.price!);
+    if (w.raw) {
+      transferMoney(n.home, smith!.home, costOf(w.item).craft, smith);
+      (w.item.state as { owner?: number }).owner = n.id;
+    } else hand(w.item, n);
+    addHouseLog(n.home, `${n.name}: 잡화점 유물 구입 (-${total(w)}닢)`);
+    relicObserver.record?.(`외곽 주민이 삼·${w.raw ? '재료' : w.grade}`, n.name);
+  }
+}
+
+// ───────── 주인공 ─────────
+type Deal = { ok: boolean; msg: string };
+/** 온몸으로 만든 유물에 남은 관계가 주인공을 받아들이지 않는다 */
+const refuses = (r: Item) => isBody(r) && !accepts(r, PLAYER_ID);
+const poor = (price: number): Deal => ({ ok: false, msg: `돈이 모자란다 (${price}닢 필요).` });
+/** 이미 지닌 유물인가. 같은 것을 또 사지 않는다 */
+export const ownsWare = (w: Ware) => !w.raw && !!P.relicBag?.includes(w.item.relicId!);
+
+/** 잡화점에서 산다. 돈은 영주 금고로 간다 */
+export function buyWare(key: string): Deal {
+  const w = wares().find((x) => x.key === key);
+  if (!w || w.price === undefined) return { ok: false, msg: '파는 물건이 아니다.' };
+  if (ownsWare(w)) return { ok: false, msg: '이미 지니고 있다.' };
+  if (refuses(w.item)) return { ok: false, msg: COLD };
+  if (G.money < w.price) return poor(w.price);
+  G.money -= w.price;
+  lordH.money += w.price;
+  lordH.dailyEarned = (lordH.dailyEarned ?? 0) + w.price;
+  if (w.raw) {
+    (w.item.state as { owner?: number }).owner = PLAYER_ID;
+    return { ok: true, msg: `[임시] 재료를 ${w.price}닢에 샀다. 대장장이에게 맡기면 유물이 된다.` };
+  }
+  const name = nameOf(w.item);
+  hand(w.item, P);
+  return { ok: true, msg: `${J(name, '을', '를')} ${w.price}닢에 샀다.` };
+}
+
+/** 주인공이 사 두고 아직 맡기지 않은 재료 */
+export const playerRaws = () => items().filter((r) => r.state.kind === 'raw' && r.state.owner === PLAYER_ID)
+  .map((r) => ({ key: itemKey(r), whole: isBody(r), fee: costOf(r).craft }));
+
+function paySmith(smith: Npc, fee: number) {
+  G.money -= fee;
+  smith.home.money += fee;
+  smith.home.dailyEarned = (smith.home.dailyEarned ?? 0) + fee;
+}
+/** 대장장이 앞에서 재료를 맡긴다. 그 자리에서 유물이 된다 */
+export function forgeForPlayer(smith: Npc, key: string): Deal {
+  const r = items().find((x) => itemKey(x) === key && x.state.kind === 'raw' && x.state.owner === PLAYER_ID);
+  if (!r) return { ok: false, msg: '맡길 재료가 없다.' };
+  if (!canWorkNpc(smith)) return { ok: false, msg: '대장장이가 일할 형편이 아니다.' };
+  const fee = costOf(r).craft;
+  if (G.money < fee) return poor(fee);
+  paySmith(smith, fee);
+  forge(r);
+  if (isBody(r)) tellMade(r, smith);
+  const name = nameOf(r), grade = gradeOf(r);
+  hand(r, P);
+  return { ok: true, msg: `[임시] ${fee}닢을 치르고 ${grade} 유물 ${J(name, '을', '를')} 받았다.` };
+}
+
+/** 대장장이가 재료 하나로 주인공의 닳은 유물을 되살린다. 재료는 없어진다 */
+export function mendForPlayer(smith: Npc, relicId: string, key: string): Deal {
+  const r = items().find((x) => itemKey(x) === key && x.state.kind === 'raw' && x.state.owner === PLAYER_ID);
+  if (!r) return { ok: false, msg: '맡길 재료가 없다.' };
+  if (!canWorkNpc(smith)) return { ok: false, msg: '대장장이가 일할 형편이 아니다.' };
+  const relic = wornOutRelics().find((x) => x.id === relicId);
+  if (!relic) return { ok: false, msg: '[임시] 되살릴 유물이 없다.' };
+  const fee = costOf(r).craft;
+  if (G.money < fee) return poor(fee);
+  paySmith(smith, fee);
+  consume(r);
+  const now = mended(relic.dur, isBody(r)), body = bodyRelicOf(relicId);
+  if (body) body.dur = now;
+  else (P.relicDur ??= {})[relicId] = now;
+  if (isBody(r)) {
+    r.causeId = note(B[r.homeId], smith, 'familyRelicMade', `[임시] 대장장이가 온몸을 바꾼 ${r.origin.name}의 몸을 다른 유물을 되살리는 데 썼다.`,
+      '[임시] 대장간에서 온몸 하나를 다른 유물에 녹여 넣었다더라.', [smith.id, r.origin.id], r.causeId).id;
+  }
+  return { ok: true, msg: `[임시] ${J(relic.name, '이', '가')} 되살아났다. (내구도 ${relic.dur} → ${now})` };
+}
+
+/** 이 집에 가공비를 기다리는 몸이 있나 */
+export const unpaidBody = (h: Building) => G.familyRelics.find((r) => r.homeId === h.id && r.state.kind === 'body' && !r.paid);
+/** 주인공이 가공비를 치른다. mine이면 유물은 주인공 것, 아니면 그 집 것이다 */
+export function payFeeAsPlayer(r: FamilyRelic, mine: boolean): Deal {
+  const smith = smithNow();
+  if (!smith) return { ok: false, msg: '대장장이가 일할 형편이 아니다.' };
+  if (r.state.kind !== 'body' || r.paid) return { ok: false, msg: '가공비를 기다리는 것이 없다.' };
+  if (mine && refuses(r)) return { ok: false, msg: COLD };
+  if (G.money < WHOLE.craft) return poor(WHOLE.craft);
+  paySmith(smith, WHOLE.craft);
+  r.paid = true;
+  if (mine) r.payer = PLAYER_ID;
+  return { ok: true, msg: `[임시] ${r.origin.name}의 가공비 ${WHOLE.craft}닢을 대장장이에게 치렀다.` };
+}
+
+/** 유물 방에서 꺼낸다. 얻은 유물 이름들. 주인공을 받아들이지 않는 것은 그 자리에 남는다 */
+export const takeVault = (): string[] => vaultRelics().filter((r) => !refuses(r)).map((r) => { hand(r, P); return nameOf(r); });

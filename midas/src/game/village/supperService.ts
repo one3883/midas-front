@@ -102,9 +102,13 @@ export function stepSupper(n: Npc, p: Plan, stepTo: (npc: Npc, cell: number) => 
       return true;
     }
   }
-  const place = placeOf(n)!;
-  if (!go(place.pos)) return true;
-  n.facing = [...place.face];
+  const place = placeOf(n);
+  if (place) {
+    if (!go(place.pos)) return true;
+    n.facing = [...place.face];
+  } else {
+    n.path = [];
+  }
   if (s.stage === 'carry' && s.cookId === n.id) {
     lay(s, n);
     addNpcLog(n, `집에서 저녁상을 차렸다 (${s.plates.length}그릇)`);

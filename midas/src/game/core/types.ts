@@ -152,32 +152,93 @@ export interface WholePressure {
   since?: number;
   hunger?: number;
   refused?: true;
+  /** 아무도 떠밀지 않았다. 유물이 된 이 식구를 보고 스스로 마음을 먹었다 (FamilyRelic.origin.id) */
+  after?: number;
 }
 
+/** 몸을 바꾼 그날의 형편. 유물 설명에 적는다 (rules/relicOrigin.ts) */
+export interface RelicWhy {
+  name: string;
+  job: string;
+  house: string;
+  day: number;
+  /** 팔이면 true, 없으면 온몸 */
+  arm?: true;
+  hunger: number;
+  /** 집 돈이 바닥이었을 때만 적는다 */
+  money?: number;
+  /** 떠민 식구들의 이름 */
+  pressers?: string[];
+  /** 철의 기사의 계약이 떠밀었다 */
+  contract?: true;
+  /** 뒤따른 식구의 이름 */
+  after?: string;
+  /** 식구 유물의 가공비를 구하려고 판 팔 */
+  forFee?: true;
+  /** 집이 영주에게 판 것: 몸 그대로(raw), 다 만든 유물(made) */
+  sold?: 'raw' | 'made';
+}
 export interface FamilyRelic {
+  /** 옛 저장에는 없다 */
+  why?: RelicWhy;
   /** 바뀐 사람의 번호가 유물의 고유 번호다 */
   origin: { id: number; name: string; day: number };
   homeId: number;
-  grade: '영웅';
-  form: 'sword' | 'shield' | 'bow';
-  habit: 'cautious' | 'ambitious' | 'loyal' | 'unloyal' | 'kind' | 'sociable';
-  relation?: { kind: 'love' | 'grudge' | 'gratitude'; targets: number[] };
+  /** 전설은 가공할 때 쉰에 하나 나온다 (village/relicTrade.ts) */
+  grade: '영웅' | '전설';
+  form: 'sword' | 'shield' | 'bow' | 'scythe';
+  /** 겁쟁이 · 욕심쟁이 · 헌신 · 원한 (battle-dd/heirloom.ts) */
+  habit: 'cautious' | 'ambitious' | 'loyal' | 'grudge';
+  relation?: { kind: 'grudge' | 'gratitude'; targets: number[] };
   /** 사지로 몰아넣은 상대. 관계 버릇과 별도로 굳힌다 */
   grudges: number[];
   grievance: 'family' | 'contract' | 'blocked' | 'familyAndContract';
   silentKin: number[];
   protectedKin: number[];
+  /** 온몸을 바꾼 그 일의 연대기 번호. 식구의 슬픔(grief)이 같은 번호를 가진다. causeId는 가공·판매 때 다음 일로 바뀐다 */
+  deathId?: number;
   causeId?: number;
   /** 지금까지 쓴 힘 (combat/familyArms.ts). 다 쓰면 잠든다 */
   used?: number;
   asleep?: true;
+  /** 남은 내구도. 없으면 가득이다 (rules/relicWear.ts) */
+  dur?: number;
   /** 쥐려다 손을 다친 사람 */
   burned?: number[];
+  /** 가공할 때 정한 유물 종류 (rules/gameRelics.ts). 아직 몸이거나 옛 저장의 유물이면 없다 */
+  relicId?: string;
+  /** 집이 가공비를 구할 수 있는 마지막 시각. 넘기면 영주가 산다 */
+  due?: number;
+  /** 가공비를 치렀다. payer는 대신 낸 사람(-1 = 주인공), 없으면 그 집이다 */
+  paid?: true;
+  payer?: number;
+  /** 가공비를 부탁한 식구와 부탁받은 이웃 */
+  asked?: number[];
+  /** 외곽 주민에게도 물어보았다 */
+  offered?: true;
   state:
     | { kind: 'body'; x: number; y: number; look: Corpse['look'] }
-    | { kind: 'home'; makerId: number }
+    | { kind: 'home'; makerId: number; homeId?: number } // homeId = 물려받아 원래 집을 떠났으면 지금 가진 집
     | { kind: 'held'; makerId: number; holderId: number }
-    | { kind: 'sold'; makerId: number; day: number; brokerId: number };
+    | { kind: 'sold'; makerId: number; day: number; brokerId: number } // 옛 저장: 상단이 실어 갔다
+    | OnSale
+    | { kind: 'spent' } // 다른 유물을 되살리는 재료로 쓰였다 (village/relicTrade.ts mendForPlayer)
+    | { kind: 'vault'; makerId: number }; // 회관 던전의 유물 방 (village/hallDungeon.ts)
+}
+
+/** 영주 물건으로 잡화점에 놓였다. 재료(raw)를 산 사람이 있으면 owner(-1 = 주인공)이고 대장장이 손을 기다린다 */
+export type OnSale = { kind: 'raw'; at: number; owner?: number } | { kind: 'shelf'; at: number };
+/** 식구의 몸이 아닌 진열품: 팔, 처음부터 있던 유물, 주인을 잃은 유물 */
+export interface StoreRelic {
+  key: string;
+  /** 종류를 고를 때 쓰는 번호 */
+  seed: number;
+  relicId?: string;
+  /** 가공하면 G.relicOrigins로 옮긴다. 처음부터 있던 유물에는 없다 */
+  why?: RelicWhy;
+  /** 팔을 판 일의 연대기 번호 */
+  deathId?: number;
+  state: OnSale;
 }
 
 export interface RescueNpcSnapshot {
@@ -486,7 +547,7 @@ export interface NpcSpeech {
 
 export type ThoughtKind = 'brawl' | 'injury' | 'kinBrawl' | 'apology' | 'reconcile' | 'revengeDone' | 'fear' | 'oldGrudge' | 'remorse' | 'apologyRejected' | 'helped' | 'robbed' | 'refused' | 'blame'
   // 상대 없는 기억 (감정 넓히기 1차, units/thoughts.ts NO_TARGET): 굶주림·식구나 가까운 사람의 죽음·냉골 밤·잔치에서 상을 탐
-  | 'hunger' | 'grief' | 'cold' | 'festive' | 'shaken';
+  | 'hunger' | 'grief' | 'cold' | 'festive' | 'shaken' | 'failed';
 
 /** 기억에 붙은 감정 (감정 넓히기). 저장된 기억에 없으면 종류의 기본 감정으로 읽는다 (units/thoughts.ts feelOf) */
 export type Feel = 'anger' | 'fear' | 'sorrow' | 'joy' | 'thanks' | 'sorry' | 'hurt' | 'relief';
@@ -505,6 +566,10 @@ export interface Thought {
 }
 
 export interface Npc {
+  relicBag?: string[];
+  wornRelics?: string[];
+  relicUseDay?: Record<string, number>;
+  relicDur?: Record<string, number>;
   thoughts?: Thought[];
   repayHistory?: { targetId: number; day: number }[];
   isPlayer?: undefined; // 플레이어와 구별하는 표시 (NPC는 항상 비어 있다)
@@ -590,7 +655,7 @@ export interface Npc {
   carriedBy?: number; // 업혀 가는 중: 업은 주민 id (-1이면 주인공). 의원까지 데려간다 (village/downedHelp.ts)
   rescueId?: number; // 쓰러진 이 사람을 업어 의원까지 데려가는 중 (village/downedHelp.ts, units/npcAI.ts rescueDuty). 토벌대는 한 방을 쏜 폭발을 이것으로 든다 (village/questCarry.ts)
   quirkKnown?: boolean; // 주인공이 겉과 속이 다른 걸 알게 됐다 (인물 기록에 보인다)
-  transforming?: { until: number; fail: boolean; isEarth: boolean; wholeBody?: { pressers: number[]; teacherId?: number }; bond?: true } | null; // bond = 노예계약에서 풀려나려고 제 팔을 버린다 (village/wants.ts)
+  transforming?: { until: number; fail: boolean; isEarth: boolean; wholeBody?: { pressers: number[]; teacherId?: number }; bond?: true; forFee?: true } | null; // forFee = 식구의 몸을 유물로 만들 돈을 구한다 (village/relicTrade.ts). bond = 노예계약에서 풀려나려고 제 팔을 버린다 (village/wants.ts)
   res?: JudgeResult;
   fetch?: boolean;
   arrest?: boolean;
@@ -748,7 +813,12 @@ export interface Player {
   workPay?: number;
   triedDay?: number;
   lastEnc?: number;
-  wand?: number; // 주운 번개 지팡이에 남은 번개
+  relicBag?: string[]; // 손에 넣은 본게임 장신구·사용 유물
+  wornRelics?: string[]; // 장신구 두 칸의 번호
+  seenRelics?: string[]; // 직접 얻었거나 진열에서 확인한 도감 번호
+  relicUseDay?: Record<string, number>; // 싸움 밖에서 쓴 날
+  relicDur?: Record<string, number>; // 발동하는 유물의 남은 내구도 (rules/relicWear.ts)
+  wand?: number; // 옛 저장과 같은 보유 값
   excalibur?: number; // 대장장이 유물 '엑스칼리버'
   skyCloak?: number; // 재봉사 유물 '하늘을 나는 옷'
   skeletonKey?: number; // 잠긴 금고·궤짝을 소모 없이 따는 유물 '만능 열쇠'

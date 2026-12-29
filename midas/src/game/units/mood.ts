@@ -58,6 +58,7 @@ const THOUGHT_MOOD: Record<ThoughtKind, readonly [word: string, named: string, a
   cold: ['몸이 시리다', '', '보온석 없이 밤을 나서'],
   festive: ['들떠 있다', '', '잔치에서 상을 타서'],
   shaken: ['섬뜩해한다', '', '끔찍한 것을 보아서'],
+  failed: ['슬퍼한다', '', '[임시] 빚고 싶던 물건을 끝내 못 빚어서'],
 };
 
 const publicParticipants = (entry: ChronicleEntry) => entry.who.every((id) => !privateParticipant(id));

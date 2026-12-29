@@ -5,7 +5,7 @@ import { J } from '../core/korean';
 import { chance } from '../core/random';
 import { G } from '../core/state';
 import type { Building, ChoiceOption } from '../core/types';
-import { B, bidA, I, indoor } from '../map/map';
+import { B, bidA, I, indoor, lordH } from '../map/map';
 import { cheb } from '../map/path';
 import { choose } from '../ui/choice';
 import { log } from '../ui/log';
@@ -323,6 +323,11 @@ function wakeSleeperOnLock(h: Building, prob: number): boolean {
 }
 
 function openNpcSafeMenu(h: Building) {
+  // 유물 값이 도는 금고라 따개로도 만능 열쇠로도 열 수 없다 (2026-12-29 사용자 결정)
+  if (h === lordH) {
+    log('[임시] 영주의 금고다. 따개도 열쇠도 듣지 않는다.');
+    return;
+  }
   ensureHouseFields(h);
   h.chest ??= { money: h.money, items: {} };
   h.chest.money = h.money;

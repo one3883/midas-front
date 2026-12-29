@@ -1,12 +1,13 @@
 import { addSamuelSword } from './village/familyDevotion';
+import { LORD_START_MONEY } from './rules/relicPrices';
 import './map/map';
 import './map/traces';
 import './map/furniture';
-import { resetDynamicBuildings } from './map/map';
+import { lordH, resetDynamicBuildings } from './map/map';
 import { resetDynamicFurniture } from './map/furniture';
 import { hourOf } from './core/time';
 import { initPlayer } from './player/player';
-import { crimeHook, deathHook, addFortuneTeller, addLoner, addQuestParty, applyResidentMats, dressAll, initPeople } from './units/people';
+import { crimeHook, deathHook, addFortuneTeller, addLoner, addQuestParty, addResidentAdults, applyResidentMats, dressAll, initPeople } from './units/people';
 import { dropCorpse } from './map/corpses';
 import { onPlayerMurder } from './village/federation';
 import { G } from './core/state';
@@ -14,7 +15,7 @@ import { finishTurn } from './core/turn';
 import { initNpcPlans } from './units/schedule';
 import { spawnWildlife } from './units/foes';
 import { spawnLakeLife } from './units/lakeLife';
-import { initEconomy } from './village/farmEconomy';
+import { initEconomy, stockStartingFood } from './village/farmEconomy';
 import { initLivestock } from './village/livestock';
 import { initMysteryCase, onMysteryCombatResolved } from './village/mystery';
 import { mysteryCombatHook } from './combat/pacify';
@@ -49,6 +50,10 @@ export function initVillage() {
   G.craftedRelics = {};
   G.wholePressure = {};
   G.familyRelics = [];
+  G.storeRelics = null;
+  G.nextSettlers = undefined;
+  G.relicOrigins = {};
+  G.teller = {};
   G.festival = null;
   G.restore = null;
   G.outing = null;
@@ -95,8 +100,10 @@ export function initVillage() {
   addFortuneTeller(); // 맨 뒤에: 다른 사람의 번호와 난수를 밀지 않는다
   addQuestParty(); // 토벌대 네 사람 (village/questParty.ts). 역시 난수를 밀지 않는다
   addLoner(); // 라그나 (village/loner.ts)
+  for (const home of addResidentAdults()) stockStartingFood(home);
   applyResidentMats(); // 범인을 뽑은(initMysteryCase) 뒤에: 주민 재질표로 덮어쓴다
   addSamuelSword(); // 번호도 난수도 쓰지 않는다
+  lordH.money = LORD_START_MONEY;
 
   // 모두 지금 시각의 일과와 목표·경로로 시작
   initNpcPlans(hourOf());

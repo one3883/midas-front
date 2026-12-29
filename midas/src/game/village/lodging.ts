@@ -12,7 +12,7 @@ import { R } from '../core/random';
 import { G } from '../core/state';
 import type { Building, Npc } from '../core/types';
 import { CROPS, WHEAT_ID } from '../map/crops';
-import { houses, lodgeH, lordH } from '../map/map';
+import { homeSleepSpot, houses, lodgeH, lordH } from '../map/map';
 import { dayOf, seasonOf } from '../core/time';
 import { P } from '../player/player';
 import { log } from '../ui/log';
@@ -21,6 +21,7 @@ import { LODGER_WAGE, LODGE_GUEST_JOBS, LORD_HOUSE_PRICE, LODGE_NIGHT, canPayNig
 import { addHouseLog, addNpcLog, assignHousePlot, dailyMealsOf, ensureHouseFields, seasonCropId } from './farmEconomy';
 import { isPartyMember, PARTY_LODGER_WAGE, partyHouse, tripToday } from './questParty';
 import { rumor } from './rumor';
+import { awareOf } from './awareness';
 
 const alive = (n: Npc) => G.npcs.includes(n);
 
@@ -48,10 +49,9 @@ export function checkInMigrants(members: Npc[]): boolean {
   return true;
 }
 
-/** 지금 팔 수 있는 영주 소유 빈집 (아무도 살지 않고 주인공 집이 아닌 것) */
-export function lordHouseForSale(): Building | null {
-  return houses.find((h) => h.lordOwned && h !== P.home && !family(h).length) ?? null;
-}
+/** 지금 팔 수 있는 영주 소유 빈집들 (아무도 살지 않고 주인공 집이 아닌 것) */
+export const lordHousesForSale = (): Building[] => houses.filter((h) => h.lordOwned && h !== P.home && !family(h).length);
+export const lordHouseForSale = (): Building | null => lordHousesForSale()[0] ?? null;
 
 /** 영주가 제 빈집 하나를 새 식구에게 넘긴다. 값은 부르는 쪽이 먼저 치른다 */
 function moveIntoLordHouse(h: Building, members: Npc[]) {
@@ -66,7 +66,7 @@ function moveIntoLordHouse(h: Building, members: Npc[]) {
     delete m.nomad;
     m.key = null;
     m.path = [];
-    const bed = h.beds?.[k % Math.max(1, h.beds.length)] ?? h.floors[0];
+    const bed = homeSleepSpot(h, k);
     if (bed) {
       m.x = bed[0];
       m.y = bed[1];
@@ -106,7 +106,9 @@ export function buyLordHouse(members: Npc[]): boolean {
   h.money += members.reduce((a, m) => a + (m.purse ?? 0), 0); // 남은 지갑은 집 살림으로 합친다
   for (const m of members) m.purse = 0;
   addHouseLog(h, `영주에게 집값 ${LORD_HOUSE_PRICE}닢을 치르고 들어왔다`);
-  log(`${J(who(members[0]), '이', '가')} 영주에게 ${LORD_HOUSE_PRICE}닢을 치르고 빈집이던 ${J(h.name, '을', '를')} 사서 들어갔다.`);
+  if (members.some((m) => awareOf(m.x, m.y, 'sight') === 'seen')) {
+    log(`${J(who(members[0]), '이', '가')} 영주에게 ${LORD_HOUSE_PRICE}닢을 치르고 빈집이던 ${J(h.name, '을', '를')} 사서 들어갔다.`);
+  }
   rumor(`비어 있던 ${h.name}에 새 식구가 들었대. 영주한테 집값을 치렀다나 봐.`);
   return true;
 }

@@ -43,6 +43,8 @@ import { type Unit, allUnits, attitudeOf, canSee, face, factionOf, isFoeUnit, pa
 import { hurt, legSlow, lostParts } from '../units/body';
 import { noteFightLoss, noteLimbLoss } from '../units/limbStory';
 import { LIMBS, breakLimbAt, holdingIronLeg, limbTargets, springMoveBonus, wearDown, type LimbId } from '../player/limbs';
+import { spendRelic } from '../player/relicUse';
+import { wearRelic } from '../rules/relicWear';
 import { missingLegs } from '../player/limbLoss';
 import { equipped } from '../player/relics';
 import { plainMat } from '../rules/materials';
@@ -100,6 +102,7 @@ const MAX_ALLY = 4;
 
 /** 전투에 선 한 명 */
 export interface Fighter {
+  relicUsed?: string[];
   ref: Person | Foe; // 지도 위의 원래 대상 (위치·체력은 여기 그대로 있다)
   side: 'p' | 'e'; // p = 우리 편, e = 적
   isP: boolean;
@@ -619,7 +622,12 @@ function nextTurn() {
 
 /** c가 atk로 t를 공격한다 (범위 공격이면 범위 안 모두) */
 export function doAttack(c: Fighter, atk: Attack, t: Fighter) {
-  if (!CB) return;
+  if (!CB || (atk.relic && c.relicUsed?.includes(atk.relic))) return;
+  if (atk.relic) {
+    (c.relicUsed ??= []).push(atk.relic);
+    if (c.isP) spendRelic(atk.relic);
+    else if (!c.isFoe) wearRelic(c.ref as Npc, atk.relic);
+  }
   faceTo(c, t);
   if (c.charge?.atk && c.charge.atk.n === atk.n) {
     // 모아 둔 변환이 끝나며 들어간다: 빛이 꺼진다
@@ -652,12 +660,6 @@ export function doAttack(c: Fighter, atk: Attack, t: Fighter) {
       if (CB === battle && !tg.dead && !tg.fled) hit(c, atk, tg);
     }, contactDelay(tg.ref));
   }
-  if (atk.uses === 'dew') G.pdew--;
-  if (atk.uses === 'soap') P.soap = Math.max(0, (P.soap || 1) - 1);
-  if (atk.uses === 'rubberBand') P.rubberBand = Math.max(0, (P.rubberBand || 1) - 1);
-  if (atk.uses === 'ndew') (c.ref as Npc).dew = 0;
-  if (atk.uses === 'wand') P.wand = (P.wand || 1) - 1;
-  if (atk.uses === 'charges') (c.ref as Foe).charges = ((c.ref as Foe).charges || 1) - 1;
   if (atk.uses === 'bolt' || atk.uses === 'cannon') {
     const kind = atk.uses === 'bolt' ? 'crossbowArm' : 'cannonArm';
     spendShots(kind);
@@ -1164,7 +1166,7 @@ export function claimKills(kills: readonly Foe[]): string[] {
       if (r.charges) {
         P.wand = (P.wand || 0) + r.charges;
         equipRelic('wand');
-        loot.push(`번개 지팡이 (남은 번개 ${r.charges}번)`);
+        loot.push(`번개 지팡이`);
       }
     } else if (r.kind === 'beast' || r.kind === 'sixleg' || r.kind === 'bear' || r.kind === 'snake' || r.kind === 'moose' || r.kind === 'fox' || r.kind === 'badger' || r.kind === 'squirrel') {
       const decalKind = r.kind === 'beast' || r.kind === 'sixleg' ? 'dog' : r.kind;

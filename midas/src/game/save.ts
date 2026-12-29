@@ -164,6 +164,10 @@ export function saveGame() {
     st.craftedRelics = { ...G.craftedRelics };
     st.wholePressure = G.wholePressure;
     st.familyRelics = G.familyRelics;
+    st.storeRelics = G.storeRelics;
+    st.nextSettlers = G.nextSettlers;
+    st.relicOrigins = G.relicOrigins;
+    st.teller = G.teller;
     st.secrets = G.secrets.map((s) => ({ ...s, clues: [...s.clues], feedPos: s.feedPos ? [...s.feedPos] : undefined }));
     st.doorHp = { ...G.doorHp };
     st.npcs = G.npcs.map(ser);
@@ -305,6 +309,10 @@ export function loadGame() {
   G.craftedRelics = st.craftedRelics ? { ...st.craftedRelics } : {};
   G.wholePressure = st.wholePressure ?? {};
   G.familyRelics = st.familyRelics ?? [];
+  G.storeRelics = st.storeRelics === undefined ? [] : st.storeRelics; // 옛 저장에는 없다. 첫 진열은 새 판에만 한다
+  G.nextSettlers = st.nextSettlers;
+  G.relicOrigins = st.relicOrigins ?? {};
+  G.teller = st.teller;
   G.secrets = Array.isArray(st.secrets) ? st.secrets.map((s: any) => ({ ...s, clues: [...(s.clues ?? [])], feedPos: Array.isArray(s.feedPos) ? [s.feedPos[0], s.feedPos[1]] : undefined })) : [];
   G.doorHp = st.doorHp ? { ...st.doorHp } : {};
   G.laborJobs = [];
@@ -316,6 +324,11 @@ export function loadGame() {
   G.innServed = { day: -1, n: 0 };
   G.depleted = st.loggedTrees ?? {}; // 광맥이 생기기 전에는 벤 나무만 'loggedTrees'로 적었다
   for (const k of G_KEYS) if (st[k] !== undefined) (G as any)[k] = st[k]; // 새로 생긴 값은 옛 저장에 없다: 기본값을 둔다
+  // 버릇이 여섯이던 때의 식구 유물: 없어진 셋은 원한이 남았으면 원한, 아니면 헌신으로 읽는다
+  for (const r of G.familyRelics) {
+    if (!['cautious', 'ambitious', 'loyal', 'grudge'].includes(r.habit)) r.habit = r.relation?.kind === 'grudge' ? 'grudge' : 'loyal';
+    if ((r.relation?.kind as string) === 'love') delete r.relation; // 짝사랑 규칙은 없앴다 (2026-12-29)
+  }
   // 집 공사 기록이 생기기 전의 저장: 맡겨 둔 축사 공사(barnOrder)를 왼쪽 외양간 공사로 읽는다 (village/homeWorks.ts)
   if (st.homeOrder === undefined && st.barnOrder) G.homeOrder = { kind: 'barnLeft', startedAt: st.barnOrder.startedAt, finishAt: st.barnOrder.finishAt, carpenterId: st.barnOrder.carpenterId };
   if (st.placedChests === undefined) G.placedChests = []; // 놓은 상자가 생기기 전에 저장한 판

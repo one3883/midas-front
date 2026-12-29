@@ -3,6 +3,13 @@
 // 마우스 올리기로 정보를 띄우지 않는다. 누르면 고르기 창(ui/choice.ts)이 뜬다.
 
 import { CB } from '../combat/combat';
+import { duelOpen } from '../combat/duel';
+import { gameRelic, wearGameRelic } from '../rules/gameRelics';
+import { relicDurLabel } from '../player/relicUse';
+import { SLOTS } from '../battle-dd/gear';
+import { bodyRelicOf, FORM_NAME } from '../rules/familyRelics';
+import { originOf } from '../rules/relicOrigin';
+import { drawGameRelicIcon } from './gameRelicIcons';
 import { ITEM_NAMES, countItem } from '../player/inventory';
 import { P } from '../player/player';
 import { GEAR, GEAR_IDS, GEAR_SLOTS, SLOT_NAME, armorSummary, equipGear, equippedIn, unequipGear, type GearSlot } from '../rules/weapons';
@@ -39,7 +46,41 @@ export function drawGearStrip(x: number, y: number): number {
     });
   });
   text(armorSummary(P), x, y + S + 12, 7, INK);
-  return S + 22;
+  const row = y + S + 24;
+  for (let slot = 0; slot < SLOTS; slot++) {
+    const sx = x + slot * GAP;
+    const relic = P.wornRelics?.[slot];
+    nine('grimSlot', sx, row, S, S);
+    if (relic) {
+      drawGameRelicIcon(relic, sx + 2, row + 2);
+      corners('White', sx, row, S, S);
+    }
+    addHit(`worn-relic-${slot}`, sx - 3, row - 2, S + 6, S + 6, () => openWornSlot(slot));
+  }
+  text('[임시] 장신구', x + SLOTS * GAP, row + 5, 7, INK);
+  return 2 * S + 28;
+}
+
+export function openWornSlot(slot: number) {
+  if (CB || duelOpen()) return;
+  const own = (P.relicBag ?? []).flatMap((id) => {
+    const r = gameRelic(id);
+    return r?.gear && !P.wornRelics?.includes(id) ? [r] : [];
+  });
+  /** 온몸으로 만든 유물은 싸울 때의 역할도 적는다 */
+  const role = (id: string) => {
+    const r = bodyRelicOf(id);
+    return r ? ` · ${FORM_NAME[r.form]} · ${relicDurLabel(id)}` : '';
+  };
+  const set = (id: string | null) => {
+    if (!CB && !duelOpen() && wearGameRelic(P, id, slot)) playSfx('click');
+  };
+  const worn = P.wornRelics?.[slot];
+  choose(worn ? `${gameRelic(worn)!.name}${role(worn)}\n${originOf(worn)}` : `[임시] 장신구 ${slot + 1}`, [
+    { label: '[벗기]', fn: () => set(null) },
+    ...own.map((r) => ({ label: `${r.name} (${r.grade}${role(r.id)})`, fn: () => set(r.id) })),
+    { label: '닫기', fn: () => {} },
+  ]);
 }
 
 /** 그 칸에 넣을 수 있는 가방 속 물건을 고른다. 첫 줄은 [벗기] */

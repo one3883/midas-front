@@ -1,7 +1,8 @@
 // 드나드는 사람들: 도망친 금광인, 새로 오는 식구, 무역주 상단, 교단.
 
 import { J } from '../core/korean';
-import { R, chance, rpick } from '../core/random';
+import { lot01 } from '../core/lot';
+import { R, chance, hash01, rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Npc } from '../core/types';
@@ -11,9 +12,10 @@ import { choose } from '../ui/choice';
 import { log } from '../ui/log';
 import { dress, mk, removeNpc } from '../units/people';
 import { addBond } from '../units/relations';
-import { buyLordHouse, checkInMigrants, lendLordHouse } from './lodging';
+import { buyLordHouse, checkInMigrants, lendLordHouse, lordHouseForSale } from './lodging';
 import { caravanRestockCoal } from './farmEconomy';
-import { migrantPurse } from '../rules/lodging';
+import { LORD_HOUSE_PRICE, migrantPurse, settlerGap } from '../rules/lodging';
+import { EXTRA_ADULTS, SETTLER_HOUSEHOLDS } from './households';
 import { noteRecent } from './recent';
 import { awareOf } from './awareness';
 import { rumor } from './rumor';
@@ -80,7 +82,8 @@ export function fugitiveMeet(n: Npc) {
 /**
  * 새로 오는 사람들 (아침 7시): 죽은 경비병 자리를 메울 병사와 정착할 새 식구.
  * 비어 있는 영주 소유 집이 있으면 영주에게 집값(rules/lodging.ts LORD_HOUSE_PRICE)을 치르고 들어간다(경비병은 영주가 그냥 내준다).
- * 그게 안 되면 정거장 숙소에 묵고, 방값도 없으면 성 안을 떠돌다 다른 고장으로 떠나거나 뒤틀린 자가 된다.
+ * 식구 한 무리가 마을 전체에 사흘~닷새에 한 번 온다 (2026-12-29). 그래서 식구가 끊긴 집이 다시 찬다.
+ * 그게 안 되면 정거장 숙소에 묵고, 방값도 없으면 성 안을 떠돌다 다른 고장으로 떠난다.
  */
 export function newcomers(d: number) {
   const buildingGuard = G.npcs.some((n) => n.job === '경비병' && (n.nomad !== undefined || !!n.lodger));
@@ -112,8 +115,17 @@ export function newcomers(d: number) {
     return;
   }
 
+  const due = G.nextSettlers;
+  if (due !== undefined && d < due) return;
+  G.nextSettlers = d + settlerGap(d);
+  if (due !== undefined) settlersArrive(); // 새 판과 옛 저장은 오늘부터 센다
+}
+
+
+/** 정착하러 오는 식구 한 무리 */
+function settlersArrive() {
   const activeSettlers = G.npcs.filter((n) => n.nomad !== undefined || (!!n.lodger && n.lodgeGroup !== undefined && !n.partyRole && !n.loner)).length; // 토벌대는 이주민 자리를 차지하지 않는다
-  if (activeSettlers < 4 && chance(0.35)) {
+  if (activeSettlers < 4) {
     chance(0.6); // 새집을 짓던 때의 주사위. 뒤의 난수 차례가 바뀌지 않게 굴리기만 한다
     const jobs = ['흙꾼', '농부'];
     const a = mk(rpick(jobs), VISIT, 25 + R(25));
@@ -128,8 +140,36 @@ export function newcomers(d: number) {
       dress(b);
       members.push(b);
     }
-    chance(0.4); // 아이를 데려오던 주사위. 게임에 아이는 없다. 굴리기만 한다
+    if (chance(0.4)) { // 예전에 아이를 데려오던 주사위. 이제는 어른 한 사람이 더 온다
+      const c = mk(rpick(jobs), VISIT, 25 + R(25));
+      c.x = 0;
+      c.y = EXIT_W[1];
+      dress(c);
+      members.push(c);
+    }
     for (const m of members) m.purse = migrantPurse(R(1000) / 1000);
+    const vacant = lordHouseForSale();
+    if (vacant) {
+      const arrival = members[0].id;
+      const day = dayOf();
+      const spec = SETTLER_HOUSEHOLDS[Math.floor(lot01(arrival, day, vacant.id) * SETTLER_HOUSEHOLDS.length)];
+      const count = spec.adults.length + EXTRA_ADULTS[spec.buildingName].length;
+      const purses = Array.from({ length: count - members.length }, (_, i) => migrantPurse(lot01(arrival + i, day, G.mins)));
+      // 지갑을 모아도 값을 못 내면 원래 규모로 온다. 큰 식구는 곧장 들어갈 수 있을 때만 만든다.
+      if (members.reduce((sum, m) => sum + (m.purse ?? 0), 0) + purses.reduce((sum, purse) => sum + purse, 0) >= LORD_HOUSE_PRICE) {
+        purses.forEach((purse) => {
+          const id = G.nextId;
+          let k = 0;
+          const roll = (size: number) => Math.floor(hash01(id, vacant.id, ++k) * size);
+          const job = jobs[Math.floor(lot01(id, day, vacant.id) * jobs.length)];
+          const m = mk(job, VISIT, 25 + roll(25), { purse }, roll);
+          m.x = members.length % 2;
+          m.y = EXIT_W[1];
+          dress(m, roll);
+          members.push(m);
+        });
+      }
+    }
     if (buyLordHouse(members)) {
       // 영주 소유 빈집을 샀다 (로그·소문은 buyLordHouse가 남긴다)
     } else {

@@ -13,6 +13,7 @@ import { spawnLakeLife } from '../units/lakeLife';
 import { scholarUpkeep } from '../prologue/scholar';
 import { coldNight, desperate, settle, stepDownedDeaths, wearHardHouses } from './economy';
 import { stepFamilyDevotion } from './familyDevotion';
+import { stepRelicTrade } from './relicTrade';
 import { awareOf } from './awareness';
 import { resolveSupplyCrisis, refreshVillageShortages } from '../rules/trade';
 import { stepArtisanMoodMorning } from './artisanMood';
@@ -29,7 +30,7 @@ import { festivalEvents } from './festival';
 import { expeditionEvents } from './expedition';
 import { questTripEvents } from './questTrip';
 import { knightTripEvents } from './knightTrip';
-import { wantEvents } from './wants';
+import { reclaimEmptyHouses, wantEvents } from './wants';
 import { ventureEvents } from './venture';
 import { maybeStartSmuggleSecret, stepSecretsNight } from './secrets';
 import { maybeMorningRoadVisitor } from './roadside';
@@ -42,6 +43,7 @@ import { stepNpcSocial } from './lifeStories';
 import { stepSecretGiving } from './quirks';
 import { stepCopingRelief, stepHomeBreakdowns, stepTradeEconomy } from './tradeEconomy';
 import { stepReconcile, stepRevenge, stepSettleDebts, stepSocialDrama } from './socialDrama';
+import { stepStoryBeat } from './storyBeat';
 import { paced } from './storyteller';
 
 /** 시각에 맞춰 일어나는 마을 사건들. d = 며칠째, t = 그날 몇 분째 */
@@ -83,6 +85,7 @@ export function timedEvents(d: number, t: number) {
   // 07:00 새 식구. 금광인은 어디로 끌려가지 않는다: 연방이 등록해 지키고, 제 집에서 그대로 산다
   if (t === 7 * 60) {
     stepSuccession(); // 주인이 사라진 가게를 제자·식구·기술 가진 이주민이 이어받는다
+    reclaimEmptyHouses(); // 식구가 끊긴 집이 영주의 빈집으로 나온다
     newcomers(d);
   }
   // 08:00 보온석 값, 상단, 연방 기사, 공급 위기 및 시세표 갱신
@@ -183,7 +186,9 @@ export function timedEvents(d: number, t: number) {
   if (t === 5 * 60) ensureForestKing(d);
   maybeIntroVisitor(d, t);
   runJudgment(d, t);
+  stepRelicTrade(d, t);
   stepFamilyDevotion(d, t === 23 * 60);
+  stepStoryBeat(d, t); // 저절로 난 일을 먼저 보고, 마을이 심심할 때만 나선다
 }
 
 const BUSY_VISITOR = new Set(['sleep', 'withdraw', 'hurt', 'flee', 'flee2', 'fight', 'alarm', 'corpse', 'transform']);

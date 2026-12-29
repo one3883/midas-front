@@ -1,5 +1,4 @@
 // 기술·상태를 짧은 말로 풀어 쓴다. 전투 화면과 편성 화면이 함께 쓴다.
-import { HEIRLOOM } from './heirloom';
 import { isIdle, lightOf, type Cond, type GearFx } from './gear';
 import { shockOf } from './elements';
 import { LONG, type Buffs, type Element, type Fx, type Kind, type Skill, type Stat } from './roster';
@@ -81,6 +80,9 @@ function fxText(f: Fx): string {
     case 'unmark': return `${who}표식 지움`;
     case 'unstun': return `${who}기절 깨움`;
     case 'buff': return `${who}${buffText(f.buff ?? {})}${f.only === 'finale' ? ' [막바지 한 방만]' : f.only ? ' [이 기술만]' : ''}${last}`;
+    case 'healPct': return `${who}체력 +${n}%`;
+    case 'cleanse': return f.dot === 'bleed' ? '출혈을 멎게 한다' : f.dot === 'blight' ? '중독을 멎게 한다' : '이어지는 긴장(불안)을 걷어 낸다';
+    case 'cleanseDebuff': return '약화를 걷어 낸다';
     case 'heal': return `${who}체력 +${n}`;
     case 'calm': return `${who}긴장 -${n}${odds}`;
     case 'stress': return `${who}긴장 +${n}${odds}`;
@@ -97,7 +99,7 @@ function fxText(f: Fx): string {
     case 'charm': return `홀림${last}`;
     case 'cage': return '붙잡음';
     case 'summon': return '불러냄';
-    case 'dark': return `불빛 -${n}`;
+    case 'dark': return `불빛 ${sign(-n)}`;
     case 'unguard': return '막아 주기 풀림';
     case 'mode': return n ? '오른팔이 깨어난다' : '오른팔이 잠든다';
   }
@@ -116,7 +118,7 @@ export function skillText(s: Skill): string[] {
   if (s.all) out.push('한꺼번에');
   if (s.random) out.push('아무에게나');
   if (s.free) out.push('차례를 쓰지 않음');
-  if (s.limit) out.push(s.id === HEIRLOOM ? `이 싸움을 시작할 때 남은 힘 ${s.limit}번` : `한 싸움에 ${s.limit}번`); // 유물의 힘은 다음 싸움에 다시 차지 않는다
+  if (s.limit) out.push(`한 싸움에 ${s.limit}번`);
   return out;
 }
 /** 쓰는 칸 → 닿는 칸 점 그림 */

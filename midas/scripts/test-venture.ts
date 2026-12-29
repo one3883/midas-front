@@ -144,7 +144,7 @@ assert.ok(combatSides([bear]).allies.includes(rag), '곁에 있으면 끼어든�
 put(rag, [90, 200]);
 assert.ok(!combatSides([bear]).allies.includes(rag), '멀리 있으면 오지 않는다');
 assert.ok(mateProfile(rag).flash);
-assert.equal(mateProfile(rag).hp, mateProfile(named('아이작') ?? G.npcs.find((n) => n.job === '교사')!).hp, '철의 기사와 같은 수치');
+assert.ok(mateProfile(rag).hp > mateProfile(named('아이작') ?? G.npcs.find((n) => n.job === '교사')!).hp, '철의 기사보다 세다 (2026-12-28 사용자 결정, test-aces.ts)');
 
 // 5) 노름과 숙소: 방값만 남기고 여관 금고로. 돈이 없어도 쫓겨나지 않고 집도 사지 않는다
 fresh();
@@ -221,7 +221,7 @@ for (const d of days.slice(0, 5)) {
 // 문턱에서 물러난 사람은 살아 돌아온다 (체력 0을 죽음으로 세지 않는다)
 fresh();
 const hard = buildQuestFoes('rocks')!.foes;
-const runs = Array.from({ length: 200 }, (_, s) => simulateCrew(s + 1, [{ npc: lonerOf()!, from: 1 }], hard));
+const runs = Array.from({ length: 200 }, (_, s) => simulateCrew(s + 1, [{ npc: G.npcs.find((n) => n.job === '교사')!, from: 1 }], hard));
 assert.ok(runs.some((f) => !f.won && f.crew[0].after > 0), '혼자서도 물러나 살 수 있다');
 assert.ok(runs.every((f) => !f.won || f.crew[0].after > 0), '이긴 사람은 살아 있다');
 fresh();

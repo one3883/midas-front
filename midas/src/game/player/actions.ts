@@ -75,7 +75,8 @@ import { PLAYER_BARN_COST, animalNearP, careAnimalByPlayer, harvestAnimalByPlaye
 import { homeOrderDaysLeft, homeWork, matsText, openHomeWorks, orderHomeWork, workBlocker } from '../village/homeWorks';
 import { artisanOfMood, intactLimbsOf, matPartPrice, moodBlockedDoor, moodBuilding, rescueHalfTwisted, submitMoodMaterials, takeMatPartFromNpc } from '../village/artisanMood';
 import { notePlayerHeard, rumor, rumorOf } from '../village/rumor';
-import { pleaScene, pleaToPlayer } from '../village/plea';
+import { pleaToPlayer } from '../village/plea';
+import { dueScene, pleaScene } from '../village/scenes';
 import { activeSecrets, coverSecretWithAid, eavesdropInnRumors, extortSecret, inspectSecretAtHouse, reportSecretToCaptain, secretForHouse, secretHouseLabel, secretResolutionHook } from '../village/secrets';
 import { openRoadVisitorMenu, stepNightWitness, stepRoadsideWorldEffects } from '../village/roadside';
 import { openArtisanStore, openBakeryInnStore, openFisherStore, openHunterStore, openMerchantStore } from '../village/npcStores';
@@ -86,9 +87,11 @@ import { step, stepWorld } from '../world';
 import { isDowned } from '../units/body';
 import { type Delivery, carriedDowned, doctorOnDuty, dropCarriedDowned, inClinic, pickUpDowned, syncCarriedDowned, treatInClinic, waitingInClinic } from '../village/downedHelp';
 import { PLAYER_DOWNED_FEE } from '../village/tradeEconomy';
-import { canChipIn, chipIn, dueScene, dueTurnedDown, settleDue, wantLine } from '../village/wants';
+import { canChipIn, chipIn, dueTurnedDown, settleDue, wantLine } from '../village/wants';
 import { thankGiver } from '../village/traces';
-import { ARM_PRICE, DOWNED_DAYS, INJURY_FEE, canSponsorInjury, canSponsorWarmth, sponsorWarmth, treatInjury } from '../village/economy';
+import { payFeeAsPlayer, unpaidBody } from '../village/relicTrade';
+import { WHOLE } from '../rules/relicPrices';
+import { LIFE_PRICE, DOWNED_DAYS, INJURY_FEE, canSponsorInjury, canSponsorWarmth, sponsorWarmth, treatInjury } from '../village/economy';
 import { BAG_FIRST, BAG_FULL_MSG, countItem, hasRoom, ITEM_NAMES } from './inventory';
 import { COAL_PRICE, artisanShortages, buySmithCoal, hasAny, hearArtisanShortages, sellGathered, sellableOne, shortageSaleTag, withShortageLine } from './gathering';
 import { CARPENTER_BUYS, HERB_PRICES, SMITH_BUYS, TAILOR_BUYS, newlyMined } from '../rules/gathering';
@@ -105,6 +108,8 @@ import { skyTalk } from './skyIsland';
 import { armWorkExtra, legStepMul, noteLegSlow } from './limbLoss';
 import { SPRING_STEP_MUL, springLegs, springVillageStep } from './limbs';
 import { equipped } from './relics';
+import { relicAwake } from '../rules/relicWear';
+import { asleepLine, relicReady, markDailyRelicUse } from './relicUse';
 import { receive } from './pickup';
 
 export { LOCKPICK_PRICE, buyLock, buyLockpick };
@@ -669,13 +674,13 @@ export function talk() {
         },
       });
     }
-    if (G.pdew > 0) {
+    if (G.pdew > 0 && relicReady(P, 'dew')) {
       twOpts.push({
         label: twKin.rescueNpc
           ? `사흘 이슬로 진정시켜 사람으로 되돌린다 (보유 ${G.pdew}병)`
           : `사흘 이슬로 재워 진압한다 (보유 ${G.pdew}병)`,
         fn: () => {
-          G.pdew -= 1;
+          if (G.pdew <= 0 || !G.foes.includes(twKin) || !markDailyRelicUse(P, 'dew')) return;
           if (twKin.rescueNpc) {
             rescueHalfTwisted(twKin);
           } else {
@@ -1141,6 +1146,28 @@ function householdHelpOptions(n: Npc, given = () => {}, back = () => {}): Choice
       },
     });
   }
+  // 온몸을 바꾼 식구의 가공비. 값은 대장장이가 받는다. 유물을 누가 가질지 여기서 정한다 (village/relicTrade.ts)
+  const body = unpaidBody(h);
+  if (body) {
+    const pay = (mine: boolean) => () => {
+      const r = payFeeAsPlayer(body, mine);
+      log(r.msg);
+      if (!r.ok) return;
+      if (!mine) {
+        for (const m of family(h)) addBond(m, 15);
+        const text = `[임시] ${P.name} 쪽에서 ${n.name}네 식구의 가공비를 대신 치러 주었다.`;
+        recordPlayerBond(n, text, undefined, true);
+        const aid = addChronicle({ kind: 'aid', text, who: [n.id], houses: [houseIdx], causeId: body.deathId, witnessed: true });
+        recordHouseholdHelp(h, PLAYER_ID, aid.id);
+      }
+      given();
+    };
+    const poor = G.money < WHOLE.craft;
+    opts.push(
+      { label: `[임시] 가공비를 대신 내준다 (${WHOLE.craft}닢, 유물은 이 집 것)`, disabled: poor, fn: pay(false) },
+      { label: `[임시] 가공비를 내고 유물을 받는다 (${WHOLE.craft}닢)`, disabled: poor, fn: pay(true) },
+    );
+  }
   if (h.hunger >= 2 || loss) {
     opts.push({
       label: loss ? '도둑 피해에 20닢을 보탠다' : '20닢을 쥐여준다',
@@ -1211,11 +1238,11 @@ dueScene.open = (n: Npc) => {
   const d = dayOf(), causeId = n.want?.causeId;
   n.met = true;
   choose(`“${P.name}, 널 따라나섰다가 죽었어. 그 값은 치러야지.”`, [
-    { label: `${ARM_PRICE}닢을 건넨다`, disabled: G.money < ARM_PRICE, fn: () => {
-      if (G.money < ARM_PRICE) return;
-      G.money -= ARM_PRICE;
-      n.home.money += ARM_PRICE;
-      const text = `${P.name} 쪽에서 ${n.name}에게 목숨 값으로 ${ARM_PRICE}닢을 치렀다.`;
+    { label: `${LIFE_PRICE}닢을 건넨다`, disabled: G.money < LIFE_PRICE, fn: () => {
+      if (G.money < LIFE_PRICE) return;
+      G.money -= LIFE_PRICE;
+      n.home.money += LIFE_PRICE;
+      const text = `${P.name} 쪽에서 ${n.name}에게 목숨 값으로 ${LIFE_PRICE}닢을 치렀다.`;
       const e = addChronicle({ kind: 'duePaid', text, who: [n.id], houses: [B.indexOf(n.home)], causeId, witnessed: true });
       settleDue(n, PLAYER_ID, d, e.id);
       log(text);
@@ -1274,6 +1301,7 @@ function openHouseholdHelp(n: Npc, continueTalk: () => void): boolean {
   if (h.hunger >= 2) why.push('며칠째 굶고 있다.');
   else if (h.hunger === 1) why.push('끼니가 간당간당하다.');
   if (needsWarmth) why.push('겨울 보온석 값을 못 내 추위에 떨고 있다.');
+  if (unpaidBody(h)) why.push('[임시] 온몸을 바꾼 식구의 가공비를 구하고 있다.');
   const situation = why.length ? `${n.name}의 집은 ${why.join(' ')}` : undefined;
   n.met = true;
   choose([situation, loss?.text].filter(Boolean).join(' '), [
@@ -1632,7 +1660,8 @@ export function throwDew() {
     log('이슬을 뿌릴 상대가 가까이 없다. 두 칸 안이어야 한다.');
     return;
   }
-  G.pdew--;
+  if (!relicAwake(P, 'dew')) return log(asleepLine('dew'));
+  if (!markDailyRelicUse(P, 'dew')) return log('[임시] 오늘은 사흘 이슬을 이미 썼다.');
   f.sleep = 300;
   f.provoked = true;
   playSfx('relic_use');

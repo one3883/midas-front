@@ -1,5 +1,7 @@
 // 철의 기사와 계약한 사람들의 의뢰 (village/knightTrip.ts, docs/knight-school-request.md 3단계)
 // 승률은 검사하지 않는다. 결정성·돈의 합·죽음·의뢰 겹침·저장만 본다.
+import { isInjured } from '../src/game/units/body';
+import { isCrafted } from '../src/game/units/crafted';
 import assert from 'node:assert/strict';
 import { G } from '../src/game/core/state';
 import { eventRandom, seedEvents } from '../src/game/core/random';
@@ -130,7 +132,7 @@ const whole = (cut: boolean) => {
   assert.equal(t.pay, 0);
   for (const c of t.fight!.crew) {
     const n = G.npcs.find((m) => m.id === c.id);
-    assert.equal(!!n, c.after > 0);
+    assert.ok(n ? c.after > 0 || isCrafted(n) : c.after <= 0, '숨이 끊어진 사람은 죽는다. 직접 만든 주민은 크게 다친 채 돌아온다');
     if (n && c.after < c.from) assert.ok(bodyRatio(n.body) < 1);
   }
   settleSchool();
@@ -141,18 +143,21 @@ const once = whole(false);
 assert.equal(whole(false), once);
 assert.equal(whole(true), once, '나간 중에 저장하고 불러와도 같다');
 
-// 6) 이기면 철의 기사 집, 지면 금고. 숨이 끊어지면 철의 기사도 정말 죽는다
+// 6) 이기면 철의 기사 집, 지면 금고. 숨이 끊어질 사람도 직접 만든 주민이면 크게 다친 채 돌아온다 (2026-12-29 사용자 결정). 품일꾼은 죽는다
 for (const won of [true, false]) {
   leave();
-  const t = G.knightTrip!, [knight, mate] = t.crew, had = home().money, pay = t.pay;
+  const t = G.knightTrip!, [knight, mate] = t.crew;
+  G.npcs.find((n) => n.id === mate)!.name = '품일꾼';
+  const had = home().money, pay = t.pay;
   t.fight = { seed: 1, won, rounds: 1, crew: [{ id: knight, from: 1, after: won ? 0.5 : 0 }, { id: mate, from: 1, after: 0 }] };
   go(day, t.back);
   const out = partyOut(t.id);
   go(day + 1, 0);
   assert.equal(5000 - lordH.money, won ? pay : 0);
-  if (won) assert.equal(home().money - had, pay); // 죽은 철의 기사는 쌈짓돈을 몸에 지닌 채라 집 돈이 준다
+  if (won) assert.equal(home().money - had, pay);
   assert.ok(!G.npcs.some((n) => n.id === mate));
-  assert.equal(!!teacherOf(), won);
+  assert.ok(teacherOf());
+  if (!won) assert.ok(teacherOf()!.body.몸통.hp === 1 && isInjured(teacherOf()!, G.mins));
   if (won) { assert.ok(bodyRatio(teacherOf()!.body) < 0.6); assert.ok(!out); }
 }
 

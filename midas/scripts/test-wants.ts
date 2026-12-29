@@ -10,7 +10,7 @@ import { LORD_HOUSE_PRICE } from '../src/game/rules/lodging';
 import { loadGame, saveGame } from '../src/game/save';
 import { family, npcDie } from '../src/game/units/people';
 import { PLAYER_ID, THOUGHT_VALUES, thoughtsAbout } from '../src/game/units/thoughts';
-import { ARM_PRICE, finishTransform } from '../src/game/village/economy';
+import { LIFE_PRICE, finishTransform } from '../src/game/village/economy';
 import { knightTripEvents } from '../src/game/village/knightTrip';
 import { SCHOOL_FEE, joinSchool, schoolTurn, settleSchool, teacherOf } from '../src/game/village/knightSchool';
 import { ensureLifeRecords, ensureNpcRel } from '../src/game/village/lifeStories';
@@ -100,6 +100,7 @@ fresh();
   a.purse = 10;
   const held = h.money;
   G.npcs = G.npcs.filter((n) => n !== b); // 품의 돈은 그대로 시신에 남으므로 합만 본다
+  a.name = '품일꾼'; // 직접 만든 주민은 죽지 않는다 (units/crafted.ts)
   npcDie(a, '시험으로');
   assert.ok(h.money > held - 10 && (a.purse ?? 0) === 0);
 }
@@ -167,6 +168,8 @@ fresh();
   a.want = { kind: 'together', since: 1, who: b.id };
   c.want = { kind: 'together', since: 1, who: b.id };
   const maya = named('마야');
+  // 식구가 거절하는 길을 보려면 먼저 들어갈 빈 침대가 있어야 한다.
+  named('소피아').home = named('닐').home = c.home;
   rel(maya, a, -1);
   wantEvents(D, NIGHT);
   assert.ok(a.home !== b.home && kinds(a, maya.id).includes('refused') && a.want?.asked === 1);
@@ -218,7 +221,7 @@ fresh();
   b.home.money = 100;
   const had = a.home.money, sum = coins();
   resolveDue(a, b);
-  assert.deepEqual([a.home.money - had, b.home.money, coins(), a.want], [ARM_PRICE, 100 - ARM_PRICE, sum, undefined]);
+  assert.deepEqual([a.home.money - had, b.home.money, coins(), a.want], [LIFE_PRICE, 100 - LIFE_PRICE, sum, undefined]);
   assert.ok(thoughtsAbout(a.thoughts!, b.id, D).sum > THOUGHT_VALUES.blame[0], '원한이 누그러진다');
   a.thoughts = a.thoughts!.filter((t) => t.kind === 'blame');
   wantEvents(D + 1, SIX);

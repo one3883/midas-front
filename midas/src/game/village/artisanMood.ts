@@ -6,26 +6,24 @@
 //   1) 매일 09:00 발동 판정 (야망 ≥ 65 또는 트라우마 ≥ 35, 10~14일 쿨다운)
 //   2) 공방(대장간/직물점) 내부에 들어가 문을 지킨 채 사냥 전리품 + MIDAS 특수 재료(핵 또는 재질 조각) 요구 (48시간 제한)
 //   3) 재료 납품 후 6시간 crafting 동안 공방 주변으로 재료 재질 고유 형광빛(glowers) 간헐 발산 → 완료 시 유물 탄생
-//   4) 기한 내 실패 시 모자란 재료를 자기 몸 변환으로 메우려다 반쯤 뒤틀려 폭주 → 5대 욕구(먹이)·사흘 이슬 진정 시 인간 구출 가능
+//   4) 기한 내 실패 시 슬퍼하며 하던 일로 돌아간다 (2026-12-29. 옛 저장의 반쯤 뒤틀린 장인은 먹이·사흘 이슬로 아직 구할 수 있다)
 
-import { TWISTED_BODY } from '../units/twistedBody';
 import { noteLimbLoss } from '../units/limbStory';
 import { J } from '../core/korean';
-import { reportDisturbance } from './disturbance';
 import { awareOf } from './awareness';
 import { chance, hash01, rpick } from '../core/random';
 import { G, glowers } from '../core/state';
 import { dayOf } from '../core/time';
 import type { ArtisanMood, Building, Foe, LimbName, Npc } from '../core/types';
-import { B, firstOpenFloor, smithyH, tailorShopH } from '../map/map';
+import { B, smithyH, tailorShopH } from '../map/map';
 import { countItem, removeItem } from '../player/inventory';
 import { placeRelicQuietly } from '../player/relics';
 import { P } from '../player/player';
 import { isPrecious, plainMat } from '../rules/materials';
 import { log } from '../ui/log';
-import { MAT_COLOR, addTrauma, family, removeNpc } from '../units/people';
+import { MAT_COLOR, addTrauma, family } from '../units/people';
 import { addBond } from '../units/relations';
-import { transferLifeToTwisted } from './lifeStories';
+import { rememberAlone } from '../units/thoughts';
 import { addChronicle, chainOf, findPersonalCause } from './chronicle';
 import { rumor } from './rumor';
 import { OUTER_ZONES, outerZoneOfMat } from './outerZones';
@@ -309,63 +307,17 @@ function completeArtisanMood(artisan: Npc, mood: ArtisanMood) {
   rumor(`글쎄 ${J(artisan.name, '이', '가')} 끝내 [${mood.relicName}]을 빚어내서 ${J(P.name, '에게', '에게')} 맡겼대! 저녁 여관이 그 얘기로 떠들썩해.`, undefined, made.id);
 }
 
+/** 재료를 못 구하면 뒤틀리지 않고 슬퍼할 뿐이다 (2026-12-29 사용자 결정). 다음 날부터 하던 일로 돌아간다 */
 function failArtisanMood(artisan: Npc, mood: ArtisanMood) {
-  const workB = moodBuilding(mood);
-  const homeIdx = B.indexOf(artisan.home);
-  const snapshot = {
-    id: artisan.id,
-    name: artisan.name,
-    job: artisan.job,
-    homeIdx,
-    age: artisan.age,
-    mat: artisan.mat,
-    tr: { ...artisan.tr },
-    gender: artisan.gender,
-    portraitSeed: artisan.portraitSeed,
-    body: JSON.parse(JSON.stringify(artisan.body)),
-    knots: artisan.knots,
-    bond: artisan.bond,
-    met: artisan.met,
-    life: artisan.life ? JSON.parse(JSON.stringify(artisan.life)) : undefined,
-    hair: artisan.hair ? [...artisan.hair] : undefined,
-    skin: artisan.skin ? [...artisan.skin] : undefined,
-    cloth: artisan.cloth ? [...artisan.cloth] : undefined,
-  };
-  removeNpc(artisan);
-  const spot = workB ? firstOpenFloor(workB) : [artisan.x, artisan.y];
-  const f: Foe = {
-    kind: 'tw',
-    name: '뒤틀린 장인',
-    mat: plainMat(artisan.mat),
-    x: spot[0],
-    y: spot[1],
-    ...TWISTED_BODY,
-    hit: 0.5,
-    color: MAT_COLOR[plainMat(artisan.mat)] || [200, 180, 160],
-    sleep: 0,
-    aggr: true,
-    sight: 6,
-    slow: true,
-    origin: artisan.name,
-    originHome: artisan.home,
-    born: G.mins,
-    needTier: 0,
-    rescueNpc: snapshot,
-    desc: `모자란 유물 재료를 제 몸에서 떼어내려다 신경 제어를 놓쳐 반쯤 뒤틀려 버린 ${artisan.name}. 먹이나 사흘 이슬로 정신을 차리게 하면 되돌릴 수 있을지 모른다.`,
-  };
-  G.foes.push(f);
-  transferLifeToTwisted(artisan, f, '유물 재료 기한을 넘겨 자기 몸을 바꿔 떼어내려다 공방에서 반쯤 뒤틀려 폭주했다.');
-  for (const m of family(artisan.home)) addTrauma(m, 25);
+  const d = dayOf();
+  const text = `[임시] ${J(artisan.name, '이', '가')} 재료를 구하지 못해 [${mood.relicName}]${J(mood.relicName, '을', '를').slice(mood.relicName.length)} 빚지 못했다.`;
+  const entry = addChronicle({ kind: 'moodFailed', text, who: [artisan.id], houses: [B.indexOf(artisan.home)] });
+  rememberAlone(artisan, 'failed', d, entry.id);
+  artisan.key = null;
+  artisan.path = [];
   G.artisanMood = null;
-
-  const name = workB?.name ?? '공방';
-  const awareness = artisan.home === P.home ? 'seen' : awareOf(f.x, f.y, 'sound');
-  reportDisturbance('artisan', f.x, f.y,
-    awareness === 'seen' ? `${name}에서 ${J(artisan.name, '이', '가')} 반쯤 뒤틀려 날뛴다` : `${name} 쪽에 소란이 있다`, 240);
-  if (awareness === 'seen') {
-    log(`${name} 안에서 둔탁한 비명이 울린다! ${J(artisan.name, '이', '가')} 제 몸을 떼어내려다 제어를 놓쳐 반쯤 뒤틀려 버렸다! (먹이·사흘 이슬로 진정시켜 구출 가능)`);
-  } else if (awareness === 'heard') log(`멀리서 ${name} 쪽 비명이 들린다.`);
-  rumor(`${J(artisan.name, '이', '가')} 공방에서 미쳐 날뛰다 반쯤 뒤틀렸대. 아직 완전히 넘어간 건 아니라던데…`);
+  if (artisan.home === P.home || awareOf(artisan.x, artisan.y, 'sight') === 'seen') log(text);
+  else rumor(text, B.indexOf(artisan.home), entry.id);
 }
 
 /** 반쯤 뒤틀려 폭주한 장인(f.rescueNpc)을 진정시켜 원래 인간 NPC로 되돌린다 */

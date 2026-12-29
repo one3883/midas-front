@@ -41,6 +41,7 @@ import { addHit } from './hits';
 import { type GrimTab, dimBehindPanel, drawGrimTabs } from './grimTabs';
 import { drawSocial, hideSocialPortraits } from './socialPanel';
 import { drawGearStrip } from './gearPanel';
+import { closeRelicBook, openRelicBook, relicBookOpen } from './relicBook';
 import { logLines } from './log';
 import { joystickOn, toggleJoystick } from './joystick';
 import { MUSIC_CREDIT } from './music';
@@ -66,7 +67,7 @@ export function openLife() {
   playSfx('panel_open');
 }
 /** 창이 떠 있나 (잡화점 진열대·인물 기록 창도 친다) */
-export const panelOpen = () => panel.kind !== null || storeOpen() || recordOpen() || limbShopOpen() || furnaceOpen();
+export const panelOpen = () => panel.kind !== null || storeOpen() || recordOpen() || limbShopOpen() || furnaceOpen() || relicBookOpen();
 
 export function openMenu() {
   panel.kind = panel.kind === 'menu' ? null : 'menu';
@@ -126,6 +127,7 @@ export function setLogFilter(next: 'all' | 'rumor') {
   if (next === 'rumor') onRumorLogViewed();
 }
 export function closePanel() {
+  closeRelicBook();
   if (panel.kind !== null || storeOpen() || recordOpen()) playSfx('panel_open');
   panel.kind = null;
   placePortraitOverlay('menu', null, 0, 0, 0, 0);
@@ -178,6 +180,7 @@ function drawMenu() {
     [joystickOn() ? '십자 버튼 끄기' : '십자 버튼 켜기', 'iconGamepad', run(toggleJoystick)],
     [isSfxMuted() ? '효과음: 끔' : '효과음: 켜짐', 'iconSound', () => toggleSfx()],
     ['소지품', 'iconBag', () => { playSfx('panel_open'); panel.kind = 'bag'; bagView.craft = false; }],
+    ['유물 도감', 'iconBook', run(openRelicBook)],
     ['제작 (C)', 'iconCraft', openCraft],
     ['내 정보', 'iconBody', openStats],
     ['기록', 'iconBook', openLog],
@@ -271,7 +274,7 @@ function statsLines(): string[] {
     : P.title || (P.mat ? `${P.stage}단계 능력자` : '심판 전');
   const L = lostParts(pbody);
   const T = pbody.trans || {};
-  const items = [`${G.money}닢`, G.pknots ? `핵 ${G.pknots}개` : '', G.pdew ? `사흘 이슬 ${G.pdew}병` : '', P.bracelet ? '바람통 팔찌' : '', P.doll ? '대역 인형' : '', P.hair ? `바꾼 머리카락 ${P.hair}줄` : '', P.wand ? `번개 지팡이 (번개 ${P.wand}번)` : '']
+  const items = [`${G.money}닢`, G.pknots ? `핵 ${G.pknots}개` : '', G.pdew ? `사흘 이슬 ${G.pdew}병` : '', P.bracelet ? '바람통 팔찌' : '', P.doll ? '대역 인형' : '', P.hair ? `바꾼 머리카락 ${P.hair}줄` : '', P.wand ? '번개 지팡이' : '']
     .filter(Boolean)
     .join(', ');
   const fam = family(P.home);

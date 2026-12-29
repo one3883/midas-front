@@ -13,6 +13,8 @@ import { D8 } from '../map/path';
 import { ITEM_NAMES, countItem, removeItem } from '../player/inventory';
 import { P } from '../player/player';
 import { equipped, equipRelic } from '../player/relics';
+import { spendRelic } from '../player/relicUse';
+import { relicAwake } from '../rules/relicWear';
 import { resolveSupplyCrisis } from '../rules/trade';
 import {
   DEFAULT_COMBAT_TRAITS, bondAppealChance as bondOdds, bribeFoodChance, bribeSilverCost as silverCost,
@@ -441,6 +443,11 @@ export function throwFoodAtWildlife(t: Fighter, foodId: string): boolean {
 /** 횃불이나 바람통 팔찌(공기포)로 위협해 야생동물을 쫓아낸다 */
 export function scareWildlife(t: Fighter, method: ScareMethod): boolean {
   if (!CB || !isWildlifeEnemy(t)) return false;
+  if (method === 'bracelet') {
+    if (!P.bracelet || !equipped('bracelet') || !relicAwake(P, 'bracelet') || CB.pc.relicUsed?.includes('bracelet')) return false;
+    (CB.pc.relicUsed ??= []).push('bracelet');
+    spendRelic('bracelet');
+  }
   const r = t.ref as Foe;
   r.scares = (r.scares ?? 0) + 1;
   const large = r.kind === 'bear' || r.kind === 'moose' || r.kind === 'beast';
@@ -487,7 +494,7 @@ export function openScareWildlifeMenu() {
   if (!CB) return;
   const targets = opponents(CB.pc).filter(isWildlifeEnemy);
   const hasTorch = countItem(P.inv, 'torch') > 0;
-  const hasBracelet = !!(P.bracelet && equipped('bracelet'));
+  const hasBracelet = !!(P.bracelet && equipped('bracelet') && relicAwake(P, 'bracelet') && !CB.pc.relicUsed?.includes('bracelet'));
   if (!targets.length) return blog('겁을 주어 쫓아낼 야생동물이 없다.');
   if (!hasTorch && !hasBracelet) return blog('위협에 쓸 횃불이나 바람통 팔찌가 없다.');
   const pickMethod = (t: Fighter) => {

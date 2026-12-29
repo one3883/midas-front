@@ -1,44 +1,42 @@
-// 온몸을 바꾼 사람으로 만든 유물의 버릇 (docs/despair-devotion.md "성격이 남기는 버릇").
-// 유물은 한 판에 남은 횟수만큼만 쓰는 기술 하나다. 버릇은 그 기술에만 붙고, 쥔 사람의 다른 기술은 건드리지 않는다.
-// 화면은 버릇을 설명하지 않는다. 이 파일은 세계를 모르고 판의 사람만 본다. 세계와 잇는 곳은 combat/familyArms.ts다.
+// 온몸을 바꾼 사람으로 만든 유물의 기벽 넷 (docs/relic-economy-plan.md 3단계, 2026-12-29 사용자 결정).
+// 유물은 한 판에 정해진 횟수만큼 쓰는 기술 하나다. 기벽은 쥔 사람이 시키지 않아도 저절로 일어난다.
+// 화면은 기벽의 이름과 조건을 설명하지 않고, 일어난 순간의 한마디만 보인다.
+// 이 파일은 세계를 모르고 판의 사람만 본다. 세계와 잇는 곳은 combat/familyArms.ts다.
 import type { Unit } from './engine';
-import type { Skill } from './roster';
+import type { Fx } from './roster';
 
 export const HEIRLOOM = 'heirloom';
-/** 버릇의 세기 %. 지팡이 도적의 번개가 젖은 상대에게 더하는 값에서 빌렸다 (2026-12-28 사용자 결정) */
-const QUIRK = 25;
-/** 대열 한 줄에서 나를 뺀 자리 */
-const MATES = 3;
+/** 욕심쟁이가 냄새를 맡는 체력 (사용자 결정) */
+const BLOOD = 0.25;
+export const QUIRK_SAY = {
+  cautious: '손잡이가 떨리며 뒤로 물러선다',
+  ambitious: '피 냄새를 맡고 제멋대로 뛰쳐나간다',
+  loyal: '누군가를 감싸듯 스스로 몸을 던진다',
+} as const;
 
 export interface Heirloom {
-  habit: 'cautious' | 'ambitious' | 'loyal' | 'unloyal' | 'kind' | 'sociable';
-  /** 깊은 원한을 품은 사람들의 번호 */
+  /** 겁쟁이 · 욕심쟁이 · 헌신 · 원한 */
+  habit: 'cautious' | 'ambitious' | 'loyal' | 'grudge';
+  /** 원한을 품은 사람들의 번호 */
   hates?: number[];
+  /** 물러나 막는 힘과 원한이 내는 피. 직업 기술의 수치를 빌린다 (familyArms.ts) */
+  brace: Fx;
+  wound: Fx;
 }
 
-const held = (u: Unit) => u.profile.heirloom;
-export const heirloomLeft = (u: Unit) => Math.max(0, (u.skills.find((s) => s.id === HEIRLOOM)?.limit ?? 0) - (u.used[HEIRLOOM] ?? 0));
+/** 이번 싸움에 아직 일어나지 않은 그 기벽인가 */
+const fresh = (u: Unit, habit: Heirloom['habit']) => u.profile.heirloom?.habit === habit && !u.quirk && !u.corpse;
 
-/** 이 상대에게 유물이 잠잠한가. 잠잠하면 겨눌 수 없다 */
-export function heirloomQuiet(u: Unit, t: Unit): boolean {
-  const habit = held(u)?.habit;
-  return (habit === 'cautious' && t.max > u.max) || (habit === 'sociable' && !u.at.near?.n);
+/** 겁쟁이: 적이 제 자리를 찍거나, 최대 체력이 저보다 큰 적이 겨누면 다음 차례에 물러난다 */
+export function heirloomScare(t: Unit, by: Unit, aimed = false) {
+  if (t.side !== by.side && fresh(t, 'cautious') && (aimed || by.max > t.max)) t.quirk = 'due';
 }
-
-/** 버릇이 유물의 피해에 더하는 % */
-export function heirloomPower(u: Unit, t: Unit, s: Skill): number {
-  const relic = held(u);
-  if (!relic || s.id !== HEIRLOOM) return 0;
-  const near = u.at.near ?? { n: 0, need: false };
-  let n = 0;
-  if (relic.habit === 'cautious') n += QUIRK;
-  if (relic.habit === 'sociable') n += Math.round((QUIRK * Math.min(near.n, MATES)) / MATES);
-  if (relic.habit === 'kind') n += (near.need ? QUIRK : 0) - (t.profile.kinds.includes('man') ? QUIRK : 0);
-  if (t.profile.person !== undefined && relic.hates?.includes(t.profile.person)) n += QUIRK;
-  return n;
-}
-
-/** 쥔 사람이 이 일격에 쓰러질 참이면 의리 깊은 유물이 스스로 막는다 */
-export const heirloomBlocks = (u: Unit, dmg: number) => held(u)?.habit === 'loyal' && !u.corpse && u.hp > 0 && dmg >= u.hp && heirloomLeft(u) > 0;
-/** 욕심 많은 유물은 쥔 사람의 차례마다 저절로 나간다 */
-export const heirloomRestless = (u: Unit) => held(u)?.habit === 'ambitious' && heirloomLeft(u) > 0;
+/** 욕심쟁이: 닿는 적 가운데 다 죽어 가는 적. 가장 덜 남은 적부터 */
+export const heirloomPrey = (u: Unit, reach: readonly Unit[]): Unit | undefined => (fresh(u, 'ambitious')
+  ? reach.filter((t) => !t.corpse && t.hp / t.max < BLOOD).sort((x, y) => x.hp - y.hp)[0] : undefined);
+/** 원한: 이 상대를 보면 날이 피를 낸다 */
+export const heirloomHates = (u: Unit, t: Unit) => u.profile.heirloom?.habit === 'grudge' && t.profile.person !== undefined && !!u.profile.heirloom.hates?.includes(t.profile.person);
+/** 헌신: 동료 대신 몸을 던질 수 있나 */
+export const heirloomWilling = (u: Unit) => fresh(u, 'loyal');
+/** 헌신: 몸을 던진 뒤에는 그 싸움 동안 힘이 꺼진다 */
+export const heirloomSpent = (u: Unit) => u.profile.heirloom?.habit === 'loyal' && u.quirk === 'done';

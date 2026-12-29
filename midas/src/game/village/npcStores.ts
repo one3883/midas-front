@@ -12,7 +12,11 @@ import { P } from '../player/player';
 import { equipRelic } from '../player/relics';
 import { deliverGoodToHouse, directDeliveryPrice, refreshVillageShortages, sellPrice, sellPriceTag, VILLAGE_CORE_PRICE } from '../rules/trade';
 import { describeItem } from '../ui/bagPanel';
-import { openCatalogStore, type ShopEntry } from '../ui/storePanel';
+import { openCatalogStore, rawIcon, type ShopEntry } from '../ui/storePanel';
+import { ARM, CARAVAN_PRICE } from '../rules/relicPrices';
+import { forgeForPlayer, mendForPlayer, playerRaws } from './relicTrade';
+import { wornOutRelics } from '../player/relicUse';
+import { MEND, RELIC_MAX } from '../rules/relicWear';
 import { SELLABLE } from '../units/people';
 import { addBond } from '../units/relations';
 import { addStock, ensureHouseFields } from './farmEconomy';
@@ -280,7 +284,7 @@ function makeMerchantBuyEntries(n: Npc, isCaravan: boolean): ShopEntry[] {
       {
         id: 'bracelet',
         name: '바람통 팔찌',
-        price: 150,
+        price: CARAVAN_PRICE.일반,
         owned: !!P.bracelet,
         buy: () => {
           P.bracelet = 1;
@@ -291,7 +295,7 @@ function makeMerchantBuyEntries(n: Npc, isCaravan: boolean): ShopEntry[] {
       {
         id: 'soap',
         name: '힘 씻는 비누',
-        price: 180,
+        price: CARAVAN_PRICE.일반,
         owned: !!(P.soap ?? 0),
         buy: () => {
           P.soap = (P.soap ?? 0) + 1;
@@ -302,7 +306,7 @@ function makeMerchantBuyEntries(n: Npc, isCaravan: boolean): ShopEntry[] {
       {
         id: 'rubberBand',
         name: '늘어나는 고무줄',
-        price: 320,
+        price: CARAVAN_PRICE.희귀,
         owned: !!(P.rubberBand ?? 0),
         buy: () => {
           P.rubberBand = (P.rubberBand ?? 0) + 1;
@@ -313,7 +317,7 @@ function makeMerchantBuyEntries(n: Npc, isCaravan: boolean): ShopEntry[] {
       {
         id: 'skeletonKey',
         name: '만능 열쇠',
-        price: 350,
+        price: CARAVAN_PRICE.희귀,
         owned: !!P.skeletonKey,
         buy: () => {
           P.skeletonKey = 1;
@@ -334,24 +338,23 @@ function makeMerchantBuyEntries(n: Npc, isCaravan: boolean): ShopEntry[] {
       {
         id: 'dew',
         name: '사흘 이슬',
-        price: 500,
-        owned: false,
-        bulk: true,
-        buy: (q) => {
-          G.pdew += q;
+        price: CARAVAN_PRICE.희귀,
+        owned: G.pdew > 0, // 써도 닳지 않으므로 한 병이면 된다
+        buy: () => {
+          G.pdew++;
           equipRelic('dew');
-          return `사흘 이슬 ${q}병을 ${500 * q}닢에 샀다. 한 방울이면 뒤틀린 자도 잠든다.`;
+          return `사흘 이슬 한 병을 ${CARAVAN_PRICE.희귀}닢에 샀다. 한 방울이면 뒤틀린 자도 잠든다.`;
         },
       },
       {
         id: 'doll',
         name: '대역 인형',
-        price: 800,
+        price: CARAVAN_PRICE.희귀,
         owned: !!P.doll,
         buy: () => {
           P.doll = 1;
           equipRelic('doll');
-          return '대역 인형을 목에 걸었다. 치명상을 한 번 대신 받는다.';
+          return '대역 인형을 목에 걸었다. [임시] 치명상을 하루에 한 번 대신 받는다.';
         },
       },
     ];
@@ -387,20 +390,21 @@ function makeMerchantBuyEntries(n: Npc, isCaravan: boolean): ShopEntry[] {
         icon: 'dew',
         name: '사흘 이슬 [은폐 특가]',
         unit: '병',
-        price: 350,
+        price: CARAVAN_PRICE.은폐,
         desc: `은폐 조력 신뢰(${G.smuggleFavor}회)로 몰래 건네받는 사흘 이슬 특가.`,
         meta: `보유 ${G.pdew}병`,
-        badge: '특가',
-        countLabel: '350',
-        maxQty: Math.floor(G.money / 350),
+        badge: G.pdew > 0 ? '보유' : '특가',
+        countLabel: `${CARAVAN_PRICE.은폐}`,
+        maxQty: G.pdew < 1 && G.money >= CARAVAN_PRICE.은폐 ? 1 : 0,
         actionLabel: '사기',
-        disabledReason: G.money < 350 ? '돈이 모자란다 (350닢 필요)' : undefined,
+        disabledReason: G.pdew > 0 ? '이미 지니고 있다' : G.money < CARAVAN_PRICE.은폐 ? `돈이 모자란다 (${CARAVAN_PRICE.은폐}닢 필요)` : undefined,
         onTrade: () => {
-          if (G.money < 350) return { ok: false, msg: '돈이 모자란다 (350닢 필요).' };
-          G.money -= 350;
+          if (G.pdew > 0) return { ok: false, msg: '이미 지니고 있다.' };
+          if (G.money < CARAVAN_PRICE.은폐) return { ok: false, msg: `돈이 모자란다 (${CARAVAN_PRICE.은폐}닢 필요).` };
+          G.money -= CARAVAN_PRICE.은폐;
           G.pdew++;
           equipRelic('dew');
-          return { ok: true, msg: '상인이 몰래 꺼낸 사흘 이슬을 350닢에 넘겨받았다.' };
+          return { ok: true, msg: `상인이 몰래 꺼낸 사흘 이슬을 ${CARAVAN_PRICE.은폐}닢에 넘겨받았다.` };
         },
       });
       entries.push({
@@ -904,6 +908,30 @@ export function openBakeryInnStore(n: Npc, initialTab: 'buy' | 'deliver' = 'buy'
 }
 
 /** 대장장이·재봉사 공방 거래 아이콘 상점 */
+/** 잡화점에서 산 재료를 유물로 만든다 (village/relicTrade.ts) */
+const forgeEntries = (smith: Npc): ShopEntry[] => playerRaws().map(({ key, whole, fee }) => ({
+  key: `forge:${key}`, icon: rawIcon(whole), name: whole ? '온몸 재료' : '팔 재료', price: fee,
+  desc: '[임시] 가공비를 치르면 그 자리에서 유물로 만든다. 무엇이 나올지는 만들어 봐야 안다.',
+  countLabel: `${fee}`, maxQty: G.money >= fee ? 1 : 0, actionLabel: '맡기기',
+  disabledReason: G.money < fee ? `돈이 모자란다 (${fee}닢 필요)` : undefined,
+  onTrade: () => forgeForPlayer(smith, key),
+}));
+/** 닳은 유물마다, 가진 재료의 종류마다 한 줄. 재료가 없어도 줄은 보여 무엇이 필요한지 알린다 */
+export const mendEntries = (smith: Npc): ShopEntry[] => {
+  const raws = playerRaws();
+  const kinds = [false, true].flatMap((whole) => raws.find((r) => r.whole === whole) ?? []);
+  return wornOutRelics().flatMap(({ id, name, dur }) => (kinds.length ? kinds : [undefined]).map((raw): ShopEntry => {
+    const fee = raw?.fee ?? ARM.craft, why = !raw ? '[임시] 신체 재료가 없다' : G.money < fee ? `돈이 모자란다 (${fee}닢 필요)` : undefined;
+    return {
+      key: `mend:${id}:${raw?.key ?? ''}`, icon: id, name, price: fee,
+      desc: `[임시] 신체 재료를 녹여 넣어 되살린다. 팔 재료는 내구도를 ${MEND.arm} 채우고, 온몸 재료는 가득 채운다. 재료는 없어진다. 잡화점에서 판다.`,
+      meta: `내구도 ${dur}/${RELIC_MAX}${raw ? ` · ${raw.whole ? '온몸' : '팔'} 재료 사용` : ''}`,
+      countLabel: `${dur}`, maxQty: why ? 0 : 1, actionLabel: '되살리기', disabledReason: why,
+      onTrade: () => (raw ? mendForPlayer(smith, id, raw.key) : { ok: false, msg: why! }),
+    };
+  }));
+};
+
 export function openArtisanStore(n: Npc) {
   const isSmith = n.job === '대장장이';
   const wants = isSmith ? (['hide', 'tool'] as const) : (['hide', 'wool'] as const);
@@ -1031,6 +1059,7 @@ export function openArtisanStore(n: Npc) {
     ? [
         { id: 'buy', label: '무기·자물쇠', build: buildSmithGear },
         { id: 'deliver', label: '재료 납품', build: buildDeliver },
+        ...(playerRaws().length || wornOutRelics().length ? [{ id: 'forge', label: '유물 가공', build: () => [...forgeEntries(n), ...mendEntries(n)] }] : []),
       ]
     : [{ id: 'deliver', label: '재료 납품', build: buildDeliver }];
 

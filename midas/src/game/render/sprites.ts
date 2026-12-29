@@ -7,7 +7,7 @@
 
 import { outOfSight } from '../map/cellars';
 import { CB } from '../combat/combat';
-import type { Body, CarryBundle, Foe, Item, Npc, PartName, PlacedMachine, Player, RGB } from '../core/types';
+import type { Body, CarryBundle, Foe, Item, Npc, PlacedMachine, Player, RGB } from '../core/types';
 import { BEAST_LOOKS, BEAST_ROW, beastDyed, beastFrame, beastTone, drawBeast, foeBeast, type BeastLook, type BeastName } from './manaBeast';
 import { darkCreatureTone, twistedSheetName } from '../battle/foeArt';
 import { PLACEABLES } from '../player/placeables';
@@ -22,11 +22,10 @@ import { HERO_CELL, HERO_IDLE_N, HERO_TALL, HERO_WALK_N, HERO_X, HERO_Y, heroShe
 import { hardUp } from '../rules/hardship';
 import { chatPartner } from '../units/chat';
 import { MAT_COLOR } from '../units/people';
-import { plainMat } from '../rules/materials';
 import { activeSpeech, playerRemarkFacing } from '../units/speech';
 import { manaArt, manaCarry, manaOn } from './mana';
 import { LAKE_LOOKS } from './manaLake';
-import { type Doll, type Who, drawDoll, figurePic, lookOf, lyingPic, manaAnim, nearestTone, type Pose } from './manaPeople';
+import { type Doll, type Who, drawDoll, lookOf, lyingPic, manaAnim, nearestTone, type Pose } from './manaPeople';
 import { stage } from './stage';
 import { type Rect, SHEET, bbox, canvas, cut, darken, loadImg, recolor, tint, toCanvas } from './world';
 
@@ -770,12 +769,6 @@ function whoOf(s: SpriteSubject, isPlayer: boolean, job: string | undefined, loo
     role: isPlayer ? 'hero' : look === 'ironKnight' ? 'knight' : isClara(s as Npc) ? 'clara' : isClaraFriend(s) ? 'classmate' : undefined,
     partyRole: isPlayer ? undefined : s.partyRole,
   };
-}
-/** 고른 사람 창의 남은 몸 그림 (ui/hud.ts). 새 그림이 없으면 null */
-export function figureOf(n: Npc, lost: readonly PartName[], hard: readonly PartName[]): HTMLCanvasElement | null {
-  if (!manaOn) return null;
-  const job = n.lookJob ?? n.job;
-  return figurePic(whoOf(n, false, job, storyAppearance(P.story, false, n.name)), lost, hard, (MAT_COLOR[plainMat(n.mat)] as RGB) || [200, 200, 200]);
 }
 const personCache = new Map<string, Anim | null>();
 /** 불러오기 뒤에는 그림을 새로 그려야 한다 */

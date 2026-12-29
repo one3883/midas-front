@@ -51,6 +51,7 @@ const trip = (crew: Npc[], after: number[], won = true, savedBy?: number): Knigh
 const cast = () => {
   const dead = G.npcs.find((n) => !n.outsider && !n.home.visitor && n.home !== P.home && family(n.home).length >= 3 && n.job !== '교사')!;
   const lead = G.npcs.find((n) => !n.outsider && !n.home.visitor && n.home !== P.home && n.home !== dead.home && family(n.home).length >= 2)!;
+  dead.name = '품일꾼'; lead.name = '앞장꾼'; // 직접 만든 주민은 죽지 않는다 (units/crafted.ts). 죽는 것은 품일꾼과 이주민이다
   return { dead, lead, kin: family(dead.home).filter((n) => n !== dead) };
 };
 

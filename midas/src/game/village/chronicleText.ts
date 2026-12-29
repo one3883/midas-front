@@ -45,6 +45,7 @@ export const CHRONICLE_TEMPLATES: Record<string, readonly [named: string, heard?
   noStone: ['{house} 집이 보온석 값을 못 내 냉골에서 밤을 났다.'],
   hunger: ['{house} 집 곳간이 비어 식구들이 끼니를 굶었다.'],
   stoneHand: ['{actor:이/가} 식구를 먹이려고 왼손을 돌로 굳혀 강꾼이 되었다.'],
+  armTraded: ['{actor:이/가} 식구를 먹이려고 {mat:으로/로} 굳힌 왼팔을 잘라 {price}닢에 팔았다.'],
   armSold: ['{actor:이/가} 식구를 먹이려고 {mat:으로/로} 굳힌 왼팔을 잘라 40닢에 팔았다.'],
   // 도둑질과 고발
   theft: ['{actor:이/가} 도둑질하다 붙잡혔다.', '밤중에 멀리서 고함과 다급한 발소리가 났다.'],

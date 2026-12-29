@@ -190,7 +190,7 @@ const ALLY_JOB: Record<string, string> = {
 /** 몸과 직업으로 정하는 싸움꾼 (찬 물건은 보지 않는다) */
 function allyBodyKey(n: Npc): string {
   if (n.mat?.includes('냉기') || n.mat?.includes('얼음')) return 'frostMage';
-  if (n.loner) return 'earthWorker'; // 철의 기사와 같은 앞줄 싸움꾼 (rowDuel.ts JOB·levelOf)
+  if (n.loner) return 'earthWorker'; // 철의 기사와 같은 앞줄 직업. 세기는 rowDuel.ts withAce
   if (oldBody(n)) return 'elder';
   return ALLY_JOB[n.job] ?? 'youth';
 }

@@ -41,6 +41,7 @@ import { FIGHTERS, MATS, npcDie, syncFighterBody, who } from '../src/game/units/
 import { stepWorld } from '../src/game/world';
 import { EXIT_W, W, B, I, bakeryH, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, firstOpenFloor, fishHouse, fishingShoreT, generalStore, homeFloors, homeRoom, houses, inBasin, INN_CHAIRS, innH, lakeShoreT, lordH, pass, school, shopCounter, tile } from '../src/game/map/map';
 import { ROAD, LAKE, RIVER, DOOR, FLOOR, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, GRAVE, HOME_FIELD, SOIL, STALL, STONE, TREE, WALL } from '../src/game/map/tiles';
+import { isExtra } from '../src/game/village/extras';
 import { activeCarpenter, rehomeFromGone, stepNomads } from '../src/game/village/construction';
 import { FISH_TABLE, RODS, bestRodOf, payFisherHouse } from '../src/game/village/fishing';
 import { drawnPos, fastForward, moveHint } from '../src/game/render/render';
@@ -766,7 +767,7 @@ stepTavernVisit(tKin, 2);
 assert.ok((innPatron.trauma ?? 0) >= 12, '여관 난동 피해자도 트라우마가 전염되어야 함');
 assert.ok((tKin.trauma ?? 0) < 78, '여관 난동으로 분노를 터뜨리면 일시적으로 트라우마가 내려가야 함');
 
-const spiralNpc = G.npcs.find((n) => n !== tKin && n !== innPatron && n.home !== innH && n.job !== '아이')!;
+const spiralNpc = G.npcs.find((n) => n !== tKin && n !== innPatron && n.home !== innH && isExtra(n))!;
 spiralNpc.tr.인정 = 20; // 95 이상 분노형은 반드시 뒤틀린다 (다른 사람은 70%)
 spiralNpc.tr.자기보호 = 20;
 spiralNpc.trauma = 96;
@@ -776,8 +777,21 @@ spiralNpc.y = innH.floors[0][1];
 spiralNpc.tavernSlot = undefined;
 spiralNpc.pastime = { slot: '2:eve-spiral', plan: { key: 'tavern', label: '여관 모임', zone: 'inn' } };
 G.foes = [];
+// 큰일이 얼마 안 됐으면 난동으로 터지고, 마을이 심심할 때만 팔을 굳히려다 뒤틀린다 (2026-12-29 사용자 결정)
+const tellerBefore = G.teller, chronicleBefore = G.chronicle;
+G.chronicle = [];
+G.teller = { day: 2 };
 stepTavernVisit(spiralNpc, 2);
-assert.equal(G.npcs.includes(spiralNpc), false, '트라우마 임계 주민은 여관 난동 중 우발적으로 뒤틀려야 함');
+assert.ok(G.npcs.includes(spiralNpc) && !G.foes.length, '마을이 심심하지 않으면 난동으로 끝난다');
+spiralNpc.trauma = 96;
+crisis(spiralNpc);
+spiralNpc.tavernSlot = undefined;
+G.chronicle = [];
+G.teller = { day: dayOf() - 6 };
+stepTavernVisit(spiralNpc, 2);
+G.teller = tellerBefore;
+G.chronicle = chronicleBefore;
+assert.equal(G.npcs.includes(spiralNpc), false, '트라우마 임계 품일꾼은 심심할 때 여관 난동 중 우발적으로 뒤틀려야 함');
 const spiralTw = G.foes.find((f) => f.kind === 'tw' && f.origin === spiralNpc.name);
 assert.ok(spiralTw && spiralTw.aggr === true, '우발 뒤틀림으로 선공 뒤틀린 자가 여관 안에 나타나야 함');
 
@@ -818,9 +832,13 @@ assert.equal(moodBlockedDoor(tailorShopH), tailor, '재봉사 충동 시 직물�
 G.mins = mood2.deadline;
 G.foes = [];
 stepArtisanMoodTick();
-assert.equal(G.npcs.includes(tailor), false, '기한 초과 시 장인이 공방 안에서 반쯤 뒤틀려야 함');
-const twistedTailor = G.foes.find((f) => f.origin === tailor.name && !!f.rescueNpc)!;
-assert.ok(twistedTailor, '실패한 장인에게 인간 복귀 스냅샷(rescueNpc)이 남아야 함');
+assert.ok(G.npcs.includes(tailor) && !G.foes.length && !G.artisanMood, '기한을 넘긴 장인은 뒤틀리지 않고 하던 일로 돌아간다');
+assert.ok(tailor.thoughts!.some((th) => th.kind === 'failed'), '못 빚은 것을 슬퍼한다');
+// 옛 저장에 남은 반쯤 뒤틀린 장인은 아직 구할 수 있다
+const { home: tailorHome, ...tailorBody } = tailor;
+G.npcs = G.npcs.filter((n) => n !== tailor);
+const twistedTailor = { ...makeBear(tailor.x, tailor.y), kind: 'tw', origin: tailor.name, rescueNpc: { ...tailorBody, homeIdx: B.indexOf(tailorHome) } } as Foe;
+G.foes = [twistedTailor];
 const rescued = rescueHalfTwisted(twistedTailor);
 assert.ok(rescued && G.npcs.includes(rescued) && rescued.job === '재봉사', '진정 구출 시 원래 인간 NPC로 G.npcs에 복귀해야 함');
 
@@ -2217,6 +2235,17 @@ assert.equal(G.money, moneyBeforeSafe + 10, '남의 집 금고에서 10닢을 �
 assert.equal(safeHome.money, 110, '금고 잔고가 정확히 차감되어야 함');
 dialogKey('3'); // '닫는다'
 assert.equal(dialogOpen(), false, '금고 창이 닫혀야 함');
+// 영주 금고는 잠기지 않았어도, 만능 열쇠가 있어도 열리지 않는다
+{
+  const keep = { lock: lordH.lock, key: P.skeletonKey, money: lordH.money, purse: G.money };
+  lordH.lock = 0;
+  P.skeletonKey = 1;
+  openAnyStorageMenu({ home: lordH, isOwn: false, nearPantry: false, nearChest: true });
+  assert.equal(dialogOpen(), false, '영주 금고는 털 수 없다');
+  assert.deepEqual([lordH.money, G.money], [keep.money, keep.purse]);
+  lordH.lock = keep.lock;
+  P.skeletonKey = keep.key;
+}
 
 // 31. 학생 소지금 가계 형편 연동 & 자물쇠 따개/만능 열쇠 유물 전용 잠금 해제
 const testStudent = G.npcs.find((n) => n.job === '학생')!;
@@ -2311,7 +2340,7 @@ const homesAfter = G.npcs.map((n) => n.home);
 rehomeFromGone();
 assert.deepEqual(G.npcs.map((n) => n.home), homesAfter, '다시 불러도 옮기지 않는다');
 
-// 돈 없는 정착 시도자 -> 밖 배회하다 떠나거나 뒤틀린 자로 변모
+// 돈 없는 정착 시도자 -> 밖 배회하다 떠난다. 거리에서 뒤틀리지 않는다 (2026-12-29 사용자 결정)
 const nomadLeave = { ...settler, id: 9902, name: '떠돌이1', nomad: { since: 0, leaveAt: G.mins - 1 }, tr: { ...settler.tr, 자기보호: 90 } };
 const nomadTwist = { ...settler, id: 9903, name: '떠돌이2', nomad: { since: 0, leaveAt: G.mins - 1 }, tr: { ...settler.tr, 자기보호: 10 } };
 G.npcs.push(nomadLeave, nomadTwist);
@@ -2319,7 +2348,7 @@ const foesBeforeNomad = G.foes.length;
 stepNomads();
 assert.equal(G.npcs.includes(nomadLeave), false, '돈 없는 정착자는 일정 시간 뒤 마을 정착을 마감해야 함');
 assert.equal(G.npcs.includes(nomadTwist), false, '버티던 정착자가 무너지면 NPC에서 빠져야 함');
-assert.ok(G.foes.length >= foesBeforeNomad + 1 && G.foes.some((f) => f.origin === '떠돌이2'), '무너진 정착자는 뒤틀린 자로 변해야 함');
+assert.equal(G.foes.length, foesBeforeNomad, '떠난 정착자는 뒤틀린 자가 되지 않는다');
 
 // 34. 낚시꾼의 집 · 별도 낚시꾼 가족 · 강가 낚시 잔교에서 낚시 어획 (성벽 마을에는 호수가 없다)
 initVillage();
@@ -2327,7 +2356,8 @@ assert.ok(fishHouse, '낚시꾼의 집 건물이 존재해야 함');
 assert.equal(fishHouse.name, '낚시꾼의 집');
 const fisherFam = G.npcs.filter((n) => n.home === fishHouse);
 assert.equal(fisherFam.filter((n) => n.job === '낚시꾼').length, 2, '낚시꾼의 집에 낚시꾼 어른 2명이 새로 추가되어야 함');
-assert.equal(fisherFam.length, 2, '게임에 아이는 없다: 낚시꾼의 집에는 어른 둘뿐이다');
+assert.equal(fisherFam.length, 4, '낚시꾼의 집은 네 식구다');
+assert.ok(fisherFam.every((n) => n.age >= 20 && n.job !== '아이'), '게임에 아이는 없다');
 addItem(P.inv, RODS[0].id, 1);
 addItem(P.inv, 'bait', 2);
 payFisherHouse(RODS[0].price, '대나무 낚싯대 테스트 판매');
@@ -4177,7 +4207,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   const sold = G.chronicle.at(-1)!;
   assert.equal(sold.kind, 'armSold', '팔을 판 일이 연대기에 남아야 함');
   assert.equal(sold.causeId, injury.id, '굶주림·체납이 없으면 같은 집의 부상에 이어져야 함');
-  assert.equal(seller.home.money, before + 40);
+  assert.ok([10, 17, 70].includes(seller.home.money - before), '재료값 10닢, 또는 가공비 5닢을 내고 완성 값의 절반');
   assert.ok(seller.body.왼팔.hp === 0 && !seller.body.trans?.왼팔, '판 팔은 잘라 냈으니 잃는다');
   // 옛 저장의 돌손 강꾼(왼팔 0)은 불러올 때 굳은 팔로 바뀐다
   stoner.body.왼팔.hp = 0;
@@ -6186,12 +6216,23 @@ function awaitWaitForMoveReset() {
     setView(mode);
     const a = resident('싸움 첫째');
     const b = resident('싸움 둘째', otherHouse);
-    while (hash01(a.id, b.id, dayOf() + 503) < 0.5) b.id = G.nextId++; // '두 집이 서먹해진다'는 뒷줄이 붙지 않는 짝
     a.tr = { ...a.tr, 자기보호: 20 };
     G.npcs = [a, b];
     ensureNpcRel(a, b.id, b.name)!.score = -40;
     ensureNpcRel(b, a.id, a.name)!.score = -30;
-    while (hash01(a.id, b.id, G.mins + 101) >= 0.48 || hash01(a.id, b.id, G.mins + 211) >= 0.45) G.mins++;
+    // 싸움과 뒷줄은 실제 싸움이 난 시각과 그날을 각각 본다.
+    const start = G.mins;
+    for (;;) {
+      const day = dayOf();
+      const when = Array.from({ length: (day + 1) * 1440 - start }, (_, i) => start + i)
+        .find((mins) => hash01(a.id, b.id, mins + 101) < 0.48 && hash01(a.id, b.id, mins + 211) < 0.45);
+      if (when !== undefined && hash01(a.id, b.id, day + 503) >= 0.5) {
+        G.mins = when;
+        break;
+      }
+      b.id = G.nextId++;
+      ensureNpcRel(a, b.id, b.name)!.score = -40;
+    }
     G.chronicle = G.chronicle.filter((e) => e.kind !== 'brawl'); // 같은 날 같은 문장은 한 줄로 합쳐지므로 앞 판의 줄을 치운다
     const before = snapshot();
     assert.equal(maybeConflictInEncounter(a, b, '마을 길목'), 'brawl');
@@ -6431,9 +6472,10 @@ function awaitWaitForMoveReset() {
   nomad.nomad = { arrivedAt: G.mins - 5, leaveAt: G.mins };
   remote();
   seedEvents(7);
+  const beforeNomad = last();
   stepNomads();
-  assert.equal(last()?.t, '멀리서 길가 쪽 비명이 들린다.');
-  assert.match(G.rumorFeed.at(-1)!.t, /이주민 하나가.*뒤틀렸대/);
+  assert.equal(last(), beforeNomad, '보지 못한 떠남은 소문으로만 남는다');
+  assert.match(G.rumorFeed.at(-1)!.t, /이주민이.*떠났대/);
 
   const artisan = G.npcs.find((n) => n.job === '대장장이' && n.home !== P.home)!;
   [P.x, P.y] = outsideOf(smithyH);
@@ -6443,8 +6485,7 @@ function awaitWaitForMoveReset() {
   assert.equal(last(), beforeMood);
   G.mins = mood.deadline;
   stepArtisanMoodTick();
-  assert.equal(last()?.t, `멀리서 ${smithyH.name} 쪽 비명이 들린다.`);
-  assert.equal(disturbances.findLast((d) => d.kind === 'artisan')?.text, `${smithyH.name} 쪽에 소란이 있다`);
+  assert.equal(last(), beforeMood, '보지 못한 실패는 소문으로만 안다');
   assert.ok(G.rumorFeed.at(-1)?.t.includes(artisan.name));
 
   const hidden: Foe = { ...makeBear(student.x, student.y), kind: 'tw', settled: true, hidden: true, origin: '시험 은신자' };
@@ -9257,6 +9298,8 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   tile[I(...at(5, 3))] = SOIL;
 
   const streetEnd = at(5, 2);
+  const home = resident.home;
+  resident.home = { ...home, beds: [streetEnd] }; // 좁은 시험 길의 끝이 이 사람의 실제 잠자리다
   [resident.x, resident.y] = at(1, 2);
   [P.x, P.y] = at(2, 2);
   resident.anchor = streetEnd;
@@ -9273,7 +9316,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.deepEqual(resident.anchor, streetEnd, '우회가 침대 목적지를 바꾸지 않는다');
   for (const [cell, value] of before) tile[cell] = value;
 
-  const home = resident.home;
+  resident.home = home;
   const exit = home.warp!.exit;
   const bed = home.beds?.[0] ?? firstOpenFloor(home);
   [resident.x, resident.y] = home.door;
@@ -10767,7 +10810,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   startDuel(bear);
   assert.ok(subdue(lastRow(), 'dew'));
   closeRow();
-  assert.equal(G.pdew, 1);
+  assert.equal(G.pdew, 2, '이슬은 쓴 뒤에도 남는다');
   assert.ok(bear.sleep > 250, '잠든 짐승은 지도에서 이슬을 맞은 것처럼 오래 잔다');
   for (const id of ['soap', 'rubberBand'] as const) {
     const bandit = wandBandit(P.x + 1, P.y);
@@ -10776,7 +10819,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
     startDuel(bandit);
     assert.ok(subdue(lastRow(), id));
     closeRow();
-    assert.equal(P[id], 1, '제압에 쓴 유물은 세계로 돌아올 때 줄어든다');
+    assert.equal(P[id], 2, '제압에 쓴 유물은 세계로 돌아와도 남는다');
     assert.ok(dialogOpen(), '제압한 도적은 지도 전투의 생포 처분 창으로 간다');
     drainDialog('3');
     assert.equal(bandit.sleep, 40);
@@ -16683,7 +16726,9 @@ assert.deepEqual([2, 3, 4, 6, 8].map(denseFor), [2, 3, 2, 2, 2], '보통 창에�
   const { LODGE_GUEST_JOBS, LODGE_NIGHT } = await import('../src/game/rules/lodging');
   initVillage();
   P.story = 'free';
-  const baseNpcs = G.npcs.filter((n) => !n.partyRole && !n.loner);
+  const { EXTRA_ADULTS } = await import('../src/game/village/households');
+  const laterNames = new Set(Object.values(EXTRA_ADULTS).flatMap((folk) => folk.map(([name]) => name)));
+  const baseNpcs = G.npcs.filter((n) => !n.partyRole && !n.loner && !laterNames.has(n.name));
   const seer = baseNpcs.at(-1)!;
   assert.equal(seer.job, '점술사', '맨 뒤에 만들어 다른 사람의 번호를 밀지 않는다');
   assert.ok(baseNpcs.every((n) => n === seer || n.id < seer.id));

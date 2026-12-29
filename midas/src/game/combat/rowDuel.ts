@@ -25,7 +25,10 @@ import { indoor } from '../map/map';
 import { creatorAttackMul, creatorOn } from '../player/creatorMode';
 import { ITEM_NAMES, countItem, removeItem } from '../player/inventory';
 import { P, pname } from '../player/player';
-import { RELICS, equipped } from '../player/relics';
+import { RELICS, equipped, legendGear } from '../player/relics';
+import { spendRelic } from '../player/relicUse';
+import { relicAwake } from '../rules/relicWear';
+import { wornFamilyRelic } from '../rules/familyRelics';
 import { MAX_STAMINA } from '../player/stamina';
 import { outingLunch, takeLunch } from './outing';
 import { bondAppealChance, bribeFoodChance, bribeSilverCost, scareChance, surrenderChance, type ScareMethod } from '../rules/combatPeace';
@@ -42,7 +45,9 @@ import { gearEndLine, allyFighterKey, applyForestKing, applyOther, duelFoeId, np
 import { duelBackdrop } from './duelBackdrop';
 import { HEIRLOOM } from '../battle-dd/heirloom';
 import { withCraft } from './materialSkills';
-import { relicSpent, spendFamilyRelic, withFamilyRelic } from './familyArms';
+import { wearHeld, withFamilyRelic, withPlayerRelic } from './familyArms';
+import { battleRelicGear, battleRelicSkills } from '../rules/gameRelics';
+import { playerRelicStrikes } from './attacks';
 import { postById, postSpec } from '../units/postZones';
 import { syncPostFoeState } from '../village/southwestPosts';
 import { baitInBag, isNamedTwisted, negotiateFoodName, negotiateFoodsInBag } from './pacify';
@@ -61,7 +66,18 @@ const JOB: Record<string, string> = {
 };
 /** 싸우는 일을 하는 사람의 의지 단계. 나머지는 갓 나선 사람(0) */
 const TRAINED: Record<string, number> = { 기사: 3, 교사: 3, 경비대장: 3, 헌터: 2, '상단 호위': 2, 경비병: 1, '숲 사냥꾼': 1 };
-export const levelOf = (n: Npc) => (n.name === IRON_KNIGHT || n.loner ? 5 : TRAINED[n.job] ?? 0);
+/** 이터널 던전 최종보스도 혼자 잡는 두 사람: 라그나와 경비대장 올리버 (2026-12-28 사용자 결정). 자리를 이어받은 다른 경비대장은 아니다 */
+export const isAce = (n: Npc) => !!n.loner || (n.name === '올리버' && n.job === '경비대장');
+export const levelOf = (n: Npc) => (n.name === IRON_KNIGHT || isAce(n) ? 5 : TRAINED[n.job] ?? 0);
+/** 몸을 바꿨다 되돌리는 것이 워낙 빨라 보스처럼 한 라운드에 두 번 움직인다. 배수는 혼자 네 보스와 붙여 재고 골랐다 (docs/combat.md 14장) */
+const ACE = { turns: 2, times: 2.5 };
+function withAce(p: Profile, n: Npc): Profile {
+  if (!isAce(n)) return p;
+  const [lo, hi] = p.dmg.map((x) => Math.round(x * ACE.times));
+  // 라그나는 맨 뒤에 선 적에게도 파고든다. 경비병의 기술을 그대로 빌린다
+  const far = n.loner ? grown(HEROES.find((h) => h.key === 'guard')!, fullTier(levelOf(n))).skills.filter((s) => s.id === 'far') : [];
+  return { ...p, turns: ACE.turns, hp: Math.round(p.hp * ACE.times), dmg: [lo, hi], skills: [...far, ...p.skills] };
+}
 /** 주인공의 무기 → 직업과 무기 등급. 묶인 친구의 팔이 움직이면 무기와 상관없이 미카의 싸움을 한다 */
 const WEAPON: Record<string, [string, number]> = {
   staff: ['captain', 1], handAxe: ['hunter', 2], flail: ['captain', 2], longsword: ['knight', 3], spear: ['guard', 3], battleAxe: ['guard', 3], greatsword: ['smith', 3],
@@ -88,7 +104,8 @@ export function mateProfile(n: Npc, art?: string): Profile {
   const tier = fullTier(levelOf(n));
   const captain = n === G.captain && n.job === '경비대장';
   const portrait = art ?? (captain ? captainArt : ownCast(n) ?? npcCastId(n));
-  const p = withFamilyRelic(withCraft(heroOf(JOB[allyFighterKey(n)] ?? 'scout', tier, who(n), portrait), n, tier), n, BEST_WEAPON);
+  const armed = withFamilyRelic(withCraft(withAce(heroOf(JOB[allyFighterKey(n)] ?? 'scout', tier, who(n), portrait), n), n, tier), n, BEST_WEAPON);
+  const p = { ...armed, worldGear: battleRelicGear(n) };
   if (captain) {
     const riposte = HEROES.find((h) => h.key === 'captain')!.riposte;
     return { ...captainSword(p), lethalGuard: true, riposte };
@@ -151,8 +168,8 @@ export function foeOf(u: Unit, script?: DuelScript, i = 0, nth = 0): Profile {
   }
   if (!isFoeUnit(u)) {
     const captain = u === G.captain && u.job === '경비대장';
-    const p = withFamilyRelic(withCraft(rival(JOB[allyFighterKey(u)] ?? 'scout', levelOf(u), who(u), captain ? captainArt : npcCastId(u)), u, fullTier(levelOf(u))), u, BEST_WEAPON);
-    return { ...(captain ? captainSword(p) : p), person: u.id };
+    const p = withFamilyRelic(withCraft(withAce(rival(JOB[allyFighterKey(u)] ?? 'scout', levelOf(u), who(u), captain ? captainArt : npcCastId(u)), u), u, fullTier(levelOf(u))), u, BEST_WEAPON);
+    return { ...(captain ? captainSword(p) : p), person: u.id, worldGear: battleRelicGear(u) };
   }
   // 남서 구역의 적: 수치는 원작 적, 이름과 그림은 우리 자료 (map/southwestPosts.ts)
   const post = postSpec(u);
@@ -220,7 +237,17 @@ const lightNow = () => {
   if (h >= 6 && h < 18) return 100;
   return countItem(P.inv, 'torch') > 0 || indoor(P.x, P.y) || (h >= 5 && h < 20) ? 75 : 40;
 };
-const relicCount = (id: Relic) => (!equipped(id) ? 0 : id === 'dew' ? G.pdew : (id === 'soap' ? P.soap : P.rubberBand) ?? 0);
+const relicCount = (id: Relic) => (!equipped(id) || !relicAwake(P, id) ? 0 : id === 'dew' ? G.pdew : (id === 'soap' ? P.soap : P.rubberBand) ?? 0);
+
+function legacyRelicSkills(): Skill[] {
+  return playerRelicStrikes().map((atk) => ({
+    id: `item:${atk.relic}`, item: atk.relic, name: atk.n, launch: [1, 2, 3, 4],
+    side: 'enemy', ranks: atk.range === 1 ? [1, 2] : [1, 2, 3, 4],
+    dmg: 0, acc: atk.acc, crit: 0, range: atk.dmg, pierce: atk.ignore, ranged: atk.range > 1,
+    limit: 1, fx: atk.push ? [{ to: 'it', do: 'shove', n: 1 }] : [],
+    ...(atk.relic === 'wand' ? { el: 'spark' as const } : {}),
+  }));
+}
 
 /** 세계에서 판을 만든다. 화면도 세계 기록도 건드리지 않는다 */
 export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | null, script?: DuelScript): RowDuel {
@@ -233,7 +260,8 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
   const self = heroOf(armUp ? 'mika' : job, { level, weapon, armor, skill: capOf(level) }, pname(), P.gender === 'F' ? 'heroine' : 'mika');
   const me = bare ? { ...self, skills: renamed(self.skills.filter((s) => s.id in BARE), BARE) } : self;
 
-  const crew: { ref: Npc | Foe | null; p: Profile; from: number }[] = [{ ref: null, p: me, from: bodyRatio(P.body, friendArm) }];
+  const mine = bare ? me : withPlayerRelic(me, BEST_WEAPON);
+  const crew: { ref: Npc | Foe | null; p: Profile; from: number }[] = [{ ref: null, p: { ...me, heirloom: mine.heirloom, worldGear: bare ? undefined : [...battleRelicGear(P), ...legendGear()] }, from: bodyRatio(P.body, friendArm) }];
   for (const n of mates) crew.push({ ref: n, p: mateProfile(n, script?.allyCast), from: bodyRatio(n.body) });
   if (beast) {
     const p = heroOf('guard', fullTier(0), beast.name, 'dolphin');
@@ -242,7 +270,8 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
   const line = crew.map((c, i) => ({ ...c, i })).sort((x, y) => likes(x.p) - likes(y.p) || x.i - y.i);
   const stress = Math.min(99, P.stress || 0);
   const party = line.map((c, at) => {
-    const u = mkUnit(c.p, 'hero', c.i, pickSkills(c.p, at + 1));
+    const extra = c.i === 0 && !bare ? [...mine.skills.filter((s) => s.id === HEIRLOOM), ...battleRelicSkills(P), ...legacyRelicSkills()] : []; // 주인공은 제 기술 넷에 유물 기술을 더 든다
+    const u = mkUnit(c.p, 'hero', c.i, [...pickSkills(c.p, at + 1), ...extra]);
     u.hp = Math.max(1, Math.round(u.max * c.from));
     if (!c.ref) {
       u.stress = stress;
@@ -271,6 +300,7 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
   const spent: RowDuel['spent'] = { silver: 0, foods: [], bracelet: 0, relics: [], scares: {} };
   const battle = newBattle((Math.imul(G.mins | 0, 2654435761) ^ G.tick) | 0, party, foes.map((f) => f.p), {
     light: lightNow(),
+    heroHp: Object.fromEntries(crew.map((c, i) => [`hero${i}`, c.from])),
     // 의뢰 자리의 적과 숲의 왕도 지금 체력으로 맞는다 (상처 규칙: 더디게 아무는 적만 상처가 남는다)
     foeHp: foes.map(({ ref }) => (isFoeUnit(ref) ? ref.hp / ref.max : bodyRatio(ref.body))),
     talk: script?.noParley ? undefined : talkOf(slots, spent),
@@ -311,7 +341,7 @@ function talkOf(slots: FoeSlot[], spent: RowDuel['spent']): Talk {
   /** 건넬 먹을 것. 고른 것(item)이 있으면 그것만 보고, 받지 않는 상대면 없다 */
   const food = (u: Unit, item?: string) => (outingLunch() ?? (duelFoeId(u) === 'twisted' || !isFoeUnit(u) || foeInfo(u)!.surrenders ? negotiateFoodsInBag() : baitInBag()))
     .find((id) => (!item || id === item) && foodLeft(id) > 0);
-  const relicsLeft = (id: Relic) => relicCount(id) - spent.relics.filter((x) => x === id).length;
+  const relicsLeft = (id: Relic) => Number(relicCount(id) > 0 && !spent.relics.includes(id));
 
   const offers = (b: Battle, t: Fighter, item?: string): Offer[] => {
     const s = slot(t);
@@ -340,7 +370,7 @@ function talkOf(slots: FoeSlot[], spent: RowDuel['spent']): Talk {
     if (info?.scare && isFoeUnit(u)) {
       const scare = (method: ScareMethod, name: string, why?: string) => list.push({ id: method, name, chance: scareChance(method, info.scare === 'large', (u.scares ?? 0) + (spent.scares[t.id] ?? 0) + 1, ratio), end: 'calm', item: true, why });
       scare('torch', '횃불로 겁주기', countItem(P.inv, 'torch') > 0 ? undefined : '횃불이 없다');
-      if (equipped('bracelet')) scare('bracelet', '팔찌로 겁주기', (P.bracelet || 0) > spent.bracelet ? undefined : '팔찌가 없다');
+      if (equipped('bracelet') && P.bracelet && relicAwake(P, 'bracelet') && !spent.bracelet && !b.heroes.find((u) => u.id === 'hero0')?.used['item:bracelet']) scare('bracelet', '팔찌로 겁주기');
     }
     if (relicsLeft('dew') > 0) list.push({ id: 'dew', name: '사흘 이슬 뿌리기', chance: RELIC_CHANCE, end: 'subdued', item: true });
     if (talks && relicsLeft('soap') > 0) list.push({ id: 'soap', name: '힘 씻는 비누 바르기', chance: RELIC_CHANCE, end: 'subdued', item: true, why: ratio > 0.75 ? '아직 힘이 남아 있어 바를 수 없다' : undefined });
@@ -383,7 +413,7 @@ function talkOf(slots: FoeSlot[], spent: RowDuel['spent']): Talk {
   const bag = (): BagItem[] => {
     const relics = Object.keys(RELICS).filter(equipped).map((id): BagItem => {
       const usable = id === 'dew' || id === 'soap' || id === 'rubberBand';
-      const n = usable ? relicsLeft(id) : id === 'bracelet' ? (P.bracelet || 0) - spent.bracelet : RELICS[id].count();
+      const n = usable ? relicsLeft(id) : id === 'bracelet' ? (relicAwake(P, id) ? P.bracelet || 0 : 0) - spent.bracelet : RELICS[id].count();
       return { id, name: G.craftedRelics[id]?.name ?? RELICS[id].name, n, relic: true, uses: usable || id === 'bracelet' ? [id] : [] };
     });
     const foods = [...new Set(outingLunch() ?? [...negotiateFoodsInBag(), ...baitInBag()])]
@@ -434,6 +464,20 @@ export function rowEnds(row: RowDuel): FoeEnd[] {
   });
 }
 
+/** 판에서 쓴 유물이 쓴 만큼 닳는다. 팔찌는 겁주기로 써도 공기포와 같은 자리(used)에 적힌다 */
+function wearUsed(row: RowDuel) {
+  if (!creatorOn()) {
+    for (const [id, n] of Object.entries(row.hero.used)) {
+      if (id.startsWith('item:')) spendRelic(id.slice(5), n);
+      else if (id.startsWith('use:')) spendRelic(id, n);
+    }
+    for (const id of row.spent.relics) spendRelic(id);
+    const worn = row.hero.used[HEIRLOOM] ? wornFamilyRelic() : undefined;
+    if (worn) spendRelic(worn.relicId!, row.hero.used[HEIRLOOM]);
+  }
+  for (const m of [...row.mates, ...row.foes]) if (!isFoeUnit(m.ref)) wearHeld(m.ref, m.unit.used[HEIRLOOM]);
+}
+
 /** 몸·긴장·물건·동료·적의 결과를 세계에 적는다 (화면 없이 테스트에서도 부른다) */
 export function applyRow(row: RowDuel) {
   const b = row.battle;
@@ -442,6 +486,7 @@ export function applyRow(row: RowDuel) {
   const lead = foes[0];
   const leadName = isFoeUnit(lead) ? lead.name : who(lead);
   if (!creatorOn()) hurtBody(P.body, row.from - (fell ? 0 : row.hero.hp / row.hero.max), row.friendArm);
+  wearUsed(row);
   P.stress = Math.max(0, Math.min(200, (P.stress || 0) + row.hero.stress - row.stress));
   if (P.stress < 100) P.affl = null;
   P.stamina = Math.max(0, P.stamina - Math.round((MAX_STAMINA * 2 * b.round) / 100));
@@ -449,9 +494,7 @@ export function applyRow(row: RowDuel) {
 
   // 동료: 숨이 끊어졌으면 세계에서도 죽는다. 살았으면 다친 몸으로 일과에 돌아간다
   const alive: Npc[] = [];
-  const leftBehind = fell || row.mates.some((m) => !b.heroes.includes(m.unit));
   for (const m of row.mates) {
-    if (!isFoeUnit(m.ref)) spendFamilyRelic(m.ref, relicSpent(b, m.unit, leftBehind));
     const dead = !b.heroes.includes(m.unit);
     const part = m.unit.hp / m.unit.max;
     if (isFoeUnit(m.ref)) {
@@ -476,11 +519,6 @@ export function applyRow(row: RowDuel) {
   // 말 걸기로 내준 것
   G.money -= row.spent.silver;
   for (const id of row.spent.foods) if (!takeLunch(id)) removeItem(P.inv, id, 1);
-  P.bracelet = Math.max(0, (P.bracelet || 0) - row.spent.bracelet);
-  for (const id of row.spent.relics) {
-    if (id === 'dew') G.pdew--;
-    else P[id] = Math.max(0, (P[id] ?? 0) - 1);
-  }
 
   const ends = rowEnds(row);
   const kills: Foe[] = [];
@@ -511,7 +549,6 @@ export function applyRow(row: RowDuel) {
       }
       return;
     }
-    spendFamilyRelic(f, relicSpent(b, row.foes[i].unit, false));
     if (e.over !== 'win') hurtBody(f.body, bodyRatio(f.body) - e.ratio);
     const by = b.slain[row.foes[i].unit.id];
     const mate = row.mates.find((m) => m.unit.id === by)?.ref;

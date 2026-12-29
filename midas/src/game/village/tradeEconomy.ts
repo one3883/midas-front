@@ -5,6 +5,8 @@
 // 2) 난수는 eventRandom/chance만 사용해 시뮬레이션 재현성을 유지한다.
 // 3) 36번 규칙에 따라 원곡(등잔밀) 자체는 수출하지 않고, 수공업·가축/모피 산물과 외지인 여관 소비로만 외부 닢이 들어온다.
 
+import { isExtra } from './extras';
+import { dullTown } from './storyteller';
 import { shownPlace } from '../rules/shownNames';
 import { noteFightLoss } from '../units/limbStory';
 import { J } from '../core/korean';
@@ -28,7 +30,7 @@ import { rememberAlone } from '../units/thoughts';
 import { log } from '../ui/log';
 import { twistNpc } from './economy';
 import { addHouseLog, addNpcLog, canWorkNpc, storeBuysFarmSurplus, storeExportsGrain, dailyMealsOf, ensureHouseFields, mealsInStock, pantryMealsOf, plotTilesOf } from './farmEconomy';
-import { craftFamilyRelics, tradeFamilyRelics } from './familyDevotion';
+import { craftRelics, settleRelics, shopForRelics } from './relicTrade';
 import { collectNpcLivestockMorning, stepAnimalsMorning } from './livestock';
 import { canOrder, INN_MENU, innFoodLeft, isTraveler, orderDish, SUPPER_KEEP, travelersDue, travelerSlot } from './dishes';
 import { GOODS } from './goods';
@@ -71,7 +73,7 @@ function addForSaleStock(h: Building, id: string, delta: number) {
 }
 
 /** 오늘 이 주민이 실제로 일을 할 수 있는지 (쉬는 날·외출/부상/수감 제외) */
-function canWorkToday(n: Npc, d: number): boolean {
+export function canWorkToday(n: Npc, d: number): boolean {
   if (!canWorkNpc(n)) return false;
   if (isDayOff(d) && DAYOFF_JOBS.includes(n.job) && n.otDay !== d) return false;
   return true;
@@ -404,7 +406,7 @@ function stepCraftAndRepairs(d: number) {
   // 2) 대장장이: 농기구 제작 및 농가·경비·헌터 가구 도구/칼날 수리
   const smith = G.npcs.find((n) => n.job === '대장장이' && canWorkToday(n, d));
   if (smith) {
-    craftFamilyRelics(smith);
+    craftRelics(smith);
     const sh = smith.home;
     ensureHouseFields(sh);
     if ((sh.goods?.tool ?? 0) < 3 && consumeMaterial(sh, ARTISAN_MATERIALS.tool)) {
@@ -589,11 +591,8 @@ function stepInnAndExports(d: number) {
 
   // 2) 외부 수출 (무역주 상단 방문 중 또는 동쪽 상인 경유 소규모 수공업·가축/모피 산물 수출)
   const hasCaravan = G.npcs.some((n) => n.job === '무역주 상인');
-  // 주민 표의 도로시는 수레 공방 상인 자리다. 주민 이름은 씨앗마다 바뀐다.
-  const broker = hasCaravan && G.lastCaravan === d
-    ? G.npcs.find((n) => n.job === '상인' && n.home.name === '수레 공방' && canWorkToday(n, d))
-    : undefined;
-  tradeFamilyRelics(broker);
+  settleRelics();
+  shopForRelics(d);
   const exportOrder = ['cloth', 'tool', 'flour', 'hide', 'wool', 'egg', 'milk'] as const;
   let unitsLeft = hasCaravan ? 8 : 4;
   for (const h of houses) {
@@ -852,7 +851,7 @@ export function payTavernMeal(n: Npc, item: string, spree: boolean): boolean {
  */
 function handleBreakdown(n: Npc, fate: Breakdown, place: 'inn' | 'home') {
   if (fate === 'none') return;
-  if (fate === 'twist') {
+  if (fate === 'twist' && isExtra(n) && dullTown(dayOf())) { // 심심할 때가 아니거나 직접 만든 주민이면 난동으로 터진다
     twistNpc(n, place === 'inn' ? 'tantrum' : 'tantrumHome');
     return;
   }

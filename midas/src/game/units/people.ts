@@ -1,5 +1,6 @@
 // 마을 사람(NPC) 만들기와 공통 도구.
 
+import { relicHook } from '../village/scenes';
 import { J } from '../core/korean';
 import { R, hash01, pick, rpick } from '../core/random';
 import { G } from '../core/state';
@@ -13,9 +14,10 @@ import { addChronicle, findPersonalCause } from '../village/chronicle';
 import { addLifeMoment } from '../village/playerLife';
 import { digGrave } from '../map/traces';
 import { log } from '../ui/log';
-import { HOUSEHOLDS } from '../village/households';
-import { initLifeStories } from '../village/lifeStories';
-import { makeBody, upgradeBody, type BodyTier } from './body';
+import { EXTRA_ADULTS, HOUSEHOLDS } from '../village/households';
+import { initLifeStories, addHouseholdMembers } from '../village/lifeStories';
+import { BANDAGE_EXTRA_DAYS, makeBody, markBandage, upgradeBody, type BodyTier } from './body';
+import { isCrafted } from './crafted';
 import { PLAYER_ID, rememberAlone } from './thoughts';
 import { blameForRoad, blameLeader } from '../village/traces';
 import { P } from '../player/player';
@@ -475,6 +477,27 @@ export function addQuestParty(): Npc[] {
   });
 }
 
+/** 새 판 전용. 원래 주민과 살해 사건을 만든 뒤 식구를 더한다. */
+export function addResidentAdults(): Building[] {
+  const expanded: Building[] = [];
+  for (const home of houses) {
+    const specs = EXTRA_ADULTS[home.name];
+    if (!specs) continue;
+    const members = specs.map(([name, gender, job]) => {
+      let k = 0;
+      const id = G.nextId;
+      const roll = (size: number) => Math.floor(hash01(412, id, ++k) * size);
+      usedNames.add(name);
+      const n = mk(job, home, 22 + roll(40), { name, gender }, roll);
+      dress(n, roll);
+      return n;
+    });
+    addHouseholdMembers(members);
+    expanded.push(home);
+  }
+  return expanded;
+}
+
 /** 혼자 다니는 싸움꾼 라그나 (village/loner.ts). 토벌대처럼 맨 끝에 넣고 해시만 쓴다. 지갑은 다른 이주민처럼 시작한다 */
 export function addLoner(): Npc {
   let k = 0;
@@ -537,6 +560,7 @@ export function removeNpc(n: Npc) {
   }
   G.npcs = G.npcs.filter((x) => x !== n);
   if (G.sel === n) G.sel = null;
+  relicHook.onGone?.(n);
 }
 
 /**
@@ -563,12 +587,39 @@ export function addTrauma(n: Npc, delta: number, cause?: GriefCause, name?: stri
 }
 
 /** 죽음이 주인공의 인생 연대기에 남는 인연 */
-const CLOSE_BOND = 25;
+export const CLOSE_BOND = 25;
 
-/** NPC가 죽는다. 그 자리에 시체가 남는다. 식구가 묻거나 경비병이 태울 때까지 (map/corpses.ts) */
-export function npcDie(n: Npc, cause: string, besidePlayer = false) {
+/**
+ * 직접 만든 주민은 죽는 대신 크게 다친다 (2026-12-29 사용자 결정). 쓰러진 자리에서 의원까지 업어 가는 일은 downedHelp.ts 그대로다.
+ * onFeet면 의뢰에서 동료와 함께 돌아오는 길이라 쓰러지지 않고 제 발로 걷는다.
+ */
+function badlyHurt(n: Npc, cause: string, witnessed: boolean, onFeet: boolean) {
+  const already = n.body.몸통.hp <= 0 || n.body.머리.hp <= 0;
+  if (n.carry?.purpose === 'steal') dropCarryItem(n);
+  n.carry = null;
+  n.theft = null;
+  n.path = [];
+  n.key = null;
+  n.body.머리.hp = Math.max(1, n.body.머리.hp);
+  n.body.몸통.hp = onFeet ? 1 : 0;
+  n.injuredUntil = Math.max(n.injuredUntil ?? 0, (dayOf() + 2) * 1440 + 6 * 60); // 몸싸움에서 다친 것과 같은 기한 (village/socialDrama.ts)
+  markBandage(n, n.injuredUntil + BANDAGE_EXTRA_DAYS * 1440);
+  delete n.injuryTreated;
+  if (already) return;
+  const text = `[임시] ${n.job} ${J(n.name, '이', '가')} ${cause} 크게 다쳤다.`;
+  if (witnessed) log(text);
+  addChronicle({ kind: 'injury', text, who: [n.id], houses: [B.indexOf(n.home)], witnessed: witnessed ? true : undefined });
+}
+
+/** NPC가 죽는다. 직접 만든 주민은 주인공이 제 손으로 죽인 때가 아니면 크게 다치기만 하고 undefined를 돌려준다. 그 자리에 시체가 남는다. 식구가 묻거나 경비병이 태울 때까지 (map/corpses.ts) */
+export function npcDie(n: Npc, cause: string, besidePlayer = false, onFeet = false) {
   const witnessed = besidePlayer || n.home === P.home || cause === '너와 싸우다' || cause === '뒤틀린 것(너)에게 당해' || awareOf(n.x, n.y, 'sight');
-  const ledByPlayer = !!n.follow && !P.gone && cause !== '너와 싸우다' && cause !== '뒤틀린 것(너)에게 당해';
+  const byPlayer = cause === '너와 싸우다' || cause === '뒤틀린 것(너)에게 당해';
+  if (isCrafted(n) && !byPlayer) {
+    badlyHurt(n, cause, !!witnessed, onFeet);
+    return undefined;
+  }
+  const ledByPlayer = !!n.follow && !P.gone && !byPlayer;
   removeNpc(n);
   deathHook.drop(n, cause);
   G.lastDeadName = n.name;
@@ -579,7 +630,7 @@ export function npcDie(n: Npc, cause: string, besidePlayer = false) {
   const entry = addChronicle({ kind: 'death', tpl: 'death', roles: { actor: n.id }, vars: { job: n.job, cause, actor: n.name }, text: `${n.job} ${J(n.name, '이', '가')} ${cause} 죽었다.`, who: [n.id], houses: [homeIdx], causeId, at: [n], witnessed: witnessed ? true : undefined }); // 이미 지도에서 빠졌으므로 쓰러진 자리를 넘긴다. 위에서 알린 죽음(곁·식구)은 본 것으로 둔다
   mournDeath(n, entry.id);
   if (ledByPlayer) blameLeader(n, PLAYER_ID, entry.id); // 주인공을 따라나섰다가 죽었다
-  else if (cause !== '너와 싸우다' && cause !== '뒤틀린 것(너)에게 당해') blameForRoad(n, entry.id);
+  else if (!byPlayer) blameForRoad(n, entry.id);
   // 이 사람이 빚은 유물을 주인공이 지니고 있으면, 손에 쥔 유물이 무겁게 느껴진다
   const held = heldRelic();
   const relic = held === 'excalibur' || held === 'skyCloak' ? G.craftedRelics[held] : undefined;
@@ -615,17 +666,18 @@ export function mournDeath(n: Npc, entryId: number) {
 export const oldBody = (n: Npc) =>
   n.job !== '영주' && (n.age > 360 || (n.age > 55 && (n.home === parentsH || n.home === houses[5])));
 
-const HAIRS = [[46, 32, 22], [24, 20, 18], [110, 58, 32], [70, 48, 30]];
-const SKINS = [[232, 196, 160], [214, 170, 128], [186, 140, 100], [150, 108, 76]];
+const HAIRS: [number, number, number][] = [[46, 32, 22], [24, 20, 18], [110, 58, 32], [70, 48, 30]];
+const SKINS: [number, number, number][] = [[232, 196, 160], [214, 170, 128], [186, 140, 100], [150, 108, 76]];
 
 /** 머리색·피부색·(아이는) 옷 색을 정한다. 그림 그릴 때 쓴다 */
-export function dress(n: Npc) {
+export function dress(n: Npc, roll?: (size: number) => number) {
+  const pickColor = (colors: [number, number, number][]) => roll ? colors[roll(colors.length)] : rpick(colors);
   n.hair =
     n.job === '현자' ? [236, 236, 228]
     : n.job === '기사' ? [168, 174, 188]
     : n.job === '경비병' || n.job === '경비대장' ? [150, 156, 166]
     : n.age > 360 ? [170, 166, 160] // 아무도 늙지 않는다. 연방이 서기 전 늙은 채 미다스를 받은 옛 세대만 머리가 희다
-    : rpick(HAIRS);
-  n.skin = rpick(SKINS);
-  if (n.job === '아이') n.cloth = rpick([[196, 186, 164], [150, 170, 190], [190, 150, 140], [170, 180, 130]]);
+    : pickColor(HAIRS);
+  n.skin = pickColor(SKINS);
+  if (n.job === '아이') n.cloth = pickColor([[196, 186, 164], [150, 170, 190], [190, 150, 140], [170, 180, 130]]);
 }

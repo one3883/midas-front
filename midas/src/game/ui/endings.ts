@@ -4,6 +4,7 @@ import { G } from '../core/state';
 import { dateStr } from '../core/time';
 import { dropCarriedCorpse } from '../map/corpses';
 import { P, pname } from '../player/player';
+import { markDailyRelicUse } from '../player/relicUse';
 import { creatorOn, creatorRevive } from '../player/creatorMode';
 import { BASE_H, BASE_W, ctx } from '../render/screen';
 import { nine } from './assets';
@@ -30,11 +31,10 @@ export function die(why: string) {
     return;
   }
   const pbody = P.body;
-  if (P.doll > 0) {
-    P.doll--;
+  if (P.doll > 0 && markDailyRelicUse(P, 'doll')) {
     pbody.몸통.hp = Math.max(pbody.몸통.hp, 4);
     pbody.머리.hp = Math.max(pbody.머리.hp, 2);
-    log('목에 건 대역 인형이 대신 갈라지며 녹아내린다. 숨이 돌아온다.');
+    log('[임시] 목에 건 대역 인형이 대신 맞았다. 숨이 돌아온다.');
     return;
   }
   stepPlayerLife();

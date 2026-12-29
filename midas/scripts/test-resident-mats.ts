@@ -76,7 +76,7 @@ assert.deepEqual(['소금', '금', '강철 (2단계)'].map(matPartPrice), [300, 
 {
   const n = G.npcs.find((m) => m.name === '브루노')!;
   assert.ok(EARTH.includes(plainMat(n.mat)) && !EARTH.includes(n.mat));
-  beginTransform(n, false, false);
+  beginTransform(n, false);
   finishTransform(n);
   assert.ok(!JSON.stringify([G.chronicle, G.rumorFeed]).includes('(2단계)'), '기록과 소문에 꼬리말이 새지 않는다');
 }

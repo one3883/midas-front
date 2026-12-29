@@ -12,6 +12,8 @@
  */
 import { G } from '../core/state';
 import { hash01 } from '../core/random';
+import { settlerGap } from '../rules/lodging';
+import { allChronicle } from './chronicleStore';
 
 export type Pace = 'calm' | 'normal' | 'quiet';
 export type PacedEvent = 'dogs' | 'crisis';
@@ -59,4 +61,16 @@ export function paced(event: PacedEvent, rolled: boolean, d: number): boolean {
     return true;
   }
   return rolled;
+}
+
+/**
+ * 마을이 심심한가 (2026-12-29 사용자 결정): 뒤틀림도 죽음도 없이 3~5일이 지났다.
+ * 유물은 세지 않는다. 유물만 이어져도 심심한 것이다. 이야기꾼이 첫 수를 두기 전에는 늘 아니다.
+ * 뒤틀린 식구가 아직 돌아다니거나 누가 온몸을 바꾸는 중이면 그 일이 끝난 뒤에 본다.
+ */
+export function dullTown(d: number): boolean {
+  if (G.teller?.day === undefined) return false;
+  const since = allChronicle().reduce((day, e) => (e.kind === 'twist' || e.kind === 'death' ? Math.max(day, e.day) : day), G.teller.day);
+  return d - since >= settlerGap(since) && paceOf(d) !== 'calm' && !G.npcs.some((n) => n.transforming?.wholeBody) &&
+    !G.foes.some((f) => f.kind === 'tw' && f.origin && !f.settled && !f.follow);
 }

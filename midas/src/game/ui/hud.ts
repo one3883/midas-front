@@ -43,16 +43,16 @@ import { openFightWatch } from './fightWatch';
 import { watchableTrip } from '../village/questWatch';
 import { BASE_H, BASE_W, cam, ctx, fingerDots, smallDots } from '../render/screen';
 import { MINIMAP_SEASON_COLORS } from '../render/seasons';
-import { FIGURE } from '../render/manaPeople';
+import { BODY_LEFT, drawBodyPic } from './bodyLeft';
 import { bubbleReason } from '../render/moments';
 import { awareOf } from '../village/awareness';
-import { figureOf, foeSprite, personSprite, playerMonsterSprite } from '../render/sprites';
+import { foeSprite, personSprite, playerMonsterSprite } from '../render/sprites';
 import { openTownMap } from './townMap';
 import { PLAYER_CARRIER } from '../village/downedHelp';
 import { drawnPos } from '../render/render';
 import { PARTS, lostParts } from '../units/body';
 import { type Unit, attitudeOf, isFoeUnit } from '../units/awareness';
-import { who } from '../units/people';
+import { who, MAT_COLOR } from '../units/people';
 import { houseName } from '../village/economy';
 import { houseEconomySummary, npcWorkSummary } from '../village/farmEconomy';
 import { animalNearP } from '../village/livestock';
@@ -62,7 +62,7 @@ import { addHit, press } from './hits';
 import { cached } from './hudCache';
 import { logLines, spoken, TALK_MS, toastLines } from './log';
 import { hungryArm } from './objective';
-import { materialPower } from '../rules/materials';
+import { materialPower, plainMat } from '../rules/materials';
 import { dialogOpen, say } from './choice';
 import { attackButton, farmButton, talkButton, waitButton } from './input';
 import { JOY_W, drawJoystick, joystickVisible } from './joystick';
@@ -436,12 +436,12 @@ function drawToast() {
 // ───────── 고른 유닛 정보 ─────────
 /** 몸 그림 왼쪽에 두 줄로 적는 이름표 */
 const BODY_LABEL = ['남은', '신체'], BODY_LABEL_W = 19;
-/** 남은 몸: 그 사람의 몸에서 잃은 부위는 테두리만, 재질로 굳어 못 쓰는 부위는 재질 색으로 보인다 (render/manaPeople.ts figurePic) */
+/** 남은 몸: 잃은 부위는 테두리만, 재질로 굳어 못 쓰는 부위는 재질 색으로 보인다 (ui/bodyLeft.ts) */
 function drawBodyLeft(n: Npc, x: number, y: number) {
-  BODY_LABEL.forEach((s, i) => text(s, x - BODY_LABEL_W, y + FIGURE.h / 2 - 9 + i * 9, 7, DIM));
+  BODY_LABEL.forEach((s, i) => text(s, x - BODY_LABEL_W, y + BODY_LEFT.h / 2 - 9 + i * 9, 7, DIM));
   const lost = lostParts(n.body).filter((p) => p !== '머리' && p !== '몸통');
-  const pic = figureOf(n, lost, (Object.keys(n.body.trans ?? {}) as LimbName[]).filter((p) => n.body.trans![p] && !lost.includes(p)));
-  if (pic) ctx.drawImage(pic, FIGURE.x, FIGURE.y, FIGURE.w, FIGURE.h, x, y, FIGURE.w, FIGURE.h);
+  const hard = (Object.keys(n.body.trans ?? {}) as LimbName[]).filter((p) => n.body.trans![p] && !lost.includes(p));
+  drawBodyPic(x, y, lost, hard, MAT_COLOR[plainMat(n.mat)] ?? [200, 200, 200]);
 }
 
 const REASON = '#ffc9a3'; // 말풍선이 뜬 까닭
@@ -466,7 +466,7 @@ function drawSelection() {
   const nameRoom = Math.max(24, recX - (x + 6) - 4), job = npc ? npc.job : '';
   const jobX = x + 6 + textWidth(name, 9) + 5, jobBeside = jobX + textWidth(job, 7) <= x + 6 + nameRoom;
   const mat = isFoeUnit(u) ? u.mat : u.mat || '아직 모름';
-  const textW = W - 12 - (npc ? FIGURE.w + 4 + BODY_LABEL_W : 0);
+  const textW = W - 12 - (npc ? BODY_LEFT.w + 4 + BODY_LABEL_W : 0);
   const reason = npc && (watch || awareOf(npc.x, npc.y, 'sight') === 'seen') ? bubbleReason(npc, G.mins) : '';
   const rows = [
     ...(job && !jobBeside ? [{ s: job, c: DIM }] : []),
@@ -475,13 +475,13 @@ function drawSelection() {
     ...(mat ? wrap(`재질: ${mat}`, 7, textW).slice(0, 2).map((s) => ({ s, c: GOLD })) : []),
     ...(npc ? wrap(materialPower(npc.mat), 7, textW).slice(0, 2).map((s) => ({ s, c: DIM })) : []),
   ];
-  const H = Math.max(21 + rows.length * 9, npc ? 17 + FIGURE.h + 3 : 0);
+  const H = Math.max(21 + rows.length * 9, npc ? 21 + BODY_LEFT.h + 3 : 0);
   darkBox(x, y, W, H);
   clipRect(x + 2, y + 2, W - 4, H - 4, () => {
     text(clip(name, 9, nameRoom), x + 6, y + 4, 9, GOLD);
     if (job && jobBeside) text(job, jobX, y + 6, 7, DIM);
     rows.forEach((r, i) => text(r.s, x + 6, y + 18 + i * 9, 7, r.c));
-    if (npc) drawBodyLeft(npc, x + W - FIGURE.w - 4, y + H - FIGURE.h - 3);
+    if (npc) drawBodyLeft(npc, x + W - BODY_LEFT.w - 4, y + H - BODY_LEFT.h - 3);
   });
   addHit('sel-info', x, y, W, H, () => (G.sel = null));
   const big = watch && smallDots(), h = big ? watchBtnH() : undefined; // 세로로 든 휴대폰: 카드 안의 작은 단추도 아래 줄에 크게 놓는다

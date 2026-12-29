@@ -99,7 +99,7 @@ export function decideAdultPath(k: Npc, year: number) {
     if (!indoor(k.x, k.y)) return; // 밤에 제 집 안에서 한다
     k.adultPath = year;
     k.lookJob = '학생';
-    beginTransform(k, false, true); // 마음먹고 하는 일이라 실패(뒤틀림) 판정이 없다. 결과는 economy.ts finishTransform
+    beginTransform(k, true); // 반 친구는 뒤틀리지 않는다 (village/extras.ts). 결과는 economy.ts finishTransform
     return;
   }
   const parent = heirParent(k, year);

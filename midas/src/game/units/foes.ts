@@ -1,6 +1,8 @@
 // 적: 들개, 뒤틀린 자, 도적, 이름 없는 무리.
 // 지도 위에서 움직이고, 사람에게 다가가 공격한다.
 
+import { isDowned } from './body';
+import { isCrafted } from './crafted';
 import { TWISTED_BODY } from './twistedBody';
 import { WAND_CHARGES } from './wand';
 import { onTrip } from '../village/questParty';
@@ -480,7 +482,7 @@ function pickFoeTarget(f: Foe): ChasePlan | null {
   const aggressive = !!(f.aggr || f.provoked);
   const tracking = !!(f.chaseUntil && G.mins <= f.chaseUntil);
   const sight = Math.max(f.kind === 'dog' ? f.sight : sightOf(f), tracking ? f.sight : 0);
-  const pool: Person[] = [...G.npcs.filter((n) => !onTrip(n)), ...(P.gone ? [] : [P])];
+  const pool: Person[] = [...G.npcs.filter((n) => !onTrip(n) && !(isDowned(n.body) && isCrafted(n))), ...(P.gone ? [] : [P])];
   const outlaw = keptOutOfTown(f);
   const cands: { tgt: Person; d: number; inClosed?: Building; key: string }[] = [];
 

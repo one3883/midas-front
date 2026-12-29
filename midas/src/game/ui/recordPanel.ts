@@ -2,6 +2,7 @@
 // 위쪽 탭으로 [정보]·[재질]·[유물]을 오간다. 재질과 유물 글은 data/lore/, 그림은 art/materials·art/relics.
 // 플레이어가 세계를 들여다보는 메타 창이므로 열고 닫아도 행동·턴·대화 기억을 건드리지 않는다.
 
+import { noteRelic } from '../rules/gameRelics';
 import { CB } from '../combat/combat';
 import { duelFighter } from '../combat/duel';
 import { G } from '../core/state';
@@ -59,6 +60,14 @@ export const recordTabs = (who: Npc | Foe) => TABS.filter((t) => t.id === 'info'
 export function setRecordTab(to: RecordTab) {
   tab = to;
   page = 0;
+  if (to !== 'relic' || !target || watching()) return;
+  for (const r of relicsOf(target)) if (!['greatsword', 'plateShield', 'bow', 'sickle'].includes(r.id)) noteRelic(P, r.id);
+  const holder = target;
+  if (!isFoeUnit(holder)) {
+    const family = G.familyRelics.find((r) => r.state.kind === 'held' && r.state.holderId === holder.id);
+    if (family) noteRelic(P, 'family:' + family.form);
+    if (family?.relicId) noteRelic(P, family.relicId);
+  }
 }
 
 export const recordOpen = () => target !== null;

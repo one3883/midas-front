@@ -10,6 +10,8 @@ export const HARD_HUNGER = 2;
 export const HARD_COLD = 2;
 /** 어른이 몸을 팔거나 도둑질에 나서는 굶은 날. 그 전 이틀은 청하러 다니고, 이웃과 주인공이 손쓸 틈이다 */
 export const DESPERATE_HUNGER = 4;
+/** 온몸을 바꾸는 굶은 날 (2026-12-29 사용자 결정). 돈이 없거나 마음이 무너졌으면 굶지 않아도 바꾼다 (village/familyDevotion.ts) */
+export const DIRE_HUNGER = 3;
 /** 몸이 축나기 시작하는 굶은 날 */
 export const WASTING_HUNGER = 6;
 /** 몸이 축나기 시작하는 보온석 없는 밤 */

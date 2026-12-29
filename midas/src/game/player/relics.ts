@@ -21,6 +21,9 @@ import { type Unit, attitudeOf, isFoeUnit } from '../units/awareness';
 import { who } from '../units/people';
 import { playerAttack, throwDew } from './actions';
 import { P, pMonster } from './player';
+import { asleepLine, playerDur } from './relicUse';
+import type { Trinket } from '../battle-dd/gear';
+import { gameRelic } from '../rules/gameRelics';
 
 
 interface Relic {
@@ -109,16 +112,23 @@ export function relicMenu() {
   choose('유물 칸 (아이템 줄)', [...opts, { label: '닫기', fn: () => {} }]);
 }
 
+/** 아이템 줄에 끼운 전설이 싸울 때 함께 올려 주는 능력치. 새 수치 대신 전설 장신구 하나의 효과를 그대로 빌린다 (2026-12-29 사용자 결정) */
+const LENT: Record<string, string> = { excalibur: 'ancestors_pen', skyCloak: 'ancestors_coat' };
+export const lentLines = (id: string): string[] => (LENT[id] ? gameRelic(LENT[id])!.lines.filter((l) => !l.idle).map((l) => l.text) : []);
+export const legendGear = (): Trinket[] => Object.keys(LENT).filter((id) => RELICS[id].count() > 0 && equipped(id))
+  .map((id) => ({ ...gameRelic(LENT[id])!.gear!, id, name: G.craftedRelics[id]?.name ?? RELICS[id].name }));
+
 /** 손에 든 유물을 쓴다 (E 키, 아이템 줄 옆 버튼) */
 export function fireHeldRelic() {
   const id = heldRelic();
   if (!id || CB || G.dead || G.paused || G.monthRun || P.gone) return;
   const r = RELICS[id];
-  if (r.count() <= 0) return log(id === 'wand' ? '번개 지팡이에 남은 번개가 없다.' : `${J(r.name, '이', '가')} 다 떨어졌다.`);
+  if (r.count() <= 0) return log(`${J(r.name, '이', '가')} 다 떨어졌다.`);
+  if (playerDur(id) === 0) return log(asleepLine(id));
   if (id === 'dew') return throwDew();
   if (id === 'soap') { playSfx('relic_use'); return aim('비누 씻기', 2, '힘 씻는 비누에서 하얀 거품 기운이 피어오른다.'); }
   if (id === 'rubberBand') { playSfx('relic_use'); return aim('고무줄 포박', 3, '늘어나는 고무줄을 손가락에 팽팽히 걸어 겨눈다.'); }
-  if (id === 'doll') return log('대역 인형은 지니고만 있으면 된다. 치명상을 한 번 대신 받고 녹아내린다.');
+  if (id === 'doll') return log('[임시] 대역 인형은 치명상을 하루에 한 번 대신 받는다.');
   if (id === 'skeletonKey') return log('만능 열쇠는 지니고만 있으면 된다. 잠긴 남의 집 금고 곁에서 소모 없이 열 수 있다.');
   if (id === 'bracelet') { playSfx('relic_use'); return aim('공기포', 3, '팔찌를 찬 주먹을 겨눈다.'); }
   if (id === 'wand') { playSfx('relic_use'); return aim('번개 지팡이', 3, '지팡이 끝을 겨눈다.'); }

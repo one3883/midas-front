@@ -1,0 +1,44 @@
+import { J } from '../core/korean';
+import { G } from '../core/state';
+import { dayOf } from '../core/time';
+import { bodyRelicOf } from '../rules/familyRelics';
+import { gameRelic, GAME_RELICS } from '../rules/gameRelics';
+import { familyDur, relicAwake, relicDur, type RelicOwner, RELIC_MAX, wearFamily, wearRelic } from '../rules/relicWear';
+import { log } from '../ui/log';
+import { P } from './player';
+import { RELICS } from './relics';
+
+type Owner = RelicOwner & { relicUseDay?: Record<string, number> };
+
+/** 눌러서(또는 저절로) 힘을 내는 유물. 만능 열쇠는 지니기만 하므로 닳지 않는다 */
+const FIRED = ['dew', 'soap', 'rubberBand', 'bracelet', 'wand', 'doll', 'excalibur', 'skyCloak'];
+const nameOf = (id: string) => gameRelic(id)?.name ?? G.craftedRelics[id]?.name ?? RELICS[id].name;
+/** 주인공이 지닌 이 유물의 내구도. 발동하지 않는 유물이면 undefined */
+export function playerDur(id: string): number | undefined {
+  const body = bodyRelicOf(id);
+  if (body) return familyDur(body);
+  return FIRED.includes(id) || gameRelic(id)?.skill ? relicDur(P, id) : undefined;
+}
+/** 화면에 적는 내구도. 의수와 같은 모양이다 */
+export const relicDurLabel = (id: string) => { const dur = playerDur(id); return dur === undefined ? '' : `내구도 ${dur}/${RELIC_MAX}`; };
+/** 주인공이 지닌 것 가운데 닳은 유물 */
+export const wornOutRelics = () => [...FIRED.filter((id) => RELICS[id].count() > 0), ...GAME_RELICS.filter((r) => P.relicBag?.includes(r.id)).map((r) => r.id)]
+  .flatMap((id) => { const dur = playerDur(id); return dur !== undefined && dur < RELIC_MAX ? [{ id, name: nameOf(id), dur }] : []; });
+
+/** 주인공의 유물이 닳는다. 힘이 다하면 기록에 알린다 */
+export function spendRelic(id: string, uses = 1) {
+  const body = bodyRelicOf(id);
+  if (body ? wearFamily(body, uses) : wearRelic(P, id, uses)) log(asleepLine(id));
+}
+export const asleepLine = (id: string) => `[임시] ${J(nameOf(id), '은', '는')} 힘이 다해 잠잠하다. 대장장이에게 신체 재료를 맡기면 되살아난다.`;
+
+export const relicReady = (owner: Owner, id: string, day = dayOf()) => owner.relicUseDay?.[id] !== day && relicAwake(owner, id);
+
+/** 하루에 한 번 쓰는 유물을 썼다고 적고 내구도를 깎는다. 못 쓰면 false */
+export function markDailyRelicUse(owner: Owner, id: string, day = dayOf()): boolean {
+  if (!relicReady(owner, id, day)) return false;
+  (owner.relicUseDay ??= {})[id] = day;
+  if (owner === P) spendRelic(id);
+  else wearRelic(owner, id);
+  return true;
+}

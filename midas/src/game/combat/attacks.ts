@@ -18,9 +18,11 @@ import { LAKE } from '../map/tiles';
 import type { AttackMotion } from './effects';
 import { LIMB_HOOK, LIMB_SHOTS, SHOT_LIMBS } from '../battle/gear';
 import { LIMBS } from '../player/limbs';
+import { relicAwake } from '../rules/relicWear';
 import { shotsLeft, wornArmLimb, wornShotLimb } from './limbArms';
 
 export interface Attack {
+  relic?: string; // 싸움마다 한 번
   motion?: AttackMotion;
   n: string; // 이름
   range: number; // 사거리 (1 = 붙어 있어야 함)
@@ -46,6 +48,17 @@ export interface Attack {
   uses?: 'dew' | 'ndew' | 'wand' | 'charges' | 'soap' | 'rubberBand' | 'bolt' | 'cannon' | 'hook'; // 쓰면 줄어드는 것 (bolt·cannon: 팔 의수 탄과 내구도, 쏜 뒤 한 차례 장전 — combat/limbArms.ts)
 }
 
+/** 지도와 대열이 함께 쓰는 공격 유물 수치. */
+export function playerRelicStrikes(): (Attack & { relic: string })[] {
+  const strikes: (Attack & { relic: 'bracelet' | 'wand' | 'excalibur' | 'skyCloak' })[] = [
+    { relic: 'bracelet', n: '공기포', range: 3, dmg: [4, 6], acc: 90, ignore: true, push: true },
+    { relic: 'wand', n: '번개 지팡이', range: 3, dmg: [5, 8], acc: 85, ignore: true, uses: 'wand' },
+    { relic: 'excalibur', n: '엑스칼리버 일격', range: 1, dmg: [10, 15], acc: 95, ignore: true, glow: true },
+    { relic: 'skyCloak', n: '바람 도약', range: 3, dmg: [4, 7], acc: 92, push: true },
+  ];
+  return strikes.filter((a) => P[a.relic] && equipped(a.relic) && relicAwake(P, a.relic));
+}
+
 /** 공격 말고 플레이어만 하는 행동 */
 export interface SelfAction {
   n: string;
@@ -54,9 +67,8 @@ export interface SelfAction {
 
 /** 이 전투원이 가진 공격들 */
 export function attacksOf(f: Fighter): Attack[] {
-  if (f.isP) return playerAttacks();
-  if (f.isFoe) return foeAttacks(f.ref as Foe);
-  return npcAttacks(f.ref as Npc);
+  const list = f.isP ? playerAttacks() : f.isFoe ? foeAttacks(f.ref as Foe) : npcAttacks(f.ref as Npc);
+  return list.filter((a) => !a.relic || !f.relicUsed?.includes(a.relic));
 }
 
 function foeAttacks(r: Foe): Attack[] {
@@ -71,7 +83,7 @@ function foeAttacks(r: Foe): Attack[] {
       ];
     case 'wandbandit':
       return [
-        ...(r.charges ? [{ n: '번개 지팡이', range: 3, dmg: [5, 8], acc: 85, ignore: true, uses: 'charges' } as Attack] : []),
+        ...(r.charges ? [{ n: '번개 지팡이', range: 3, dmg: [5, 8], acc: 85, ignore: true, uses: 'charges', relic: 'wand' } as Attack] : []),
         { n: '단검', range: 1, dmg: [2, 4], acc: 80 },
       ];
     case 'beast':
@@ -133,7 +145,7 @@ function npcAttacks(r: Npc): Attack[] {
       return [
         { n: '활 쏘기', range: 4, dmg: [4, 6], acc: 88, motion: 'bow' },
         ...(r.item === '바람통 팔찌' ? [{ n: '공기포', range: 3, dmg: [4, 6], acc: 85, ignore: true, push: true } as Attack] : [{ n: '갑옷 틈 찌르기', range: 1, dmg: [2, 4], acc: 85, ignore: true } as Attack]),
-        ...(r.dew ? [{ n: '사흘 이슬', range: 2, dmg: [0, 0], acc: 95, sleep: true, uses: 'ndew' } as Attack] : []),
+        ...(r.dew && relicAwake(r, 'dew') ? [{ n: '사흘 이슬', range: 2, dmg: [0, 0], acc: 95, sleep: true, uses: 'ndew', relic: 'dew' } as Attack] : []),
       ];
     case '경비대장':
       return [
@@ -212,13 +224,10 @@ function playerAttacks(): Attack[] {
   if (canHarden() && (['왼팔', '오른팔'] as const).some((a) => P.body.trans[a] && !lostParts(P.body).includes(a))) {
     s.push({ n: `${P.mat} 팔 후려치기`, range: 1, dmg: [5, 7], acc: 85, stun: 0.2 });
   }
-  if (P.bracelet && arms && equipped('bracelet')) s.push({ n: '공기포', range: 3, dmg: [4, 6], acc: 90, ignore: true, push: true });
-  if (P.wand && arms && equipped('wand')) s.push({ n: `번개 지팡이 (${P.wand})`, range: 3, dmg: [5, 8], acc: 85, ignore: true, uses: 'wand' });
-  if (G.pdew > 0 && equipped('dew')) s.push({ n: `사흘 이슬 (${G.pdew})`, range: 2, dmg: [0, 0], acc: 95, sleep: true, uses: 'dew' });
-  if ((P.soap ?? 0) > 0 && arms && equipped('soap')) s.push({ n: `비누 씻기 (${P.soap})`, range: 2, dmg: [0, 0], acc: 95, wash: true, nonlethal: true, uses: 'soap' });
-  if ((P.rubberBand ?? 0) > 0 && arms && equipped('rubberBand')) s.push({ n: `고무줄 포박 (${P.rubberBand})`, range: 3, dmg: [0, 0], acc: 92, bind: true, nonlethal: true, uses: 'rubberBand' });
-  if (P.excalibur && arms && equipped('excalibur')) s.push({ n: '엑스칼리버 일격', range: 1, dmg: [10, 15], acc: 95, ignore: true, glow: true });
-  if (P.skyCloak && arms && equipped('skyCloak')) s.push({ n: '바람 도약', range: 3, dmg: [4, 7], acc: 92, push: true });
+  if (arms) s.push(...playerRelicStrikes());
+  if (G.pdew > 0 && equipped('dew') && relicAwake(P, 'dew')) s.push({ n: '사흘 이슬', range: 2, dmg: [0, 0], acc: 95, sleep: true, uses: 'dew', relic: 'dew' });
+  if ((P.soap ?? 0) > 0 && arms && equipped('soap') && relicAwake(P, 'soap')) s.push({ n: '비누 씻기', range: 2, dmg: [0, 0], acc: 95, wash: true, nonlethal: true, uses: 'soap', relic: 'soap' });
+  if ((P.rubberBand ?? 0) > 0 && arms && equipped('rubberBand') && relicAwake(P, 'rubberBand')) s.push({ n: '고무줄 포박', range: 3, dmg: [0, 0], acc: 92, bind: true, nonlethal: true, uses: 'rubberBand', relic: 'rubberBand' });
   s.push(...armAttacks()); // 오른팔에 묶인 친구의 스킬 (없으면 빈 목록)
   return s;
 }
@@ -234,7 +243,7 @@ export function playerSelfActions(): SelfAction[] {
     }
     if (CB.fighters.some((o) => o.side === 'e' && !o.dead && !o.fled && isWildlifeEnemy(o))) {
       if (baitInBag().length > 0) s.push({ n: '먹이 투척', id: 'feed' });
-      if (countItem(P.inv, 'torch') > 0 || (P.bracelet > 0 && equipped('bracelet'))) {
+      if (countItem(P.inv, 'torch') > 0 || (P.bracelet > 0 && equipped('bracelet') && relicAwake(P, 'bracelet'))) {
         s.push({ n: '위협 추방', id: 'scare' });
       }
     }

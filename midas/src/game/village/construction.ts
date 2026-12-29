@@ -1,9 +1,8 @@
 // 돈 없이 온 이주민의 끝(stepNomads)과, 성 밖에 집을 짓던 옛 저장의 뒤처리.
 //
 // 성 밖에는 아무도 살지 않는다(2026-12-27 결정). 새 식구는 영주 소유 빈집을 사거나 정거장 숙소에 묵고, 그럴 돈도 없으면
-// 거리를 떠돌다 다른 고장으로 떠나거나 뒤틀린 자가 된다. 새집 짓기는 2026-12-28에 없앴다.
+// 거리를 떠돌다 다른 고장으로 떠난다. 새집 짓기는 2026-12-28에 없앴다.
 
-import { TWISTED_BODY } from '../units/twistedBody';
 import { J } from '../core/korean';
 import { awareOf } from './awareness';
 import { P } from '../player/player';
@@ -75,42 +74,17 @@ export function rehomeFromGone() {
   G.constructions = G.constructions.filter((s) => s.status === 'done');
 }
 
-/** 돈 없이 들어와 거리를 배회하는 이주민을 처리한다 (기한이 지나면 떠나거나 뒤틀린 자가 된다) */
+/** 돈 없이 들어와 거리를 배회하는 이주민을 처리한다 (기한이 지나면 떠난다. 거리에서 뒤틀리지 않는다: 2026-12-29 사용자 결정) */
 export function stepNomads() {
   for (const n of G.npcs.slice()) {
     if (!n.nomad) continue;
     if (G.tick % 180 === 0) addTrauma(n, 10, 'hunger');
     if (G.mins < n.nomad.leaveAt) continue;
-    if (chance(0.45) || n.tr.자기보호 < 45) {
-      R(12); // 옛 체력 굴림. 난수 순서를 지키려고 남긴다
-      G.foes.push({
-        kind: 'tw',
-        name: `${n.name}이었던 것`,
-        x: Math.max(2, Math.min(n.x, n.x)),
-        y: n.y,
-        ...TWISTED_BODY,
-        hit: 0.72,
-        sleep: 0,
-        aggr: true,
-        sight: 7,
-        desc: `집 한 칸 얻지 못한 채 거리를 떠돌다 끝내 뒤틀린 것.`,
-        origin: n.name,
-        originHome: null,
-        mat: n.mat,
-        settled: true,
-        born: G.mins,
-      });
-      const awareness = n.home === P.home ? 'seen' : awareOf(n.x, n.y, 'sound');
-      if (awareness === 'seen') log(`집 지을 돈 없이 마을을 떠돌던 ${J(who(n), '이', '가')} 끝내 버티지 못하고 뒤틀려 버렸다!`);
-      else if (awareness === 'heard') log('멀리서 길가 쪽 비명이 들린다.');
-      rumor(`거리를 떠돌던 이주민 하나가 집도 못 짓고 뒤틀렸대…`);
-      removeNpc(n);
-    } else {
-      if (n.home === P.home || awareOf(n.x, n.y, 'sight')) {
-        log(`집을 지을 돈을 마련하지 못한 ${J(who(n), '은', '는')} 엠버리를 떠나 다른 고장으로 발길을 돌렸다.`);
-      }
-      rumor(`정착하려던 떠돌이 이주민이 집값을 못 내고 마을을 떠났대.`);
-      removeNpc(n);
+    if (chance(0.45) || n.tr.자기보호 < 45) R(12); // 옛 뒤틀림 굴림. 난수 순서를 지키려고 남긴다
+    if (n.home === P.home || awareOf(n.x, n.y, 'sight')) {
+      log(`집을 지을 돈을 마련하지 못한 ${J(who(n), '은', '는')} 엠버리를 떠나 다른 고장으로 발길을 돌렸다.`);
     }
+    rumor(`정착하려던 떠돌이 이주민이 집값을 못 내고 마을을 떠났대.`);
+    removeNpc(n);
   }
 }

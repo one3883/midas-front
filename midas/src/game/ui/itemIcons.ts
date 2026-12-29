@@ -8,6 +8,7 @@
 //   - 대역 인형: Minifantasy에 맞는 그림이 없어 ui/pixelIcons.ts의 손그림을 쓴다
 
 import { CROP_IDS, CROPS } from '../map/crops';
+import { drawGameRelicIcon, hasGameRelicIcon } from './gameRelicIcons';
 import { ctx, drawOn } from '../render/screen';
 import { FISH_MAP } from '../village/fishing';
 import { SHEET, canvas, recolor } from '../render/world';
@@ -136,11 +137,23 @@ function logIcon(id: string): { im: HTMLCanvasElement | HTMLImageElement; sx: nu
   return { im: c, sx: 0 };
 }
 
+/** 신체 재료: 사용자 그림을 묶은 32×32 여덟 칸 (scripts/pack-body-icons.mjs). 위 줄은 팔, 아래 줄은 온몸이고,
+ * 오른쪽으로 갈수록 밝은 네 칸을 오가며 천천히 빛난다 */
+const BODY_ICONS = ['rawArm', 'rawWhole'], GLOW = [0, 1, 2, 3, 2, 1], GLOW_MS = 220;
+let bodySheet: HTMLImageElement | undefined;
+function drawBodyIcon(id: string, x: number, y: number) {
+  if (!bodySheet) {
+    bodySheet = new Image();
+    bodySheet.src = '/body-materials.png';
+  }
+  if (bodySheet.complete && bodySheet.naturalWidth) ctx.drawImage(bodySheet, GLOW[Math.floor(performance.now() / GLOW_MS) % GLOW.length] * 32, BODY_ICONS.indexOf(id) * 32, 32, 32, Math.round(x) - 4, Math.round(y) - 4, 16, 16);
+}
+
 /** 이 아이템에 대응하는 Minifantasy 스프라이트 이름 (없으면 undefined) */
 export const itemSpriteName = (id: string): SpriteName | undefined => SPRITE_OF[id];
 
 /** 이 아이템에 그릴 그림이 있나 */
-export const hasItemIcon = (id: string) => id in SPRITE_OF || id in CROP_CELL || id in FISH_SHEET_RECTS || id in LOG_ICON_X || id in ORE_ICON_X || id in INGOT_ICON_X || id in HERB_ICON_X || id in FLOWER_ICON_X || id in FIBER_ICON_X || id in COMMON_ICON || hasPixelIcon(id);
+export const hasItemIcon = (id: string) => hasGameRelicIcon(id) || BODY_ICONS.includes(id) || id in SPRITE_OF || id in CROP_CELL || id in FISH_SHEET_RECTS || id in LOG_ICON_X || id in ORE_ICON_X || id in INGOT_ICON_X || id in HERB_ICON_X || id in FLOWER_ICON_X || id in FIBER_ICON_X || id in COMMON_ICON || hasPixelIcon(id);
 
 /** 벼린 연장(구리·청동·철)은 아이콘 오른쪽 아래에 단계 색 점을 얹는다 (원본에 단계별 도끼·곡괭이 그림이 없어서) */
 function tierDot(id: string, x: number, y: number) {
@@ -161,11 +174,13 @@ export function paintItem(id: string, cv: HTMLCanvasElement) {
   const g = cv.getContext('2d')!;
   g.imageSmoothingEnabled = false;
   g.clearRect(0, 0, cv.width, cv.height);
-  drawOn(g, () => drawItemIcon(id, 4, 4));
+  if (!drawGameRelicIcon(id, 0, 0, 16, g)) drawOn(g, () => drawItemIcon(id, 4, 4));
 }
 
 /** 아이템 아이콘을 8점 칸 (x, y)의 한가운데에 맞춰 16×16으로 그린다 (칸 밖으로 사방 4점 나간다). 그림이 없으면 아무것도 그리지 않는다 */
 export function drawItemIcon(id: string, x: number, y: number) {
+  if (drawGameRelicIcon(id, x - 4, y - 4)) return;
+  if (BODY_ICONS.includes(id)) return drawBodyIcon(id, x, y);
   if (id === 'wateringCan' && P.endlessCan) id = 'endlessCan';
   if (icon16(id, x, y)) {
     tierDot(id, x, y);

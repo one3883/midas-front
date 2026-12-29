@@ -25,6 +25,8 @@ import { traitShiftObserver } from '../src/game/units/traitShift';
 import { dazedToday } from '../src/game/units/coping';
 import { paceObserver } from '../src/game/village/storyteller';
 import { pleaObserver } from '../src/game/village/plea';
+import { relicObserver, wares } from '../src/game/village/relicTrade';
+import { lordH } from '../src/game/map/map';
 import { wantObserver } from '../src/game/village/wants';
 import { measureChains } from './sim-chains.mjs';
 import { attitudeOf, canSee } from '../src/game/units/awareness';
@@ -89,6 +91,16 @@ const deaths: { day: number; text: string }[] = [];
  * losses는 돌이키기 힘든 손실(팔 팔기·돌손·뒤틀림·도둑질 적발·죽음)의 수, spells는 한 집이 잇달아 위태로웠던 날 수들이다.
  */
 const hardship = { byDay: [] as number[], deepByDay: [] as number[], losses: {} as Record<string, number>, deathCauses: {} as Record<string, number>, spells: [] as number[] };
+const populationByDay: number[] = [];
+const hungryByDay: number[] = [];
+const worldMsByDay: number[] = [];
+const deathsByName: { day: number; name: string; cause: string }[] = [];
+const relics: { day: number; name: string; route: 'pushed' | 'alone' | 'followed' }[] = [];
+const following = new Set<number>();
+/** 유물이 돈 길 (village/relicTrade.ts): 일마다 [날, 누구] */
+const relicFlow: Record<string, string[]> = {};
+if (mode === 'report') relicObserver.record = (how, who) => { (relicFlow[how] ??= []).push(`${dayOf()}일${who ? ` ${who}` : ''}`); };
+const lordMoneyByDay: number[] = [];
 const LOSS_KINDS = new Set(['armSold', 'stoneHand', 'twist', 'theft', 'death', 'aid']);
 const pleas: Record<string, number> = {};
 if (mode === 'report') pleaObserver.record = (need, how) => { const k = `${need}·${how}`; pleas[k] = (pleas[k] ?? 0) + 1; };
@@ -102,6 +114,7 @@ for (let day = 1; day <= days; day++) {
   const paths = pathSearches;
   for (let turn = 0; turn < 720; turn++) {
     if (withPlayer) stepVirtualPlayer();
+    const pendingFollowers = mode === 'report' ? Object.values(G.wholePressure).filter((p) => p.after !== undefined) : [];
     const before = performance.now();
     if (mode === 'normal') {
       for (let frame = 0; frame < 60; frame++) advanceClock(16);
@@ -117,12 +130,26 @@ for (let day = 1; day <= days; day++) {
       }
     } else stepWorld();
     times.push(performance.now() - before);
+    for (const p of pendingFollowers) {
+      if (G.npcs.some((n) => n.id === p.personId && n.transforming?.wholeBody)) following.add(p.personId);
+    }
     if (mode === 'report' && lossMark !== G.nextChronicleId) {
       for (let i = G.chronicle.length - 1; i >= 0 && G.chronicle[i].id >= lossMark; i--) {
         const e = G.chronicle[i];
+        if (e.kind === 'wholeBody') {
+          const relic = G.familyRelics.find((r) => r.deathId === e.id);
+          if (relic) {
+            const route = following.has(relic.origin.id) ? 'followed' : relic.grievance === 'blocked' ? 'alone' : 'pushed';
+            relics.push({ day: e.day, name: relic.origin.name, route });
+          }
+        }
         if (!LOSS_KINDS.has(e.kind)) continue;
         hardship.losses[e.kind] = (hardship.losses[e.kind] ?? 0) + 1;
-        if (e.kind === 'death') { const c = e.vars?.cause ?? '?'; hardship.deathCauses[c] = (hardship.deathCauses[c] ?? 0) + 1; }
+        if (e.kind === 'death') {
+          const cause = e.vars?.cause ?? '?';
+          deathsByName.push({ day: e.day, name: e.vars?.actor ?? '?', cause });
+          hardship.deathCauses[cause] = (hardship.deathCauses[cause] ?? 0) + 1;
+        }
       }
       lossMark = G.nextChronicleId;
     }
@@ -141,7 +168,8 @@ for (let day = 1; day <= days; day++) {
     for (const n of G.npcs) console.log(['', ...inspectNpc(n)].join('\n'));
     console.log(['', ...inspectChronicle(80)].join('\n'));
   }
-  sum += times.reduce((a,b) => a+b, 0);
+  const worldMs = times.reduce((a, b) => a + b, 0);
+  sum += worldMs;
   times.sort((a,b) => a-b);
   const p99 = times[Math.ceil(times.length * 0.99) - 1];
   if (p99 > peakP99) { peakP99 = p99; peakDay = day; }
@@ -149,6 +177,12 @@ for (let day = 1; day <= days; day++) {
   assert.ok(P.inv.every(item => Number.isInteger(item.n) && item.n >= 0), '가방 수량 오류');
   minPopulation = Math.min(minPopulation, G.npcs.length);
   const hungry = houses.filter(h => h.hunger > 0).length;
+  if (mode === 'report') {
+    populationByDay.push(G.npcs.length);
+    lordMoneyByDay.push(lordH.money);
+    hungryByDay.push(hungry);
+    worldMsByDay.push(Math.round(worldMs));
+  }
   const failing = houses.filter((h) => (h.hunger >= 2 || h.noStone) && G.npcs.some((n) => n.home === h));
   hardship.byDay.push(failing.length);
   hardship.deepByDay.push(failing.filter((h) => hardUp(h)).length); // 게임이 위태롭다고 보는 집 (rules/hardship.ts)
@@ -177,6 +211,10 @@ if (mode === 'report') {
     scars: G.npcs.reduce((k, n) => k + (n.scars?.length ?? 0), 0), revengers: G.npcs.filter(n => n.revengeDay !== undefined).length,
     longestChain: longest.map(e => `${e.day}일 ${e.text}`) } }));
 }
+if (mode === 'report') console.log(JSON.stringify({ seed, populationByDay, hungryByDay, worldMsByDay,
+  deathsByName, relics, twisted: hardship.losses.twist ?? 0 }));
+if (mode === 'report') console.log(JSON.stringify({ seed, relicFlow, lordMoneyByDay, shelfLeft: wares().reduce<Record<string, number>>((m, w) => { const k = w.raw ? '재료' : w.grade; m[k] = (m[k] ?? 0) + 1; return m; }, {}),
+  bodies: G.familyRelics.map((r) => `${r.origin.name}·${r.state.kind}·${r.grade}`) }));
 if (mode === 'report') console.log(JSON.stringify({ seed, hardship: { ...hardship, pleas, wants, spells: [...hardship.spells, ...hardSpell.values()].sort((a, b) => b - a) } }));
 if (mode === 'report') console.log(JSON.stringify({ seed, days, initial, population: G.npcs.length, paths: pathSearches,
   minPopulation, peakHungry, peakHungryDay, meanMs: sum / (720 * days), peakDailyP99Ms: peakP99, peakDay, money: houses.map(h => h.money), hungry: houses.filter(h => h.hunger > 0).length, econStats: G.econStats,

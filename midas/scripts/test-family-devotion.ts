@@ -1,6 +1,6 @@
 import { TWISTED_BODY } from '../src/game/units/twistedBody';
 import assert from 'node:assert/strict';
-import { eventRandom, hash01, seedEvents } from '../src/game/core/random';
+import { eventRandom, seedEvents } from '../src/game/core/random';
 import { G } from '../src/game/core/state';
 import type { FamilyRelic, Foe, Npc, Thought } from '../src/game/core/types';
 import { initVillage } from '../src/game/initVillage';
@@ -10,12 +10,14 @@ import { setupPrologue } from '../src/game/prologue/ch4';
 import { relicsOf } from '../src/game/rules/relicLore';
 import { loadGame, saveGame } from '../src/game/save';
 import { logLines } from '../src/game/ui/log';
+import { isCrafted } from '../src/game/units/crafted';
 import { family } from '../src/game/units/people';
 import { NO_TARGET, THOUGHT_VALUES } from '../src/game/units/thoughts';
 import { pleaLine } from '../src/game/village/askNews';
-import { beginTransform, DESPERATE_TWIST_CHANCE, finishTransform } from '../src/game/village/economy';
-import { craftFamilyRelics, stepFamilyDevotion, tradeFamilyRelics } from '../src/game/village/familyDevotion';
-import { SCHOOL_FEE, teacherOf } from '../src/game/village/knightSchool';
+import { beginTransform, finishTransform } from '../src/game/village/economy';
+import { stepFamilyDevotion } from '../src/game/village/familyDevotion';
+import { craftRelics, settleRelics } from '../src/game/village/relicTrade';
+import { teacherOf } from '../src/game/village/knightSchool';
 import { ensureNpcRel, getNpcRelScore } from '../src/game/village/lifeStories';
 import { stepTradeEconomy } from '../src/game/village/tradeEconomy';
 import { isRoamer } from '../src/game/village/venture';
@@ -50,7 +52,7 @@ function setup(pair = true) {
   G.foes = [];
   G.familyRelics = []; // 사무엘의 검은 test-family-arms가 본다
   const h = houses.find((b) => b.name === '창고지기의 집')!;
-  const folk = family(h).filter((n) => n !== G.culprit && n.job !== '학생');
+  const folk = family(h).filter((n) => n !== G.culprit && n.job !== '학생' && !isCrafted(n));
   assert.ok(folk.length >= 2);
   const [person, presser] = folk;
   G.npcs = G.npcs.filter((n) => n.home !== h || n === person || (pair && n === presser));
@@ -66,20 +68,18 @@ function setup(pair = true) {
   h.hunger = 4;
   at(4);
   logLines.length = 0;
-  return { h, person, presser, smith: G.npcs.find((n) => n.job === '대장장이')!, broker: G.npcs.find((n) => n.job === '상인' && n.home.name === '수레 공방')! };
+  return { h, person, presser, smith: G.npcs.find((n) => n.job === '대장장이')! };
 }
 
-function chooseSeed(n: Npc, d: number, fail: boolean) {
-  G.gameSeed = Array.from({ length: 100 }, (_, i) => i).find((seed) => (hash01(n.id, d, seed) < DESPERATE_TWIST_CHANCE) === fail);
-  assert.notEqual(G.gameSeed, undefined);
-}
+/** 마을이 심심하면 몸을 바꾸다 뒤틀린다 (storyteller.ts dullTown) */
+const boredom = (bored: boolean) => { G.teller = { day: bored ? 0 : 99 }; };
 
 function begin(person: Npc, fail = false) {
   stepFamilyDevotion(4, true);
   assert.equal(G.wholePressure[person.home.id]?.personId, person.id);
   person.home.hunger = 6;
   at(6);
-  chooseSeed(person, 6, fail);
+  boredom(fail);
   stepFamilyDevotion(6, false);
   assert.ok(person.transforming?.wholeBody);
   assert.equal(person.transforming.fail, fail);
@@ -106,9 +106,33 @@ function finish(n: Npc) {
   assert.ok(!pleaLine(person, 'food').text.includes('온몸'));
   stepFamilyDevotion(5, true);
   h.money = 6;
+  person.thoughts = [];
+  h.hunger = 0;
   stepFamilyDevotion(5, false);
   assert.equal(G.wholePressure[h.id], undefined);
   assert.equal(G.familyRelics.length, 0);
+}
+
+// 돈이 없거나, 사흘 굶었거나, 마음이 무너졌거나: 하나만 해당돼도 이틀 뒤에 바꾼다. 아무것도 아니면 바꾸지 않는다.
+// 직접 만든 주민은 셋이 다 겹쳐도 바꾸지 않는다 (2026-12-29 사용자 결정)
+for (const [why, money, hunger, sad, crafted, changes] of [
+  ['돈', 0, 0, false, false, true], ['굶주림', 50, 3, false, false, true], ['이틀 굶음', 50, 2, false, false, false],
+  ['마음', 50, 0, true, false, true], ['없음', 50, 0, false, false, false], ['직접 만든 주민', 0, 6, true, true, false],
+] as const) {
+  const { h, person } = setup(false);
+  if (crafted) person.name = '브로디';
+  assert.equal(isCrafted(person), crafted);
+  h.money = money;
+  h.hunger = hunger;
+  person.thoughts = [];
+  if (sad) hardship(person, 4);
+  stepFamilyDevotion(4, true);
+  at(5);
+  stepFamilyDevotion(5, false);
+  assert.ok(!person.transforming, '하루는 손쓸 틈이 있다');
+  at(6);
+  stepFamilyDevotion(6, false);
+  assert.equal(!!person.transforming?.wholeBody, changes, why);
 }
 
 // 의리+관계가 낮으면 같은 상태에서 언제나 거절하고, 원한을 한 번만 남긴다.
@@ -129,9 +153,9 @@ function finish(n: Npc) {
   assert.equal(getNpcRelScore(person, presser.id), 1);
 }
 
-// 압박한 사람은 바뀌지 않는다. 저장 전·후의 몸, 가공, 수출은 거래를 한 번만 기록한다.
+// 압박한 사람은 바뀌지 않는다. 저장 전·후의 몸, 가공, 영주의 매입은 거래를 한 번만 기록한다.
 {
-  const { person, presser, h, smith, broker } = setup();
+  const { person, presser, h, smith } = setup();
   person.purse = 7;
   person.thoughts!.push(thought('brawl', presser.id, 6));
   seedEvents(9);
@@ -148,13 +172,13 @@ function finish(n: Npc) {
   const made = finish(restored)!;
   assert.equal(cash(), total);
   assert.equal(made.state.kind, 'body');
-  assert.equal(made.habit, 'loyal');
+  assert.equal(made.habit, 'grudge', '떠민 식구를 깊이 원망했다');
   assert.deepEqual(made.relation, { kind: 'grudge', targets: [presser.id] });
   assert.deepEqual(made.grudges, [presser.id]);
   assert.ok(!G.npcs.some((n) => n.id === personId));
   assert.ok(G.npcs.some((n) => n.id === presser.id));
   assert.ok(!logLines.some((line) => line.t.includes('온몸을 바꾸')));
-  assert.ok(G.chronicle.some((entry) => entry.kind === 'wholeBody' && !entry.playerWitnessed && entry.vars?.habit === 'loyal'));
+  assert.ok(G.chronicle.some((entry) => entry.kind === 'wholeBody' && !entry.playerWitnessed && entry.vars?.habit === 'grudge'));
   assert.ok(G.rumorFeed.some((item) => item.t.includes('소식이 끊긴 식구') && item.heardBy.length === 0));
   assert.ok(!G.corpses.some((c) => c.look.id === personId));
   const body = structuredClone(made);
@@ -166,26 +190,25 @@ function finish(n: Npc) {
   stepTradeEconomy(7, 13 * 60 + 30);
   assert.equal(G.familyRelics[0].state.kind, 'body');
   G.npcs.push(currentSmith);
-  const beforeForge = cash();
-  craftFamilyRelics(currentSmith);
-  assert.equal(cash(), beforeForge);
-  assert.equal(G.familyRelics[0].state.kind, 'home');
+  craftRelics(currentSmith);
+  assert.equal(G.familyRelics[0].state.kind, 'body', '가공비를 치르지 않은 몸은 만들지 않는다');
+  G.familyRelics[0].paid = true;
   saveGame();
   loadGame();
-  const currentBroker = G.npcs.find((n) => n.id === broker.id)!;
   const beforeSale = cash(), homeBeforeSale = h.money, exported = G.econStats.exported;
-  tradeFamilyRelics();
-  assert.equal(cash(), beforeSale);
-  tradeFamilyRelics(currentBroker);
-  assert.equal(cash(), beforeSale + SCHOOL_FEE);
-  assert.equal(h.money, homeBeforeSale + SCHOOL_FEE);
-  assert.equal(G.econStats.exported, exported + SCHOOL_FEE);
+  h.hunger = 1;
+  G.gameSeed = 3;
+  craftRelics(G.npcs.find((n) => n.id === smith.id)!);
+  assert.equal(G.familyRelics[0].grade, '영웅');
+  assert.equal(cash(), beforeSale, '돈은 영주 금고에서 나온다');
+  assert.equal(h.money, homeBeforeSale + 175);
+  assert.equal(G.econStats.exported, exported, '상단에 내다 팔지 않는다');
   saveGame();
   loadGame();
   const afterLoad = cash();
-  tradeFamilyRelics(G.npcs.find((n) => n.id === broker.id)!);
+  settleRelics();
   assert.equal(cash(), afterLoad);
-  assert.equal(G.familyRelics[0].state.kind, 'sold');
+  assert.equal(G.familyRelics[0].state.kind, 'shelf');
 }
 
 // 실패는 같은 난수열을 유지하며 기존 뒤틀린 자를 만든다. 식구를 강제로 공격하지 않는다.
@@ -201,25 +224,6 @@ function finish(n: Npc) {
   assert.ok(twisted && twisted.kind === 'tw' && twisted.max === TWISTED_BODY.max);
   assert.ok(G.npcs.includes(presser));
   assert.equal(G.familyRelics.length, 0);
-}
-
-// 거래 시간 진입점은 상단이 실제로 들어온 날에만 판다.
-{
-  const { person, presser, smith, broker } = setup(); // 몰아붙인 식구가 남아야 값을 받을 집이 있다
-  begin(person);
-  const item = finish(person)!;
-  assert.ok(item.grudges.includes(presser.id));
-  craftFamilyRelics(smith);
-  const caravan: Npc = { ...broker, id: G.nextId++, job: '무역주 상인', outsider: true };
-  G.npcs.push(caravan);
-  G.weather = '맑음';
-  at(7, 17 * 60 + 30);
-  G.lastCaravan = 6;
-  stepTradeEconomy(7, 17 * 60 + 30);
-  assert.equal(item.state.kind, 'home');
-  G.lastCaravan = 7;
-  stepTradeEconomy(7, 17 * 60 + 30);
-  assert.deepEqual(item.state, { kind: 'sold', makerId: smith.id, day: 7, brokerId: broker.id });
 }
 
 // 교육을 받는 길은 집의 선택을 바꾼다. 옛 저장에는 새 상태가 없어도 된다.
@@ -241,7 +245,7 @@ function finish(n: Npc) {
 
 // 혼자이면 스스로 하고 윗사람에게 향한다. 관계 버릇과 소유권은 유물 하나에만 붙는다.
 {
-  const { h, person, smith, broker } = setup(false);
+  const { h, person, smith } = setup(false);
   const helper = G.npcs.find((n) => n.home !== h && isRoamer(n))!;
   person.thoughts!.push(thought('helped', helper.id, 6));
   begin(person);
@@ -251,20 +255,23 @@ function finish(n: Npc) {
   assert.ok(!item.grudges.includes(teacherOf()!.id));
   assert.deepEqual(item.relation, { kind: 'gratitude', targets: [helper.id] });
   helper.home = h;
-  craftFamilyRelics(smith);
-  assert.deepEqual(item.state, { kind: 'held', makerId: smith.id, holderId: helper.id });
+  h.hunger = 0;
+  h.money = 20;
+  item.paid = true;
+  craftRelics(smith);
+  assert.ok(item.state.kind === 'held' && item.state.holderId === helper.id);
+  assert.ok(helper.wornRelics?.includes(item.relicId!));
   const whole = cash();
-  tradeFamilyRelics(broker);
+  settleRelics();
   assert.equal(cash(), whole);
   assert.equal(relicsOf(helper).filter((r) => r.grade === '영웅').length, 1);
   assert.equal(G.npcs.flatMap(relicsOf).filter((r) => r.grade === '영웅').length, 1);
 }
 
-// 성격표 전부와 강한 짝사랑, 계약 상대의 원한. 재질이 바뀌어도 같은 사람·날이면 같은 물건이다.
+// 성격표 전부와 짝사랑(유물에 남지 않는다), 계약 상대의 원한. 재질이 바뀌어도 같은 사람·날이면 같은 물건이다.
 {
   const presets: [Partial<Npc['tr']>, FamilyRelic['habit']][] = [
     [{ 자기보호: 98 }, 'cautious'], [{ 야망: 98 }, 'ambitious'], [{ 의리: 98 }, 'loyal'],
-    [{ 의리: 2 }, 'unloyal'], [{ 인정: 98 }, 'kind'], [{ 사교성: 98 }, 'sociable'],
   ];
   const forms = new Set<string>();
   for (const [traits, habit] of presets) {
@@ -277,7 +284,7 @@ function finish(n: Npc) {
     person.mat = habit === 'loyal' ? '전기' : '점토';
     const relic = finish(person)!;
     assert.equal(relic.habit, habit);
-    assert.deepEqual(relic.relation, { kind: 'love', targets: [loved.id] });
+    assert.equal(relic.relation, undefined);
     forms.add(relic.form);
   }
   assert.equal(forms.size, 1);
@@ -290,6 +297,7 @@ function finish(n: Npc) {
   assert.equal(relic.grievance, 'contract');
   assert.deepEqual(relic.grudges, [teacher.id]);
   assert.deepEqual(relic.relation, { kind: 'grudge', targets: [teacher.id] });
+  assert.equal(relic.habit, 'grudge', '떠민 사람을 깊이 원망하면 성격보다 원한이 남는다');
 }
 
 // 특별 주민과 집을 걸러도 심판을 마친 학생은 포함한다.
@@ -318,5 +326,100 @@ function finish(n: Npc) {
   stepFamilyDevotion(6, false);
   assert.ok(person.transforming?.wholeBody);
   assert.ok(!clara.transforming);
+}
+
+// 식구가 유물이 된 것을 보고 뒤따른다: 떠미는 사람도 굶주림도 없고, 유물이 아직 팔리지 않았어도 된다.
+{
+  const follow = (change: (kin: Npc, h: Npc['home']) => void = () => {}) => {
+    const { h, person, presser } = setup();
+    begin(person);
+    presser.tr = { ...presser.tr, 야망: 10, 의리: 90, 자기보호: 20 };
+    presser.thoughts = [];
+    const first = finish(person)!;
+    assert.equal(first.state.kind, 'body');
+    h.hunger = 0;
+    h.money = 0;
+    change(presser, h);
+    stepFamilyDevotion(6, true);
+    return { h, kin: presser, first };
+  };
+  const { h, kin, first } = follow();
+  assert.deepEqual(G.wholePressure[h.id], { personId: kin.id, pressers: [], hunger: 0, since: 6, after: first.origin.id });
+  at(7);
+  stepFamilyDevotion(7, true);
+  assert.ok(!kin.transforming, '하루는 손쓸 틈이 있다');
+  saveGame();
+  loadGame();
+  at(8);
+  const again = G.npcs.find((n) => n.id === kin.id)!;
+  placeAtHome(again);
+  boredom(false);
+  stepFamilyDevotion(8, false);
+  assert.ok(again.transforming?.wholeBody);
+  assert.deepEqual(again.transforming.wholeBody.pressers, []);
+  const second = finish(again)!;
+  assert.equal(second.grievance, 'blocked', '아무도 떠밀지 않았으니 윗사람을 원망한다');
+  assert.equal(G.familyRelics.length, 2);
+
+  // 제 몸을 더 아끼는 사람, 배울 길이 있는 사람, 슬픔이 없는 사람은 뒤따르지 않는다
+  const never: ((kin: Npc, h: Npc['home']) => void)[] = [
+    (n) => { n.tr.의리 = 10; n.tr.자기보호 = 95; },
+    (n) => { n.school = { kind: 'war', n: 0, since: 4 }; }, (n) => { n.thoughts = []; },
+  ];
+  for (const change of never) assert.equal(G.wholePressure[follow(change).h.id], undefined);
+
+  // 마음을 먹은 뒤에도 슬픔이 가시면 그만둔다. 돈으로는 막지 못한다
+  const saved = follow();
+  saved.h.money = 60;
+  stepFamilyDevotion(7, false);
+  assert.ok(G.wholePressure[saved.h.id]);
+  saved.kin.thoughts = [];
+  stepFamilyDevotion(7, false);
+  assert.equal(G.wholePressure[saved.h.id], undefined);
+}
+// 하루에 한 집: 세 집이 겹치면 오래 기다린 집부터 하루씩 바꾼다. 충격받은 식구는 한날 함께 뒤따른다 (2026-12-29 사용자 결정)
+{
+  const { h } = setup();
+  const waiting = houses.filter((b) => b !== h && family(b).filter((n) => !isCrafted(n) && n !== G.culprit && n.job !== '학생').length >= 2).slice(0, 2);
+  const homes = [h, ...waiting];
+  G.npcs = G.npcs.filter((n) => homes.includes(n.home) ? !isCrafted(n) && n !== G.culprit : n.job !== '이주민');
+  for (const n of G.npcs) if (homes.includes(n.home)) {
+    n.mat = '이끼 낀 돌'; delete n.school; n.job = '흙꾼';
+    n.tr = { ...n.tr, 의리: 90, 야망: 10, 자기보호: 20 };
+    n.thoughts = [];
+    placeAtHome(n);
+  }
+  for (const b of houses) { b.money = homes.includes(b) ? 0 : 50; b.hunger = 0; }
+  for (const n of G.npcs) if (!homes.includes(n.home)) n.thoughts = [];
+  G.wholePressure = {};
+  G.familyRelics = [];
+  boredom(false);
+  stepFamilyDevotion(4, true);
+  assert.equal(Object.keys(G.wholePressure).length, 3);
+  G.wholePressure[homes[2].id].since = 3; // 먼저 마음먹은 집
+  const order: number[] = [];
+  for (let d = 6; d < 9; d++) {
+    at(d, 0);
+    stepFamilyDevotion(d, false);
+    stepFamilyDevotion(d, false);
+    const now = G.npcs.filter((n) => n.transforming?.wholeBody);
+    assert.equal(now.length, 1, `${d}일`);
+    order.push(now[0].home.id);
+    finish(now[0]);
+  }
+  assert.equal(order[0], homes[2].id);
+  assert.deepEqual([...order].sort(), homes.map((b) => b.id).sort());
+  // 첫 집의 남은 식구
+  const kin = family(homes[2]), extra = G.npcs.find((n) => n.home === homes[1])!;
+  extra.home = homes[2]; extra.thoughts = structuredClone(kin[0].thoughts); placeAtHome(extra);
+  const both = family(homes[2]);
+  assert.ok(both.length >= 2);
+  at(9);
+  G.wholePressure = {};
+  stepFamilyDevotion(9, true);
+  at(11, 0);
+  for (const id of Object.keys(G.wholePressure)) if (Number(id) !== homes[2].id) delete G.wholePressure[Number(id)];
+  stepFamilyDevotion(11, false);
+  assert.ok(both.every((n) => n.transforming?.wholeBody), '식구가 함께 뒤따른다');
 }
 console.log('온몸 바꾸기: 형편·거절·보호 대상·버릇·뒤틀림·가공·소유·수출·저장 확인');

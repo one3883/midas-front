@@ -2,11 +2,18 @@
 //
 // 매일 밤 21시 settle(): 집집마다 품삯을 벌고, 밥을 먹고, 보온석을 산다.
 // 돈이 모자라면 굶고(hunger), 굶은 집은 밤 23시 desperate()에서 몸을 팔거나 도둑질한다.
-// 몸을 바꾸다 실수하면 뒤틀린다 → twistNpc(). "형편 → 사건"이 살아있는 마을의 핵심이다.
+// 마을이 심심할 때 몸을 바꾸면 뒤틀린다 → twistNpc(). "형편 → 사건"이 살아있는 마을의 핵심이다.
 
+import { isCrafted } from '../units/crafted';
+import { clinicBed, inClinic, rescuerOf } from './downedHelp';
+import { isExtra } from './extras';
+import { dullTown } from './storyteller';
+import { raiseDowned } from './tradeEconomy';
 import { TWISTED_BODY } from '../units/twistedBody';
 import { noteLimbLoss } from '../units/limbStory';
-import { J } from '../core/korean';
+import { fill, J } from '../core/korean';
+import { CHRONICLE_TEMPLATES } from './chronicleText';
+import { tradeArm } from './relicTrade';
 import { R, chance, rpick } from '../core/random';
 import { G, glowers } from '../core/state';
 import { dayOf, hourOf, seasonOf } from '../core/time';
@@ -251,9 +258,8 @@ export const means = (h: Building | null | undefined) => {
  * - 그 밖: 도둑질
  */
 export const DESPERATE_CASH = 6;
-/** 바꿔서 잘라 판 팔 한 짝 값 */
-export const ARM_PRICE = 40;
-export const DESPERATE_TWIST_CHANCE = 0.15;
+/** 죽은 사람 값으로 치르는 돈 (village/wants.ts). 팔을 판 값은 rules/relicPrices.ts ARM이다 */
+export const LIFE_PRICE = 40;
 export const DESPERATE_AGGRESSION = 0.4;
 
 export function desperate(reserved?: Npc) {
@@ -285,7 +291,8 @@ export function desperate(reserved?: Npc) {
       continue;
     }
     if (!indoor(a.x, a.y)) continue;
-    beginTransform(a, chance(DESPERATE_TWIST_CHANCE), isEarth);
+    chance(0.15); // 옛 실수 굴림. 난수 순서를 지키려고 남긴다
+    beginTransform(a, isEarth);
   }
 }
 
@@ -293,9 +300,16 @@ export function desperate(reserved?: Npc) {
  * 집 안에서 몸을 바꾸기 시작한다. 40분 동안 빛이 창틈으로 새고, 결과는 finishTransform에서.
  * 굶는 집 어른(desperate)과 스무 살에 강꾼이 되는 반 친구(village/comingOfAge.ts)가 함께 쓴다
  */
-export function beginTransform(a: Npc, fail: boolean, isEarth: boolean, wholeBody?: NonNullable<Npc['transforming']>['wholeBody']) {
+export function beginTransform(a: Npc, isEarth: boolean, wholeBody?: NonNullable<Npc['transforming']>['wholeBody']) {
   const h = a.home;
   const m = plainMat(a.mat);
+  const d = dayOf();
+  // 품일꾼과 이주민은 마을이 심심할 때 몸을 바꾸면 뒤틀린다. 그 밖에는 실수하지 않는다 (2026-12-29 사용자 결정)
+  const fail = isExtra(a) && dullTown(d);
+  if (wholeBody) {
+    G.nextSettlers = Math.min(G.nextSettlers ?? Infinity, d + 1); // 다음 날 아침 이주민이 빈자리를 채운다
+    G.teller = { ...(G.teller ?? { day: d }), home: { day: d, id: h.id } }; // 오늘은 이 집이다 (familyDevotion.ts)
+  }
   a.transforming = { until: G.mins + 40, fail, isEarth, ...(wholeBody && { wholeBody }) };
   glowers.push({ n: a, c: MAT_COLOR[m] || [200, 200, 200], until: G.mins + 40 });
   if (wholeBody) return; // 이 경로의 조짐은 집 형편·부탁·소문에 남긴다
@@ -316,6 +330,7 @@ export function finishTransform(a: Npc) {
   const mat = plainMat(a.mat);
   a.transforming = null;
   if (!G.npcs.includes(a)) return;
+  if (isCrafted(a)) tf.fail = false; // 옛 저장에서 바꾸던 중인 사람
   if (tf.wholeBody) {
     finishWholeBody(a, tf, tf.wholeBody);
     return;
@@ -344,18 +359,24 @@ export function finishTransform(a: Npc) {
   // (실패해 뒤틀린 쪽은 twistNpc가 'twist'로 남기고, 본인의 최근 기록에 잇는다)
   // 같은 날 다른 사람이, 또는 같은 집에서 5일 안에 이미 올랐으면 새 줄 없이 아래 소문으로만 남긴다
   const homeIdx = B.indexOf(a.home);
+  const arm = tf.isEarth ? undefined : tradeArm(a, tf.forFee);
+  const armTpl = tf.forFee || arm?.kept ? undefined : 'armTraded'; // 아직 [임시]인 두 문장은 틀에 넣지 않는다
+  const armText = arm && (tf.forFee ? `[임시] ${J(a.name, '이', '가')} 식구의 몸을 유물로 만들 돈이 모자라 ${J(mat, '으로', '로')} 굳힌 왼팔을 팔았다.`
+    : arm.kept ? `[임시] ${J(a.name, '이', '가')} ${J(mat, '으로', '로')} 굳힌 왼팔을 잘라 유물로 만들었다.`
+      : fill(CHRONICLE_TEMPLATES.armTraded[0], { actor: a.name, mat, price: `${arm.got}` }));
   const bodyEntry = !recentSameKind(BODY_GIVEN, homeIdx) ? addChronicle({
     kind: tf.isEarth ? 'stoneHand' : 'armSold',
-    tpl: tf.isEarth ? 'stoneHand' : 'armSold',
+    tpl: tf.isEarth ? 'stoneHand' : armTpl,
     roles: { actor: a.id },
-    vars: { mat },
+    vars: { mat, ...(arm && { price: `${arm.got}` }) },
     text: tf.isEarth
       ? `${J(a.name, '이', '가')} 식구를 먹이려고 왼손을 돌로 굳혀 강꾼이 되었다.`
-      : `${J(a.name, '이', '가')} 식구를 먹이려고 ${J(mat, '으로', '로')} 굳힌 왼팔을 잘라 40닢에 팔았다.`,
+      : armText!,
     who: [a.id],
     houses: [homeIdx],
     causeId: findHouseChronicle(homeIdx, 'hunger', 'noStone', 'injury')?.id,
   }) : undefined;
+  if (arm) arm.item.deathId = bodyEntry?.id;
   if (tf.isEarth) {
     a.job = '강꾼';
     if (witnessed) log(`날이 밝기 전, ${J(a.name, '이', '가')} 왼손을 오므린 채 돌로 굳혔다는 말이 돈다. 이제 강꾼이다.`);
@@ -366,13 +387,12 @@ export function finishTransform(a: Npc) {
       t: `${J(a.name, '이', '가')} 손을 돌로 굳혔어. 강꾼 품삯이 좋거든. 그 손은 다시 안 돌아와.`,
     });
   } else {
-    a.home.money += ARM_PRICE;
-    if (witnessed) log(`${J(a.name, '이', '가')} ${J(mat, '으로', '로')} 굳힌 왼팔을 잘라 상인에게 넘겼다는 말이 돈다. 40닢.`);
+    if (witnessed) log(armText!);
     emitDoorstepRumor({
       house: a.home,
       actorId: a.id,
       chronicleId: bodyEntry?.id,
-      t: `${J(a.name, '이', '가')} 팔을 팔았대. ${mat} 팔은 무역주에서 쓸 데가 있다나.`,
+      t: `${J(a.name, '이', '가')} 팔을 팔았대.`,
     });
   }
 }
@@ -1011,9 +1031,15 @@ export function stepDownedDeaths(d: number) {
     }
     if (d - n.downSince < DOWNED_DAYS) continue;
     if (n.partyRole) continue; // 토벌대 네 사람은 토벌에서 쓰러져도 죽지 않는다 (docs/quest-board-party.md)
+    if (isCrafted(n)) {
+      // 의원을 일으킬 사람은 의원밖에 없다. 제 손으로 약을 쓰고 일어난다. 아무도 업어 가지 못한 사람은 의원 1층에 눕힌다
+      if (n.job === '의원') raiseDowned(n);
+      else if (n.carriedBy === undefined && !inClinic(n) && !rescuerOf(n)) ({ x: n.x, y: n.y } = clinicBed(n));
+      continue;
+    }
     const home = n.home;
     const died = npcDie(n, '쓰러진 채 일어나지 못하고');
-    rumor(`${houseName(home)} 집 ${J(n.name, '이', '가')} 끝내 일어나지 못했대. 의원 손이 닿지 않았다나.`, B.indexOf(home), died.id);
+    rumor(`${houseName(home)} 집 ${J(n.name, '이', '가')} 끝내 일어나지 못했대. 의원 손이 닿지 않았다나.`, B.indexOf(home), died?.id);
   }
 }
 

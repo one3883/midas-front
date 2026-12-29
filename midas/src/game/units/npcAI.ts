@@ -27,6 +27,7 @@ import { D8, bfs, canStep, cheb, clearLine, roadPath } from '../map/path';
 import { PLAYER_CARRIER, buryCorpse, burnCorpse, callableGuards, corpseById, corpseName, reportCorpse, startCarry } from '../map/corpses';
 import { advanceWalking, dropWalking, finishWalking, PLAYER_STEP_MS, readyToWalk, scheduleStep } from '../rules/movement';
 import { P, pMonster } from '../player/player';
+import { markDailyRelicUse } from '../player/relicUse';
 import { log, quietly } from '../ui/log';
 import { awareOf } from '../village/awareness';
 import { arrestPlayer, confrontCriminal, knightGlow } from '../village/federation';
@@ -47,7 +48,7 @@ import { heal, isDowned, isInjured, legSlow, lostParts } from './body';
 import { FIGHTERS, MAT_COLOR, addTrauma, family, removeNpc, who } from './people';
 import { rememberAlone } from './thoughts';
 import { addBond } from './relations';
-import { activePlanLabel, plan, retarget } from './schedule';
+import { bedOf, activePlanLabel, plan, retarget } from './schedule';
 import { npcAt, playerAt } from './occupancy';
 import { stepConfront } from '../village/socialDrama';
 import { resolveTwistedFeedArrival } from '../village/roadside';
@@ -1069,8 +1070,7 @@ function stepNpcTurn(n: Npc, h: number) {
     const inBowRange = hunterBow && fDist <= 4 && !indoor(n.x, n.y) && clearLine(n.x, n.y, f.x, f.y);
     if (fDist <= 1 || inBowRange) {
       face(n, f.x - n.x, f.y - n.y);
-      if (n.dew && f.kind === 'tw' && !f.sleep && fDist <= 1) {
-        n.dew = 0;
+      if (n.dew && f.kind === 'tw' && !f.sleep && fDist <= 1 && markDailyRelicUse(n, 'dew')) {
         f.sleep = 90;
         f.provoked = true;
         if (n.home === P.home || f.originHome === P.home || awareOf(f.x, f.y, 'sight')) {
@@ -1479,11 +1479,13 @@ function stepNpcTurn(n: Npc, h: number) {
     if (!G.npcs.includes(n)) return; // 여관에서 무너져 뒤틀렸으면 더 움직이지 않는다
   }
   if (p.key === 'sleep') {
-    if (n.plan?.key !== 'sleep') {
+    const bed = p.zone === 'bed' ? bedOf(n) : undefined;
+    const movedBed = bed && (n.anchor?.[0] !== bed[0] || n.anchor?.[1] !== bed[1]);
+    if (n.plan?.key !== 'sleep' || n.plan.zone !== p.zone || movedBed) {
       n.plan = p;
       retarget(n, false);
     }
-    const atBed = !n.path.length && !!n.anchor && cheb(n, { x: n.anchor[0], y: n.anchor[1] }) <= 1;
+    const atBed = !n.path.length && !!n.anchor && cheb(n, { x: n.anchor[0], y: n.anchor[1] }) <= (bed ? 0 : 1);
     if (atBed) {
       // 침대(또는 잠자리)에 닿은 뒤에만 잠든 상태로 두고 움직이지 않는다
       n.key = 'sleep';

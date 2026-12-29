@@ -9,7 +9,7 @@ import type { Npc, Plan, Pos } from '../core/types';
 import {
   EXIT_E, EXIT_W, W, bakeryH, clinicH, moatShoreT, townPatrolT, depot, doorsOut, fieldT, fishHouse, forestT, gateT, generalStore, guardH, indoor, innH,
   festivalJudgeT, fishingShoreT, lordH, marketT, squareT, millH, near, pass, patrolT, pillarField, pillarSide, porchArea, school, shopCounter, smithyH,
-  swHuntT, tailorShopH, wasteT, B, BARN_LOTS, bidA, I, lodgeH, homeFloors, jailT, publicFloors, teachSpot, workFloors,
+  swHuntT, tailorShopH, wasteT, B, BARN_LOTS, bidA, I, lodgeH, homeFloors, homeSleepSpot, jailT, publicFloors, teachSpot, workFloors,
 } from '../map/map';
 import { roadPath } from '../map/path';
 import { P } from '../player/player';
@@ -42,10 +42,10 @@ const shopNoon = (zone: string): Plan => ({ key: 'shopNoon', label: '가게를 �
 const tavernDoor = innH.warp ? innH.warp.exit : innH.door;
 const tavernFloorT = innH.floors.filter(([x, y]) => Math.abs(x - tavernDoor[0]) + Math.abs(y - tavernDoor[1]) >= 2);
 
-/** 제 침대 한 칸. 식구마다 번호 순서대로 하나씩 쓰고, 침대보다 식구가 많으면 앞에서부터 함께 쓴다 (map/roomPlan.ts) */
-function bedOf(n: Npc): Pos[] {
-  const beds = n.home.beds;
-  return beds?.length ? [beds[G.npcs.reduce((k, m) => k + (m.home === n.home && m.id < n.id ? 1 : 0), 0) % beds.length]] : n.home.floors;
+/** 식구 번호 순서로 정한 제 잠자리 (침대 또는 빈 바닥). */
+export function bedOf(n: Npc): Pos | undefined {
+  const rank = G.npcs.reduce((k, m) => k + Number(m.home === n.home && m.id < n.id), 0);
+  return homeSleepSpot(n.home, rank);
 }
 /** 숙소에 묵는 사람 가운데 몇째인가 */
 const lodgeRank = (n: Npc) => G.npcs.reduce((k, m) => k + (m.lodger && m.id < n.id ? 1 : 0), 0);
@@ -434,7 +434,6 @@ const COOP_CELLS = Array.from({ length: COOP_YARD[2] * COOP_YARD[3] }, (_, n): P
 function resolve(n: Npc, p: Plan, again: boolean): Pos {
   const Z: Record<string, Pos[]> = {
     home: homeFloors(n.home),
-    bed: bedOf(n),
     innBed: guestBeds(n),
     field: fieldT,
     market: marketT,
@@ -505,7 +504,8 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
   };
   const zone = p.zone ?? 'home';
   const ownField = zone === 'field' && n.job === '농부' ? plotTilesOf(n.home).map((i): Pos => [i % W, (i / W) | 0]) : [];
-  const rawList: Pos[] = (zone === 'to' && p.to ? publicFloors(p.to) : ownField.length ? ownField : Z[zone]) ?? n.home.floors;
+  const bed = zone === 'bed' ? bedOf(n) : undefined;
+  const rawList: Pos[] = (bed ? [bed] : zone === 'to' && p.to ? publicFloors(p.to) : ownField.length ? ownField : Z[zone]) ?? n.home.floors;
   const needOpen = zone !== 'pfield' && zone !== 'exitW' && zone !== 'exitE' && zone !== 'shop';
   const openList = needOpen ? rawList.filter(([x, y]) => pass(x, y)) : rawList;
   const list = openList.length ? openList : rawList;

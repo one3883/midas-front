@@ -15,7 +15,7 @@ import { hash01 } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Building, Npc, Want } from '../core/types';
-import { B, VISIT, guardH, houses, lodgeH, lordH, parentsH, pillarH, wizardH } from '../map/map';
+import { B, I, VISIT, bidA, guardH, houses, lodgeH, lordH, parentsH, pillarH, wizardH } from '../map/map';
 import { P } from '../player/player';
 import { HARD_HUNGER } from '../rules/hardship';
 import { LORD_HOUSE_PRICE } from '../rules/lodging';
@@ -27,13 +27,15 @@ import { addThought, PLAYER_ID, THOUGHT_VALUES, thoughtsAbout } from '../units/t
 import { awareOf } from './awareness';
 import { addChronicle } from './chronicle';
 import { rememberAcceptedGesture } from './debtMemory';
-import { ARM_PRICE, beginTransform, DESPERATE_TWIST_CHANCE } from './economy';
+import { LIFE_PRICE, beginTransform } from './economy';
 import { addHouseLog, addNpcLog, assignHousePlot, ensureHouseFields, releaseHouseEconomy } from './farmEconomy';
+import { passRelicsToLord } from './relicTrade';
 import { canStudyForPay, isBonded, SCHOOL_FEE, teacherOf } from './knightSchool';
 import { addLifeEvent, canSocializeNow, getNpcRelScore, recordMutualAction } from './lifeStories';
 import { lordHouseForSale } from './lodging';
 import { GIVE_SCORE, pleaWill } from './plea';
-import { isPartyMember } from './questParty';
+import { dueScene } from './scenes';
+import { isPartyMember, PARTY_HOME_NAME } from './questParty';
 import { emitWitnessedRumor } from './rumor';
 import { privateParticipant } from './secrets';
 import { REVENGE_COOLDOWN, REVENGE_FEAR, REVENGE_THRESHOLD } from './socialDrama';
@@ -202,7 +204,7 @@ function setAside(n: Npc) {
 
 /** 식구가 다 떠나면 영주의 빈집으로 돌아가는 살림집인가 */
 const lordable = (h: Building) => houses.includes(h) && ![lordH, guardH, parentsH, pillarH, lodgeH, wizardH, P.home].includes(h) &&
-  h.name !== '철의 기사 집' && !TRADES.some((t) => t.shop === h.name);
+  h.name !== '철의 기사 집' && h.name !== '주인공 집' && h.name !== PARTY_HOME_NAME && !TRADES.some((t) => t.shop === h.name);
 
 /** 짐을 싸서 옮긴다. 곳간과 씨앗은 식구 수대로 나눠 들고, 마지막 사람이면 모두 들고 나온다 */
 function moveTo(n: Npc, h: Building) {
@@ -225,10 +227,35 @@ function moveTo(n: Npc, h: Building) {
   h.money += old.money;
   old.money = 0;
   releaseHouseEconomy(old);
-  if (!lordable(old)) return;
-  old.lordOwned = true;
-  old.householdLabel = '영주 소유 빈집';
-  old.hunger = 0;
+  if (lordable(old)) backToLord(old);
+}
+
+/** 빈집이 영주에게 돌아간다. 새 식구가 옛 식구의 굶주림·냉골을 물려받지 않게 한다 */
+function backToLord(h: Building) {
+  h.lordOwned = true;
+  h.householdLabel = '영주 소유 빈집';
+  h.hunger = 0;
+  h.noStone = false;
+  h.coldNights = 0;
+  delete G.wholePressure[h.id];
+}
+
+/**
+ * 아침 7시 (events.ts, 새 식구가 오기 전). 죽거나 뒤틀려 식구가 끊긴 살림집은 영주의 빈집이 되어 이주민이 산다.
+ * 상속인이 없으니 남은 돈과 유물도 영주 몫이다. 가게는 succession.ts가 잇는다.
+ * 뒤틀린 것이 아직 그 안에 있거나 숨겨 둔 식구가 있으면 그 일이 끝날 때까지 기다린다.
+ */
+export function reclaimEmptyHouses() {
+  for (const h of houses) {
+    if (h.lordOwned || !lordable(h) || family(h).length) continue;
+    if (G.foes.some((f) => indoor(f.x, f.y) && bidA[I(f.x, f.y)] === h.id)) continue;
+    if (G.secrets.some((s) => s.kind === 'twistedKin' && s.status === 'hidden' && s.houseIdx === B.indexOf(h))) continue;
+    lordH.money += h.money;
+    h.money = 0;
+    releaseHouseEconomy(h);
+    passRelicsToLord(h);
+    backToLord(h);
+  }
 }
 
 /** 마을에 드러난 일이다. 주인공이 못 봤으면 소문으로 돈다 */
@@ -368,7 +395,7 @@ function cutLoose(d: number) {
     if (n.want?.kind !== 'free' || n.tr.자기보호 <= n.tr.야망 || !watched(knight, n, d)) continue;
     if (thoughtsAbout(n.thoughts ?? [], knight.id, d).sum > REVENGE_THRESHOLD) continue;
     if (lostParts(n.body).length || n.body.trans?.왼팔 || n.transforming || n.carry || n.theft || n.downSince !== undefined || !indoor(n.x, n.y)) continue;
-    beginTransform(n, hash01(n.id, d, G.gameSeed ?? 0) < DESPERATE_TWIST_CHANCE, false);
+    beginTransform(n, false);
     n.transforming!.bond = true;
     seen('free', 'cut');
   }
@@ -376,8 +403,6 @@ function cutLoose(d: number) {
 
 // ───────── 죽은 사람의 값 ─────────
 
-/** 주인공에게 값을 요구하는 장면. player/actions.ts가 채운다 (plea.ts pleaScene과 같은 까닭) */
-export const dueScene: { open?: (n: Npc) => void } = {};
 /** 주인공 앞에 섰다. 답을 고르지 않아도 오늘 물은 것으로 친다 */
 export function askPlayerDue(n: Npc) {
   if (n.want?.kind !== 'due') return;
@@ -399,7 +424,7 @@ export function resolveDue(a: Npc, b: Npc) {
   const d = dayOf(), w = a.want;
   if (w?.kind !== 'due' || w.who !== b.id) return;
   const willing = pleaWill(b, a, d) >= GIVE_SCORE;
-  const paid = willing ? transferMoney(b.home, a.home, Math.min(ARM_PRICE, b.home.money - POOR)) : 0;
+  const paid = willing ? transferMoney(b.home, a.home, Math.min(LIFE_PRICE, b.home.money - POOR)) : 0;
   if (!paid) {
     w.asked = (w.asked ?? 0) + 1;
     w.askedDay = d;

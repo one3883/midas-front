@@ -40,9 +40,6 @@ const PLAYER_BOND = 20;
 const PLEA_KEYS = new Set(['scrounge', 'borrow']);
 const doorOf = (h: Building) => ({ x: h.door[0], y: h.door[1] });
 
-/** 청하는 장면을 여는 화면 쪽 함수. player/actions.ts가 채운다 (village가 player/actions를 import하면 모듈이 순환한다) */
-export const pleaScene: { open?: (n: Npc) => void } = {};
-
 /** 이 사람이 오늘 주인공에게 청하러 나섰고 아직 답을 못 들었나. 그사이 형편이 풀렸으면 undefined */
 export function pleaToPlayer(n: Npc, day: number): PleaNeed | undefined {
   if (n.pleaDay === day || !n.pastime?.slot.startsWith(`${day}:`) || n.pastime.plan.to !== P.home) return undefined;

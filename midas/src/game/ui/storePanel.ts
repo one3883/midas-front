@@ -2,6 +2,8 @@
 // 창은 상인 초상화 오른쪽에 뜨고, 아이템을 누르면 아래 대화창(choice.ts drawShopTalk)에 상세 설명·가격·재고가 나오며 [사기]/[팔기]/[납품] 버튼으로 거래한다.
 
 import { J } from '../core/korean';
+import { gameRelic, noteRelic } from '../rules/gameRelics';
+import { ARM, WHOLE } from '../rules/relicPrices';
 import { G } from '../core/state';
 import { dayOf, seasonOf } from '../core/time';
 import type { Npc } from '../core/types';
@@ -37,6 +39,9 @@ import { GOLD, INK, clip, shortPrice, text, textWidth } from './text';
 import { receive } from '../player/pickup';
 import { FOREST_KING_CORE } from '../units/forestKing';
 import { buyPartyCores } from '../village/questCore';
+import { FORM_NAME } from '../rules/familyRelics';
+import { buyWare, ownsWare, wares } from '../village/relicTrade';
+import { originOf, rawOrigin } from '../rules/relicOrigin';
 
 const PARCH_TITLE = '#5c1e0c';
 const PARCH_INK = '#2c180c';
@@ -94,6 +99,10 @@ const store: {
   msg: '',
 };
 
+function seeShopEntry(icon: string | undefined) {
+  if (icon && (gameRelic(icon) || Object.hasOwn(RELICS, icon) || icon === 'endlessCan')) noteRelic(P, icon);
+}
+
 export const storeOpen = () => store.open;
 
 export function closeStore() {
@@ -113,6 +122,7 @@ export function openCatalogStore(cfg: CatalogStoreConfig) {
   store.tab = firstTab;
   store.page = 0;
   store.pickedKey = entries[0]?.key ?? '';
+  seeShopEntry(entries[0]?.icon);
   store.msg = `“${cfg.greeting}”`;
   G.paused = true;
   playSfx('panel_open');
@@ -292,6 +302,28 @@ function makeGeneralSellEntries(): ShopEntry[] {
   });
 }
 
+/** 아직 가공하지 않은 몸의 그림 (itemIcons.ts BODY_ICONS) */
+export const rawIcon = (whole: boolean) => (whole ? 'rawWhole' : 'rawArm');
+/** 영주가 내놓은 유물과 재료 (village/relicTrade.ts). 누구였고 어쩌다 생겼는지도 적는다 (2026-12-29 사용자 결정) */
+function makeRelicEntries(): ShopEntry[] {
+  return wares().map((w): ShopEntry => {
+    const r = w.raw ? undefined : gameRelic(w.item.relicId!)!;
+    const whole = 'origin' in w.item, owned = ownsWare(w), { price } = w;
+    return {
+      key: `relic:${w.key}`, icon: r?.id ?? rawIcon(whole), name: r?.name ?? (whole ? '온몸 재료' : '팔 재료'), price: price ?? null,
+      desc: (r ? [r.lines.filter((l) => !l.idle).map((l) => l.text).join(' · '), originOf(r.id)]
+        : [rawOrigin(w.item), '[임시] 대장장이에게 맡기면 유물이 되거나, 닳은 유물을 되살린다. 하루가 지나면 영주가 가져간다.']).filter(Boolean).join('\n'),
+      meta: r ? ('origin' in w.item ? `${w.grade} · ${FORM_NAME[w.item.form]}` : w.grade) : `재료 · 가공비 ${whole ? WHOLE.craft : ARM.craft}닢`,
+      badge: price === undefined ? '팔지 않음' : owned ? '보유' : undefined,
+      countLabel: price === undefined ? '-' : `${price}`,
+      maxQty: price !== undefined && !owned && G.money >= price ? 1 : 0,
+      actionLabel: '사기',
+      disabledReason: price === undefined ? '팔지 않는다' : owned ? '이미 지니고 있다' : G.money < price ? `돈이 모자란다 (${price}닢 필요)` : undefined,
+      onTrade: () => buyWare(w.key),
+    };
+  });
+}
+
 /** 계산대 앞에서 잡화점 진열대를 연다 */
 export function openStore(n: Npc, greeting: string) {
   openCatalogStore({
@@ -301,6 +333,7 @@ export function openStore(n: Npc, greeting: string) {
     vaultLabel: () => `금고 ${generalStore.money}닢`,
     tabs: [
       { id: 'buy', label: '사기', build: () => makeGeneralBuyEntries(1, false) },
+      { id: 'relic', label: '유물', build: makeRelicEntries },
       {
         id: 'sell',
         label: '팔기',
@@ -455,6 +488,7 @@ export function drawStore() {
     addHit(`st-slot-${entry.key}`, sx, sy, S, S, () => {
       playSfx('click');
       store.pickedKey = entry.key;
+      seeShopEntry(entry.icon);
       store.msg = '';
     });
 

@@ -122,6 +122,10 @@ export const G = {
   craftedRelics: {} as Record<string, CraftedRelic>,
   wholePressure: {} as Record<number, import('./types').WholePressure>,
   familyRelics: [] as import('./types').FamilyRelic[],
+  storeRelics: null as import('./types').StoreRelic[] | null, // 잡화점 진열품 가운데 식구의 몸이 아닌 것. null = 새 판이라 아직 첫 진열을 하지 않았다 (village/relicTrade.ts)
+  relicOrigins: {} as Record<string, import('./types').RelicWhy>, // 팔로 만든 유물의 내력: 유물 종류 → 까닭 (rules/relicOrigin.ts). 옛 저장에는 없다
+  teller: undefined as { day?: number; home?: { day: number; id: number } } | undefined, // 이야기꾼이 마지막으로 나선 날, 마지막으로 온몸을 바꾼 집 (village/storyBeat.ts). 새 판은 {}, 옛 저장에는 없다
+  nextSettlers: undefined as number | undefined, // 다음 이주민이 오는 날 (village/visitors.ts)
   restore: null as RestoreState | null, // 본편 클라라 되돌리기: 학자의 계절 주문과 바친 개수 (prologue/restore.ts)
   hallDungeon: null as HallDungeon | null, // 회관 비밀 벽과 던전: 쓰러뜨린 적과 비운 궤짝 (village/hallDungeon.ts). 옛 저장에는 없다
   swPosts: null as SouthwestPosts | null, // 남서 구역의 적: 곁이라 살펴본 자리와 이긴 날 (village/southwestPosts.ts). 옛 저장에는 없다

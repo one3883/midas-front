@@ -291,6 +291,13 @@ function seedArtisanStock(newVillage: boolean) {
   G.artisanStockSeeded = true;
 }
 
+/** 새 판의 곳간을 지금 식구 수와 해당 가구의 시작 식량 일수에 맞춘다. */
+export function stockStartingFood(h: Building) {
+  const days = householdOf(h)?.foodDays ?? 5;
+  const wheat = Math.max(1, Math.ceil((dailyMealsOf(h) * days) / CROPS[WHEAT_ID].foodMeals));
+  h.pantry![WHEAT_ID] = Math.max(h.pantry![WHEAT_ID] ?? 0, wheat);
+}
+
 /** 새 게임 마을 초기화 직후 호출 (people + player 생성 후) */
 export function initEconomy() {
   fieldOwner.fill(-1);
@@ -339,10 +346,7 @@ export function initEconomy() {
     const fam = family(h);
     if (!fam.length) continue;
     const spec = householdOf(h);
-    const need = dailyMealsOf(h);
-    const days = spec?.foodDays ?? 5;
-    const initialWheat = Math.max(1, Math.ceil((need * days) / CROPS[WHEAT_ID].foodMeals));
-    addStock(h.pantry!, WHEAT_ID, initialWheat);
+    stockStartingFood(h);
 
     const plotSize = spec?.plotSize ?? PLOT_SIZE;
     if (plotSize > 0 && fam.some((n) => n.job === '농부')) {

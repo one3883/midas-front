@@ -3,36 +3,41 @@ import { hash01 } from '../core/random';
 import { lot01 } from '../core/lot';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
-import type { Building, FamilyRelic, Npc, WholePressure } from '../core/types';
-import { B, I, bidA, houses, indoor, lordH, parentsH, roomSight, wizardH } from '../map/map';
+import type { Building, FamilyRelic, Npc, RelicWhy, WholePressure } from '../core/types';
+import { I, bidA, houses, indoor, lordH, parentsH, roomSight, wizardH } from '../map/map';
 import { P } from '../player/player';
 import { isClara } from '../prologue/appearance';
-import { DESPERATE_HUNGER, WASTING_HUNGER } from '../rules/hardship';
+import { accepts, armsFit, COLD } from '../rules/familyRelics';
+import { DIRE_HUNGER, HARD_HUNGER } from '../rules/hardship';
 import { shownPlace } from '../rules/shownNames';
 import { log, quietly } from '../ui/log';
 import { canSee } from '../units/awareness';
 import { isDowned } from '../units/body';
 import { BREAK_DISTRESS } from '../units/coping';
+import { isCrafted } from '../units/crafted';
 import { family, mournDeath, removeNpc } from '../units/people';
 import { addThought, distressOf, thoughtsAbout, THOUGHT_VALUES } from '../units/thoughts';
 import { awareOf } from './awareness';
 import { addChronicle, findHouseChronicle } from './chronicle';
-import { beginTransform, DESPERATE_AGGRESSION, DESPERATE_CASH, DESPERATE_TWIST_CHANCE, twistNpc } from './economy';
-import { addHouseLog } from './farmEconomy';
-import { hasSchoolRoute, isBonded, SCHOOL_FEE, teacherOf } from './knightSchool';
-import { ensureNpcRel, getNpcRelScore, REFUSAL_RELATION_LOSS, ROMANCE_COMMITMENT } from './lifeStories';
+import { beginTransform, DESPERATE_AGGRESSION, DESPERATE_CASH, twistNpc } from './economy';
+import { addNpcLog } from './farmEconomy';
+import { hasSchoolRoute, isBonded, teacherOf } from './knightSchool';
+import { ensureNpcRel, getNpcRelScore, REFUSAL_RELATION_LOSS } from './lifeStories';
 import { isPartyMember } from './questParty';
 import { REPAY_THRESHOLD } from './repay';
 import { rumor } from './rumor';
 import { REVENGE_THRESHOLD } from './socialDrama';
 import { isRoamer } from './venture';
 
-const forms = ['sword', 'shield', 'bow'] as const;
-const formNames: Record<FamilyRelic['form'], string> = { sword: '검', shield: '방패', bow: '활' };
-const hardEnough = (h: Building) => h.hunger >= DESPERATE_HUNGER && h.money < DESPERATE_CASH;
+export const forms = ['sword', 'shield', 'bow', 'scythe'] as const;
+/** 마음먹고 나서 몸을 바꾸기까지의 날. 그 사이 돈·끼니·위로가 닿으면 그만둔다 */
+const TALK_DAYS = 2;
+/** 돈이 없거나, 굶었거나, 마음이 무너졌거나. 하나만 해당돼도 온몸을 바꾸려 든다 (2026-12-29 사용자 결정) */
+const atEnd = (n: Npc, d: number, hungry: number) =>
+  n.home.hunger >= hungry || n.home.money < DESPERATE_CASH || distressOf(n.thoughts, d) >= BREAK_DISTRESS;
 const familyHouse = (h: Building) => h !== P.home && h !== parentsH && h !== lordH && h !== wizardH;
 
-function participant(n: Npc): boolean {
+export function participant(n: Npc): boolean {
   return familyHouse(n.home) && n !== G.culprit && !isClara(n) && !isPartyMember(n) && !n.loner &&
     !n.outsider && !n.home.visitor && !n.lodger && !n.fugitive && !n.leaving && !n.leavingWest && !n.scholar &&
     n.backDay === undefined && !isDowned(n.body) && !(n.jailedUntil && G.mins < n.jailedUntil);
@@ -40,14 +45,15 @@ function participant(n: Npc): boolean {
 
 const upperFolk = () => G.npcs.filter((m) => m.home === lordH || m.home === wizardH).map((m) => m.id);
 /** 마을 사람이 아닌 이의 번호. 주민 번호와 -1(주인공)·-2(상대 없음)를 피한다 */
-const MOTHER_ID = -100, NO_ONE = -101;
+const MOTHER_ID = -100;
+export const NO_ONE = -101;
 const feelings = (n: Npc, id: number, d: number) => thoughtsAbout(n.thoughts ?? [], id, d);
 
 function harshTeacher(n: Npc, teacher: Npc | undefined, d: number): Npc | undefined {
   return teacher && isBonded(n) && feelings(n, teacher.id, d).sum <= REVENGE_THRESHOLD ? teacher : undefined;
 }
 
-function note(h: Building, spot: { x: number; y: number }, kind: string, text: string, heard: string, who: number[], causeId?: number) {
+export function note(h: Building, spot: { x: number; y: number }, kind: string, text: string, heard: string, who: number[], causeId?: number) {
   const witnessed = awareOf(spot.x, spot.y, 'sight') === 'seen';
   const entry = addChronicle({ kind, text, who, houses: [h.id], witnessed, causeId });
   if (witnessed) quietly(() => log(text));
@@ -55,10 +61,16 @@ function note(h: Building, spot: { x: number; y: number }, kind: string, text: s
   return entry;
 }
 
+/** 이 사람을 떠밀 식구들. 욕심이 의리보다 큰 사람이고, 앞사람이 가장 세게 떠민다 */
+const pressingKin = (person: Npc, folk: Npc[], d: number) => folk.filter((n) => n !== person && n.tr.야망 > n.tr.의리)
+  .sort((a, b) => (b.tr.야망 - b.tr.의리) - (a.tr.야망 - a.tr.의리) || lot01(a.id, person.id, d) - lot01(b.id, person.id, d));
+
+/** 떠밀리면 거절할 사람인가 */
+const wouldRefuse = (person: Npc, presser: Npc) => person.tr.의리 + getNpcRelScore(person, presser.id) < person.tr.자기보호;
+
 function decidePressure(folk: Npc[], ready: Npc[], d: number): WholePressure | undefined {
   const proposals = ready.map((person) => {
-    const pressers = folk.filter((n) => n !== person && n.tr.야망 > n.tr.의리)
-      .sort((a, b) => (b.tr.야망 - b.tr.의리) - (a.tr.야망 - a.tr.의리) || lot01(a.id, person.id, d) - lot01(b.id, person.id, d));
+    const pressers = pressingKin(person, folk, d);
     const primary = pressers[0];
     const score = person.tr.의리 + (primary ? getNpcRelScore(person, primary.id) : 0);
     return { person, pressers: pressers.map((n) => n.id), score, pushed: Number(!!primary) };
@@ -76,13 +88,76 @@ function reject(person: Npc, presser: Npc, d: number) {
   person.thoughts = addThought(person.thoughts ?? [], { kind: 'refused', targetId: presser.id, day: d, expires: d + days, strength });
 }
 
+/** 온몸을 바꾼 식구를 아직 슬퍼하고 있으면 그 유물 (가공했든 팔았든 같다) */
+const lostKin = (n: Npc, d: number) => G.familyRelics.find((r) => r.deathId !== undefined && r.homeId === n.home.id &&
+  n.thoughts?.some((t) => t.kind === 'grief' && t.causeId === r.deathId && t.expires > d));
+
+/**
+ * 식구가 유물이 된 것을 보고, 떠미는 사람이 없어도 뒤따르려는가.
+ * 괴롭고 배울 길도 없는 사람 가운데 그 식구를 향한 마음이 제 몸 아끼는 마음보다 큰 사람뿐이다.
+ * (떠밀린 사람이 거절하는 셈과 같은 식이다. 새 숫자는 없다)
+ */
+function followsKin(n: Npc, d: number, teacher: Npc | undefined): FamilyRelic | undefined {
+  if (isCrafted(n) || n.mat.startsWith('아직') || distressOf(n.thoughts, d) < BREAK_DISTRESS) return undefined;
+  if (hasSchoolRoute(n) && !harshTeacher(n, teacher, d)) return undefined;
+  const lost = lostKin(n, d);
+  return lost && n.tr.의리 + getNpcRelScore(n, lost.origin.id) >= n.tr.자기보호 ? lost : undefined;
+}
+
+/** 집에서 온몸을 바꾸기 시작할 수 있는 처지인가 */
+export const readyAtHome = (n: Npc, folk: Npc[]) => indoor(n.x, n.y) && bidA[I(n.x, n.y)] === n.home.id && !n.theft && !n.carry &&
+  n.carriedBy === undefined && n.rescueId === undefined && !folk.some((m) => m.transforming);
+
+/** 이야기꾼이 부를 때 (village/storyBeat.ts): 온몸을 바꿀 수 있는 몸이고, 지금 집에 있나 */
+export const couldBeWhole = (n: Npc, folk: Npc[]) => participant(n) && !isCrafted(n) && !n.mat.startsWith('아직') && readyAtHome(n, folk);
+/** 이 사람을 떠민 식구들. 떠밀어도 거절할 사람이면 스스로 한 일이다 */
+export function pressersOf(n: Npc, folk: Npc[], d: number): number[] {
+  const kin = pressingKin(n, folk.filter(participant), d);
+  return kin.length && !wouldRefuse(n, kin[0]) ? kin.map((m) => m.id) : [];
+}
+
+/** 온몸을 바꾸는 집은 마을에서 하루에 한 집이다. 겹친 집은 다음 날로 미룬다 (2026-12-29 사용자 결정) */
+const homeTurn = (h: Building, d: number) => G.teller?.home?.day !== d || G.teller.home.id === h.id;
+
+/** 뒤따르려는 사람을 살핀다. 이 집에서 그런 마음이 오가면 true (굶주림 쪽 압박은 보지 않는다) */
+function stepFollowing(h: Building, d: number, reconsider: boolean, teacher: Npc | undefined): boolean {
+  const pressure = G.wholePressure[h.id];
+  if (pressure && pressure.after === undefined) return false;
+  if (!pressure && !reconsider) return false;
+  const folk = family(h).filter(participant);
+  if (pressure) {
+    const person = folk.find((n) => n.id === pressure.personId);
+    if (!person || !followsKin(person, d, teacher) || h.hunger < (pressure.hunger ?? 0)) { // 돈·끼니·위로가 닿으면 그만둔다
+      delete G.wholePressure[h.id];
+      return false;
+    }
+    pressure.hunger = h.hunger;
+    if (d - (pressure.since ?? d) < TALK_DAYS || !readyAtHome(person, folk) || !homeTurn(h, d)) return true;
+    // 충격받은 식구가 함께 뒤따른다 (2026-12-29 사용자 결정)
+    for (const n of folk.filter((m) => readyAtHome(m, []) && followsKin(m, d, teacher))) beginTransform(n, false, { pressers: [], teacherId: harshTeacher(n, teacher, d)?.id });
+    delete G.wholePressure[h.id];
+    return true;
+  }
+  if (folk.some((n) => n.transforming?.wholeBody)) return false;
+  const next = folk.flatMap((n) => { const lost = followsKin(n, d, teacher); return lost ? [{ n, lost }] : []; })
+    .sort((a, b) => distressOf(b.n.thoughts, d) - distressOf(a.n.thoughts, d) || lot01(a.n.id, d, 1) - lot01(b.n.id, d, 1))[0];
+  if (!next) return false;
+  G.wholePressure[h.id] = { personId: next.n.id, pressers: [], hunger: h.hunger, since: d, after: next.lost.origin.id };
+  const text = `[임시] ${shownPlace(h.name)}에서 식구를 보낸 사람이 저도 온몸을 바꾸겠다고 했대.`;
+  note(h, next.n, 'wholePressure', text, text, [next.n.id], next.lost.deathId);
+  return true;
+}
+
 /** 기존 궁여지책이 돈 뒤에 생각한다. 하던 일을 마친 사람만 자기 몸을 바꾼다. */
 export function stepFamilyDevotion(d: number, reconsider: boolean) {
   if (!reconsider && !Object.keys(G.wholePressure).length) return;
   const teacher = teacherOf();
-  for (const h of houses) {
-    // 아직 팔지도 쥐지도 못한 유물이 있으면 그 값을 기다린다. 또 몰아붙이지 않는다
-    if (!familyHouse(h) || !hardEnough(h) || G.familyRelics.some((r) => r.homeId === h.id && (r.state.kind === 'body' || r.state.kind === 'home'))) {
+  // 오래 기다린 집부터 본다
+  const since = (h: Building) => G.wholePressure[h.id]?.since ?? Infinity;
+  for (const h of [...houses].sort((a, b) => (since(a) < since(b) ? -1 : since(a) > since(b) ? 1 : 0))) {
+    if (familyHouse(h) && stepFollowing(h, d, reconsider, teacher)) continue;
+    // 아직 팔지도 쥐지도 못한 유물이 있으면 그 값을 기다린다. 또 몰아붙이지 않는다. 스스로 뒤따르는 것은 위에서 본다
+    if (!familyHouse(h) || G.familyRelics.some((r) => (r.state.kind === 'body' && r.homeId === h.id) || (r.state.kind === 'home' && (r.state.homeId ?? r.homeId) === h.id))) {
       delete G.wholePressure[h.id];
       continue;
     }
@@ -92,7 +167,7 @@ export function stepFamilyDevotion(d: number, reconsider: boolean) {
     const stuckInContract = folk.filter((n) => !!harshTeacher(n, teacher, d));
     const hasRoute = folk.some((n) => !stuckInContract.includes(n) && hasSchoolRoute(n));
     const candidates = (hasRoute ? stuckInContract : folk).filter((n) =>
-      !n.mat.startsWith('아직') && distressOf(n.thoughts, d) >= BREAK_DISTRESS);
+      !isCrafted(n) && !n.mat.startsWith('아직') && atEnd(n, d, HARD_HUNGER));
     let person = pressure && candidates.find((n) => n.id === pressure.personId);
     if (pressure && (!person || h.hunger < (pressure.hunger ?? h.hunger))) {
       delete G.wholePressure[h.id];
@@ -111,30 +186,29 @@ export function stepFamilyDevotion(d: number, reconsider: boolean) {
       continue; // 기존 부탁·이웃 도움으로 형편을 바꿀 수 있다
     }
     if (pressure) pressure.hunger = h.hunger;
-    if (!pressure || !person || pressure.refused || h.hunger < WASTING_HUNGER ||
-        d - (pressure.since ?? d) < WASTING_HUNGER - DESPERATE_HUNGER ||
-        !indoor(person.x, person.y) || bidA[I(person.x, person.y)] !== h.id || person.theft || person.carry ||
-        person.carriedBy !== undefined || person.rescueId !== undefined ||
-        folk.some((n) => n.transforming)) continue;
+    if (!pressure || !person || pressure.refused || !atEnd(person, d, DIRE_HUNGER) ||
+        d - (pressure.since ?? d) < TALK_DAYS ||
+        !readyAtHome(person, folk) || !homeTurn(h, d)) continue;
 
     const present = pressure.pressers.map((id) => folk.find((n) => n.id === id)).filter((n): n is Npc => !!n);
     const teacherId = harshTeacher(person, teacher, d)?.id;
     const primary = present[0] ?? (teacherId === undefined ? undefined : teacher);
-    if (primary && person.tr.의리 + getNpcRelScore(person, primary.id) < person.tr.자기보호) {
+    if (primary && wouldRefuse(person, primary)) {
       reject(person, primary, d);
       pressure.refused = true;
       continue;
     }
-    beginTransform(person, hash01(person.id, d, G.gameSeed ?? 0) < DESPERATE_TWIST_CHANCE, false, { pressers: present.map((n) => n.id), teacherId });
+    beginTransform(person, false, { pressers: present.map((n) => n.id), teacherId });
     delete G.wholePressure[h.id];
   }
 }
 
-function habitOf(n: Npc, d: number): FamilyRelic['habit'] {
+/** 원한이 깊으면 원한, 아니면 가장 두드러진 성격 */
+function habitOf(n: Npc, d: number, relation: FamilyRelic['relation']): FamilyRelic['habit'] {
+  if (relation?.kind === 'grudge') return 'grudge';
   const choices: { habit: FamilyRelic['habit']; score: number }[] = [
     { habit: 'cautious', score: n.tr.자기보호 }, { habit: 'ambitious', score: n.tr.야망 },
-    { habit: 'loyal', score: n.tr.의리 }, { habit: 'unloyal', score: 100 - n.tr.의리 },
-    { habit: 'kind', score: n.tr.인정 }, { habit: 'sociable', score: n.tr.사교성 },
+    { habit: 'loyal', score: n.tr.의리 },
   ];
   return choices.map((choice, i) => ({ ...choice, tie: hash01(n.id, d, i) }))
     .sort((a, b) => b.score - a.score || a.tie - b.tie)[0].habit;
@@ -143,13 +217,6 @@ function habitOf(n: Npc, d: number): FamilyRelic['habit'] {
 function relationOf(n: Npc, grudges: number[], d: number): FamilyRelic['relation'] {
   const hated = grudges.filter((id) => feelings(n, id, d).sum <= REVENGE_THRESHOLD);
   if (hated.length) return { kind: 'grudge', targets: hated };
-  const love = n.life?.romance;
-  const loved = love && G.npcs.find((o) => o.id === love.partnerId);
-  if (love && (love.stage === '호감' || love.stage === '연인') && loved &&
-      Math.max(love.score, getNpcRelScore(n, loved.id)) >= ROMANCE_COMMITMENT &&
-      (loved.life?.romance.partnerId !== n.id || loved.life.romance.stage === '결별')) {
-    return { kind: 'love', targets: [loved.id] };
-  }
   const helpers = [...new Set((n.thoughts ?? []).filter((t) => t.kind === 'helped').map((t) => t.targetId))]
     .filter((id) => feelings(n, id, d).helped >= REPAY_THRESHOLD);
   return helpers.length ? { kind: 'gratitude', targets: helpers } : undefined;
@@ -179,17 +246,21 @@ export function finishWholeBody(n: Npc, tf: NonNullable<Npc['transforming']>, wh
     return !grudges.includes(m.id) && !protectedKin.includes(m.id) && room.bid === same.bid && room.rect === same.rect && canSee(m, n);
   }).map((m) => m.id);
   const form = forms[Math.floor(hash01(G.gameSeed ?? 0, n.id, d) * forms.length)];
-  const habit = habitOf(n, d);
   const relation = relationOf(n, grudges, d);
+  const habit = habitOf(n, d, relation);
   const cause = findHouseChronicle(h.id, 'wholePressure', 'hunger')?.id;
+  const pressers = kin.filter((m) => whole.pressers.includes(m.id)).map((m) => m.name);
+  const after = lostKin(n, d)?.origin.name;
+  const why: RelicWhy = { name: n.name, job: n.job, house: h.name, day: d, hunger: h.hunger, ...(h.money < DESPERATE_CASH && { money: h.money }),
+    ...(pressers.length && { pressers }), ...(whole.teacherId !== undefined && { contract: true as const }), ...(after && { after }) };
   const entry = note(h, n, 'wholeBody',
     `${J(n.name, '이', '가')} 온몸을 바꾸고 그 자리에 멎었다.`,
     `${shownPlace(h.name)}에서 빛이 샜고, 그 뒤로 소식이 끊긴 식구가 있대.`,
     [n.id, ...pressured], cause);
   entry.vars = { habit, form, grievance, grudges: grudges.join(','), relation: relation?.kind ?? '' };
   G.familyRelics.push({
-    origin: { id: n.id, name: n.name, day: d }, homeId: h.id, grade: '영웅', form, habit,
-    relation, grudges, grievance, protectedKin, silentKin, causeId: entry.id,
+    origin: { id: n.id, name: n.name, day: d }, homeId: h.id, grade: '영웅', form, habit, why,
+    relation, grudges, grievance, protectedKin, silentKin, deathId: entry.id, causeId: entry.id,
     state: { kind: 'body', x: n.x, y: n.y, look: { id: n.id, age: n.age, job: n.job, hair: n.hair, skin: n.skin, cloth: n.cloth } },
   });
   // 전신이 그 자리에 남으므로 매장 대상 시신을 따로 만들지 않는다.
@@ -199,35 +270,20 @@ export function finishWholeBody(n: Npc, tf: NonNullable<Npc['transforming']>, wh
   mournDeath(n, entry.id);
 }
 
-function mayHold(n: Npc, relic: FamilyRelic): boolean {
-  if (!isRoamer(n) || isDowned(n.body) || relic.grudges.includes(n.id)) return false;
-  if (relic.habit !== 'unloyal' && relic.silentKin.includes(n.id)) return false; // 의리 없는 유물은 누가 쥐어도 힘을 낸다
-  if (relic.protectedKin.length && !relic.protectedKin.includes(n.id)) return false;
-  if (relic.relation?.kind === 'love' && !relic.relation.targets.includes(n.id)) return false;
-  const arms = (['왼팔', '오른팔'] as const).filter((arm) => n.body[arm].hp > 0 && !n.body.trans?.[arm]);
-  return relic.form === 'bow' ? arms.length === 2 : arms.length > 0;
+export function mayHold(n: Npc, relic: FamilyRelic): boolean {
+  return isRoamer(n) && !isDowned(n.body) && accepts(relic, n.id) && armsFit(relic, n.body);
 }
 
 /** 원한을 산 식구가 쥐려 들면 힘을 내지 않고 손을 다치게 한다. 한 사람이 한 번만 겪는다 */
-function burnHands(relic: FamilyRelic, folk: Npc[]) {
+export function burnHands(relic: FamilyRelic, folk: Npc[]) {
   for (const n of folk) {
     if (!isRoamer(n) || isDowned(n.body) || !relic.grudges.includes(n.id) || relic.burned?.includes(n.id)) continue;
     const arm = (['오른팔', '왼팔'] as const).find((a) => n.body[a].hp > 1 && !n.body.trans?.[a]);
     if (!arm) continue;
     n.body[arm].hp--; // 가장 작은 상처 한 점
     (relic.burned ??= []).push(n.id);
+    addNpcLog(n, COLD);
   }
-}
-
-function assignHolder(relic: FamilyRelic) {
-  if (relic.state.kind !== 'home') return;
-  const h = B[relic.homeId];
-  burnHands(relic, family(h));
-  const holders = family(h).filter((n) => mayHold(n, relic) &&
-    !G.familyRelics.some((item) => item.state.kind === 'held' && item.state.holderId === n.id));
-  const holder = holders.sort((a, b) => b.tr.의리 - a.tr.의리 ||
-    hash01(a.id, relic.origin.id, relic.origin.day) - hash01(b.id, relic.origin.id, relic.origin.day))[0];
-  if (holder) relic.state = { kind: 'held', makerId: relic.state.makerId, holderId: holder.id };
 }
 
 /** 사무엘의 검: 게임이 시작하기 전에 어머니가 스스로 온몸을 바꿨다. 아무도 떠밀지 않았으니 원한은 윗사람에게 있다 (initVillage.ts) */
@@ -240,39 +296,4 @@ export function addSamuelSword() {
     grudges: upperFolk(), grievance: 'blocked', protectedKin: [], silentKin: [],
     state: { kind: 'held', makerId: NO_ONE, holderId: n.id },
   });
-}
-
-export function craftFamilyRelics(smith: Npc) {
-  for (const relic of G.familyRelics) {
-    if (relic.state.kind !== 'body') continue;
-    const h = B[relic.homeId];
-    relic.state = { kind: 'home', makerId: smith.id };
-    assignHolder(relic);
-    const entry = note(h, smith, 'familyRelicMade',
-      `대장장이가 온몸을 바꾼 ${relic.origin.name}의 몸을 영웅 유물 ${J(formNames[relic.form], '으로', '로')} 가공했다.`,
-      `대장간에서 ${formNames[relic.form]} 하나를 내왔다더라.`, [smith.id, relic.origin.id], relic.causeId);
-    relic.causeId = entry.id;
-  }
-}
-
-export function tradeFamilyRelics(broker?: Npc) {
-  for (const relic of G.familyRelics) {
-    if (relic.state.kind === 'held') {
-      const holderId = relic.state.holderId;
-      if (G.npcs.some((n) => n.id === holderId)) continue;
-      relic.state = { kind: 'home', makerId: relic.state.makerId };
-    }
-    assignHolder(relic);
-    if (!broker || relic.state.kind !== 'home') continue;
-    const h = B[relic.homeId];
-    if (!family(h).length) continue; // 아무도 남지 않은 집의 유물은 그대로 남는다
-    relic.state = { kind: 'sold', makerId: relic.state.makerId, brokerId: broker.id, day: dayOf() };
-    h.money += SCHOOL_FEE;
-    h.dailyEarned = (h.dailyEarned ?? 0) + SCHOOL_FEE;
-    G.econStats.exported += SCHOOL_FEE;
-    addHouseLog(h, `상단에 유물 수출 (+${SCHOOL_FEE}닢)`);
-    note(h, broker, 'familyRelicSold',
-      `${J(broker.name, '이', '가')} ${shownPlace(h.name)}의 유물을 무역주 상단에 팔아 ${SCHOOL_FEE}닢을 그 집에 건넸다.`,
-      `무역주 상단이 유물 하나를 실어 갔대.`, [broker.id, relic.origin.id], relic.causeId);
-  }
 }

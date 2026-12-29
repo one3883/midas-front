@@ -13,7 +13,7 @@ export const NO_TARGET = -2;
 export const DEFAULT_FEEL: Record<ThoughtKind, Feel> = {
   brawl: 'anger', injury: 'anger', kinBrawl: 'anger', apology: 'relief', reconcile: 'relief', revengeDone: 'relief',
   fear: 'fear', oldGrudge: 'anger', remorse: 'sorry', apologyRejected: 'hurt', helped: 'thanks', robbed: 'anger', refused: 'hurt', blame: 'anger',
-  hunger: 'sorrow', grief: 'sorrow', cold: 'sorrow', festive: 'joy', shaken: 'fear',
+  hunger: 'sorrow', grief: 'sorrow', cold: 'sorrow', festive: 'joy', shaken: 'fear', failed: 'sorrow',
 };
 /** 성향에 따라 분노와 두려움으로 갈리는 종류 */
 const SPLIT_KINDS = new Set<ThoughtKind>(['brawl', 'injury', 'kinBrawl', 'robbed']);
@@ -150,6 +150,7 @@ export const THOUGHT_VALUES: Record<ThoughtKind, readonly [strength: number, day
   festive: [24, 6],
   // 곁에서 난동·뒤틀림·시체를 보고 섬뜩해짐 (다음 단계 7 상태 전염)
   shaken: [-16, 3],
+  failed: [-20, 5], // 공들인 물건을 끝내 못 빚었다. 굶주림과 같은 값 (village/artisanMood.ts)
 };
 
 // ───────── 괴로움 두 층 (감정 넓히기 2차) ─────────
@@ -187,7 +188,7 @@ export function dominantPain(thoughts: readonly Thought[] | undefined, day: numb
 }
 
 /** 상대 없는 기억을 남긴다 (굶주림·식구의 죽음·냉골·잔치). 같은 일이 겹치면 addThought가 ½·¼로 줄인다 */
-export function rememberAlone(n: Npc, kind: 'hunger' | 'grief' | 'cold' | 'festive' | 'shaken', day: number, causeId?: number) {
+export function rememberAlone(n: Npc, kind: 'hunger' | 'grief' | 'cold' | 'festive' | 'shaken' | 'failed', day: number, causeId?: number) {
   const [strength, days] = THOUGHT_VALUES[kind];
   n.thoughts = addThought(n.thoughts ?? [], { targetId: NO_TARGET, kind, strength, day, expires: day + days, causeId });
 }

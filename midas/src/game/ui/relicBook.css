@@ -1,0 +1,47 @@
+﻿.world-relic-book {
+  color: #f3e5c9;
+  background: #171613;
+  border: 1px solid #917345;
+  border-radius: 8px;
+  box-shadow: 0 22px 80px #000a;
+  font: 15px/1.5 system-ui, sans-serif;
+  box-sizing: border-box;
+  width: min(850px, calc(100vw - 24px));
+  height: min(600px, calc(100dvh - 24px));
+  padding: 18px;
+  overflow: hidden;
+}
+.world-relic-book[open] { display: flex; flex-direction: column; gap: 13px; }
+.world-relic-book::backdrop { background: #080706b8; }
+.world-relic-book header { display: flex; justify-content: space-between; align-items: center; }
+.world-relic-book h2, .world-relic-book h3 { margin: 0; color: #ffe4ae; }
+.world-relic-book h2 { font-size: 23px; }
+.world-relic-book h3 { font-size: 20px; }
+.world-relic-controls { display: flex; gap: 8px; }
+.world-relic-controls input { flex: 1; min-width: 0; }
+.world-relic-book button, .world-relic-book input, .world-relic-book select {
+  color: inherit;
+  background: #28231b;
+  border: 1px solid #62513a;
+  border-radius: 4px;
+  font: inherit;
+  padding: 7px 10px;
+  min-height: 40px;
+}
+.world-relic-book button { cursor: pointer; text-align: left; }
+.world-relic-book :focus-visible { outline: 2px solid #d4ad71; outline-offset: -2px; }
+.world-relic-book button[aria-current] { background: #423321; border-color: #a98a54; }
+.world-relic-body { display: grid; grid-template-columns: minmax(150px, 2fr) minmax(0, 3fr); gap: 14px; min-height: 0; flex: 1; }
+.world-relic-list, .world-relic-detail { overflow: auto; min-width: 0; }
+.world-relic-list { display: flex; flex-direction: column; gap: 4px; }
+.world-relic-list button { flex: none; }
+.world-relic-hidden { color: #a29783; padding: 6px 10px; }
+.world-relic-detail { border: 1px solid #524331; padding: 15px; border-radius: 4px; overflow-wrap: anywhere; }
+.world-relic-detail canvas { image-rendering: pixelated; width: 64px; height: 64px; }
+.world-relic-detail p { margin: 4px 0 14px; }
+.world-relic-detail .idle { color: #a49a89; opacity: .73; }
+@media (max-width: 540px) {
+  .world-relic-book { padding: 10px; height: calc(100dvh - 20px); }
+  .world-relic-body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 2fr) minmax(0, 3fr); gap: 8px; }
+  .world-relic-book button { min-height: 44px; }
+}

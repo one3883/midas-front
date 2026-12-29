@@ -135,7 +135,9 @@ signUp(13);
 assert.equal(bond.school, undefined, '팔다리를 잃은 사람은 다시 계약하지 못한다');
 assert.ok(named('타린').school);
 P.school = { n: 3 };
-npcDie(teacherOf()!, '싸움');
+npcDie(teacherOf()!, '곰에게 당해');
+assert.ok(teacherOf(), '직접 만든 주민은 크게 다칠 뿐 죽지 않는다');
+npcDie(teacherOf()!, '너와 싸우다'); // 주인공 손에는 죽는다
 at(13, 9 * 60); schoolTurn(13, 9 * 60);
 assert.ok(G.npcs.every((n) => !n.school) && !P.school, '철의 기사가 죽으면 모두 끝난다');
 signUp(14);

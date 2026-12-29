@@ -336,7 +336,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     mind.className = u.mind ? (u.mind.good ? 'good' : 'bad') : '';
     mind.textContent = u.mind ? T(u.mind.name) : '';
     $('.dd-stats').innerHTML = stats(u);
-    const list = skillsOf(u);
+    const list = skillsOf(u).filter((s) => !s.item);
     skills.classList.toggle('many', list.length > 4);
     if (watch) {
       skills.innerHTML = list.map((s) => `<span class="k-${s.side}${using?.id === u.id && using.skill === s.id ? ' on' : ''}">${icon(skillIcon(s))}<b>${T(s.name)}</b></span>`).join('');
@@ -382,7 +382,15 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     paintIcons(box);
   }
   function bagCells(): string {
-    const list = b.talk?.bag() ?? [];
+    const user = b.heroes.find((u) => u.id === 'hero0');
+    const u = busy ? null : actor(b);
+    const itemSkills = user ? skillsOf(user).filter((s) => s.item) : [];
+    const list = (b.talk?.bag() ?? []).filter((x) => x.id === 'bracelet' || !itemSkills.some((s) => s.item === x.id));
+    const gear = itemSkills.map((s) => {
+      const ok = u === user && !!u && !whyNot(b, u, s) && targetsOf(b, u, s).length > 0;
+      const on = choice?.kind === 'skill' && choice.s === s;
+      return `<button data-item-skill="${s.id}" class="relic${ok ? '' : ' off'}${on ? ' on' : ''}"><small>${user?.used[s.id] ? 0 : 1}</small>${cell(s.item!)}<b>${T(s.name)}</b></button>`;
+    });
     const cells = list.map((x) => {
       const c: Choice = { kind: 'offer', id: x.id, name: x.name, item: x };
       const ok = canOffer() && living().some((t) => { const o = offerOn(t, c); return !!o && !o.why; });
@@ -390,8 +398,9 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
       return `<button data-item="${x.id}" class="${x.relic ? 'relic' : ''}${ok ? '' : ' off'}${on ? ' on' : ''}"><small>${x.n}</small>${cell(x.id)}<b>${T(x.name)}</b></button>`;
     });
     // 빈칸도 그려 칸이 보이게 한다. 두 줄이 넘으면 한 줄씩 늘리고 밀어 본다
-    const size = Math.max(14, Math.ceil(cells.length / 7) * 7);
-    return cells.join('') + '<i></i>'.repeat(size - cells.length);
+    const all = [...gear, ...cells];
+    const size = Math.max(14, Math.ceil(all.length / 7) * 7);
+    return all.join('') + '<i></i>'.repeat(size - all.length);
   }
   /** 물건 없이 하는 일을 적마다 모은다. 누른 적의 것을 앞세우고, 되는 상대가 있으면 그쪽을 보인다 */
   function deeds(): Offer[] {
@@ -438,7 +447,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     const u = actor(b);
     choice = null;
     if (!u) return;
-    const ready = skillsOf(u).filter((s) => !s.free && !whyNot(b, u, s));
+    const ready = skillsOf(u).filter((s) => !s.item && !s.free && !whyNot(b, u, s));
     const s = ready.find((x) => x.id === lastSkill[u.id]) ?? ready[0];
     if (s) choice = { kind: 'skill', s };
   }
@@ -586,7 +595,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
 
   function pressSkill(i: number) {
     const u = busy ? null : actor(b);
-    const s = u ? skillsOf(u)[i] : undefined;
+    const s = u ? skillsOf(u).filter((s) => !s.item)[i] : undefined;
     if (!u || !s || whyNot(b, u, s)) return;
     unlockSfx();
     // 스스로에게 쓰는 기술은 한 번 더 누르면 쓴다
@@ -601,11 +610,19 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     if (btn.dataset.tab) { tab = btn.dataset.tab as typeof tab; right(); return; }
     const u = busy ? null : actor(b);
     if (!u) return;
-    const { skill, offer, item, do: what } = btn.dataset;
+    const { skill, offer, item, itemSkill, do: what } = btn.dataset;
+    if (itemSkill) {
+      const s = skillsOf(u).find((s) => s.id === itemSkill && s.item);
+      if (!s || whyNot(b, u, s)) return;
+      if (s.side === 'self' && choice?.kind === 'skill' && choice.s === s) return tapUnit(u.id);
+      choice = { kind: 'skill', s };
+      panel();
+      return;
+    }
     const x = item ? b.talk?.bag().find((i) => i.id === item) : undefined;
     if (x) { choice = { kind: 'offer', id: x.id, name: x.name, item: x }; panel(); }
     else if (offer) { choice = { kind: 'offer', id: offer, name: btn.querySelector('b')!.textContent! }; panel(); }
-    else if (skill) pressSkill(skillsOf(u).findIndex((s) => s.id === skill));
+    else if (skill) pressSkill(skillsOf(u).filter((s) => !s.item).findIndex((s) => s.id === skill));
     else if (what === 'gentle') { act(b, { kind: 'gentle' }); panel(); }
     else if (what === 'move') { choice = { kind: 'move' }; panel(); }
     else if (what === 'pass') void go({ kind: 'pass' });

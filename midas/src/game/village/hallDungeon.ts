@@ -15,6 +15,9 @@ import { ITEM_NAMES, BAG_FULL_MSG, addItem } from '../player/inventory';
 import { P, pMonster } from '../player/player';
 import { equipRelic } from '../player/relics';
 import { log } from '../ui/log';
+import { takeVault } from './relicTrade';
+import { COLD } from '../rules/familyRelics';
+import { crateEmpty, VAULT, vaultRelics } from '../map/dungeonCrates';
 import { playSfx } from '../ui/sfx';
 import { canSee } from '../units/awareness';
 import { TW_MATS } from '../units/foes';
@@ -66,8 +69,13 @@ function pullLever() {
 }
 
 // ───────── 궤짝 ─────────
-const crateNear = () => CRATES.find((c) => cheb(c, P) <= 1 && !G.hallDungeon?.taken.includes(c.k));
+const crateNear = () => CRATES.find((c) => cheb(c, P) <= 1 && !crateEmpty(c.k));
 function openCrate(k: number) {
+  if (k === VAULT) {
+    for (const name of takeVault()) log(`${J(name, '을', '를')} 얻었다.`);
+    if (vaultRelics().length) log(COLD);
+  }
+  if (state().taken.includes(k)) return playSfx('door');
   const got = LOOT[k];
   if ('item' in got) {
     if (!addItem(P.inv, got.item, got.n)) return log(BAG_FULL_MSG);
@@ -105,7 +113,7 @@ export function touchDungeonThing(): boolean {
 /** 지도에서 누른 칸이 레버나 아직 안 연 궤짝이면, 걸어가 설 곳에 닿았는지 보는 함수 */
 export function dungeonThingAt(x: number, y: number): { to: Pos; near: () => boolean } | undefined {
   if (HALL_SECRET.length && x === LEVER_SPOT[0] && (y === LEVER_SPOT[1] - 1 || y === LEVER_SPOT[1] - 2)) return { to: LEVER_SPOT, near: nearLever };
-  const c = CRATES.find((o) => o.x === x && (o.y === y || o.y === y + 1) && !G.hallDungeon?.taken.includes(o.k));
+  const c = CRATES.find((o) => o.x === x && (o.y === y || o.y === y + 1) && !crateEmpty(o.k));
   return c && { to: [c.x, c.y], near: () => cheb(c, P) <= 1 };
 }
 

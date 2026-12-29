@@ -57,15 +57,15 @@ export const GEAR: Record<string, Gear> = {
       { n: '봉 내려치기', range: 1, dmg: [7, 9], acc: 75, stun: 0.2 },
     ],
   },
-  handAxe: { id: 'handAxe', slot: 'weapon', price: 220, unit: '자루', hands: 1, attacks: [{ n: '손도끼 찍기', range: 1, dmg: [7, 10], acc: 82, bleed: 1 }] },
-  flail: { id: 'flail', slot: 'weapon', price: 260, unit: '자루', hands: 1, attacks: [{ n: '도리깨 후려치기', range: 1, dmg: [6, 9], acc: 82, stun: 0.25 }] },
-  longsword: { id: 'longsword', slot: 'weapon', price: 450, unit: '자루', hands: 1, attacks: [{ n: '롱소드 베기', range: 1, dmg: [10, 13], acc: 88 }] },
-  spear: { id: 'spear', slot: 'weapon', price: 500, unit: '자루', hands: 1, attacks: [{ n: '창 찌르기', range: 2, dmg: [9, 12], acc: 85 }] },
-  battleAxe: { id: 'battleAxe', slot: 'weapon', price: 520, unit: '자루', hands: 2, attacks: [{ n: '도끼 내려찍기', range: 1, dmg: [11, 15], acc: 78, bleed: 2 }] },
+  handAxe: { id: 'handAxe', slot: 'weapon', price: 90, unit: '자루', hands: 1, attacks: [{ n: '손도끼 찍기', range: 1, dmg: [7, 10], acc: 82, bleed: 1 }] },
+  flail: { id: 'flail', slot: 'weapon', price: 105, unit: '자루', hands: 1, attacks: [{ n: '도리깨 후려치기', range: 1, dmg: [6, 9], acc: 82, stun: 0.25 }] },
+  longsword: { id: 'longsword', slot: 'weapon', price: 180, unit: '자루', hands: 1, attacks: [{ n: '롱소드 베기', range: 1, dmg: [10, 13], acc: 88 }] },
+  spear: { id: 'spear', slot: 'weapon', price: 200, unit: '자루', hands: 1, attacks: [{ n: '창 찌르기', range: 2, dmg: [9, 12], acc: 85 }] },
+  battleAxe: { id: 'battleAxe', slot: 'weapon', price: 210, unit: '자루', hands: 2, attacks: [{ n: '도끼 내려찍기', range: 1, dmg: [11, 15], acc: 78, bleed: 2 }] },
   greatsword: {
     id: 'greatsword',
     slot: 'weapon',
-    price: 550,
+    price: 250,
     unit: '자루',
     hands: 2,
     attacks: [
@@ -73,10 +73,10 @@ export const GEAR: Record<string, Gear> = {
       { n: '대검 휩쓸기', range: 1, dmg: [7, 9], acc: 80, area: 'adjacent' },
     ],
   },
-  plateHelm: { id: 'plateHelm', slot: 'head', price: 200, unit: '개', stats: { armor: 1, dodge: -2, moveMax: 0 } },
-  plateArmor: { id: 'plateArmor', slot: 'body', price: 450, unit: '벌', stats: { armor: 2, dodge: -5, moveMax: -1 } },
-  plateBoots: { id: 'plateBoots', slot: 'feet', price: 150, unit: '켤레', stats: { armor: 1, dodge: -3, moveMax: 0 } },
-  plateShield: { id: 'plateShield', slot: 'shield', price: 180, unit: '개', stats: { armor: 0, dodge: 8, moveMax: 0 } },
+  plateHelm: { id: 'plateHelm', slot: 'head', price: 80, unit: '개', stats: { armor: 1, dodge: -2, moveMax: 0 } },
+  plateArmor: { id: 'plateArmor', slot: 'body', price: 180, unit: '벌', stats: { armor: 2, dodge: -5, moveMax: -1 } },
+  plateBoots: { id: 'plateBoots', slot: 'feet', price: 60, unit: '켤레', stats: { armor: 1, dodge: -3, moveMax: 0 } },
+  plateShield: { id: 'plateShield', slot: 'shield', price: 70, unit: '개', stats: { armor: 0, dodge: 8, moveMax: 0 } },
 };
 
 export const GEAR_IDS = Object.keys(GEAR);

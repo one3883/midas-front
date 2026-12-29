@@ -4,6 +4,7 @@
 // 땅·집·소품은 npm run mana가 유료 팩에서 묶은 mana-seed/place/에서 온다. 조각표는 render/manaPlace.ts, 건물 자리는 render/manaTown.ts, 성 밖 숲·울타리·절벽 자리는 render/manaWild.ts, 방 안은 render/manaRooms.ts.
 // (import로 부르면 빌드에 그림이 실리므로 주소로만 불러온다).
 
+import { crateEmpty } from '../map/dungeonCrates';
 import { secretMovedAt } from '../map/secretWall';
 import { hash01 } from '../core/random';
 import { isWet, type Season } from '../core/time';
@@ -709,7 +710,7 @@ export function drawMana(stage: Brush, camX: number, camY: number, cols: number,
     if (room.plan.hatch) standing(piece('in|trapdoor'), room.plan.hatch[0] - 1, room.plan.hatch[1] - 2, room.plan.hatch[1] - 1);
     const turn = litAlpha <= 0 && season !== '겨울' ? Math.floor(performance.now() / 160) % 4 : 0; // 맷돌은 물레바퀴처럼 겨울에 멎고, 밤에도 쉰다
     for (const f of room.plan.items) {
-      const name = `in|${f.loot !== undefined && G.hallDungeon?.taken.includes(f.loot) ? 'crateOpen' : f.n}${f.n === 'millstone' && turn ? turn : ''}`, [, , w, h] = ATLAS[name], z = room.y + (f.z ?? f.y);
+      const name = `in|${f.loot !== undefined && crateEmpty(f.loot) ? 'crateOpen' : f.n}${f.n === 'millstone' && turn ? turn : ''}`, [, , w, h] = ATLAS[name], z = room.y + (f.z ?? f.y);
       const under = f.flat && f.z === undefined; // 침대 머리 쪽은 바닥처럼 사람 밑에 깔린다
       stage.setDepth(under ? 0.006 : 0.1 + z * 0.001 + (f.z === undefined ? 0 : 0.0000005 * (1 + f.x)));
       const im = stage.image(f.flip ? flipped(name) : piece(name), X + f.x * S, Y + (f.y + 1 - h) * S, w * S, h * S);

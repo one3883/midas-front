@@ -21,7 +21,7 @@ const SUPPER: Plan = { key: 'supper', label: '저녁상에 둘러앉는다', zon
 
 /** 식탁 둘레의 자리: 서거나 앉는 칸, 바라볼 쪽, 제 그릇이 놓이는 곳(칸. 식탁의 왼쪽 위 칸에서 잰다) */
 export interface TablePlace { pos: Pos; face: Pos; chair: boolean; plate: Pos }
-interface HomeTable { places: TablePlace[]; /** 벽난로 앞 칸 */ hearth?: Pos; /** 앞뒤를 가르는 식탁의 줄 */ row: number; origin: Pos }
+interface HomeTable { places: TablePlace[]; overflow: TablePlace[]; /** 벽난로 앞 칸 */ hearth?: Pos; /** 앞뒤를 가르는 식탁의 줄 */ row: number; origin: Pos }
 const tables = new Map<number, HomeTable | null>();
 
 /** 이 집의 식탁. 식탁이 없는 집(주인공 집·초소·관저 등)은 null이고, 그 집 식구는 예전처럼 21시 결산으로만 먹는다 */
@@ -38,7 +38,19 @@ export function tableOf(h: Building): HomeTable | null {
       place(2, -1, 0, 1, 1, -0.2), place(2, 2, 0, -1, 1, 0.4), // 의자가 모자란 식구는 식탁 위아래에 선다
       place(1, -1, 0, 1, 0.5, -0.25), place(3, -1, 0, 1, 1.5, -0.25), place(1, 2, 0, -1, 0.4, 0.45), place(3, 2, 0, -1, 1.6, 0.45),
     ].filter((p) => pass(...p.pos));
-    made = { places, row: y + 1, origin: [x + 1, y], hearth: spec.hearth === undefined ? undefined : [room.x + spec.hearth + 1, room.y + 2] };
+    const hearth: Pos | undefined = spec.hearth === undefined ? undefined : [room.x + spec.hearth + 1, room.y + 2];
+    const reserved = new Set(places.map((p) => I(...p.pos)));
+    if (hearth) reserved.add(I(...hearth));
+    const distance = ([fx, fy]: Pos) => Math.max(Math.abs(fy - y), x + 1 - fx, fx - (x + 3));
+    const overflow = h.floors.filter(([fx, fy]) =>
+      fx >= room.x && fy >= room.y && fx < room.x + room.w && fy < room.y + room.h &&
+      pass(fx, fy) && !reserved.has(I(fx, fy)),
+    ).sort((a, b) => distance(a) - distance(b)).map(([fx, fy]) =>
+      place(fx - x, fy - y, Math.sign(x + 2 - fx), Math.sign(y - fy),
+        Math.max(0, Math.min(2, fx - x - 1)), fy < y ? -0.25 : 0.45),
+    );
+    for (const p of overflow) p.chair = false;
+    if (places.length) made = { places, overflow, row: y + 1, origin: [x + 1, y], hearth };
   }
   tables.set(h.id, made);
   return made;
@@ -46,10 +58,12 @@ export function tableOf(h: Building): HomeTable | null {
 
 export const isHome = (n: Npc) => bidA[I(n.x, n.y)] === n.home.id;
 export const supperOf = (h: Building): HomeSupper | undefined => G.suppers.find((s) => s.houseId === h.id && s.day === dayOf());
-/** 이 사람이 맡은 자리 (먼저 온 사람부터 의자). 자리보다 식구가 많으면 겹친다 */
+/** 먼저 온 사람부터 기존 자리, 그 다음은 식탁 가까운 빈 바닥 칸을 맡는다. */
 export function placeOf(n: Npc): TablePlace | undefined {
-  const places = tableOf(n.home)?.places, k = supperOf(n.home)?.who.indexOf(n.id) ?? -1;
-  return places?.length && k >= 0 ? places[k % places.length] : undefined;
+  const table = tableOf(n.home);
+  const k = supperOf(n.home)?.who.indexOf(n.id) ?? -1;
+  if (!table || k < 0) return undefined;
+  return table.places[k] ?? table.overflow[k - table.places.length];
 }
 /** 저녁상 의자에 앉아 있는가. 그림이 매 프레임 묻으므로 읽기만 한다 */
 export function atSupperChair(n: Npc): boolean {

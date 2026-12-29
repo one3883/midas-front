@@ -6,7 +6,7 @@
 //
 // 순서: 원본에서 복사 → 로컬 검사 → 업로드(production) → 배포 주소 검사
 import { spawnSync } from 'node:child_process';
-import { cpSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = join(import.meta.dirname, '..');
@@ -24,10 +24,12 @@ function run(command, args, env = {}) {
 
 run('node', ['scripts/copy-assets.mjs']);
 // 게임이 쓰는 묶음만 올린다. 팩 원본(mana-seed/packs·zip)은 올리지 않는다
-for (const part of ['people', 'place']) {
+for (const part of ['people', 'place', 'relics']) {
+  const from = join(root, 'mana-seed', part);
+  if (part === 'relics' && !existsSync(from)) continue;
   const to = join(dir, 'mana-seed', part);
   rmSync(to, { recursive: true, force: true });
-  cpSync(join(root, 'mana-seed', part), to, { recursive: true, filter: (f) => !/\.[^.\\/]+$/.test(f.slice(root.length)) || f.endsWith('.png') });
+  cpSync(from, to, { recursive: true, filter: (f) => !/\.[^.\\/]+$/.test(f.slice(root.length)) || f.endsWith('.png') });
 }
 run('node', ['scripts/check-plaza-assets.mjs']);
 run('npx', ['--yes', 'vercel@latest', 'deploy', `"${dir}"`, '--prod', '--yes'], project);

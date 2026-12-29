@@ -3,10 +3,11 @@
 // 토벌대 네 사람은 죽지 않고 메이브의 한 방이 따로 있어 제 파일(questTrip.ts·questBattle.ts)을 쓴다.
 //
 // 고르기는 날짜 해시, 싸움은 날짜와 자리로 만든 시드라 보든 안 보든 같다. 쉬운 것을 골라 주거나 승률을 맞추지 않는다.
-// 문턱에 선 사람이 있고 달아날 수 있으면 물러난다. 숨이 끊어진 사람은 정말 죽는다.
+// 문턱에 선 사람이 있고 달아날 수 있으면 물러난다. 숨이 끊어진 사람은 정말 죽는다. 직접 만든 주민만 크게 다친 채 돌아온다(units/crafted.ts).
 import { actor, act, autoAct, canFlee, mkUnit, newBattle } from '../battle-dd/engine';
+import { HEIRLOOM } from '../battle-dd/heirloom';
+import { wearHeld } from '../combat/familyArms';
 import { bodyRatio, hurtBody, likes, mateProfile, pickSkills } from '../combat/rowDuel';
-import { relicSpent, spendFamilyRelic } from '../combat/familyArms';
 import { G } from '../core/state';
 import type { Foe, KnightFight, KnightTrip, Npc } from '../core/types';
 import { lordH } from '../map/map';
@@ -38,7 +39,7 @@ export function simulateCrew(seed: number, crew: readonly Fighter[], rawFoes: re
   });
   const all = [...units];
   const foes = foeLine(rawFoes);
-  const b = newBattle(seed, units, foes.map((f) => f.p), { light, foeHp: foes.map((f) => f.from) });
+  const b = newBattle(seed, units, foes.map((f) => f.p), { light, foeHp: foes.map((f) => f.from), heroHp: Object.fromEntries(crew.map((c, i) => [`hero${i}`, c.from])) });
   for (let steps = 0; !b.outcome && steps < QUEST_BATTLE_MAX_STEPS; steps++) {
     if (!b.ask) {
       if (!actor(b)) break;
@@ -46,13 +47,12 @@ export function simulateCrew(seed: number, crew: readonly Fighter[], rawFoes: re
     }
     autoAct(b);
   }
-  const leftBehind = all.some((u) => !b.heroes.includes(u));
   return {
     seed, won: b.outcome === 'win', rounds: b.round,
     crew: crew.map((c, i) => {
       const u = all.find((x) => x.id === `hero${i}`)!;
       // 문턱(체력 0)에서 물러난 사람은 산 사람이다. 0은 숨이 끊어진 사람에게만 적는다
-      return { id: c.npc.id, from: c.from, after: b.heroes.includes(u) ? Math.max(1, u.hp) / u.max : 0, ...(u.savedBy && { savedBy: crew[Number(u.savedBy.slice(4))].npc.id }), ...(u.profile.heirloom && { relic: relicSpent(b, u, leftBehind) }) };
+      return { id: c.npc.id, from: c.from, after: b.heroes.includes(u) ? Math.max(1, u.hp) / u.max : 0, ...(u.used[HEIRLOOM] && { relic: u.used[HEIRLOOM] }), ...(u.savedBy && { savedBy: crew[Number(u.savedBy.slice(4))].npc.id }) };
     }),
   };
 }
@@ -112,11 +112,14 @@ export function settleTrip(trip: KnightTrip, causeOf: (n: Npc) => string) {
   for (const c of trip.fight.crew) {
     const n = G.npcs.find((m) => m.id === c.id);
     if (!n) continue;
-    spendFamilyRelic(n, c.relic ?? 0);
+    wearHeld(n, c.relic);
     if (c.after > 0) {
       hurtBody(n.body, c.from - c.after);
       if (c.savedBy !== undefined) thankSaver(n, c.savedBy);
-    } else deaths.push([n, npcDie(n, causeOf(n)).id]);
+    } else {
+      const died = npcDie(n, causeOf(n), false, true); // 직접 만든 주민은 크게 다친 채 돌아온다
+      if (died) deaths.push([n, died.id]);
+    }
   }
   // 다 돌아온 뒤에 본다: 모두 죽었으면 탓할 사람이 없다
   for (const [n, id] of deaths) {
