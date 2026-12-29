@@ -333,8 +333,7 @@ assert.equal(killed, true, '숲 사냥꾼이 곰을 사냥해야 함');
 assert.equal(fh.home.money - money0, 4, '곰 사냥 포상금은 균형 있게 4닢이어야 함');
 
 const pBear = makeBear(sx + 1, sy);
-G.foes.push(pBear);
-killFoe(pBear, P);
+claimKills([pBear]);
 assert.ok(countItem(P.inv, 'meat') >= 2 && countItem(P.inv, 'hide') >= 1, '플레이어가 곰 처치 시 고기·가죽 전리품이 인벤토리에 들어와야 함');
 removeItem(P.inv, 'meat', countItem(P.inv, 'meat'));
 removeItem(P.inv, 'hide', countItem(P.inv, 'hide'));
@@ -737,8 +736,8 @@ assert.equal(G.money, playerMoneyBefore + delivRes.money);
 assert.equal(innH.goods?.meat, 2);
 
 const crisisBear = makeBear(sx + 1, sy);
-G.foes = [crisisBear];
-killFoe(crisisBear, P);
+G.foes = [];
+claimKills([crisisBear]);
 assert.equal(G.crisis, null, '곰을 처치해 곰이 남아 있지 않으면 공급 위기가 즉시 해소되어야 함');
 
 // 11. 트라우마 누적·여관 난동·우발 뒤틀림 연쇄 검증
@@ -13690,8 +13689,8 @@ function crisis(n: { thoughts?: Thought[] }) {
   killFoe(b1, G.npcs[0]);
   assert.equal(seeds(), 0, '주민이 잡으면 주인공이 얻지 않는다');
   const b2 = foe({});
-  G.foes = [b2];
-  killFoe(b2, P);
+  G.foes = [];
+  claimKills([b2]);
   assert.equal(seeds(), 4);
   const b3 = foe({ x: P.x + 1, y: P.y });
   G.foes = [b3];

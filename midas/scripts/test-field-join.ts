@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { autoAct, drain, resumeBattle, type Outcome } from '../src/game/battle-dd/engine';
+import { act, actor, autoAct, drain, resumeBattle, type Outcome } from '../src/game/battle-dd/engine';
 import { HEIRLOOM } from '../src/game/battle-dd/heirloom';
-import { combatSides, earlyAllyOnly, JOIN_RANGE } from '../src/game/combat/combat';
+import { defaultMelee } from '../src/game/combat/attacks';
+import { CB, checkEnd, combatSides, earlyAllyOnly, hit, JOIN_RANGE, startCombat } from '../src/game/combat/combat';
 import { duelOpen, joinFieldDuel } from '../src/game/combat/duel';
 import { endFieldBattle, fieldEngage, foeFieldBattle, stepFieldBattles, type FieldBattle } from '../src/game/combat/fieldRow';
 import { hurtBody, makeRowDuel, setRowView, type RowDuel } from '../src/game/combat/rowDuel';
@@ -22,6 +23,7 @@ import { canJoinFight, closeFightWatch, fightWatchOpen, joinFight, openFightWatc
 import { logLines } from '../src/game/ui/log';
 import { panel } from '../src/game/ui/panels';
 import { lostParts } from '../src/game/units/body';
+import { makeBadger, makeBear, makeSquirrel } from '../src/game/units/foes';
 import { mk } from '../src/game/units/people';
 import { TWISTED_BODY } from '../src/game/units/twistedBody';
 
@@ -389,6 +391,73 @@ for (let rounds = 0; rounds < 4; rounds++) for (let seed = 0; seed < 8; seed++) 
   assert.equal(G.fieldBattles, undefined);
   if (!fell) assert.equal(G.mins, mins + fought * 2);
   assert.ok(G.foes.every((f) => !f.fieldBattleKey && f.hp > 0));
+}
+
+// 새 대열에서도 짐승의 구경과 v16 저장, 먹이·겁주기, 전리품을 기존 대열 규칙으로 처리한다.
+for (const feed of [true, false]) {
+  const { crew: [hunter], foes: [spot] } = fixture(['숲 사냥꾼'], 1, false);
+  const bear = makeBear(spot.x, spot.y, [0, -1]);
+  G.foes = [bear];
+  assert.ok(fieldEngage(hunter, bear));
+  nextRound();
+  saveGame();
+  const saved = store.get(KEY)!;
+  loadGame();
+  const target = G.foes.find((f) => f.fieldBattleKey === bear.fieldBattleKey)!;
+  const b = foeFieldBattle(target)!.engine;
+  assert.deepEqual(b, JSON.parse(saved).fieldBattles[0].engine);
+  P.inv.push({ id: 'meat', n: 1 }, { id: 'torch', n: 1 });
+  setWatchView((w) => {
+    assert.ok(w.onJoin && w.events[0].snap.foes[0].profile.name === target.name);
+    return { destroy() {} };
+  });
+  openFightWatch(target);
+  assert.ok(fightWatchOpen());
+  closeFightWatch();
+  joinFight(target);
+  assert.equal(opened.battle, b);
+  const [slot] = opened.foes;
+  assert.ok(b.talk!.offers(b, slot.unit).some((o) => o.id === 'torch'));
+  if (feed) {
+    b.round = 3;
+    b.turn = opened.hero.id;
+    assert.equal(actor(b), opened.hero);
+    const meat = P.inv.find((s) => s.id === 'meat')!.n;
+    assert.ok(act(b, { kind: 'talk', target: slot.unit.id, offer: 'feed', item: 'meat' }));
+    assert.equal(b.left[slot.unit.id], 'calm');
+    finish('win');
+    assert.equal(P.inv.find((s) => s.id === 'meat')?.n ?? 0, meat - 1);
+  } else {
+    const count = (id: string) => P.inv.find((s) => s.id === id)?.n ?? 0;
+    const meat = count('meat'), hide = count('hide');
+    b.slain[slot.unit.id] = opened.hero.id;
+    finish('win', 1);
+    assert.equal(count('meat'), meat + 2);
+    assert.equal(count('hide'), hide + 1);
+  }
+}
+
+// 대열로 옮기지 않은 길도 실제 지도 전투의 공격과 종료를 사용한다.
+for (const kind of ['bear', 'bandit', 'tw', 'badger', 'squirrel'] as const) {
+  const { foes: [spot] } = fixture([], 1, false);
+  const foe = kind === 'bear' ? makeBear(spot.x, spot.y, [-1, 0])
+    : kind === 'badger' ? makeBadger(spot.x, spot.y, [-1, 0])
+    : kind === 'squirrel' ? makeSquirrel(spot.x, spot.y, [-1, 0])
+    : { ...spot, kind };
+  G.foes = [foe];
+  P.form = kind === 'badger' || kind === 'squirrel' ? 'human' : 'twisted';
+  Object.assign(P, { x: foe.x - 1, y: foe.y });
+  foe.hp = 1;
+  startCombat([foe], '선제공격');
+  const state = CB!;
+  assert.ok(state && !duelOpen(), kind);
+  const target = state.fighters.find((u) => u.ref === foe)!;
+  target.status.sleep = 1;
+  const attack = defaultMelee(state.pc)!;
+  hit(state.pc, attack, target);
+  assert.ok(checkEnd(), kind);
+  assert.equal(CB, null);
+  assert.ok(!G.foes.includes(foe), kind);
 }
 
 console.log('마을 대열 합류 확인');

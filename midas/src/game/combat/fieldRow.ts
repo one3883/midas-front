@@ -3,6 +3,7 @@ import {
   mkUnit, newBattle, roll, RULES, startWorldRound, type Battle, type BattleEvent,
 } from '../battle-dd/engine';
 import { HEIRLOOM } from '../battle-dd/heirloom';
+import { J } from '../core/korean';
 import { hash01 } from '../core/random';
 import { G } from '../core/state';
 import { dayOf, hourOf } from '../core/time';
@@ -12,17 +13,17 @@ import { indoor } from '../map/map';
 import { clearLine } from '../map/path';
 import { addDecal } from '../map/traces';
 import { relicReady } from '../player/relicUse';
-import { log } from '../ui/log';
 import { isDowned, lostParts } from '../units/body';
 import { IRON_KNIGHT } from '../units/dialogue';
-import { npcDie } from '../units/people';
+import { FIGHTERS, npcDie } from '../units/people';
+import { WILDLIFE_KINDS } from '../units/unnoticed';
 import { awareOf } from '../village/awareness';
 import { isSpent } from '../village/questCarry';
 import { onTrip } from '../village/questParty';
 import { thankSaver } from '../village/traces';
 import { startFieldSwing, startSwing } from './effects';
 import { wearHeld } from './familyArms';
-import { killFoe } from './fieldCombat';
+import { killFoe, reportFightSound } from './fieldCombat';
 import { bodyRatio, foeOf, joiningRank, makeJoinedRow, mateProfile, pickSkills, hurtBody, type FoeSlot, type Mate } from './rowDuel';
 
 interface Member {
@@ -47,17 +48,27 @@ export interface FieldBattle {
 // 저장에는 라운드 사이의 엔진과 참가자만 넣는다. 방금 끝난 라운드의 그림은 그 판에서만 보관한다.
 const footage = new WeakMap<FieldBattle, BattleEvent[]>();
 const bandit = (f: Foe) => f.kind === 'bandit' || f.kind === 'wandbandit';
-const rowFoe = (f: Foe) => (f.kind === 'tw' || bandit(f)) && !f.sleep && !f.fleeing && !f.aquatic &&
+const rowAnimal = (f: Foe) => WILDLIFE_KINDS.has(f.kind) && f.kind !== 'badger' && f.kind !== 'squirrel';
+const rowFoe = (f: Foe) => (f.kind === 'tw' || bandit(f) || rowAnimal(f)) && !f.sleep && !f.fleeing && !f.aquatic &&
   !f.post && !f.forestKing && f.dungeon === undefined && !f.outing && !f.follow && !f.nameless &&
   (!f.leaveAt || G.mins < f.leaveAt);
 const fit = (n: Npc) => n.body.몸통.hp > 4 && n.body.머리.hp > 1 && lostParts(n.body).length < 2 &&
-  n.key !== 'hide' && n.key !== 'flee2' && !n.transforming && n.carriedBy === undefined &&
+  n.key !== 'hide' && n.key !== 'flee2' && !n.fieldRetreat && !n.transforming && n.carriedBy === undefined &&
   (n.jailedUntil ?? 0) <= G.mins && !onTrip(n) && !isSpent(n);
-const fighter = (n: Npc) => n.name === IRON_KNIGHT || ['경비병', '경비대장', '헌터', '기사'].includes(n.job);
-const touches = (n: Npc, f: Foe) => {
-  const d = apart(n, f);
-  return d <= 1 || (n.job === '헌터' && d <= 4 && !indoor(n.x, n.y) && clearLine(n.x, n.y, f.x, f.y));
-};
+const fighter = (n: Npc) => n.name === IRON_KNIGHT || FIGHTERS.includes(n.job);
+const archer = (n: Npc) => n.job === '헌터' || n.job === '숲 사냥꾼';
+export const fieldBowReaches = (n: Npc, f: Foe, d: number) =>
+  archer(n) && d <= 4 && !indoor(n.x, n.y) && !indoor(f.x, f.y) && clearLine(n.x, n.y, f.x, f.y);
+const sameFoeSide = (a: Foe, b: Foe) => a.kind === b.kind || (bandit(a) && bandit(b));
+
+export function fieldFightLabel(f: Foe): string {
+  if (f.kind === 'bear') return '곰을 사냥한다';
+  if (f.kind === 'snake') return '독사를 잡는다';
+  if (f.kind === 'dog') return '들개와 싸운다';
+  if (rowAnimal(f)) return `${J(f.name, '을', '를')} 사냥한다`;
+  if (bandit(f)) return '도적과 싸운다';
+  return f.origin ? `${J(f.origin, '이었던', '였던')} 것을 사냥한다` : '뒤틀린 자를 사냥한다';
+}
 /** 오늘 뿌릴 사흘 이슬이 있으면 대열을 열지 않고 지도에서 다가가 재운다 (units/npcAI.ts) */
 const savesDew = (n: Npc, f: Foe) => !!n.dew && f.kind === 'tw' && relicReady(n, 'dew');
 const refOf = (m: Member) => typeof m.ref === 'number' ? G.npcs.find((n) => n.id === m.ref) : G.foes.find((f) => f.fieldBattleKey === m.ref);
@@ -78,7 +89,7 @@ function addHero(b: FieldBattle, n: Npc, foe: Foe) {
   b.members.push({ unit: u.id, ref: n.id, from: u.hp / u.max, applied: 0, worldHp });
   n.path = [];
   n.key = 'fight';
-  n.label = bandit(foe) ? '도적과 싸운다' : '뒤틀린 자를 사냥한다';
+  n.label = fieldFightLabel(foe);
 }
 
 function addFoe(b: FieldBattle, f: Foe) {
@@ -103,12 +114,14 @@ function addFoe(b: FieldBattle, f: Foe) {
 /** 지도 공격이 일어날 자리에서만 호출한다. 꽉 찬 판에는 손을 대지 않는다. */
 export function fieldEngage(n: Npc, f: Foe): boolean {
   const home = npcFieldBattle(n), away = foeFieldBattle(f);
-  if (!rowFoe(f) || !touches(n, f) || (!home && (!fighter(n) || !fit(n) || savesDew(n, f)))) return false;
-  if (home && away) return true;
+  if (!rowFoe(f) || (!home && (!fighter(n) || !fit(n) || savesDew(n, f)))) return false;
+  const d = apart(n, f);
+  if (d > 1 && !fieldBowReaches(n, f, d)) return false;
   if (home) {
     const first = home.members.map(refOf).find((u): u is Foe => !!u && 'kind' in u);
-    if (first && bandit(first) === bandit(f) && home.engine.foes.length < RULES.ranks) addFoe(home, f);
-    return !!first && bandit(first) === bandit(f);
+    if (!first || !sameFoeSide(first, f)) return false;
+    if (!away && home.engine.foes.length < RULES.ranks) addFoe(home, f);
+    return true;
   }
   if (away) {
     if (away.engine.heroes.length < RULES.ranks) addHero(away, n, f);
@@ -123,11 +136,7 @@ export function fieldEngage(n: Npc, f: Foe): boolean {
   addHero(battle, n, f);
   addFoe(battle, f);
   (G.fieldBattles ??= []).push(battle);
-  // 지도 공격과 같은 표시를 써서 적 하나에 한 번만 알린다 (combat/fieldCombat.ts foeAttack)
-  if (!f.reported && awareOf(f.x, f.y, 'sound') === 'heard') {
-    f.reported = true;
-    log(bandit(f) ? '서쪽 길목에서 칼 부딪는 소리가 울린다.' : '어딘가에서 무언가 부서지는 소리가 울린다.');
-  }
+  reportFightSound(f, f); // 뒤에 붙는 무리는 같은 소리라 다시 알리지 않는다
   return true;
 }
 
@@ -214,7 +223,7 @@ function mapStrikes(b: FieldBattle, events: BattleEvent[]) {
       if (hit.dmg && !hit.reflected) victim.hitBy = e.actor;
       if (G.monthRun || (!awareOf(from.x, from.y, 'sight') && !awareOf(to.x, to.y, 'sight'))) continue;
       from.facing = [Math.sign(to.x - from.x), Math.sign(to.y - from.y)];
-      if (!('kind' in from) && from.job === '헌터') startSwing('bow', from, to, '활 쏘기');
+      if (!('kind' in from) && archer(from)) startSwing('bow', from, to, '활 쏘기');
       else startFieldSwing(from, to, 'kind' in from ? (bandit(from) ? 'sword' : undefined) : from.job === '경비대장' ? 'sword' : undefined);
     }
   }

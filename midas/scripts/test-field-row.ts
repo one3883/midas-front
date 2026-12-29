@@ -7,7 +7,8 @@ import { eventRandom, seedEvents } from '../src/game/core/random';
 import { G } from '../src/game/core/state';
 import type { Foe, Npc } from '../src/game/core/types';
 import { initVillage } from '../src/game/initVillage';
-import { pass, indoor } from '../src/game/map/map';
+import { guardH, pass, indoor } from '../src/game/map/map';
+import { clearLine } from '../src/game/map/path';
 import { playerAttack } from '../src/game/player/actions';
 import { P } from '../src/game/player/player';
 import { cam } from '../src/game/render/screen';
@@ -15,7 +16,7 @@ import { loadGame, saveGame } from '../src/game/save';
 import { logLines } from '../src/game/ui/log';
 import { canWatchFight, closeFightWatch, fightWatchOpen, fightWatchTick, openFightWatch, setWatchView } from '../src/game/ui/fightWatch';
 import { isDowned, lostParts } from '../src/game/units/body';
-import { updateFoe } from '../src/game/units/foes';
+import { makeBadger, makeBear, makeSnake, makeSquirrel, updateFoe } from '../src/game/units/foes';
 import { stepNpc } from '../src/game/units/npcAI';
 import { mk } from '../src/game/units/people';
 import { TWISTED_BODY } from '../src/game/units/twistedBody';
@@ -29,7 +30,7 @@ Object.assign(globalThis, { localStorage: {
   removeItem: (key: string) => storage.delete(key),
 } });
 
-function fixture(jobs: string[], kind: 'tw' | 'bandit', seed: number) {
+function fixture(jobs: string[], kind: 'tw' | 'bandit' | 'bear' | 'snake' | 'dog', seed: number, count = kind === 'bandit' ? 2 : 1) {
   initVillage();
   seedEvents(seed);
   G.gameSeed = seed;
@@ -44,11 +45,17 @@ function fixture(jobs: string[], kind: 'tw' | 'bandit', seed: number) {
     Object.assign(n, { x: 115 + i, y: 110, dew: false });
     return n;
   });
-  const foes: Foe[] = Array.from({ length: kind === 'tw' ? 1 : 2 }, (_, i) => ({
-    kind, name: kind === 'tw' ? '뒤틀린 자' : '도적', x: 115 + i, y: 111,
-    ...(kind === 'tw' ? { ...TWISTED_BODY, mat: '철', slow: true } : { hp: 12, max: 12, armor: 0, dmg: 3 }),
-    hit: 0.55, sleep: 0, sight: 12, aggr: true, desc: '',
-  }));
+  const foes: Foe[] = Array.from({ length: count }, (_, i) => {
+    const x = 115 + (kind === 'dog' ? i % 2 : i), y = kind === 'dog' && i >= 2 ? 109 : 111;
+    if (kind === 'bear') return makeBear(x, y, [0, -1]);
+    if (kind === 'snake') return makeSnake(x, y, [0, -1]);
+    return {
+      kind, name: kind === 'tw' ? '뒤틀린 자' : kind === 'dog' ? '들개' : '도적', x, y,
+      ...(kind === 'tw' ? { ...TWISTED_BODY, mat: '철', slow: true, hit: 0.55 }
+        : kind === 'dog' ? { hp: 4, max: 4, armor: 0, dmg: 2, hit: 0.4 } : { hp: 12, max: 12, armor: 0, dmg: 3, hit: 0.55 }),
+      sleep: 0, sight: 12, aggr: true, desc: '',
+    };
+  });
   G.npcs = [...crew];
   G.foes = [...foes];
   return { crew, foes };
@@ -67,12 +74,13 @@ function oldRound(crew: Npc[], foes: Foe[]) {
 }
 
 function measure(round: typeof oldRound, done = () => false) {
-  for (const [jobs, kind] of [
+  for (const [jobs, kind, count] of [
     [['경비병'], 'tw'], [['경비대장'], 'tw'], [['경비병', '경비병'], 'bandit'], [['헌터'], 'tw'], [['기사'], 'tw'],
+    [['숲 사냥꾼'], 'bear'], [['숲 사냥꾼'], 'snake'], [['헌터'], 'bear'], [['경비병'], 'dog', 2], [['경비병', '경비병'], 'dog', 4],
   ] as const) {
     let wins = 0, deaths = 0, minutes = 0, crewHp = 0, foeHp = 0, timedOut = 0;
     for (let seed = 412; seed < 428; seed++) {
-      const { crew, foes } = fixture([...jobs], kind, seed);
+      const { crew, foes } = fixture([...jobs], kind, seed, count);
       const opponents = () => foes.filter((f) => G.foes.includes(f) && !f.fleeing);
       const standing = () => crew.filter((n) => G.npcs.includes(n) && !isDowned(n.body));
       let rounds = 0;
@@ -89,7 +97,7 @@ function measure(round: typeof oldRound, done = () => false) {
       crewHp += crew.reduce((hp, n) => hp + (G.npcs.includes(n) ? bodyRatio(n.body) : 0), 0) / crew.length;
       foeHp += foes.reduce((hp, f) => hp + (G.foes.includes(f) ? f.hp / f.max : 0), 0) / foes.length;
     }
-    console.log(jobs.join('+'), kind, { wins, deaths, minutes: minutes / 16, crewHp: +(crewHp * 100 / 16).toFixed(1), foeHp: +(foeHp * 100 / 16).toFixed(1), timedOut });
+    console.log(jobs.join('+'), kind, count ?? '', { wins, deaths, minutes: minutes / 16, crewHp: +(crewHp * 100 / 16).toFixed(1), foeHp: +(foeHp * 100 / 16).toFixed(1), timedOut });
   }
 }
 
@@ -308,6 +316,121 @@ for (const kind of ['tw', 'bandit'] as const) {
   assert.ok(G.npcs.includes(captain));
   assert.equal(captain.body.몸통.hp, 1);
   assert.deepEqual(lostParts(captain.body), []);
+}
+
+// 짐승과 대열을 이루는 직업, 무리 크기, 같은 종류만 합류하는 규칙.
+for (const [jobs, kind, count] of [
+  [['숲 사냥꾼'], 'bear', 1], [['숲 사냥꾼'], 'snake', 1], [['경비병', '경비병'], 'dog', 4], [['상단 호위'], 'bandit', 1],
+] as const) {
+  const { crew, foes } = fixture([...jobs], kind, 412, count);
+  for (const n of crew) assert.ok(fieldEngage(n, foes[0]));
+  for (const f of foes.slice(1)) assert.ok(fieldEngage(crew[0], f));
+  const b = foeFieldBattle(foes[0])!;
+  assert.deepEqual([b.engine.heroes.length, b.engine.foes.length], [crew.length, count]);
+  const [f] = foes;
+  const other = kind === 'bear' ? { ...f, kind: 'dog' as const, fieldBattleKey: undefined } : makeBear(f.x, f.y, [0, -1]);
+  G.foes.push(other);
+  assert.equal(fieldEngage(crew[0], other), false);
+  assert.equal(foeFieldBattle(other), undefined);
+}
+{
+  const { crew: [n], foes: [tw] } = fixture(['경비병'], 'tw', 412);
+  const dog = { ...tw, kind: 'dog' as const };
+  G.foes.push(dog);
+  assert.ok(fieldEngage(n, tw));
+  assert.equal(fieldEngage(n, dog), false);
+}
+
+{
+  const { crew: [hunter], foes: [bear] } = fixture(['숲 사냥꾼'], 'bear', 412);
+  const outdoors = (x: number, y: number) => pass(x, y) && !indoor(x, y);
+  const points = Array.from({ length: 90 * 90 }, (_, i) => [60 + i % 90, 60 + Math.floor(i / 90)] as const);
+  const [x, y] = points.find(([x, y]) => outdoors(x, y) && outdoors(x + 4, y) && clearLine(x, y, x + 4, y))!;
+  const [wx, wy] = points.find(([x, y]) => outdoors(x, y) && outdoors(x + 4, y) && !clearLine(x, y, x + 4, y))!;
+  Object.assign(hunter, { x: wx, y: wy });
+  Object.assign(bear, { x: wx + 4, y: wy });
+  assert.equal(fieldEngage(hunter, bear), false);
+  [hunter.x, hunter.y] = guardH.floors[0];
+  [bear.x, bear.y] = guardH.floors.find(([x, y]) => y === hunter.y && Math.abs(x - hunter.x) >= 2 && Math.abs(x - hunter.x) <= 4)!;
+  assert.equal(fieldEngage(hunter, bear), false, '실내 네 칸에서는 활로 열지 않는다');
+  Object.assign(hunter, { x, y });
+  Object.assign(bear, { x: x + 4, y });
+  for (const props of [{ sleep: 1 }, { fleeing: true }, { post: 'yard' }, { follow: true }]) {
+    Object.assign(bear, props);
+    assert.equal(fieldEngage(hunter, bear), false);
+    Object.assign(bear, { sleep: 0, fleeing: false, post: undefined, follow: false });
+  }
+  assert.equal(fieldEngage(hunter, makeBadger(x + 1, y, [-1, 0])), false);
+  assert.equal(fieldEngage(hunter, makeSquirrel(x + 1, y, [-1, 0])), false);
+  stepNpc(hunter, 12);
+  assert.ok(npcFieldBattle(hunter), '숲 사냥꾼이 네 칸에서 교전한다');
+  assert.ok(bear.hunters?.includes(hunter.id));
+}
+
+// 안 보이는 곳의 무리 싸움은 소리로 한 번만 알려진다.
+{
+  const { crew: [guard], foes } = fixture(['경비병'], 'dog', 412, 4);
+  const view = { ...cam };
+  Object.assign(P, { gone: false, x: guard.x + 40, y: guard.y });
+  Object.assign(cam, { camX: P.x - 4, camY: P.y - 4, cols: 9, rows: 9 });
+  logLines.length = 0;
+  for (const f of foes) assert.ok(fieldEngage(guard, f));
+  assert.equal(logLines.filter((r) => r.t.includes('개 짖는 소리')).length, 1);
+  Object.assign(cam, view);
+}
+
+{
+  const { crew: [farmer], foes: [bear] } = fixture(['농부'], 'bear', 412);
+  bear.hit = 1;
+  bear.facing = [0, -1];
+  const before = JSON.stringify(farmer.body);
+  updateFoe(bear, G.tick);
+  assert.equal(G.fieldBattles, undefined);
+  assert.notEqual(JSON.stringify(farmer.body), before);
+}
+
+{
+  const { crew: [hunter], foes: [bear] } = fixture(['숲 사냥꾼'], 'bear', 412);
+  const { x, y } = hunter;
+  bear.hunters = [hunter.id];
+  assert.ok(fieldEngage(hunter, bear));
+  const fight = npcFieldBattle(hunter)!;
+  hunter.body.몸통.hp = 6;
+  fight.engine.outcome = 'fled';
+  nextRound();
+  assert.ok(hunter.fieldRetreat && !G.fieldBattles);
+  for (let i = 0; i < 4; i++) {
+    Object.assign(hunter, { x, y, key: 'hurt' });
+    stepNpc(hunter, 12);
+    assert.equal(fieldEngage(hunter, bear), false);
+    assert.ok(hunter.fieldRetreat);
+  }
+  hunter.body.몸통.hp = hunter.body.몸통.max;
+  Object.assign(hunter, { x, y, key: 'hurt' });
+  stepNpc(hunter, 12);
+  assert.equal(hunter.fieldRetreat, undefined);
+  assert.ok(npcFieldBattle(hunter));
+  assert.deepEqual(bear.hunters, [hunter.id]);
+}
+
+{
+  const { crew: [hunter], foes: [bear] } = fixture(['숲 사냥꾼'], 'bear', 412);
+  G.crisis = { kind: 'bear', untilDay: 1, reason: '', goods: [] };
+  const house = hunter.home, money = house.money, earned = house.dailyEarned ?? 0;
+  logLines.length = 0;
+  assert.ok(fieldEngage(hunter, bear));
+  const fight = npcFieldBattle(hunter)!;
+  const [target] = fight.engine.foes;
+  target.hp = 0;
+  target.corpse = 2;
+  fight.engine.slain[target.id] = fight.engine.heroes[0].id;
+  nextRound();
+  nextRound();
+  assert.ok(!G.foes.includes(bear) && !G.crisis);
+  assert.equal(house.money, money + 4);
+  assert.equal(house.dailyEarned, earned + 4);
+  assert.equal(G.recent.filter((r) => r.kind === 'crisisSolved' && r.crisis === 'bear').length, 1);
+  assert.ok(!logLines.some((r) => r.t.includes('쓰러뜨렸다') || r.t.includes('사냥길이 다시 열렸다')));
 }
 
 // 주인공이 공격하면 그때의 적 체력을 가진 같은 전투원을 이어받는다.

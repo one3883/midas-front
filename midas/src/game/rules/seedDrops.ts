@@ -1,5 +1,5 @@
 // 몬스터를 잡으면 나오는 씨앗. 씨앗창고 마법사가 하룻밤 씨앗을 만들다 버린 실패작을 짐승과 뒤틀린 자가 주워 먹은 것이다.
-// 주인공이 이긴 싸움에서만 나온다: 턴제 전투(combat/combat.ts endCombat)와 지도 위 처치(combat/fieldCombat.ts killFoe)가 함께 쓴다.
+// 주인공이 이긴 싸움에서만 나온다: 지도 턴제 전투와 대열 전투가 함께 쓰는 combat/combat.ts claimKills에서 준다.
 // 나올지는 쓰러진 칸과 날짜로 정한다(hash01). 난수를 새로 뽑지 않아 세계 흐름이 바뀌지 않는다.
 
 import { hash01 } from '../core/random';

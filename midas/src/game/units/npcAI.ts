@@ -13,7 +13,7 @@ import { J } from '../core/korean';
 import { R, chance, hash01 } from '../core/random';
 import { G } from '../core/state';
 import { burst } from '../combat/effects';
-import { fieldEngage, leaveNpcFieldBattle, npcFieldBattle } from '../combat/fieldRow';
+import { fieldBowReaches, fieldEngage, fieldFightLabel, leaveNpcFieldBattle, npcFieldBattle } from '../combat/fieldRow';
 import { dayOf, hourOf } from '../core/time';
 import type { Building, Foe, Npc, Pos } from '../core/types';
 import { partyFightTurn } from './questFight';
@@ -24,7 +24,7 @@ import { startCombat } from '../combat/combat';
 import { humanAttack } from '../combat/fieldCombat';
 import { DOOR_MAX_HP, apart, doorHpAt, isBuildingBreached, isDoorBroken } from '../map/doors';
 import { B, EXIT_E, EXIT_W, I, W, bidA, crematorium, epass, guardH, inWalls, indoor, innH, lordH, marketT, pass, pillarH, school, warpIn } from '../map/map';
-import { D8, bfs, canStep, cheb, clearLine, roadPath } from '../map/path';
+import { D8, bfs, canStep, cheb, roadPath } from '../map/path';
 import { PLAYER_CARRIER, buryCorpse, burnCorpse, callableGuards, corpseById, corpseName, reportCorpse, startCarry } from '../map/corpses';
 import { advanceWalking, dropWalking, finishWalking, PLAYER_STEP_MS, readyToWalk, scheduleStep } from '../rules/movement';
 import { P, pMonster } from '../player/player';
@@ -45,7 +45,7 @@ import { canSee, face } from './awareness';
 import { IRON_KNIGHT } from './dialogue';
 import { PREDATOR_KINDS } from './foes';
 import { hardUp } from '../rules/hardship';
-import { heal, isDowned, isInjured, legSlow, lostParts } from './body';
+import { heal, isDowned, isInjured, legSlow, lostParts, needsBedRest } from './body';
 import { FIGHTERS, MAT_COLOR, addTrauma, family, isOliver, removeNpc, who } from './people';
 import { rememberAlone } from './thoughts';
 import { addBond } from './relations';
@@ -846,7 +846,7 @@ export function stepNpc(n: Npc, h: number) {
 function stepNpcTurn(n: Npc, h: number) {
   if (!G.npcs.includes(n)) return; // 이번 턴에 이미 빠졌다
   if (npcFieldBattle(n)) return;
-  if (n.fieldRetreat && n.key !== 'flee2') delete n.fieldRetreat;
+  if (n.fieldRetreat && n.key !== 'flee2' && (n.job !== '숲 사냥꾼' || !needsBedRest(n.body))) delete n.fieldRetreat;
   if (isDowned(n.body)) {
     n.path.length = 0;
     n.label = n.carriedBy !== undefined ? '업혀서 의원으로 간다' : '쓰러져 있다';
@@ -1016,7 +1016,6 @@ function stepNpcTurn(n: Npc, h: number) {
     const reachable = activeFoes.map(({ f, d }) => ({ f, d: f.kind === 'tw' && indoor(f.x, f.y) && isBuildingBreached(f.x, f.y) ? apart(n, f) : d })).sort((a, b) => a.d - b.d);
     const insideThreat = (f: Foe) =>
       !!myB && (bidA[I(f.x, f.y)] === myBid || (doorHpAt(myB.door[0], myB.door[1]) < DOOR_MAX_HP && cheb(f, { x: myB.door[0], y: myB.door[1] }) <= 2));
-    const hunterBow = n.job === '숲 사냥꾼' || n.job === '헌터';
     // 잡으러 나선 맹수는 끝까지 쫓는다. 직선 거리로 놓으면, 길이 멀리 돌아가는 곳에서 나섰다 돌아서기를 되풀이한다.
     // 침대에 누울 만큼 다치면 놓는다
     const prey = (f: Foe) => n.job === '숲 사냥꾼' && p.key !== 'hurt' && !!f.hunters?.includes(n.id);
@@ -1047,7 +1046,7 @@ function stepNpcTurn(n: Npc, h: number) {
       const outdoorEngage = prey(f) ? !indoor(n.x, n.y) || n.key === 'fight' : !indoor(n.x, n.y) && cand.d <= maxD;
       const emergencyEngage = insideThreat(f) || (f.hunted && cand.d <= 40);
       if (!outdoorEngage && !emergencyEngage) continue;
-      if (cand.d <= 1 || (hunterBow && cand.d <= 4 && !indoor(n.x, n.y) && clearLine(n.x, n.y, f.x, f.y))) {
+      if (cand.d <= 1 || fieldBowReaches(n, f, cand.d)) {
         fighterPick = { f, d: cand.d, pth: [] };
         break;
       }
@@ -1062,20 +1061,11 @@ function stepNpcTurn(n: Npc, h: number) {
     const f = fighterPick.f;
     const fDist = fighterPick.d;
     if (n.job === '숲 사냥꾼' && PREDATOR_KINDS.has(f.kind) && !f.hunters?.includes(n.id)) (f.hunters ??= []).push(n.id);
-    const hunterBow = n.job === '숲 사냥꾼' || n.job === '헌터';
     n.key = 'fight';
-    n.label =
-      f.kind === 'bear' ? '곰을 사냥한다'
-      : f.kind === 'snake' ? '독사를 잡는다'
-      : f.kind === 'dog' ? '들개와 싸운다'
-      : f.kind === 'beast' ? `${J(f.name, '을', '를')} 사냥한다`
-      : f.kind === 'bandit' || f.kind === 'wandbandit' ? '도적과 싸운다'
-      : f.origin ? `${J(f.origin, '이었던', '였던')} 것을 사냥한다`
-      : '뒤틀린 자를 사냥한다';
+    n.label = fieldFightLabel(f);
     n.plan = { wander: 0 };
     if (n.job === '기사' && fDist <= 6) knightGlow(n);
-    const inBowRange = hunterBow && fDist <= 4 && !indoor(n.x, n.y) && clearLine(n.x, n.y, f.x, f.y);
-    if (fDist <= 1 || inBowRange) {
+    if (fDist <= 1 || fieldBowReaches(n, f, fDist)) {
       face(n, f.x - n.x, f.y - n.y);
       if (n.dew && f.kind === 'tw' && !f.sleep && fDist <= 1 && markDailyRelicUse(n, 'dew')) {
         f.sleep = 90;
