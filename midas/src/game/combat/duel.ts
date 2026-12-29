@@ -37,7 +37,7 @@ import { isFoeUnit } from '../units/awareness';
 import { recordCombatEncounter } from '../village/lifeStories';
 import { combatClock } from '../world';
 import { type FoeId, type FoeProfile } from '../battle/foes';
-import { armAfterCombat } from './rightArm';
+import { armAfterCombat, armHidden } from './rightArm';
 import { outingFell, outingFought } from './outing';
 import { unitAt } from './grid';
 import { banditSurrendered, handleCapturedEnemies, mysteryCombatHook, twistedFed, wildlifeFed, wildlifeScared } from './pacify';
@@ -246,6 +246,7 @@ export function startDuel(foe: Unit, ally: Npc | null = null, pack: Unit[] = [],
   if (pack.length && !post) log(`뒤쪽에 ${pack.length} 더 붙어 서 있다.`);
   if (ally) for (const n of [ally, ...more.slice(0, 2)]) log(`${J(who(n), '이', '가')} 곁으로 와 뒤에 선다.`);
   else if (beast) log(`${J(beast.name, '이', '가')} 곁으로 와 뒤에 선다.`);
+  if (!script && P.arm && armHidden(foes)) log('[임시] 보는 눈이 있다. 소매를 내려 오른팔을 감추고 손에 든 것으로 싸운다.');
   const mates = ally ? [ally, ...more.slice(0, 2)] : [];
   const row = makeRowDuel(foe, pack, mates, ally ? null : beast, script);
   ROW = { foe, pack, mates, row, handle: { destroy() {} }, settleGratitude, script };

@@ -226,7 +226,7 @@ if (mode === 'report') console.log(JSON.stringify({ seed, days, initial, populat
   jobs: houses.map(h => [...new Set(G.npcs.filter(n => n.home === h).map(n => n.job))].join('/')) }));
 else {
   const state = [G.mins, G.weather, G.npcs.map(n => [n.id,n.x,n.y,n.key,n.path,n.body,n.thoughts,n.confront,n.repayHistory]), G.foes,
-    houses.map(h => [h.money,h.hunger]), farmSoil, plantKind, plantDry, plantStage, P.inv];
+    houses.map(h => [h.money,h.hunger]), farmSoil, plantKind, plantDry, plantStage, P.inv, G.fieldBattles];
   console.log(createHash('sha256').update(JSON.stringify(state)).digest('hex'));
 }
 

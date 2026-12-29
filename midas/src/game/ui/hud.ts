@@ -38,9 +38,9 @@ import { placePortraitOverlay, portraitOf } from './portrait';
 import { openRecord } from './recordPanel';
 import { devViewEnabled, openDevView } from './devView';
 import { canSleep, sleep } from '../player/stamina';
+import { staminaCap } from '../player/limbLoss';
 import { tieredName } from '../rules/tools';
-import { openFightWatch } from './fightWatch';
-import { watchableTrip } from '../village/questWatch';
+import { canWatchFight, openFightWatch } from './fightWatch';
 import { BASE_H, BASE_W, cam, ctx, fingerDots, smallDots } from '../render/screen';
 import { MINIMAP_SEASON_COLORS } from '../render/seasons';
 import { BODY_LEFT, drawBodyPic } from './bodyLeft';
@@ -123,14 +123,14 @@ function drawClock() {
   const numW = Math.max(...[P.stamina, P.full].map((v) => textWidth(String(Math.ceil(v)), 7)));
   const boxW = textMaxW + (showStam ? 4 + 9 + GAUGE_W + 2 + numW + 4 : 0) + 10;
   clockRightX = 1 + boxW;
-  cached('clock', `${line1}|${line2}|${showStam}|${P.stamina}|${P.maxStamina}|${P.full}`, 0, 0, boxW + 4, CLOCK_H + 2, () => oldArt(() => {
+  cached('clock', `${line1}|${line2}|${showStam}|${P.stamina}|${staminaCap(P)}|${P.full}`, 0, 0, boxW + 4, CLOCK_H + 2, () => oldArt(() => {
     nine('panel', 1, 1, boxW, CLOCK_H);
     text(line1, 6, 4, 7, INK, SHADOW);
     text(line2, 6, 12, 7, t <= 0 ? '#8ab8ff' : INK, SHADOW);
     if (showStam) {
-      const gx = 6 + textMaxW + 4, r = P.stamina / P.maxStamina;
+      const gx = 6 + textMaxW + 4, cap = staminaCap(P), r = P.stamina / cap;
       drawGauge(gx, 5, 'iconFood', P.full, FULL_MAX, P.full > 50 ? 'hpFillBlue' : P.full > 30 ? 'hpFillYellow' : 'hpFillRed');
-      drawGauge(gx, 13, 'iconStamina', P.stamina, P.maxStamina, r > 0.5 ? 'hpFillGreen' : r > 0.2 ? 'hpFillYellow' : 'hpFillRed');
+      drawGauge(gx, 13, 'iconStamina', P.stamina, cap, r > 0.5 ? 'hpFillGreen' : r > 0.2 ? 'hpFillYellow' : 'hpFillRed');
       addHit('hud-top-stats', 1, 1, boxW, CLOCK_H, openStats);
     }
   }));
@@ -488,8 +488,8 @@ function drawSelection() {
   if (!big) button('sel-rec', recX, y + 2, '정보', () => openRecord(u as Npc | Foe), { dark: true }, recW);
   let followW = watch ? button('sel-follow', x + 3, y + H + 2, '따라가기', () => toggleFollow(u), { on: followed() === u, quiet: true, h }) + 2 : 0;
   if (big) followW += button('sel-rec', x + 3 + followW, y + H + 2, '정보', () => openRecord(u as Npc | Foe), { h }, 42) + 2;
-  // 토벌대가 맞붙어 있으면 이미 치른 판을 지금 시각만큼 보여 준다 (ui/fightWatch.ts)
-  if (watchableTrip(u)) followW += button('sel-fight', x + 3 + followW, y + H + 2, '구경한다', () => openFightWatch(u), { h: smallDots() ? watchBtnH() : undefined }) + 2;
+  // 의뢰 나온 일행이 맞붙어 있으면 이미 치른 판을 지금 시각만큼 보여 준다 (ui/fightWatch.ts)
+  if (canWatchFight(u)) followW += button('sel-fight', x + 3 + followW, y + H + 2, '구경한다', () => openFightWatch(u), { h: smallDots() ? watchBtnH() : undefined }) + 2;
   // 관전: 이 사람이 얽힌 일과 그 원인 (village/chronicle.ts involvedLines)
   const told = watch ? chronicleIdOf(u) : undefined;
   if (told !== undefined) {

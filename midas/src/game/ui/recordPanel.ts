@@ -32,6 +32,7 @@ import { quirkRecordLines } from '../village/quirks';
 import { houseName } from '../village/economy';
 import { watching } from './watchMode';
 import { ensureLifeRecords } from '../village/lifeStories';
+import { LONER_RUMOR } from '../village/loner';
 import { npcHistoryLines } from '../village/chronicle';
 import { onClassCardOpened } from '../prologue/ch3';
 import { corners, nine } from './assets';
@@ -180,6 +181,7 @@ function buildRecordLines(who: Npc | Foe): string[] {
     lines.push(...foeStatusLines(who));
   } else {
     lines.push(...npcBodyLines(who));
+    if (who.loner) lines.push(`[소문] ${LONER_RUMOR}`);
     if (isConfidant(who)) lines.push('[깊이 아는 사이] 자주 마주치며 마음을 쌓아 온 사람이다');
     const taste = knownTasteLine(who);
     if (taste) lines.push(taste);

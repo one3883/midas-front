@@ -6,6 +6,7 @@
 //   - 품삯은 영주 금고에서 나온다. 맡을 때 떼어 두므로 돌아와서 못 받는 일이 없고, 놓거나 기한이 지나면 금고로 돌아간다.
 //   - 한 번에 한 장만 맡는다. 주인공이 이긴 것만 친다. 토벌대 네 사람이 들고 나간 종이는 돌아설 때까지 맡지 못한다.
 import { hash01 } from '../core/random';
+import { LONER_CLAIM } from './loner';
 import { fieldTrips } from './fieldTrips';
 import { questHash } from './questHash';
 import { payShare } from './questRewards';
@@ -227,6 +228,7 @@ export function questWon(id: string | undefined) {
 function hand(n: Npc, coins: number) {
   payShare(n.id, B.indexOf(n.home), coins);
   log(`마지막 숨통을 끊은 것은 ${n.name}. 의뢰 품삯 ${coins}닢도 그쪽 몫이다.`);
+  if (n.loner) log(`${n.name}: “${LONER_CLAIM}”`);
 }
 
 /** 지금 정리하는 싸움에 함께 선 사람들. killer = 마지막으로 죽인 사람 (주인공이거나 저절로 죽었으면 null) */

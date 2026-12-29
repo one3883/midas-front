@@ -19,6 +19,7 @@ import { P, pMonster } from '../player/player';
 import { startCombat } from '../combat/combat';
 import { FIGHTERS } from './people';
 import { partyFights } from './questFight';
+import { foeFieldBattle } from '../combat/fieldRow';
 import { postRoused } from './postZones';
 import { scentless } from './unnoticed';
 
@@ -123,7 +124,7 @@ export function checkDiscovery() {
   const party = partyMembers();
   for (const u of allUnits()) {
     if (attitudeOf(u) !== '적대') continue;
-    if (isFoeUnit(u) && (u.fleeing || u.outing || (u.roadGuard && !u.roadPrompted) || (u.post && !postRoused(u)) || partyFights(u))) continue; // 달아나거나 길 위 거리 선택 전이면 먼저 덮치지 않는다
+    if (isFoeUnit(u) && (u.fleeing || u.outing || (u.roadGuard && !u.roadPrompted) || (u.post && !postRoused(u)) || partyFights(u) || foeFieldBattle(u))) continue;
     if (party.some((m) => canSee(u, m))) {
       startCombat([u], '발견');
       return;

@@ -8,6 +8,7 @@ export interface MaterialLore {
   borrowed?: true; // 제 그림이 없어 비슷한 재질의 그림을 빌려 쓴다
   kind: string; // 계열
   line: string; // 한 줄
+  trained?: string; // 2단계를 익힌 사람의 한 줄 (없으면 line)
   cost?: string; // 대가·약점
   light?: number[]; // 몸을 바꿀 때 나는 빛 (없으면 units/people.ts MAT_COLOR)
   more?: string[][]; // [제목, 글] 자세한 설명
@@ -36,7 +37,8 @@ export const materialLore = (mat: string | null | undefined): MaterialLore | und
 /** 이 재질로 할 수 있는 일. 아직 심판을 받지 않았거나 무엇인지 모르는 재질도 그렇게 적는다 */
 export function materialPower(mat: string | null | undefined): string {
   if (untried(mat)) return '아직 몸을 바꿔 본 적이 없다';
-  return materialLore(mat)?.line ?? '바뀌기는 하는데 무엇인지 아무도 모른다';
+  const lore = materialLore(mat);
+  return (mat!.includes('2단계') ? lore?.trained : undefined) ?? lore?.line ?? '바뀌기는 하는데 무엇인지 아무도 모른다';
 }
 
 /** [재질] 탭의 글. 자세한 설명이 없는 재질은 계열과 사회의 평가만 적는다 */

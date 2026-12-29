@@ -1,39 +1,17 @@
 // 잃은 팔다리의 까닭 (드워프 포트리스의 상처 기록처럼).
 // 잃는 순간에 자료(언제·어디서·누구와·무슨 공격)만 몸에 적어 두고, 문장은 볼 때 조합한다.
+// 맞아서 잃는 일은 이제 없다(2026-12-29 사용자 결정, units/body.ts hurt). 싸움·출혈·사냥의 문장은 옛 저장에 남은 까닭을 읽으려고 둔다.
 // 판정을 바꾸지 않고 난수도 쓰지 않는다. 기록이 없는 옛 저장은 모른다고 적는다.
 
 import { J } from '../core/korean';
 import { dayLabel, dayOf, hourOf } from '../core/time';
 import type { Body, Foe, LimbLoss, LimbName, PartName } from '../core/types';
-import { district, insideTownWalls, OUTDOOR_H } from '../map/map';
 import { lostParts } from './body';
-
-const ZONES = ['바이킹 영지', '요정의 심연', '가을빛 구릉', '고대 단풍 숲'];
-
-/** 싸운 곳의 이름. 실내와 굴은 이름을 적지 않는다 */
-function placeWord(x: number, y: number): string | undefined {
-  if (y >= OUTDOOR_H) return undefined;
-  if (insideTownWalls(x, y)) return '성 안';
-  return ZONES.find((z) => {
-    const d = district(z);
-    return d && x >= d.x && x < d.x + d.w && y >= d.y && y < d.y + d.h;
-  }) ?? '성 밖 길';
-}
-
-/** 적을 부르는 말: 뒤틀린 자는 재질이나 옛 이름까지 적는다 */
-export const foeWord = (f: Foe) =>
-  f.kind !== 'tw' ? f.name : f.origin ? `뒤틀린 ${f.origin}` : f.mat && !f.nameless ? `${J(f.mat, '으로', '로')} 뒤틀린 자` : f.name;
 
 /** 팔다리를 잃은 까닭을 몸에 적는다. 머리·몸통은 적지 않는다 */
 export function noteLimbLoss(body: Body, part: PartName, why: Omit<LimbLoss, 'day' | 'hour'>) {
   if (part === '머리' || part === '몸통') return;
   (body.lostBy ??= {})[part] = { day: dayOf(), hour: Math.floor(hourOf()), ...why };
-}
-
-/** 싸우다 잃었다. foe = 지도의 적이거나 사람 이름, blow = 공격 이름 (없으면 적의 종류로 짐작한다) */
-export function noteFightLoss(body: Body, part: PartName, at: { x: number; y: number }, foe: Foe | string, blow?: string) {
-  const f = typeof foe === 'string' ? null : foe;
-  noteLimbLoss(body, part, { how: 'fight', where: placeWord(at.x, at.y), foe: f ? foeWord(f) : foe as string, kind: f?.kind, mat: f?.mat, twisted: f?.twistedPart, blow });
 }
 
 /** 종류마다 기본 공격 (지도 위 싸움에는 공격 이름이 없다) */

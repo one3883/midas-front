@@ -29,7 +29,7 @@ export interface Kit { weapon?: { id: string; name: string }; armor?: { id: stri
 export interface WorldFight { battle: Battle; onDone: (b: Battle) => void; /** 대본 싸움의 끝 카드. 없으면 보통 끝 카드 */ ending?: (b: Battle) => { title: string; note: string } | null; /** 물건 그림을 캔버스에 그린다 */ icon?: (id: string, cv: HTMLCanvasElement) => void; kit?: (id: string) => Kit }
 
 /** 이미 치른 판을 보기만 한다 (ui/fightWatch.ts). 사건은 다 정해져 있고 화면은 아무 수도 두지 않는다 */
-export interface WatchFight { events: readonly BattleEvent[]; /** 다 본 뒤 카드의 글 */ end: string; /** 왼쪽 창의 얼굴 (hero0…) */ face: (id: string) => string; onClose: () => void }
+export interface WatchFight { events: readonly BattleEvent[]; /** 다 본 뒤 카드의 글 */ end: string; /** 왼쪽 창의 얼굴 (hero0…). 없으면 서 있는 그림 */ face: (id: string) => string | undefined; onClose: () => void }
 /** 구경하는 빠르기. 다시 열어도 고른 대로 둔다 */
 let watchSpeed = 1;
 
@@ -134,7 +134,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     const sum = (k: string) => u.dots.filter((d) => d.kind === k).reduce((n, d) => n + d.n, 0);
     const list: [string, string][] = [];
     if (u.held) list.push(['bad', `${T(u.held.profile.name)} ${u.held.hp}/${u.held.max}`]);
-    if (u.stuck) list.push(['bad', '붙들림']);
+    if (u.stuck || u.pinned) list.push(['bad', '붙들림']);
     if (u.charm) list.push(['bad', '홀림']);
     if (u.mind) list.push([u.mind.good ? 'good' : 'bad', T(u.mind.name)]);
     if (u.awake) list.push(['bad', '깨어난 팔']);
@@ -326,7 +326,8 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
   function left(u: Unit, live: boolean) {
     if (shown !== u.id) {
       shown = u.id;
-      $('.dd-face').innerHTML = watch ? `<img class="bust" src="${watch.face(u.id)}" alt="">` : `<img src="${idleUrl(u.profile)}" alt="">`;
+      const bust = watch?.face(u.id);
+      $('.dd-face').innerHTML = bust ? `<img class="bust" src="${bust}" alt="">` : `<img src="${idleUrl(u.profile)}" alt="">`;
       const job = watch ? undefined : u.profile.job ?? HEROES.find((h) => h.key === u.profile.key)?.name;
       $('.dd-name').innerHTML = `<b>${T(u.profile.name)}</b>${job && job !== u.profile.name ? `<span>${T(job)}</span>` : ''}<em></em>`;
       $('.dd-kit').innerHTML = kit(u);

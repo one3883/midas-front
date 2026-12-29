@@ -20,11 +20,13 @@ export type Buffs = Partial<Record<Stat, number>>;
 export type Kind = 'man' | 'beast' | 'unholy' | 'eldritch' | 'thing';
 /** 판이 끝날 때까지 */
 export const LONG = 99;
+/** 분사를 두 차례 잇달아 쓰면 점토 외피에 금이 간다. 방어는 헌터 [사냥감 찍기], 반동은 붕괴한 사람이 제 몸을 해치는 몫을 빌렸다 */
+export const CRACK = { buff: { prot: -10 }, turns: 3, hurt: 10 };
 
 export interface Fx {
   /** 누구에게: 맞은 쪽 · 나 · 나를 뺀 우리 편 */
   to: 'it' | 'me' | 'mates';
-  do: 'stun' | 'bleed' | 'blight' | 'burn' | 'wet' | 'drowsy' | 'dread' | 'shove' | 'shuffle' | 'mark' | 'unmark' | 'unstun' | 'buff' | 'heal' | 'calm' | 'stress'
+  do: 'stun' | 'bleed' | 'blight' | 'burn' | 'wet' | 'drowsy' | 'dread' | 'shove' | 'shuffle' | 'pin' | 'mark' | 'unmark' | 'unstun' | 'buff' | 'heal' | 'calm' | 'stress'
     | 'healPct' | 'cleanse' | 'cleanseDebuff' | 'cure' | 'guard' | 'guarded' | 'riposte' | 'hide' | 'unhide' | 'clear' | 'mode'
     // 유물만 쓰는 것: 끝난 뒤 주인의 기력을 채운다 · 이 싸움 동안 방어와 이로운 힘을 벗긴다
     | 'vigor' | 'strip'
@@ -80,6 +82,8 @@ export interface Skill {
   vsKind?: { kind: Kind; dmg: number };
   /** 오른팔이 깨어 있을 때만 / 잠들어 있을 때만 */
   mode?: 'calm' | 'awake';
+  /** 오른팔의 분사를 쓴다. 두 차례 잇달아 쓰면 점토 외피가 갈라진다 (engine.ts crack) */
+  jet?: true;
   /** 멀리서 치는 공격 (없으면 붙어서 치는 공격). 장신구가 가린다 */
   ranged?: boolean;
   /** 적의 기술에만 붙는 것: 빗나가지 않음 · 숨은 사람도 노림 · 맞받지 못함 · 다른 상대를 하나 더 칠 확률 % · 누가 맞을지 우리가 고름 */
@@ -189,6 +193,8 @@ export interface Profile {
   flash?: true;
   /** 동료를 죽일 일격에만 끼어들어 되받아친다 */
   lethalGuard?: true;
+  /** 숨이 끊어질 동료 앞에 끼어들 때 하는 말 */
+  guardSay?: string;
   /** 쥔 식구 유물의 기벽 (heirloom.ts) */
   heirloom?: Heirloom;
   /** 적으로 선 마을 사람의 번호. 유물의 원한이 본다 */
@@ -367,9 +373,14 @@ export const HEROES: Profile[] = [
     hit('bind', '점토로 옭아매기', '23', '123', 95, -60, 1, [stun(90)], { mode: 'calm' }),
     hit('spew', '점토 뿜기', '23', '23', 95, -90, 2, [blight(2), it({ blightRes: -20 })], { all: true, mode: 'calm' }),
     self('hold', '팔을 달래기', '1234', [{ to: 'me', do: 'calm', n: 7 }, healMe(3)], { mode: 'calm' }),
-    hit('rake', '분사 휘두르기', '12', '12', 90, -50, -3, [me({ dmg: 15 }, 4, 'rake')], { all: true, mode: 'awake' }),
-    hit('smash', '분사 내려치기', '12', '123', 85, 0, 7.5, [], { mode: 'awake' }),
-    hit('dash', '분사 돌진', '123', '12', 80, -25, 1, [push(2), it({ dodge: -10, spd: -2 })], { step: -1, mode: 'awake' }),
+    // 깨어난 팔의 다섯 기술 (2026-12-29 사용자 설정). 없던 효과의 수치는 있는 기술에서 빌렸다:
+    // 정권의 밀치기는 길잡이 [코앞에서 쏘기], 불은 [점토 뿜기]의 독, 명중 저하는 약초 의원 [독물 끼얹기],
+    // 돌진의 두 칸은 재봉사 [가위 들고 뛰어들기], 회피는 잡화상 [웅크리기], 발톱은 여관 주인 [막바지 한 방]과 원작 광대가 거는 긴장
+    hit('smash', '제트 정권', '12', '123', 85, 0, 7.5, [push(1)], { pierce: true, mode: 'awake', jet: true }),
+    hit('dash', '역분사 돌진', '123', '12', 80, -25, 1, [push(2), it({ dodge: -10, spd: -2 })], { step: -2, mode: 'awake', jet: true }),
+    self('back', '역분사 회피', '12', [me({ dodge: 15, spd: 1 })], { step: 2, mode: 'awake', jet: true }),
+    hit('rake', '과열 휩쓸기', '12', '12', 90, -50, -3, [{ to: 'it', do: 'burn', n: 2, turns: 3 }, it({ acc: -5 })], { all: true, el: 'fire', mode: 'awake', jet: true }),
+    hit('claw', '억눌린 발톱', '12', '123', 140, 50, 5, [me({ dodge: -25, spd: -3 }, LONG), me({ stressTaken: 100 }, LONG), { to: 'me', do: 'stress', n: 15, always: true }], { limit: 1, mode: 'awake', jet: true }),
   ]),
 ];
 

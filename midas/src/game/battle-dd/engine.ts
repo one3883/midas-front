@@ -13,7 +13,7 @@ import { forgeOf, fullTier, grown, type Tier } from './growth';
 import { FOES, HOME, RUSHED, mashesOf, planOf, type Course } from './monsters';
 import { HEIRLOOM, heirloomHates, heirloomPrey, heirloomScare, heirloomSpent, heirloomWilling, QUIRK_SAY } from './heirloom';
 import { buffSign } from './words';
-import { BETRAY, HEROES, LONG, MINDS, type Buffs, type DotKind, type Fx, type Kind, type Mind, type Profile, type Skill, type Stat, type Want } from './roster';
+import { BETRAY, CRACK, HEROES, LONG, MINDS, type Buffs, type DotKind, type Fx, type Kind, type Mind, type Profile, type Skill, type Stat, type Want } from './roster';
 
 export type Side = 'hero' | 'foe';
 export interface Buff { buff: Buffs; turns: number; only?: string; from: 'skill' | 'mind' | 'wound' | 'miss' | 'stun' | 'gentle' }
@@ -71,6 +71,10 @@ export interface Unit {
   charm: { by: string; turns: number; at: number } | null;
   /** 이 적에게 붙들려 자리를 못 옮긴다 */
   stuck: string | null;
+  /** 못 박혀 제자리에 묶인 차례 수. 스스로도 남이 밀어도 움직이지 않는다 */
+  pinned?: number;
+  /** 마지막으로 오른팔을 분사한 차례 (acts) */
+  jetAt?: number;
   /** 이 적이 가두고 있는 우리 편 (대열에서 빠져 있다) */
   held: Unit | null;
   /** 쥔 유물의 기벽: 다음 차례에 일어난다(due) · 이 싸움에서는 끝났다(done) (heirloom.ts) */
@@ -129,6 +133,8 @@ export interface Script {
   noFlee?: boolean;
 }
 export interface Battle {
+  /** 세계 턴이 다음 라운드를 열 때까지 기다린다. */
+  worldRounds?: true;
   rng: number;
   heroes: Unit[];
   foes: Unit[];
@@ -303,25 +309,26 @@ function settleAll(b: Battle, round = b.round) {
   settle(b.foes, [], b.light, round);
 }
 
-function snap(b: Battle): Snap {
+export function battleSnapshot(b: Battle): Snap {
   // 기술표는 바뀌지 않으므로 함께 쓰고, 나머지만 떠 놓는다
   const copy = (u: Unit): Unit => ({ ...u, dots: u.dots.map((d) => ({ ...d })), buffs: u.buffs.map((x) => ({ ...x })), used: { ...u.used }, held: u.held && { ...u.held } });
   return { heroes: b.heroes.map(copy), foes: b.foes.map(copy), round: b.round, turn: b.turn, order: b.queue.map((x) => x.id), light: b.light, aims: [...b.aims] };
 }
 function emit(b: Battle, e: EventBody) {
   if (b.hold) b.hold.push(e);
-  else b.events.push({ ...e, snap: snap(b) });
+  else b.events.push({ ...e, snap: battleSnapshot(b) });
 }
 export const drain = (b: Battle) => b.events.splice(0);
 
-export function newBattle(seed: number, party: Unit[], foes: readonly (string | Profile)[], opts: { surprise?: boolean; light?: number; heroHp?: Readonly<Record<string, number>>; course?: Course; talk?: Talk; script?: Script; /** 적마다 남은 체력 비율 */ foeHp?: number[] } = {}): Battle {
+export function newBattle(seed: number, party: Unit[], foes: readonly (string | Profile)[], opts: { surprise?: boolean; light?: number; heroHp?: Readonly<Record<string, number>>; course?: Course; talk?: Talk; script?: Script; /** 적마다 남은 체력 비율 */ foeHp?: number[]; worldRounds?: true } = {}): Battle {
   const b: Battle = {
     rng: seed | 0, heroes: party, foes: [], round: 0, queue: [], turn: null, outcome: null,
     retreats: 0, stall: 0, rushed: false, attacks: 0, course: opts.course ?? null, uproar: false, surprised: null, light: opts.light ?? 100, events: [], hold: null,
     next: 0, seen: [], aims: [], last: '', lastHurt: '', closed: true, ask: null,
     talk: opts.talk ?? null, left: {}, slain: {}, script: opts.script ?? null, ranOut: false,
   };
-  for (const u of party) Object.assign(u, { acts: 0, now: 0, charm: null, stuck: null } satisfies Partial<Unit>);
+  if (opts.worldRounds) b.worldRounds = true;
+  for (const u of party) Object.assign(u, { acts: 0, now: 0, charm: null, stuck: null, pinned: 0, jetAt: undefined } satisfies Partial<Unit>);
   for (const k of foes) enlist(b, typeof k === 'string' ? FOES[k] : k, b.foes.length);
   // 체력을 함께 쓰는 적은 모두의 체력을 합쳐 하나로 쓴다
   for (const u of b.foes) if (u.profile.foe!.share) u.max = b.foes.filter((x) => x.profile.foe!.share === u.profile.foe!.share).reduce((n, x) => n + x.profile.hp, 0);
@@ -359,8 +366,28 @@ export function newBattle(seed: number, party: Unit[], foes: readonly (string | 
       emit(b, { t: 'surprise', side: b.surprised });
     }
   }
-  advance(b);
+  if (!b.worldRounds) advance(b);
   return b;
+}
+
+/** 라운드 사이에서만 부른다. 새 사람의 체력에는 기존 부상과 장비를 반영한다. */
+export function joinWorldBattle(b: Battle, unit: Unit, ratio: number, at = b.foes.length) {
+  const u = unit.side === 'foe' ? enlist(b, unit.profile, b.foes.length) : unit;
+  if (u.side === 'hero') b.heroes.splice(at, 0, u);
+  settleAll(b, Math.max(1, b.round));
+  u.hp = Math.max(1, Math.round(u.max * ratio));
+  return u;
+}
+
+export function leaveWorldBattle(b: Battle, u: Unit) {
+  removeUnit(b, u);
+}
+
+export function startWorldRound(b: Battle) {
+  if (!b.worldRounds || b.outcome || !b.closed || b.turn || checkEnd(b)) return;
+  startRound(b);
+  bonus(b, 'start');
+  advance(b);
 }
 
 // ── 긴장·붕괴 ─────────────────────────────────────────────
@@ -428,7 +455,7 @@ function become(b: Battle, u: Unit, key: string, keep = 100, clean = true) {
   const p = FOES[key];
   if (clean) clearGuard(b, u);
   Object.assign(u, { profile: p, skills: p.skills, cd: {} } satisfies Partial<Unit>);
-  if (clean) Object.assign(u, { max: p.hp, hp: Math.max(1, Math.round((p.hp * keep) / 100)), dots: [], buffs: [], stunned: false, mark: 0, wet: 0, drowsy: 0, asleep: false, guard: null, held: null, acts: 0 } satisfies Partial<Unit>);
+  if (clean) Object.assign(u, { max: p.hp, hp: Math.max(1, Math.round((p.hp * keep) / 100)), dots: [], buffs: [], stunned: false, mark: 0, wet: 0, drowsy: 0, asleep: false, pinned: 0, guard: null, held: null, acts: 0 } satisfies Partial<Unit>);
   b.seen.push(p.base);
   settleAll(b);
 }
@@ -477,7 +504,7 @@ function fall(b: Battle, u: Unit, clean: boolean) {
   if (f.corpse && !clean) {
     clearGuard(b, u);
     const hp = f.corpse[0];
-    Object.assign(u, { corpse: RULES.corpseRounds, hp, max: hp, dots: [], buffs: [], mark: 0, wet: 0, drowsy: 0, asleep: false, stunned: false, guard: null } satisfies Partial<Unit>);
+    Object.assign(u, { corpse: RULES.corpseRounds, hp, max: hp, dots: [], buffs: [], mark: 0, wet: 0, drowsy: 0, asleep: false, stunned: false, pinned: 0, guard: null } satisfies Partial<Unit>);
     b.queue = b.queue.filter((x) => x.id !== u.id);
     settleAll(b);
   } else removeUnit(b, u);
@@ -550,7 +577,7 @@ function mend(u: Unit, amount: number, by?: Unit): number {
 function shift(b: Battle, u: Unit, by: number) {
   const line = lineOf(b, u.side);
   const i = line.indexOf(u);
-  if (i < 0 || u.stuck) return;
+  if (i < 0 || u.stuck || u.pinned) return;
   line.splice(i, 1);
   line.splice(clamp(i + by, 0, line.length), 0, u);
   settleAll(b);
@@ -625,6 +652,7 @@ function strike(b: Battle, u: Unit, t: Unit, s: Skill, struck?: readonly Unit[])
       landStrike(trial, unitOf(trial, u.id)!, guardian, s, taken, crit, { id: g.id, notes: [] });
       if (here(trial, guardian)) {
         b.rng = damageDice.rng;
+        if (g.profile.guardSay) emit(b, { t: 'say', id: g.id, text: g.profile.guardSay });
         return landStrike(b, u, g, s, taken, crit, { id: g.id, notes: ['막아 줌'], reflected: true });
       }
     }
@@ -682,7 +710,7 @@ function addBuff(b: Battle, u: Unit, given: Buffs, turns: number, only?: string)
   if (u.bare && !Object.keys(buff).length) return;
   u.buffs.push({ buff, turns: turns < LONG && b.turn === u.id && u.now < 2 ? turns + 1 : turns, only, from: 'skill' });
 }
-const WORD: Partial<Record<Fx['do'], string>> = { stun: '기절', bleed: '출혈', blight: '중독', burn: '불붙음', shove: '자리', shuffle: '자리', buff: '약해짐', charm: '홀림' };
+const WORD: Partial<Record<Fx['do'], string>> = { stun: '기절', bleed: '출혈', blight: '중독', burn: '불붙음', shove: '자리', shuffle: '자리', pin: '자리', buff: '약해짐', charm: '홀림' };
 /** 기절하면 막아 주던 일도 끝난다 */
 function knockOut(b: Battle, t: Unit) {
   t.stunned = true;
@@ -696,9 +724,9 @@ function apply(b: Battle, u: Unit, t: Unit, f: Fx, h: Hit, crit = false, foe = u
   if (f.do === 'burn' && t.wet > 0) { note('안 붙음'); return; }
   const poison = f.do === 'blight' || f.do === 'burn'; // 불붙음은 중독의 저항을 함께 쓴다
   const resist = f.do === 'stun' ? stat(t, 'stunRes') : f.do === 'bleed' ? stat(t, 'bleedRes') : poison ? stat(t, 'blightRes')
-    : f.do === 'shove' || f.do === 'shuffle' ? stat(t, 'moveRes') : (f.do === 'buff' || f.do === 'charm') && foe ? stat(t, 'debuffRes') : 0;
+    : f.do === 'shove' || f.do === 'shuffle' || f.do === 'pin' ? stat(t, 'moveRes') : (f.do === 'buff' || f.do === 'charm') && foe ? stat(t, 'debuffRes') : 0;
   const more = f.do === 'bleed' ? stat(u, 'bleedCh') : poison ? stat(u, 'blightCh') : !foe ? 0 : f.do === 'stun' ? stat(u, 'stunCh')
-    : f.do === 'shove' || f.do === 'shuffle' ? stat(u, 'moveCh') : f.do === 'buff' ? stat(u, 'debuffCh') : 0;
+    : f.do === 'shove' || f.do === 'shuffle' || f.do === 'pin' ? stat(u, 'moveCh') : f.do === 'buff' ? stat(u, 'debuffCh') : 0;
   if (!pct(b, (f.chance ?? 100) + more + (crit && foe ? RULES.critFx : 0) - (foe || f.do === 'bleed' ? resist : 0))) {
     if (foe && WORD[f.do]) note(`${WORD[f.do]} 버팀`);
     return;
@@ -715,8 +743,9 @@ function apply(b: Battle, u: Unit, t: Unit, f: Fx, h: Hit, crit = false, foe = u
       t.dots.push({ kind: f.do, n, turns: crit && foe ? Math.ceil(turns * 1.5) : turns });
       note(f.do === 'bleed' ? '출혈' : f.do === 'blight' ? '중독' : f.do === 'burn' ? '불붙음' : '불안');
       break;
-    case 'shove': shift(b, t, n); note(n > 0 ? '밀려남' : '끌려나옴'); break;
-    case 'shuffle': { const line = lineOf(b, t.side); shift(b, t, Math.floor(roll(b) * line.length) - line.indexOf(t)); note('자리 뒤섞임'); break; }
+    case 'pin': t.pinned = Math.max(t.pinned ?? 0, b.turn === t.id ? turns + 1 : turns); note('붙잡힘'); break;
+    case 'shove': if (t.pinned) { note('자리 버팀'); break; } shift(b, t, n); note(n > 0 ? '밀려남' : '끌려나옴'); break;
+    case 'shuffle': { if (t.pinned) { note('자리 버팀'); break; } const line = lineOf(b, t.side); shift(b, t, Math.floor(roll(b) * line.length) - line.indexOf(t)); note('자리 뒤섞임'); break; }
     case 'mark': t.mark = Math.max(t.mark, turns < LONG && b.turn === t.id ? turns + 1 : turns); note('표식'); break;
     case 'wet':
       t.wet = Math.max(t.wet, b.turn === t.id ? turns + 1 : turns);
@@ -855,6 +884,7 @@ function runSkill(b: Battle, u: Unit, s: Skill, target: Unit, pool = targetsOf(b
     for (const t of f.to === 'me' ? [u] : others(b, u)) if (here(b, t)) apply(b, u, t, f, hits.find((h) => h.id === t.id) ?? { id: '', notes: [] });
   }
   if (s.step && here(b, u)) shift(b, u, s.step);
+  if (s.jet && here(b, u)) crack(b, u);
   const held = b.hold;
   b.hold = null;
   emit(b, { t: 'strike', actor: u.id, skill: s.id, name: s.name, hostile: s.side === 'enemy', hits });
@@ -867,6 +897,14 @@ function runSkill(b: Battle, u: Unit, s: Skill, target: Unit, pool = targetsOf(b
     if (bites(s) && (h.reflected || (t.riposte > 0 && !t.stunned)) && !s.noBack && t.side !== u.side && (t.profile.riposte || t.profile.foe?.back) && here(b, u) && !u.corpse) counter(b, t, u, h.reflected);
   }
   chatter(b, u, hits);
+}
+/** 분사를 두 차례 잇달아 쓰면 점토 외피가 갈라진다. 증기가 빠지므로 셈은 처음부터 다시 한다 */
+function crack(b: Battle, u: Unit) {
+  if (u.jetAt === undefined || u.jetAt !== u.acts - 1) { u.jetAt = u.acts; return; }
+  u.jetAt = undefined;
+  emit(b, { t: 'say', id: u.id, text: '[임시] 점토에 금이 가고 증기가 샌다' });
+  addBuff(b, u, CRACK.buff, CRACK.turns);
+  hurt(b, u, Math.round((u.max * CRACK.hurt) / 100 * Math.max(0, 1 + stat(u, 'dmgTaken') / 100)));
 }
 /** 무너진 사람은 누가 맞거나 빗나갈 때 한마디 해서 긴장을 준다 */
 function chatter(b: Battle, by: Unit, hits: Hit[]) {
@@ -1022,6 +1060,7 @@ function fade(b: Battle, u: Unit) {
   u.buffs = u.buffs.filter((x) => x.turns >= LONG || --x.turns > 0);
   if (u.mark > 0 && u.mark < LONG) u.mark--;
   if (u.wet > 0) u.wet--;
+  if (u.pinned) u.pinned--;
   if (u.drowsy > 0 && !--u.drowsy) { u.asleep = true; knockOut(b, u); }
   if (u.hide > 0) u.hide--;
   if (u.riposte > 0) u.riposte--;
@@ -1050,6 +1089,7 @@ function advance(b: Battle) {
     if (b.ask) return;
     if (!b.queue.length) {
       if (b.closed && b.script?.rounds && b.round >= b.script.rounds) { b.ranOut = true; finish(b, b.script.unbeatable ? 'lose' : 'win'); return; }
+      if (b.closed && b.worldRounds) return;
       if (b.closed) { startRound(b); bonus(b, 'start'); } else { b.closed = true; bonus(b, 'end'); }
       continue;
     }
@@ -1323,7 +1363,7 @@ export const canFlee = (b: Battle) => !b.script?.noFlee && !(b.round === 1 && b.
 // ── 플레이어 행동 ─────────────────────────────────────────
 export function moveTargets(b: Battle, u: Unit): Unit[] {
   const r = b.heroes.indexOf(u);
-  if (u.stuck) return [];
+  if (u.stuck || u.pinned) return [];
   const [fwd, back] = u.profile.move;
   return b.heroes.filter((x, i) => x !== u && i >= r - fwd && i <= r + back);
 }
@@ -1422,7 +1462,7 @@ export function afterFight(t: Trip, b: Battle) {
   t.eaten = {};
   for (const u of t.party) {
     u.buffs = u.buffs.filter((x) => x.from === 'mind' || x.from === 'wound');
-    Object.assign(u, { dots: [], stunned: false, mark: 0, wet: 0, drowsy: 0, asleep: false, hide: 0, riposte: 0, guard: null, awake: false, used: {}, freed: false, stuck: null, charm: null, quirk: undefined } satisfies Partial<Unit>);
+    Object.assign(u, { dots: [], stunned: false, mark: 0, wet: 0, drowsy: 0, asleep: false, hide: 0, riposte: 0, guard: null, awake: false, used: {}, freed: false, stuck: null, pinned: 0, jetAt: undefined, charm: null, quirk: undefined } satisfies Partial<Unit>);
   }
   settle(t.party, [], t.light, 0);
 }

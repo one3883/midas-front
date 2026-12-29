@@ -150,8 +150,10 @@ mika|sleep|fx.2.buff.spd=-4,-3,-2,-1,0
 mika|bind|acc=95,100,105,110,115 crit=1,2,3,4,5 fx.0.chance=90,100,110,120,130
 mika|spew|acc=95,100,105,110,115 crit=2,3,4,5,6 fx.0.n=2,3,3,4,5 fx.0.chance=100,110,120,130,140 fx.1.buff.blightRes=-20,-23,-26,-30,-33 fx.1.chance=100,110,120,130,140
 mika|hold|fx.0.n=7,8,8,9,10 fx.1.n=3,3,4,4,5
-mika|rake|acc=90,95,100,105,110 crit=-3,-2,-1,0,1 fx.0.buff.dmg=15,17,20,22,25
-mika|smash|acc=85,90,95,100,105 crit=7.5,8.5,9.5,10.5,11.5
+mika|rake|acc=90,95,100,105,110 crit=-3,-2,-1,0,1 fx.0.n=2,3,3,4,5 fx.0.chance=100,110,120,130,140 fx.1.buff.acc=-5,-5,-6,-6,-7 fx.1.chance=100,110,120,130,140
+mika|back|fx.0.buff.dodge=15,18,20,22,25 fx.0.buff.spd=1,2,3,4,5
+mika|claw|acc=140,145,150,155,160 crit=5,6,7,8,9
+mika|smash|acc=85,90,95,100,105 crit=7.5,8.5,9.5,10.5,11.5 fx.0.chance=100,110,120,130,140
 mika|dash|acc=80,85,90,95,100 crit=1,2,3,4,5 fx.0.chance=100,110,120,130,140 fx.1.buff.dodge=-10,-12,-15,-17,-20 fx.1.buff.spd=-2,-3,-4,-5,-6 fx.1.chance=100,110,120,130,140
 `;
 interface Growth { who: string; part: string; steps: { path: string[]; values: number[] }[] }

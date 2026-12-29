@@ -26,7 +26,7 @@ export const RESIDENT_MATS: Readonly<Record<string, ResidentMat>> = {
   보두앵: one('뼈'), 브로디: one('진흙'), 리디아: one('모래'), 루도빅: student('기름'),
   // 강둑집
   토마스: one('점토'), 로사: one('잿가루'), 이반: one('근육'),
-  로렌스: one('뼈'), 이사벨: one('꺼지지 않는 잿가루', true), 브루노: trained('무게를 바꾸는 돌', 2), 샤를로트: student('끊어지지 않는 실'),
+  로렌스: one('뼈'), 이사벨: one('꺼지지 않는 잿가루', true), 브루노: trained('무게를 바꾸는 돌', 2), 샤를로트: student('뻗어 나가는 강철'),
   // 방앗간
   모나: one('석회석'),
   라라: one('화강암'), 아리안: one('불에 터지는 밀가루', true), 마틴: student('모래'),

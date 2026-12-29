@@ -38,13 +38,14 @@ import { log } from '../ui/log';
 import type { Unit } from '../units/awareness';
 import { isFoeUnit } from '../units/awareness';
 import { IRON_KNIGHT } from '../units/dialogue';
-import { npcDie, who } from '../units/people';
+import { isOliver, npcDie, who } from '../units/people';
 import { PLAYER_ID } from '../units/thoughts';
 import { thankSaver } from '../village/traces';
 import { gearEndLine, allyFighterKey, applyForestKing, applyOther, duelFoeId, npcCastId, ownCast, personFate, tallyFoes, type DuelScript, type FoeEnd } from './duel';
 import { duelBackdrop } from './duelBackdrop';
 import { HEIRLOOM } from '../battle-dd/heirloom';
 import { withCraft } from './materialSkills';
+import { armHidden } from './rightArm';
 import { wearHeld, withFamilyRelic, withPlayerRelic } from './familyArms';
 import { battleRelicGear, battleRelicSkills, SCYTHE } from '../rules/gameRelics';
 import { DINNER, famish } from '../player/hunger';
@@ -54,7 +55,7 @@ import { postById, postSpec } from '../units/postZones';
 import { syncPostFoeState } from '../village/southwestPosts';
 import { baitInBag, isNamedTwisted, negotiateFoodName, negotiateFoodsInBag } from './pacify';
 
-/** 묶인 친구의 오른팔: 분사를 부를 때마다 굶주림이 이만큼 오르고, 이만큼이면 움직이지 않는다 */
+/** 묶인 친구의 오른팔: 분사 기술을 쓸 때마다 굶주림이 이만큼 오르고, 이만큼이면 움직이지 않는다 */
 const ARM = { perUse: 12, stop: 100 };
 
 // ───────── 세계 사람 → 직업 ─────────
@@ -69,8 +70,12 @@ const JOB: Record<string, string> = {
 /** 싸우는 일을 하는 사람의 의지 단계. 나머지는 갓 나선 사람(0) */
 const TRAINED: Record<string, number> = { 기사: 3, 교사: 3, 경비대장: 3, 헌터: 2, '상단 호위': 2, 경비병: 1, '숲 사냥꾼': 1 };
 /** 이터널 던전 최종보스도 혼자 잡는 두 사람: 라그나와 경비대장 올리버 (2026-12-28 사용자 결정). 자리를 이어받은 다른 경비대장은 아니다 */
-export const isAce = (n: Npc) => !!n.loner || (n.name === '올리버' && n.job === '경비대장');
+export const isAce = (n: Npc) => !!n.loner || isOliver(n);
 export const levelOf = (n: Npc) => (n.name === IRON_KNIGHT || isAce(n) ? 5 : TRAINED[n.job] ?? 0);
+/** 라그나는 제 키만 한 대검을 쓴다 (2026-12-29 사용자 결정). 빌린 기술의 이름만 바꾼다 */
+const GREATSWORD = { crush: '대검 내려찍기', counter: '대검으로 받아치기', far: '대검으로 맨 뒤 꿰뚫기' };
+/** 올리버가 숨이 끊어질 동료 앞에 끼어들 때의 말 (사용자가 쓴 대사) */
+const OLIVER_GUARD = '아직 쓰러질 때가 아니다. 내 등 뒤로 물러나.';
 /** 몸을 바꿨다 되돌리는 것이 워낙 빨라 보스처럼 한 라운드에 두 번 움직인다. 배수는 혼자 네 보스와 붙여 재고 골랐다 (docs/combat.md 14장) */
 const ACE = { turns: 2, times: 2.5 };
 function withAce(p: Profile, n: Npc): Profile {
@@ -78,7 +83,7 @@ function withAce(p: Profile, n: Npc): Profile {
   const [lo, hi] = p.dmg.map((x) => Math.round(x * ACE.times));
   // 라그나는 맨 뒤에 선 적에게도 파고든다. 경비병의 기술을 그대로 빌린다
   const far = n.loner ? grown(HEROES.find((h) => h.key === 'guard')!, fullTier(levelOf(n))).skills.filter((s) => s.id === 'far') : [];
-  return { ...p, turns: ACE.turns, hp: Math.round(p.hp * ACE.times), dmg: [lo, hi], skills: [...far, ...p.skills] };
+  return { ...p, turns: ACE.turns, hp: Math.round(p.hp * ACE.times), dmg: [lo, hi], skills: n.loner ? renamed([...far, ...p.skills], GREATSWORD) : p.skills };
 }
 /** 주인공의 무기 → 직업과 무기 등급. 묶인 친구의 팔이 움직이면 무기와 상관없이 미카의 싸움을 한다 */
 const WEAPON: Record<string, [string, number]> = {
@@ -110,7 +115,7 @@ export function mateProfile(n: Npc, art?: string): Profile {
   const p = { ...armed, worldGear: battleRelicGear(n) };
   if (captain) {
     const riposte = HEROES.find((h) => h.key === 'captain')!.riposte;
-    return { ...captainSword(p), lethalGuard: true, riposte };
+    return { ...captainSword(p), lethalGuard: true, riposte, ...(isOliver(n) && { guardSay: OLIVER_GUARD }) };
   }
   return n.loner ? { flash: true, job: n.job, ...p } : p;
 }
@@ -255,7 +260,8 @@ function legacyRelicSkills(): Skill[] {
 export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | null, script?: DuelScript): RowDuel {
   const bare = !!script?.bareHands;
   const friendArm = !!P.arm && !bare;
-  const armUp = !!P.arm && !bare && P.arm.hunger < ARM.stop;
+  // 대본 싸움은 보는 눈과 상관없이 정해진 대로 싸운다
+  const armUp = !!P.arm && !bare && P.arm.hunger < ARM.stop && (!!script || !armHidden([foe, ...pack]));
   const [job, weapon] = WEAPON[(!bare && equippedIn(P, 'weapon')) || ''] ?? ['scout', 0];
   const armor = bare ? 0 : Math.min(4, armorBonus(P).armor);
   const level = bare ? 0 : Math.max(levelFor(Math.max(weapon, armor)), P.stage >= 3 ? 3 : P.stage >= 2 ? 1 : 0);
@@ -497,7 +503,7 @@ export function applyRow(row: RowDuel) {
   // 유물이 채운 기력은 싸움에 든 기력을 뺀 뒤에 찬다. 낫이 피를 마셨으면 저녁 한 끼만큼 배고프다
   if (row.hero.vigor) gainStamina(row.hero.vigor, '');
   if (row.hero.drank) famish(DINNER);
-  if (P.arm) P.arm.hunger = Math.min(100, P.arm.hunger + ARM.perUse * (row.hero.used.wake ?? 0));
+  if (P.arm) P.arm.hunger = Math.min(100, P.arm.hunger + ARM.perUse * row.hero.skills.reduce((n, s) => n + (s.jet ? row.hero.used[s.id] ?? 0 : 0), 0));
 
   // 동료: 숨이 끊어졌으면 세계에서도 죽는다. 살았으면 다친 몸으로 일과에 돌아간다
   const alive: Npc[] = [];

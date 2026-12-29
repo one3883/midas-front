@@ -1,4 +1,4 @@
-// 잃은 팔다리의 까닭 (units/limbStory.ts): 싸움에서 잃는 순간 적히고, 볼 때 문장이 되고, 저장을 넘어간다.
+// 잃은 팔다리의 까닭 (units/limbStory.ts): 맞아서는 잃지 않고, 옛 저장에 적힌 싸움의 까닭은 그대로 읽히고, 저장을 넘어간다.
 import assert from 'node:assert/strict';
 import { initVillage } from '../src/game/initVillage';
 import { G } from '../src/game/core/state';
@@ -8,7 +8,7 @@ import { P } from '../src/game/player/player';
 import { foeAttack } from '../src/game/combat/fieldCombat';
 import { loadGame, saveGame } from '../src/game/save';
 import { npcBodyLines } from '../src/game/ui/recordPanel';
-import { makeBody, PARTS } from '../src/game/units/body';
+import { hurt, makeBody, PARTS } from '../src/game/units/body';
 import { IRON_KNIGHT } from '../src/game/units/dialogue';
 import { TW_MATS } from '../src/game/units/foes';
 import { limbLossLines, lossLine, noteLimbLoss } from '../src/game/units/limbStory';
@@ -22,13 +22,25 @@ initVillage();
 P.story = null;
 
 const foe = (more: Partial<Foe>): Foe => ({ kind: 'tw', name: '뒤틀린 자', x: 40, y: 200, hp: 40, max: 40, armor: 2, dmg: 99, hit: 2, sleep: 0, aggr: true, sight: 6, desc: '', ...more });
-/** 이 부위만 남겨 두고 때려서 꼭 그 부위를 잃게 한다 */
+/** 이 부위만 남겨 두고 때린다. 맞아서는 잃지 않는다(2026-12-29 사용자 결정). 옛 저장처럼 잃은 몸과 까닭을 적어 준다 */
 const maim = (n: Npc, part: LimbName, f: Foe) => {
   const kept = structuredClone(n.body);
   for (const [k] of PARTS) if (k !== part) n.body[k].hp = 0;
   foeAttack(f, n);
+  assert.equal(n.body[part].hp, 1, `${part}: 아무리 세게 맞아도 1은 남는다`);
+  assert.equal(n.body.lostBy?.[part], undefined);
   for (const [k] of PARTS) if (k !== part) n.body[k].hp = kept[k].hp;
+  n.body[part].hp = 0;
+  noteLimbLoss(n.body, part, { how: 'fight', where: '가을빛 구릉', foe: f.mat ? `${f.mat}으로 뒤틀린 자` : f.name, kind: f.kind, mat: f.mat, twisted: f.twistedPart });
 };
+// 성한 몸을 거듭 때려도 팔다리는 남고 머리나 몸통으로만 쓰러진다
+for (let i = 0; i < 200; i++) {
+  const body = makeBody();
+  let hits = 0;
+  while (!hurt(body, 1 + (i % 9)).dead) hits++;
+  assert.ok(hits < 80 && PARTS.every(([k]) => k === '머리' || k === '몸통' || body[k].hp >= 1));
+  assert.ok(body.머리.hp === 0 || body.몸통.hp === 0);
+}
 const adults = G.npcs.filter((n) => n.job === '농부' && n.home !== P.home && n.name !== IRON_KNIGHT);
 const [a, seller, plain] = adults;
 [a.x, a.y] = [40, 200];

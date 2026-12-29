@@ -1,0 +1,284 @@
+import {
+  act, actor, autoAct, battleSnapshot, canFlee, drain, joinWorldBattle, leaveWorldBattle,
+  mkUnit, newBattle, roll, RULES, startWorldRound, type Battle, type BattleEvent,
+} from '../battle-dd/engine';
+import { HEIRLOOM } from '../battle-dd/heirloom';
+import { hash01 } from '../core/random';
+import { G } from '../core/state';
+import { dayOf, hourOf } from '../core/time';
+import type { Foe, Npc } from '../core/types';
+import { apart } from '../map/doors';
+import { indoor } from '../map/map';
+import { clearLine } from '../map/path';
+import { addDecal } from '../map/traces';
+import { relicReady } from '../player/relicUse';
+import { log } from '../ui/log';
+import { isDowned, lostParts } from '../units/body';
+import { IRON_KNIGHT } from '../units/dialogue';
+import { npcDie } from '../units/people';
+import { awareOf } from '../village/awareness';
+import { isSpent } from '../village/questCarry';
+import { onTrip } from '../village/questParty';
+import { thankSaver } from '../village/traces';
+import { startFieldSwing, startSwing } from './effects';
+import { wearHeld } from './familyArms';
+import { killFoe } from './fieldCombat';
+import { bodyRatio, foeOf, likes, mateProfile, pickSkills, hurtBody } from './rowDuel';
+
+interface Member {
+  unit: string;
+  /** 주민의 id 또는 적에게 붙인 싸움 안의 열쇠 */
+  ref: number | string;
+  from: number;
+  applied: number;
+  worldHp: number;
+  relic?: number;
+  hitBy?: string;
+}
+
+export interface FieldBattle {
+  key: string;
+  engine: Battle;
+  members: Member[];
+  lastTick?: number;
+  nextHero: number;
+}
+
+// 저장에는 라운드 사이의 엔진과 참가자만 넣는다. 방금 끝난 라운드의 그림은 그 판에서만 보관한다.
+const footage = new WeakMap<FieldBattle, BattleEvent[]>();
+const bandit = (f: Foe) => f.kind === 'bandit' || f.kind === 'wandbandit';
+const rowFoe = (f: Foe) => (f.kind === 'tw' || bandit(f)) && !f.sleep && !f.fleeing && !f.aquatic &&
+  !f.post && !f.forestKing && f.dungeon === undefined && !f.outing && !f.follow && !f.nameless &&
+  (!f.leaveAt || G.mins < f.leaveAt);
+const fit = (n: Npc) => n.body.몸통.hp > 4 && n.body.머리.hp > 1 && lostParts(n.body).length < 2 &&
+  n.key !== 'hide' && n.key !== 'flee2' && !n.transforming && n.carriedBy === undefined &&
+  (n.jailedUntil ?? 0) <= G.mins && !onTrip(n) && !isSpent(n);
+const fighter = (n: Npc) => n.name === IRON_KNIGHT || ['경비병', '경비대장', '헌터', '기사'].includes(n.job);
+const touches = (n: Npc, f: Foe) => {
+  const d = apart(n, f);
+  return d <= 1 || (n.job === '헌터' && d <= 4 && !indoor(n.x, n.y) && clearLine(n.x, n.y, f.x, f.y));
+};
+/** 오늘 뿌릴 사흘 이슬이 있으면 대열을 열지 않고 지도에서 다가가 재운다 (units/npcAI.ts) */
+const savesDew = (n: Npc, f: Foe) => !!n.dew && f.kind === 'tw' && relicReady(n, 'dew');
+const refOf = (m: Member) => typeof m.ref === 'number' ? G.npcs.find((n) => n.id === m.ref) : G.foes.find((f) => f.fieldBattleKey === m.ref);
+const hpRatio = (u: Foe | Npc) => 'kind' in u ? u.hp / u.max : bodyRatio(u.body);
+const findFight = (ref: number | string | undefined) => ref === undefined ? undefined : G.fieldBattles?.find((b) => b.members.some((m) => m.ref === ref));
+export const npcFieldBattle = (n: Npc) => findFight(n.id);
+export const foeFieldBattle = (f: Foe) => findFight(f.fieldBattleKey);
+export const fieldFootage = (b: FieldBattle): BattleEvent[] => footage.get(b) ?? [{ t: 'round', snap: battleSnapshot(b.engine) }];
+
+function addHero(b: FieldBattle, n: Npc, foe: Foe) {
+  const profile = mateProfile(n);
+  const line = b.engine.heroes;
+  const rank = line.filter((u) => likes(u.profile) <= likes(profile)).length + 1;
+  const worldHp = hpRatio(n);
+  const u = joinWorldBattle(b.engine, mkUnit(profile, 'hero', b.nextHero++, pickSkills(profile, rank)), worldHp, rank - 1);
+  b.members.push({ unit: u.id, ref: n.id, from: u.hp / u.max, applied: 0, worldHp });
+  n.path = [];
+  n.key = 'fight';
+  n.label = bandit(foe) ? '도적과 싸운다' : '뒤틀린 자를 사냥한다';
+}
+
+function addFoe(b: FieldBattle, f: Foe) {
+  const line = b.engine.foes;
+  const raw = foeOf(f, undefined, 0, line.filter((u) => u.profile.foe?.job).length);
+  let profile = raw.foe?.job ? { ...raw, skills: pickSkills(raw, line.length + 1) } : raw;
+  if (profile.size + line.reduce((slots, u) => slots + u.profile.size, 0) > RULES.ranks) {
+    for (const u of line) u.profile = { ...u.profile, size: 1 };
+    profile = { ...profile, size: 1 };
+  }
+  const worldHp = hpRatio(f);
+  const u = joinWorldBattle(b.engine, mkUnit(profile, 'foe', 0), worldHp);
+  const ref = f.fieldBattleKey = `${b.key}:${u.id}`;
+  b.members.push({ unit: u.id, ref, from: u.hp / u.max, applied: 0, worldHp });
+  f.path = [];
+  f.provoked = true;
+  f.targetKey = undefined;
+  f.targetPos = undefined;
+  f.chaseUntil = undefined;
+}
+
+/** 지도 공격이 일어날 자리에서만 호출한다. 꽉 찬 판에는 손을 대지 않는다. */
+export function fieldEngage(n: Npc, f: Foe): boolean {
+  const home = npcFieldBattle(n), away = foeFieldBattle(f);
+  if (!rowFoe(f) || !touches(n, f) || (!home && (!fighter(n) || !fit(n) || savesDew(n, f)))) return false;
+  if (home && away) return true;
+  if (home) {
+    const first = home.members.map(refOf).find((u): u is Foe => !!u && 'kind' in u);
+    if (first && bandit(first) === bandit(f) && home.engine.foes.length < RULES.ranks) addFoe(home, f);
+    return !!first && bandit(first) === bandit(f);
+  }
+  if (away) {
+    if (away.engine.heroes.length < RULES.ranks) addHero(away, n, f);
+    return true;
+  }
+  const key = `${G.mins}:${G.tick}:${n.id}:${f.kind}:${f.x}:${f.y}`;
+  const salt = [...key].reduce((h, c) => Math.imul(h, 31) + c.charCodeAt(0) | 0, G.gameSeed ?? 0);
+  const seed = Math.floor(hash01(dayOf(), G.mins, salt) * 2 ** 32);
+  const h = hourOf();
+  const light = h >= 6 && h < 18 ? 100 : indoor(f.x, f.y) || (h >= 5 && h < 20) ? 75 : 40;
+  const battle: FieldBattle = { key, engine: newBattle(seed, [], [], { light, surprise: false, worldRounds: true }), members: [], nextHero: 0 };
+  addHero(battle, n, f);
+  addFoe(battle, f);
+  (G.fieldBattles ??= []).push(battle);
+  // 지도 공격과 같은 표시를 써서 적 하나에 한 번만 알린다 (combat/fieldCombat.ts foeAttack)
+  if (!f.reported && awareOf(f.x, f.y, 'sound') === 'heard') {
+    f.reported = true;
+    log(bandit(f) ? '서쪽 길목에서 칼 부딪는 소리가 울린다.' : '어딘가에서 무언가 부서지는 소리가 울린다.');
+  }
+  return true;
+}
+
+export function endFieldBattle(b: FieldBattle | undefined) {
+  if (!b) return;
+  for (const m of b.members) {
+    const ref = refOf(m);
+    if (ref && 'kind' in ref) delete ref.fieldBattleKey;
+  }
+  const left = G.fieldBattles?.filter((fight) => fight !== b);
+  G.fieldBattles = left?.length ? left : undefined;
+}
+
+function removeMember(b: FieldBattle, m: Member) {
+  const ref = refOf(m);
+  if (ref && 'kind' in ref) delete ref.fieldBattleKey;
+  const u = [...b.engine.heroes, ...b.engine.foes].find((u) => u.id === m.unit);
+  if (u) leaveWorldBattle(b.engine, u);
+  b.members.splice(b.members.indexOf(m), 1);
+}
+
+export function leaveNpcFieldBattle(n: Npc) {
+  const battle = npcFieldBattle(n);
+  const member = battle?.members.find((m) => m.ref === n.id);
+  if (!battle || !member) return;
+  removeMember(battle, member);
+  footage.delete(battle);
+  if (!battle.engine.heroes.length) endFieldBattle(battle);
+}
+
+/** 빠져나갈 조건은 지도 쪽에 있다. 이미 남긴 부상은 그대로다. */
+function removeAbsent(b: FieldBattle) {
+  for (const m of [...b.members]) {
+    const ref = refOf(m);
+    if (ref && ('kind' in ref ? rowFoe(ref) : !isDowned(ref.body) && !ref.transforming && ref.carriedBy === undefined && !onTrip(ref))) continue;
+    removeMember(b, m);
+  }
+}
+
+/** 지도에서 따로 바뀐 체력을 다음 라운드 시작에 읽는다. 이미 옮겨 적은 상처는 두 번 세지 않는다. */
+function readMapHealth(b: FieldBattle) {
+  const units = [...b.engine.heroes, ...b.engine.foes];
+  for (const m of b.members) {
+    const ref = refOf(m), u = units.find((u) => u.id === m.unit);
+    if (!ref || !u) continue;
+    const ratio = hpRatio(ref);
+    const before = u.hp;
+    if (before > 0) u.hp = Math.max(1, Math.min(u.max, before + Math.round((ratio - m.worldHp) * u.max)));
+    m.from += (u.hp - before) / u.max;
+    m.worldHp = ratio;
+  }
+}
+
+function mapStrikes(b: FieldBattle, events: BattleEvent[]) {
+  const lookup = new Map(b.members.map((m) => [m.unit, m]));
+  for (const e of events) {
+    if (e.t !== 'strike') continue;
+    const attacker = lookup.get(e.actor), from = attacker && refOf(attacker);
+    if (!from) continue;
+    for (const hit of e.hits) {
+      const victim = lookup.get(hit.id), to = victim && refOf(victim);
+      if (!to || !e.hostile) continue;
+      if (hit.dmg && !hit.reflected) victim.hitBy = e.actor;
+      if (G.monthRun || (!awareOf(from.x, from.y, 'sight') && !awareOf(to.x, to.y, 'sight'))) continue;
+      from.facing = [Math.sign(to.x - from.x), Math.sign(to.y - from.y)];
+      if (!('kind' in from) && from.job === '헌터') startSwing('bow', from, to, '활 쏘기');
+      else startFieldSwing(from, to, 'kind' in from ? (bandit(from) ? 'sword' : undefined) : from.job === '경비대장' ? 'sword' : undefined);
+    }
+  }
+}
+
+function writeBack(b: FieldBattle, events: BattleEvent[]) {
+  const engine = b.engine;
+  const firstFoe = b.members.map(refOf).find((u): u is Foe => !!u && 'kind' in u);
+  const firstHero = b.members.map(refOf).find((u): u is Npc => !!u && !('kind' in u));
+  const refs = new Map(b.members.map((m) => [m.unit, refOf(m)]));
+  for (const m of [...b.members]) {
+    const ref = refs.get(m.unit);
+    if (!ref) continue;
+    const u = [...engine.heroes, ...engine.foes].find((u) => u.id === m.unit);
+    if ('kind' in ref) {
+      if (Object.hasOwn(engine.slain, m.unit)) {
+        const killer = refs.get(engine.slain[m.unit] ?? m.hitBy ?? '');
+        const by = killer && !('kind' in killer) ? killer : firstHero;
+        if (by) killFoe(ref, by, () => roll(engine));
+        delete ref.fieldBattleKey;
+        delete engine.slain[m.unit];
+        if (u) leaveWorldBattle(engine, u);
+        b.members.splice(b.members.indexOf(m), 1);
+      } else if (u && !u.corpse) {
+        const lost = Math.round(Math.max(0, m.from - u.hp / u.max) * ref.max);
+        ref.hp = Math.max(1, ref.hp - Math.max(0, lost - m.applied));
+        m.applied = Math.max(m.applied, lost);
+      }
+    } else {
+      const lastUnit = u ?? events.findLast((e) => e.snap.heroes.some((u) => u.id === m.unit))?.snap.heroes.find((u) => u.id === m.unit);
+      const uses = lastUnit?.used[HEIRLOOM] ?? m.relic ?? 0;
+      wearHeld(ref, uses - (m.relic ?? 0));
+      if (uses) m.relic = uses;
+      const before = bodyRatio(ref.body);
+      hurtBody(ref.body, m.from - (u ? Math.max(1, u.hp) / u.max : 0) - m.applied);
+      const lost = before - bodyRatio(ref.body);
+      if (lost > 0) {
+        m.applied += lost;
+        ref.scaredUntil = G.mins + 1440 * 2;
+        addDecal(ref.x, ref.y, 'blood', 2880);
+      }
+      if (!u) {
+        const source = refs.get(m.hitBy ?? '');
+        const foe = source && 'kind' in source ? source : firstFoe;
+        if (foe) npcDie(ref, `${foe.name}에게 당해`, false, true);
+        b.members.splice(b.members.indexOf(m), 1);
+      } else if (u.savedBy) {
+        const saver = refs.get(u.savedBy);
+        if (saver && !('kind' in saver)) thankSaver(ref, saver.id);
+        delete u.savedBy;
+      }
+    }
+    m.worldHp = hpRatio(ref);
+  }
+}
+
+/** 세계가 2분 갈 때 판마다 다음 라운드 하나만 처리한다. */
+export function stepFieldBattles() {
+  for (const b of G.fieldBattles?.slice() ?? []) {
+    if (b.lastTick === G.tick) continue;
+    b.lastTick = G.tick;
+    removeAbsent(b);
+    const engine = b.engine;
+    if (!engine.heroes.length || !engine.foes.length) { endFieldBattle(b); continue; }
+    readMapHealth(b);
+    startWorldRound(engine);
+    while (!engine.outcome && (actor(engine) || engine.ask)) {
+      if (!engine.ask && engine.heroes.some((u) => u.door) && canFlee(engine)) act(engine, { kind: 'retreat' });
+      else autoAct(engine);
+    }
+    const events = drain(engine);
+    mapStrikes(b, events);
+    writeBack(b, events);
+    footage.set(b, events);
+    removeAbsent(b);
+    if (engine.outcome || !engine.heroes.length || !engine.foes.length) {
+      if (engine.outcome === 'fled') {
+        for (const m of b.members) {
+          const ref = refOf(m);
+          if (ref && !('kind' in ref)) {
+            ref.key = 'flee2';
+            ref.fieldRetreat = true;
+          }
+        }
+      }
+      endFieldBattle(b);
+    }
+  }
+}
+

@@ -8,9 +8,14 @@ import { grown, type Tier } from '../battle-dd/growth';
 import { HEROES, type Profile, type Skill } from '../battle-dd/roster';
 import { plainMat } from '../rules/materials';
 
-interface Craft { mat: string; name: string; /** 빌리는 직업과 기술 */ from: [job: string, skill: string]; as?: (s: Skill) => Skill }
+interface Lent { name: string; /** 빌리는 직업과 기술 */ from: [job: string, skill: string]; as?: (s: Skill) => Skill }
+/** kit이 있으면 직업 기술 대신 제 재질 기술만 들고 나간다 */
+interface Craft extends Lent { mat: string; kit?: Lent[] }
 /** 현상 재질의 2단계는 몸에서 떨어지면 꺼진다: 앞 두 칸에 서서 바로 앞 적에게만 쓴다 */
 const touch = (s: Skill): Skill => ({ ...s, launch: [1, 2], ranks: [1], ranged: undefined });
+
+/** 공중에 떠 피하는 힘: 재봉사 [옷감에 숨기]의 회피 */
+const DODGE = () => HEROES.find((h) => h.key === 'tailor')!.skills.find((s) => s.id === 'fade')!.fx.filter((f) => f.buff?.dodge);
 
 const CRAFTS: Record<string, Craft> = {
   칼렙: { mat: '불', name: '불붙은 손으로 움켜쥐기', from: ['herbalist', 'spit'], as: (s) => touch(fiery(s)) },
@@ -19,7 +24,15 @@ const CRAFTS: Record<string, Craft> = {
   모이라: { mat: '바람을 가두는 수정', name: '손톱 깨서 돌풍 터뜨리기', from: ['archer', 'bola'] },
   노라: { mat: '단단한 것을 녹이는 식초', name: '식초 병 던지기', from: ['frost', 'chill'], as: (s) => ({ ...plain(s), fx: s.fx.filter((f) => f.buff?.prot) }) },
   사이러스: { mat: '졸음이 오는 가시', name: '졸음 가시 쏘기', from: ['tailor', 'dye'], as: (s) => ({ ...s, fx: [{ to: 'it', do: 'drowsy', turns: 3 }] }) },
-  샤를로트: { mat: '끊어지지 않는 실', name: '실로 옭아매기', from: ['mika', 'bind'], as: (s) => ({ ...s, mode: undefined }) },
+  // 머리카락을 쏘아 어느 칸이나 닿는다. 묶음 창만 굵고 무거워 앞 두 칸까지다. 동료와 둘이 서도(2번 칸) 넷 다 쓸 수 있다 (2026-12-29 사용자 설정)
+  샤를로트: {
+    mat: '뻗어 나가는 강철', name: '바늘 화살', from: ['tailor', 'needle'], as: (s) => ({ ...s, ranks: [1, 2, 3, 4], pierce: true, vs: undefined, also: undefined, fx: [] }),
+    kit: [
+      { name: '하늘 갈고리', from: ['tailor', 'lunge'], as: (s) => ({ ...s, launch: [2, 3, 4], ranks: [1, 2, 3, 4], vs: undefined, fx: DODGE() }) },
+      { name: '묶음 창', from: ['smith', 'shoveOff'], as: (s) => ({ ...s, launch: [1, 2, 3], ranks: [1, 2], ranged: true, fx: s.fx.filter((f) => f.do === 'shove') }) },
+      { name: '못 박기', from: ['archer', 'pin'], as: (s) => ({ ...s, launch: [2, 3, 4], ranks: [1, 2, 3, 4], all: undefined, fx: [...s.fx, { to: 'it', do: 'pin', turns: 2, chance: s.fx[0].chance }] }) },
+    ],
+  },
   멜라니: { mat: '폭약', name: '가루 뿌리고 불꽃 튕기기', from: ['archer', 'bola'], as: (s) => ({ ...s, el: 'blast' }) },
 };
 
@@ -27,7 +40,11 @@ const CRAFTS: Record<string, Craft> = {
 export function withCraft(p: Profile, n: Npc, tier: Tier): Profile {
   const c = Object.hasOwn(CRAFTS, n.name) ? CRAFTS[n.name] : undefined;
   if (!c || !n.mat || plainMat(n.mat) !== c.mat) return p;
-  const lent = grown(HEROES.find((h) => h.key === c.from[0])!, tier).skills.find((s) => s.id === c.from[1])!;
-  const own = { ...(c.as?.(lent) ?? lent), name: c.name };
+  const learn = ({ name, from, as }: Lent): Skill => {
+    const lent = grown(HEROES.find((h) => h.key === from[0])!, tier).skills.find((s) => s.id === from[1])!;
+    return { ...(as?.(lent) ?? lent), name };
+  };
+  const own = learn(c);
+  if (c.kit) return { ...p, skills: [own, ...c.kit.map(learn)] };
   return { ...p, skills: [own, ...p.skills.filter((s) => s.id !== own.id)] };
 }

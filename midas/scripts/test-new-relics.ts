@@ -183,7 +183,9 @@ assert.ok(!spareGear(P, 'weapon').includes(SCYTHE) && JSON.stringify(P.inv) === 
   assert.ok(done);
 }
 assert.equal(P.relicDur![SCYTHE], undefined, '무기라 닳지 않는다');
-// 기본 주인공(오른팔이 있는 몸)도 낫의 힘을 쓴다
+// 기본 주인공(오른팔이 있는 몸)도 낫의 힘을 쓴다. 오른팔은 성 밖에서만 걷는다
+const inTownAt = [P.x, P.y];
+[P.x, P.y] = [137, 200];
 P.arm = { name: '클라라', hunger: 10 };
 {
   let drank = false;
@@ -199,6 +201,7 @@ P.arm = { name: '클라라', hunger: 10 };
   assert.ok(drank);
 }
 P.arm = null;
+[P.x, P.y] = inTownAt;
 assert.ok(unequipGear(P, 'weapon').ok && JSON.stringify(P.inv) === inv && P.relicBag!.includes(SCYTHE));
 
 // ── 첫 번째 사다리: 궤짝 ──

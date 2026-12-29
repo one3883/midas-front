@@ -1706,7 +1706,7 @@ export function throwDew() {
  */
 export function playerAttack(u: Unit) {
   if (isFoeUnit(u) && dormant(u)) return log('돌을 치는 소리만 난다. 안에 든 것은 깨지도 다치지도 않는다.');
-  if (isFoeUnit(u) && partyFights(u)) return log('네 사람이 엉겨 싸우고 있어 끼어들 틈이 없다.');
+  if (isFoeUnit(u) && partyFights(u)) return log('엉겨 싸우고 있어 끼어들 틈이 없다.');
   if (!isFoeUnit(u)) {
     for (const m of family(u.home)) addBond(m, -20);
     P.offenses++;

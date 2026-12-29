@@ -20,6 +20,7 @@ import { secretLaterLine } from '../village/innerLayers';
 import { quirkLine } from '../village/quirks';
 import { villageLine } from '../village/recent';
 import { lonerLine } from '../village/loner';
+import { isOliver } from './people';
 import { partyTalkLine } from '../village/questParty';
 import { speakableThought } from './mood';
 import { feelOf, NO_TARGET, PLAYER_ID } from './thoughts';
@@ -47,6 +48,8 @@ interface TalkLines {
 const TALK = talkData as unknown as TalkLines;
 
 /** 틀 하나를 골라 말하는 사람(n) 기준으로 빈칸을 채운다. who는 이야기 속 다른 사람 */
+/** 올리버의 순찰 길 대사 (사용자가 쓴 말, 2026-12-29) */
+const OLIVER_PATROL = '도둑놈 하나 잡자고 몸을 빛으로 바꿀 순 없지. 뛰어가면 그만인 일이다.';
 function say(n: Npc, lines: readonly string[], who?: string): string {
   return fill(rpick(lines), { player: P.name, name: n.name, mat: plainMat(n.mat), job: n.job, who });
 }
@@ -266,7 +269,7 @@ export function talkLine(n: Npc): string | null {
   if (bondLabel(n.bond) === '원수' && chance(0.5)) return say(n, TALK.bond['껄끄러운 사이']);
   if (G.clues.includes('erased') && (n.job === '경비대장' || chance(0.15))) return n.job === '경비대장' ? '마법사는 병으로 죽었다. 장부에 그렇게 적혀 있다. 다른 말은 하지 마라.' : '그 마법사는 병으로 죽었대. …그렇다니까 그런 거지.';
   if (n.job === '기사' && P.matKind === 'war' && P.stage < 2) return '너, 전쟁 재질이라지. 중앙주로 와라. 기사단은 늘 사람이 모자라.';
-  if (n.job === '기사' || n.job === '징세관' || n.job === '경비대장') return say(n, LINES[n.job]);
+  if (n.job === '기사' || n.job === '징세관' || n.job === '경비대장') return say(n, isOliver(n) ? [...LINES[n.job], OLIVER_PATROL] : LINES[n.job]);
   if (n.job === '흙꾼' && (G.pillarSkip || G.pillarDead)) return say(n, LINES['흙꾼실직']);
   // 마을에 난 일 (공급 위기, 최근 며칠의 사건, 심판 앞뒤, 새해, 기둥 살해·떠나는 집)
   if (chance(0.35)) {

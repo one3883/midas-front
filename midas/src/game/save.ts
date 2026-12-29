@@ -42,7 +42,7 @@ import { makeBody } from './units/body';
 import { IRON_KNIGHT } from './units/dialogue';
 import { spawnWildlife } from './units/foes';
 import { clearOldLakeLife, spawnLakeLife } from './units/lakeLife';
-import { MAT_COLOR, MATS, RENAMED_MATS, TEACHER_MAT, TELLER_MAT, addFisherFamily, addFortuneTeller, addLoner, addProstheticMaker, addQuestParty, addShopFamily, addWizardFamily, claimNewHomes, dress, inferGender, raiseMage, renameQuestParty, syncFighterBody, usedNames } from './units/people';
+import { MAT_COLOR, MATS, RENAMED_MATS, TEACHER_MAT, TELLER_MAT, addFisherFamily, addFortuneTeller, addLoner, addProstheticMaker, addQuestParty, addShopFamily, addWizardFamily, claimNewHomes, dress, inferGender, isOliver, OLIVER_HAIR, raiseMage, renameQuestParty, syncFighterBody, usedNames } from './units/people';
 import { plainMat } from './rules/materials';
 import { isPartyMember, partyHouse } from './village/questParty';
 import { ensureEconomyInitialized } from './village/farmEconomy';
@@ -74,7 +74,7 @@ const hIdx = (h: Building | null | undefined) => (h === VISIT ? 'V' : h ? B.inde
 const hOf = (i: number | 'V' | null) => (i === 'V' ? VISIT : i === null ? null : B[i]);
 
 /** G에서 그대로 저장하는 숫자·참거짓 값들 */
-const G_KEYS = ['crewTrip', 'loneTrip', 'knightTrip', 'partyCore', 'partyTale', 'gameSeed', 'questErrands', 'partyTrip', 'questBoard', 'eternal', 'swPosts', 'hallDungeon', 'mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'crematorUntil', 'reportUntil', 'cmDay', 'cmStage', 'claraDay', 'claraStage', 'scholarStage', 'scholarId', 'scholarDay', 'forestKingDeadDay', 'nextId', 'nextSiteId', 'constructions', 'barns', 'homeOrder', 'dishes', 'suppers', 'innServed', 'depleted', 'placedChests', 'placedMachines', 'animals', 'nextAnimalId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay', 'lastMoodDay', 'nextSecretId', 'rumorFeed', 'nextRumorId', 'smuggleFavor', 'confidants', 'confidantStart', 'careDay', 'careGives', 'lastRemarkMins', 'morningGossipDay', 'lastRoadEncounterMins', 'lastRoadEncounterKind', 'lastRoadVisitorDay', 'lastRoadTraceMins', 'recent', 'introVisitorDone', 'chronicle', 'nextChronicleId', 'chronicleArchive', 'playerLife', 'festival', 'restore', 'outing', 'expedition', 'lastExpeditionDay', 'outerGathered'] as const;
+const G_KEYS = ['fieldBattles', 'crewTrip', 'loneTrip', 'knightTrip', 'partyCore', 'partyTale', 'gameSeed', 'questErrands', 'partyTrip', 'questBoard', 'eternal', 'swPosts', 'hallDungeon', 'mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'crematorUntil', 'reportUntil', 'cmDay', 'cmStage', 'claraDay', 'claraStage', 'scholarStage', 'scholarId', 'scholarDay', 'forestKingDeadDay', 'nextId', 'nextSiteId', 'constructions', 'barns', 'homeOrder', 'dishes', 'suppers', 'innServed', 'depleted', 'placedChests', 'placedMachines', 'animals', 'nextAnimalId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay', 'lastMoodDay', 'nextSecretId', 'rumorFeed', 'nextRumorId', 'smuggleFavor', 'confidants', 'confidantStart', 'careDay', 'careGives', 'lastRemarkMins', 'morningGossipDay', 'lastRoadEncounterMins', 'lastRoadEncounterKind', 'lastRoadVisitorDay', 'lastRoadTraceMins', 'recent', 'introVisitorDone', 'chronicle', 'nextChronicleId', 'chronicleArchive', 'playerLife', 'festival', 'restore', 'outing', 'expedition', 'lastExpeditionDay', 'outerGathered'] as const;
 
 /** 게임에 아이는 없다 (2026-12-28). 옛 저장의 '아이'는 스무 살 어른으로 바꾼다. 반 친구는 먼저 '학생'이 되어 여기 오지 않는다 */
 function growKids() {
@@ -107,6 +107,7 @@ export function saveGame() {
     };
     const st: Record<string, unknown> = {};
     for (const k of G_KEYS) st[k] = G[k];
+    if (G.fieldBattles) st.fieldBattles = G.fieldBattles.map((b) => ({ ...b, engine: { ...b.engine, events: [] } }));
     st.lastChatterLogMins = G.lastChatterLogMins;
     st.rooms = roomRects(); // 새로 짠 방이 지도에서 옮겨 가면 불러올 때 따라간다
     st.px = P.x;
@@ -277,6 +278,7 @@ export function loadGame() {
   G.partyTale = undefined;
   G.partyTrip = null; // 옛 저장에는 없다
   G.eternal = null; // 옛 저장에는 없다
+  G.fieldBattles = undefined;
   G.restore = null; // 옛 저장에는 없다 (아래 G_KEYS가 있으면 덮어쓴다)
   G.forestKingDeadDay = -99;
   G.lastTax = G.lastHunt = G.lastCrisisDay = G.lastMoodDay = -99;
@@ -567,6 +569,7 @@ export function loadGame() {
   // 옛 저장에서 마을을 떠난 대장은 마을 밖에 둔다.
   G.captain = st.captain ? restoreRole(st.captain)
     : G.npcs.find((n) => n.job === '경비대장') ?? null;
+  if (G.captain && isOliver(G.captain)) G.captain.hair = [...OLIVER_HAIR]; // 금발로 정하기 전 판
   G.clues = [...st.clues];
   G.mystery = st.mystery ? { ...st.mystery, suspectIds: [...(st.mystery.suspectIds ?? [])] } : null;
   ensureMysteryState();
@@ -580,8 +583,9 @@ export function loadGame() {
   growKids();
   G.pendingGraves = st.pendingGraves as PendingGrave[];
   G.foes = (st.foes as any[]).map((f) => ({ ...f, originHome: hOf(f.originHome) }) as Foe);
-  // 길목 도적은 없앴다 (2026-12-27). 첫날 대본의 도적(ambusher)은 ambush.ts가 치운다
-  G.foes = G.foes.filter((f) => f.ambusher || (f.kind !== 'bandit' && f.kind !== 'wandbandit'));
+  // 옛 길목 도적은 치운다. 마을 싸움을 저장했으면 아직 합류하지 않은 야외 도적도 남긴다.
+  G.foes = G.foes.filter((f) => f.ambusher || (f.kind !== 'bandit' && f.kind !== 'wandbandit') ||
+    (G.fieldBattles?.length && !f.post && f.dungeon === undefined && !f.outing));
   if (!G.foes.some((f) => ['bear', 'snake', 'moose', 'fox', 'badger', 'squirrel'].includes(f.kind))) {
     spawnWildlife(true);
   }

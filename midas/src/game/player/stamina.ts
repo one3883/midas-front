@@ -16,6 +16,7 @@ import { log } from '../ui/log';
 import { handCost, trySpendStamina } from '../rules/stamina';
 import { sleepRunning, startSleepRun } from './sleepRun';
 import { FULL_PER_STAMINA, syncFullBandLog } from './hunger';
+import { staminaCap } from './limbLoss';
 import { P, pMonster } from './player';
 import { hiding } from '../prologue/ch6';
 import { flashback } from '../prologue/ch1';
@@ -46,7 +47,7 @@ export function drainStamina(n: number) {
 
 /** 기력을 채운다 (최대를 넘지 않는다) */
 export function gainStamina(n: number, msg: string) {
-  P.stamina = Math.min(P.maxStamina, P.stamina + n);
+  P.stamina = Math.max(P.stamina, Math.min(staminaCap(P), P.stamina + n));
   if (msg) log(msg);
 }
 
@@ -80,8 +81,9 @@ export function sleepUntilMorning(done: (ok: boolean) => void) {
 
 /** 깼을 때 기력이 얼마나 차는지. 늦게 잘수록, 배가 고팠을수록, 겨울에 보온석이 없을수록 덜 찬다 */
 function restAmount(bedHour: number, bedFull: number): { amt: number; why: string[] } {
-  let amt = P.maxStamina;
+  let amt = staminaCap(P);
   const why: string[] = [];
+  if (amt < P.maxStamina) why.push('[임시] 오른팔이 굶주렸다');
   if (bedHour >= 0 && bedHour < 6) {
     amt -= 25;
     why.push('늦게 잤다');

@@ -60,6 +60,7 @@ export function initVillage() {
   G.hallDungeon = null;
   G.swPosts = null;
   G.questBoard = null;
+  G.fieldBattles = undefined;
   G.questErrands = null;
   G.partyTrip = null;
   G.knightTrip = null;

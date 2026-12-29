@@ -96,7 +96,7 @@ export interface PartyTrip {
 }
 
 /** 철의 기사와 계약한 사람들이 돌린 판의 결과 (village/knightTrip.ts). after 0 = 숨이 끊어졌다 */
-export interface KnightFight { seed: number; won: boolean; rounds: number; crew: { id: number; from: number; after: number; /** 쥔 유물이 쓴 힘 */ relic?: number; /** 죽음의 문턱에서 치료해 준 일행 id */ savedBy?: number }[] }
+export interface KnightFight { seed: number; won: boolean; rounds: number; /** 시작할 때 적의 체력 (구경할 때 다시 돌린다). 옛 저장에는 없다 */ foeFrom?: { slot: number; ratio: number }[]; crew: { id: number; from: number; after: number; /** 쥔 유물이 쓴 힘 */ relic?: number; /** 죽음의 문턱에서 치료해 준 일행 id */ savedBy?: number }[] }
 /** 철의 기사와 계약한 사람들의 오늘 의뢰. crew의 첫째가 철의 기사이고 spots는 그 순서로 서는 칸이다. arrive·back = 닿는 때와 돌아서는 때 (그날 몇 분째) */
 export interface KnightTrip {
   day: number; id: string; pay: number; crew: number[]; spots: Pos[]; arrive: number; back: number;
@@ -566,6 +566,7 @@ export interface Thought {
 }
 
 export interface Npc {
+  fieldRetreat?: true;
   relicBag?: string[];
   wornRelics?: string[];
   relicUseDay?: Record<string, number>;
@@ -863,6 +864,7 @@ export type Person = Npc | Player;
 // ───────── 적 ─────────
 
 export interface Foe {
+  fieldBattleKey?: string;
   /** 경비의 눈에 잡혀 있고 올리버가 이미 왔다. 모두 놓치면 지운다 (units/npcAI.ts guardSighting) */
   captainRescue?: 'answered';
   /** 이 돌문 안을 지키는 적 (map/southwestPlan.ts StoneGate.id). 살아 있으면 안에서 문이 열리지 않는다 */

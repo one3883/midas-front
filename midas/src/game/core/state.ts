@@ -130,6 +130,7 @@ export const G = {
   hallDungeon: null as HallDungeon | null, // 회관 비밀 벽과 던전: 쓰러뜨린 적과 비운 궤짝 (village/hallDungeon.ts). 옛 저장에는 없다
   swPosts: null as SouthwestPosts | null, // 남서 구역의 적: 곁이라 살펴본 자리와 이긴 날 (village/southwestPosts.ts). 옛 저장에는 없다
   partyTrip: null as PartyTrip | null, // 토벌대 네 사람의 오늘 토벌 (village/questTrip.ts). 옛 저장에는 없다
+  fieldBattles: undefined as import('../combat/fieldRow').FieldBattle[] | undefined,
   crewTrip: null as KnightTrip | null, // 주민 파티의 오늘 의뢰 (village/venture.ts). 옛 저장에는 없다
   loneTrip: null as KnightTrip | null, // 라그나의 오늘 의뢰 (village/venture.ts). 옛 저장에는 없다
   knightTrip: null as KnightTrip | null, // 철의 기사와 계약한 사람들의 오늘 의뢰 (village/knightTrip.ts). 옛 저장에는 없다

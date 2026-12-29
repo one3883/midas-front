@@ -70,20 +70,21 @@ export interface HurtResult {
   part: PartName;
   blocked?: boolean; // 변환으로 굳은 부위가 막았다
   prosthetic?: boolean; // 잃은 자리에 낀 의수를 맞았다 (살은 다치지 않는다. 부르는 쪽이 의수를 부순다)
-  lost: boolean; // 팔다리를 잃었다
   dead: boolean; // 머리나 몸통이 0이 되었다
 }
 
+const vital = (p: PartName) => p === '머리' || p === '몸통';
 /**
  * 몸에 dmg만큼 상처를 준다. 맞는 부위는 가중치에 따라 무작위로 고른다.
+ * 맞아서는 팔다리를 잃지 않는다(2026-12-29 사용자 결정, 대열 전투 combat/rowDuel.ts hurtBody와 같다). 체력 1에서 멈추고, 그 뒤로는 다른 데를 맞는다.
  * limbs = 잃었지만 의수를 낀 자리들. 이 자리도 맞을 수 있고, 맞으면 prosthetic으로 알린다
  */
 export function hurt(body: Body, dmg: number, limbs: PartName[] = []): HurtResult {
-  const alive = PARTS.filter((p) => body[p[0]].hp > 0 || limbs.includes(p[0]));
+  const alive = PARTS.filter(([p]) => body[p].hp > (vital(p) || body.trans?.[p] ? 0 : 1) || limbs.includes(p));
   const tot = alive.reduce((s, p) => s + p[2], 0);
   let r = eventRandom() * tot;
   // 맞을 부위가 하나도 없다(모든 부위 체력 0): 바꿀 것 없이 죽은 것으로 돌려준다. 난수는 위에서 똑같이 한 번 뽑았다 (결정성)
-  if (!alive.length) return { part: '몸통', lost: false, dead: true };
+  if (!alive.length) return { part: '몸통', dead: true };
   let part = alive[0][0];
   for (const p of alive) {
     if ((r -= p[2]) < 0) {
@@ -91,17 +92,10 @@ export function hurt(body: Body, dmg: number, limbs: PartName[] = []): HurtResul
       break;
     }
   }
-  if (body[part].hp <= 0 && limbs.includes(part)) return { part, prosthetic: true, lost: false, dead: false };
-  if (body.trans && body.trans[part]) return { part, blocked: true, lost: false, dead: false };
-  body[part].hp -= dmg;
-  let lost = false;
-  let dead = false;
-  if (body[part].hp <= 0) {
-    body[part].hp = 0;
-    if (part === '머리' || part === '몸통') dead = true;
-    else lost = true;
-  }
-  return { part, lost, dead };
+  if (body[part].hp <= 0 && limbs.includes(part)) return { part, prosthetic: true, dead: false };
+  if (body.trans && body.trans[part]) return { part, blocked: true, dead: false };
+  body[part].hp = Math.max(vital(part) ? 0 : 1, body[part].hp - dmg);
+  return { part, dead: body[part].hp <= 0 };
 }
 
 /** 머리나 몸통 체력이 0이라 쓰러져 있다. 저절로는 일어나지 못하고 의원이 약초로 일으켜야 한다 (village/tradeEconomy.ts stepClinic) */

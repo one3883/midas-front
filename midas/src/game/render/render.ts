@@ -32,6 +32,7 @@ import { drawDrift, skyTint, sunShadow } from './seasonLook';
 import { drawFall, drawLeaves, drawSplashes, drawSummonedBolt } from './weather';
 import { drawFoal, drawHorse, idleShot, rideShot } from './manaHorse';
 import { tellerReady } from '../village/fortune';
+import { fallenInFight } from '../units/questFight';
 import { isSpent } from '../village/questCarry';
 import { flashNear, skyFlash } from '../village/questTrip';
 import { watchFoes } from '../village/southwestPosts';
@@ -239,11 +240,12 @@ function dollPose(u: { x: number; y: number; id?: number | string; key?: string 
     }
   } else if ('body' in u && isDowned((u as Npc).body)) return { act: 'lie', dir: 0 };
   if ('partyRole' in u && isSpent(u as Npc) && (u as Npc).key === 'questBack') return { act: 'lie', dir: 0 }; // 한 방을 쏘고 쓰러진 폭발
+  if (u !== P && 'body' in u && fallenInFight(u as Npc)) return { act: 'lie', dir: 0 };
   if (CB) return;
   const seat = u === P && !moving && !blow ? playerSeat() : undefined;
   if (seat) return seatPose(null, dirOf(...seat.face, dir), now, 7);
   // 칼을 쓰는 사람은 칼을 휘두르고, 나머지는 주먹질한다
-  const job = 'kind' in u && (u.kind === 'bandit' || u.kind === 'wandbandit') ? '도적' : (u as Partial<Npc>).job;
+  const job = 'kind' in u && (u.kind === 'bandit' || u.kind === 'wandbandit') || (u as Partial<Npc>).loner ? '도적' : (u as Partial<Npc>).job; // 라그나도 칼을 쓴다
   if (blow) return blow.hurt || blow.push < -0.13 && blow.phase === undefined ? { act: 'hurt', dir } : fightPose(job, dir, blow.phase);
   const swing = fieldSwingOf(u, now);
   if (swing) return fightPose(job, dirOf(swing.dx, swing.dy, dir), swing.phase);

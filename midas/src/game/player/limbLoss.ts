@@ -29,6 +29,9 @@ export const LEG_STEP_MUL = [1, 2, 3] as const;
 /** 오른팔 친구가 굶주려 말을 안 듣는 중인가 */
 export const friendArmHungry = (a: Player) => !!a.arm && a.arm.hunger >= FRIEND_ARM_HUNGRY;
 
+/** 지금 찰 수 있는 기력. 오른팔이 허기로 제 주인을 갉는 동안(FRIEND_ARM_HUNGRY부터) 더 굶주린 만큼 줄고, 먹이면 돌아온다 */
+export const staminaCap = (a: Player) => Math.max(1, a.maxStamina - Math.max(0, (a.arm?.hunger ?? 0) - FRIEND_ARM_HUNGRY));
+
 /** 잃은 팔 자리에 움직이는 쇠갈고리 팔을 끼웠다 (괭이·낫 같은 자루를 걸어 쥔다) */
 const hookHolds = (a: Player, arm: '왼팔' | '오른팔') => {
   const l = wornOn(arm, a);

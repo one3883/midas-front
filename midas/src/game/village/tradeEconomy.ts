@@ -8,7 +8,6 @@
 import { isExtra } from './extras';
 import { dullTown } from './storyteller';
 import { shownPlace } from '../rules/shownNames';
-import { noteFightLoss } from '../units/limbStory';
 import { J } from '../core/korean';
 import { BRAWL_MINS, endChat, startChat } from '../units/chat';
 import { P } from '../player/player';
@@ -903,8 +902,7 @@ function handleBreakdown(n: Npc, fate: Breakdown, place: 'inn' | 'home') {
     // 겁 많은데 아는 사람 앞에선 나서는 사람이 곁에 있으면 대신 맞는다 (village/quirks.ts)
     const shield = stepUpFor(target, patrons);
     const hit = shield ?? target;
-    const wound = hurt(hit.body, 2);
-    if (wound.lost) noteFightLoss(hit.body, wound.part, hit, n.name, '주먹질');
+    hurt(hit.body, 2);
     if (isDowned(hit.body)) markDowned(hit, n);
     // 맞은 사람이 버티고 섰으면 길 위 몸싸움처럼 두 시간 동안 치고받는다 (units/chat.ts brawlFoe)
     const standing = !isDowned(hit.body) && !isDowned(n.body);

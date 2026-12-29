@@ -72,6 +72,11 @@ const PARTY_PORTRAITS: Record<NonNullable<Npc['partyRole']>, string> = {
 
 /** 구경 화면(ui/fightWatch.ts)이 쓰는 토벌대 얼굴 주소 */
 export const partyPortraitUrl = (role: NonNullable<Npc['partyRole']>) => PARTY_PORTRAITS[role];
+/** 구경 화면에 띄울 주민의 얼굴 주소. 아직 받는 중이면 undefined */
+export function portraitUrl(n: Npc): string | undefined {
+  const im = portraitOf(n);
+  return im ? ('src' in im ? im.src : im.toDataURL()) : undefined;
+}
 
 const rawPortraitUrls = import.meta.glob(
   [

@@ -30,6 +30,7 @@ import { P } from '../player/player';
 import { FULL_PER_MEAL, TOO_FULL, eat } from '../player/hunger';
 import { sleepRunning } from '../player/sleepRun';
 import { gainStamina } from '../player/stamina';
+import { staminaCap } from '../player/limbLoss';
 import { STAMINA_PER_MEAL } from '../rules/stamina';
 import { render } from '../render/render';
 import { choose, say } from '../ui/choice';
@@ -321,6 +322,7 @@ export function armDay(t: number) {
   if (t === 21 * 60 + 30 && arm.hunger >= biteAt() && (arm.stage ?? 1) < 4) {
     const torso = P.body['몸통'];
     torso.hp = Math.max(1, torso.hp - 1); // 굶주림만으로는 죽지 않는다 (rightArm.ts와 같다)
+    P.stamina = Math.min(P.stamina, staminaCap(P));
     arm.bites = (arm.bites ?? 0) + 1;
     log(armCraving() && arm.hunger < BITE_AT
       ? `곡식으로는 채워지지 않는 허기다. 오른팔의 ${J(arm.name, '이', '가')} 어깨 살을 조금씩 갉는다. 몸통 체력 -1.`

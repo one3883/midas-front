@@ -16,6 +16,8 @@ import { B, EXIT_W, I, OUTDOOR_H, W, bidA, district, epass, forestT, houses, ind
 import { DOOR, ROAD } from '../map/tiles';
 import { D8, bfs, cheb, clearLine } from '../map/path';
 import { foeAttack } from '../combat/fieldCombat';
+import { fieldEngage, foeFieldBattle } from '../combat/fieldRow';
+import { roll } from '../battle-dd/engine';
 import { dungeonFoeStep } from './dungeonFoes';
 import { P, pMonster } from '../player/player';
 import { log } from '../ui/log';
@@ -562,6 +564,7 @@ function pickFoeTarget(f: Foe): ChasePlan | null {
 
 /** 적 하나의 한 턴. 성 밖 도적은 성문에서 돌아선다: 쫓던 중이면 달아나고, 이미 떠나던 길이면 그대로 사라진다 */
 export function updateFoe(f: Foe, tick: number) {
+  if (!G.foes.includes(f)) return;
   const outlaw = keptOutOfTown(f);
   const [x, y] = [f.x, f.y];
   stepFoe(f, tick);
@@ -573,6 +576,16 @@ export function updateFoe(f: Foe, tick: number) {
   f.chaseUntil = undefined;
   if (f.fleeing || (f.leaveAt && G.mins >= f.leaveAt)) removeFoe(f);
   else f.fleeing = true;
+}
+
+function twistedEscapes(f: Foe, field = foeFieldBattle(f)) {
+  if (f.kind !== 'tw' || f.origin || f.nameless || f.hp >= f.max * 0.4 || !(field ? roll(field.engine) < 0.04 : chance(0.04))) return false;
+  removeFoe(f);
+  G.twDeadDay = dayOf();
+  if (G.sel === f) G.sel = null;
+  if (awareOf(f.x, f.y, 'sight')) log('상처 입은 뒤틀린 자가 황무지 깊은 곳으로 달아났다. 헌터들은 빈손으로 돌아온다.');
+  else rumor('상처 입은 뒤틀린 자가 황무지 깊이 달아났대. 헌터들은 빈손으로 왔다더라.');
+  return true;
 }
 
 function stepFoe(f: Foe, tick: number) {
@@ -590,15 +603,13 @@ function stepFoe(f: Foe, tick: number) {
     forestKingStep(f);
     return;
   }
-  // 다친 뒤틀린 자는 가끔 황무지로 달아난다
-  if (f.kind === 'tw' && !f.origin && !f.nameless && f.hp < f.max * 0.4 && chance(0.04)) {
-    removeFoe(f);
-    G.twDeadDay = dayOf();
-    if (G.sel === f) G.sel = null;
-    if (awareOf(f.x, f.y, 'sight')) log('상처 입은 뒤틀린 자가 황무지 깊은 곳으로 달아났다. 헌터들은 빈손으로 돌아온다.');
-    else rumor('상처 입은 뒤틀린 자가 황무지 깊이 달아났대. 헌터들은 빈손으로 왔다더라.');
+  const field = foeFieldBattle(f);
+  if (field && !f.fleeing && !(f.leaveAt && G.mins >= f.leaveAt)) {
+    twistedEscapes(f, field);
     return;
   }
+  // 다친 뒤틀린 자는 가끔 황무지로 달아난다
+  if (twistedEscapes(f, field)) return;
   if (f.slow && tick % 2) return; // 느린 적은 두 턴에 한 번 움직인다
 
   // 플레이어가 먹이를 줘서 따라오는 뒤틀린 자 → 황무지 경계를 넘으면 숨어 산다
@@ -707,7 +718,7 @@ function stepFoe(f: Foe, tick: number) {
 
     const canMelee = !indoor(tgt.x, tgt.y) || isBuildingBreached(tgt.x, tgt.y) || (f.kind === 'tw' && indoor(f.x, f.y) && buildingAt(f.x, f.y) === buildingAt(tgt.x, tgt.y)) || tile[I(tgt.x, tgt.y)] === DOOR;
     if (cheb(f, tgt) <= 1 && canMelee) {
-      foeAttack(f, tgt);
+      if (tgt.isPlayer || !fieldEngage(tgt, f)) foeAttack(f, tgt);
     } else {
       moveFoeToward(f, tgt.x, tgt.y, passOf(f), path);
     }

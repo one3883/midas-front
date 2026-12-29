@@ -239,8 +239,10 @@ function landed(captain: Npc, foe: Foe) {
 
 // 실제 대열 전투의 적 차례로 같은 공격을 비교한다. 씨앗은 죽음 판정 실패와 버팀을 각각 찾아 고른다.
 const { captain } = scen();
+captain.name = '올리버'; // 마을을 여러 번 만들면 쓴 이름이 밀린다
 const oliver = mateProfile(captain);
 const ally = HEROES.find((p) => p.key === 'guard')!;
+assert.ok(oliver.guardSay && !mateProfile(Object.assign(captain, { name: '도라' })).guardSay, '이어받은 대장은 그 말을 하지 않는다');
 assert.ok(oliver.lethalGuard && oliver.riposte && !oliver.flash);
 const cut: Skill = { ...ally.skills[0], launch: [1], ranks: [1], fx: [], range: [10, 10], acc: 500, crit: -100 };
 const attacker: Profile = { ...ally, skills: [cut], foe: { job: true, brain: { pick: [], aim: [] } } };
@@ -279,6 +281,7 @@ for (let i = 0; i < 2; i++) {
   const events = repeats.attack();
   assert.ok(reflected(events) && repeats.guard.hp < before && repeats.b.heroes.includes(repeats.friend));
   assert.ok(events.some((e) => e.t === 'strike' && e.actor === repeats.guard.id && e.flash));
+  assert.ok(events.some((e) => e.t === 'say' && e.id === repeats.guard.id && e.text === oliver.guardSay), '끼어들 때 한마디 한다');
 }
 const hisTurn = row(dies, true, true, true);
 hisTurn.b.heroes.reverse();

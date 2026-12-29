@@ -8,6 +8,9 @@ import { G } from '../src/game/core/state';
 import type { Npc } from '../src/game/core/types';
 import { initVillage } from '../src/game/initVillage';
 import { ETERNAL_POSTS } from '../src/game/map/eternalPosts';
+import { hairTone } from '../src/game/render/manaPeople';
+import { materialPower } from '../src/game/rules/materials';
+import { OLIVER_HAIR, isOliver } from '../src/game/units/people';
 import { makePostFoe } from '../src/game/village/southwestPosts';
 
 seedEvents(1); initVillage();
@@ -43,4 +46,12 @@ for (const n of aces) {
   const rival = foeOf(n);
   assert.deepEqual([rival.hp, rival.dmg, rival.turns], [p.hp, p.dmg, p.turns]);
 }
+// 2026-12-29 사용자 설정: 라그나는 대검, 올리버는 금발. 이어받은 대장에게는 옮지 않는다
+assert.ok(mateProfile(aces[0]).skills.some((s) => s.name === '대검 내려찍기') && foeOf(aces[0]).skills.some((s) => s.name.startsWith('대검')));
+assert.ok(!mateProfile(aces[1]).skills.some((s) => s.name.startsWith('대검')));
+assert.deepEqual([aces[1].hair, hairTone(aces[1].hair, 0)], [OLIVER_HAIR, 34]);
+assert.ok(mateProfile(aces[1]).guardSay);
+assert.equal(isOliver({ ...aces[1], name: '도라' }), false);
+assert.equal(materialPower('근육'), '몸이 질긴 근육이 된다');
+assert.match(materialPower(aces[0].mat), /찰나/);
 console.log('라그나와 올리버 통과', table.map((row, i) => `${aces[i].name} ${row.map(([b, r]) => `${b} ${Math.round(r * 100)}%`).join(' ')}`).join(' / '));

@@ -16,7 +16,7 @@
 import { noteLimbLoss } from '../units/limbStory';
 import { J } from '../core/korean';
 import { eventRandom, chance, rpick } from '../core/random';
-import { H, W, pass } from '../map/map';
+import { B, H, I, W, bidA, indoor, insideTownWalls, pass } from '../map/map';
 import { D8 } from '../map/path';
 import { P, pMonster } from '../player/player';
 import { render } from '../render/render';
@@ -26,6 +26,8 @@ import { trail } from './effects';
 import { unitAt } from './grid';
 import { log } from '../ui/log';
 import { armObey } from '../prologue/ch6';
+import { isFoeUnit, type Unit } from '../units/awareness';
+import { staminaCap } from '../player/limbLoss';
 
 const DASH_LEN = 10;
 /** 내려찍기: 고른 칸에서 이만큼 둘레까지 맞는다 (1 = 3×3) */
@@ -35,8 +37,17 @@ const HUNGER_BITE = 60; // 이만큼 굶주리면 차례마다 몸통을 갉아�
 const HUNGER_STOP = 100; // 이만큼 굶주리면 팔이 멈춘다
 const JET: [number, number, number] = [120, 200, 255]; // 제트점토 변환의 하늘빛
 
-/** 오른팔 스킬을 쓸 수 있나 (묶여 있고, 굶주려 멈추지 않았고, 주인공이 사람 모습) */
-export const armReady = () => !!P.arm && P.arm.hunger < HUNGER_STOP && !pMonster();
+/**
+ * 성 안에서는 소매를 내려 오른팔을 감춘다: 푸른 불꽃과 굉음은 숨길 수 없다. 뒤틀린 자와 맞붙을 때만 걷는다 (2026-12-29 사용자 설정).
+ * 건물 안 방은 지도 아래쪽에 따로 있으므로 그 건물의 문으로 본다
+ */
+export function armHidden(foes: Unit[]): boolean {
+  const [x, y] = (indoor(P.x, P.y) && B[bidA[I(P.x, P.y)]]?.door) || [P.x, P.y];
+  return insideTownWalls(x, y) && !foes.some((f) => isFoeUnit(f) && f.kind === 'tw');
+}
+
+/** 오른팔 스킬을 쓸 수 있나 (묶여 있고, 굶주려 멈추지 않았고, 주인공이 사람 모습이고, 감춰야 하는 자리가 아니다) */
+export const armReady = () => !!P.arm && P.arm.hunger < HUNGER_STOP && !pMonster() && !(CB && armHidden(opponents(CB.pc).map((f) => f.ref as Unit)));
 
 /** 전투 버튼에 붙는 오른팔 스킬 */
 export function armAttacks(): Attack[] {
@@ -182,6 +193,7 @@ export function armAfterCombat() {
   if (!P.arm || P.arm.hunger < 30) return;
   const torso = P.body['몸통'];
   torso.hp = Math.max(1, torso.hp - 2);
+  P.stamina = Math.min(P.stamina, staminaCap(P));
   log(`싸움이 끝나자 오른팔의 ${J(P.arm.name, '이', '가')} 허기로 꿈틀댄다. 살을 물어뜯는다. 먹여야 한다.`);
 }
 

@@ -13,6 +13,7 @@ import { J } from '../core/korean';
 import { R, chance, hash01 } from '../core/random';
 import { G } from '../core/state';
 import { burst } from '../combat/effects';
+import { fieldEngage, leaveNpcFieldBattle, npcFieldBattle } from '../combat/fieldRow';
 import { dayOf, hourOf } from '../core/time';
 import type { Building, Foe, Npc, Pos } from '../core/types';
 import { partyFightTurn } from './questFight';
@@ -45,7 +46,7 @@ import { IRON_KNIGHT } from './dialogue';
 import { PREDATOR_KINDS } from './foes';
 import { hardUp } from '../rules/hardship';
 import { heal, isDowned, isInjured, legSlow, lostParts } from './body';
-import { FIGHTERS, MAT_COLOR, addTrauma, family, removeNpc, who } from './people';
+import { FIGHTERS, MAT_COLOR, addTrauma, family, isOliver, removeNpc, who } from './people';
 import { rememberAlone } from './thoughts';
 import { addBond } from './relations';
 import { bedOf, activePlanLabel, plan, retarget } from './schedule';
@@ -397,6 +398,7 @@ function jumpToRescue(n: Npc, threat: { x: number; y: number }, answer: () => vo
   const [tx, ty] = landing;
   const to = { x: tx, y: ty };
   answer();
+  leaveNpcFieldBattle(n);
   endChat(n);
   n.path = [];
   n.key = 'fight';
@@ -414,7 +416,10 @@ function jumpToRescue(n: Npc, threat: { x: number; y: number }, answer: () => vo
   const witnessed = [from, to].some((p) => sameSpace(P.x, P.y, p.x, p.y) && awareOf(p.x, p.y, 'sight') === 'seen');
   const text = `${J(who(n), '이', '가')} 빛에 감싸여 자리를 옮겼다.`;
   const entry = addChronicle({ kind: 'captainRescue', text, who: [n.id], witnessed });
-  if (witnessed) quietly(() => log(text));
+  if (witnessed) quietly(() => {
+    log(text);
+    if (isOliver(n)) log(`${n.name}: “초소 문을 걸어 잠그고 주민들은 안으로 들여. 내가 먼저 간다.”`);
+  });
   else if (!G.rumorFeed.some((r) => r.chronicleId === entry.id)) rumor(text, undefined, entry.id);
   return true;
 }
@@ -561,7 +566,7 @@ function bestShelterOption(n: Npc, threats: { x: number; y: number }[]): { b: Bu
  */
 function walkTick(now: number) {
   for (const n of G.npcs) {
-    if (isDowned(n.body)) continue;
+    if (isDowned(n.body) || npcFieldBattle(n)) continue;
     // 따르는 사람·뒤쫓는 사람은 걸음마다 길을 새로 깐다 (주인공이 계속 움직이므로)
     if (n.follow || n.chaseP || n.watch || n.plead) {
       if (!n.transforming && readyToWalk(n, now) && cheb(n, P) > 1) pursue(n);
@@ -840,6 +845,8 @@ export function stepNpc(n: Npc, h: number) {
 
 function stepNpcTurn(n: Npc, h: number) {
   if (!G.npcs.includes(n)) return; // 이번 턴에 이미 빠졌다
+  if (npcFieldBattle(n)) return;
+  if (n.fieldRetreat && n.key !== 'flee2') delete n.fieldRetreat;
   if (isDowned(n.body)) {
     n.path.length = 0;
     n.label = n.carriedBy !== undefined ? '업혀서 의원으로 간다' : '쓰러져 있다';
@@ -874,7 +881,7 @@ function stepNpcTurn(n: Npc, h: number) {
   if (n.follow || n.chaseP || n.watch || n.plead) return pursue(n); // 프롤로그: 곁을 따르거나(4장) 뒤쫓거나(4장) 멀리서 지켜본다(6장). 일과보다 먼저
   const p = plan(n, h);
   markOverdue(n, p.key);
-  if (p.key === 'questFight' && partyFightTurn(n, p, stepTo)) return; // 의뢰 자리에서 싸우는 토벌대 (units/questFight.ts)
+  if ((p.key === 'questFight' || p.key === 'bondFight') && partyFightTurn(n, p, stepTo)) return; // 의뢰 자리에서 싸우는 일행 (units/questFight.ts)
   if (n.roadRole && p.key !== 'exitW') {
     n.key = p.key ?? null;
     n.label = p.label;
@@ -973,7 +980,7 @@ function stepNpcTurn(n: Npc, h: number) {
   const proAble = n.body.몸통.hp > 4 && n.body.머리.hp > 1 && lostParts(n.body).length < 2;
   const isIronKnight = n.name === IRON_KNIGHT;
   const isProFighter = FIGHTERS.includes(n.job) || isIronKnight;
-  const isF = isProFighter && proAble; // 싸울 수 있는 사람 (전투 직업·철의 기사만 교전, 일반 주민·강꾼·대장장이는 도망친다)
+  const isF = isProFighter && proAble && !n.fieldRetreat; // 대열에서 물러났으면 기존 대피 경로를 탄다
   if (pMonster() && !P.gone && pd <= 6 && !isF && !P.seenTwisted) {
     P.seenTwisted = true;
     rumor('마을에 갑옷 두른 것이 나타났대. 사람처럼 서 있었다나.');
@@ -1078,7 +1085,7 @@ function stepNpcTurn(n: Npc, h: number) {
         } else rumor('사흘 이슬을 맞은 뒤틀린 자가 무릎을 꿇고 잠들었대.');
       } else {
         f.provoked = true;
-        humanAttack(n, f);
+        if (!fieldEngage(n, f)) humanAttack(n, f);
       }
     } else {
       stepFighterToward(n, f, fighterPick.pth);

@@ -2,6 +2,7 @@
 // - 진행 방향 8~12칸 앞 나무·바위 뒤편에 배치하고, 거리 6~7칸에서 먼저 선택창을 띄운다.
 // - 마을 주민 워프 없이 외지인·위기 개체·강가 안개 뒤틀린 자만 다루며, P.gone 시뮬레이션에선 비활성.
 
+import { foeFieldBattle } from './fieldRow';
 import { TWISTED_BODY } from '../units/twistedBody';
 import { J } from '../core/korean';
 import { eventRandom, chance, rpick } from '../core/random';
@@ -359,13 +360,14 @@ export function stepRoadGuardProximity(): boolean {
       !f.roadPrompted &&
       !f.fleeing &&
       !f.hidden &&
+      !foeFieldBattle(f) &&
       (f.calmUntil ?? -1) <= G.mins &&
       cheb(P, f) <= 7,
   );
   if (!lead) return false;
 
   const group = G.foes.filter(
-    (f) => f === lead || (f.roadGuard && !f.roadPrompted && !f.fleeing && cheb(f, lead) <= 4),
+    (f) => f === lead || (f.roadGuard && !f.roadPrompted && !f.fleeing && !foeFieldBattle(f) && cheb(f, lead) <= 4),
   );
   for (const m of group) m.roadPrompted = true;
   roadsideCombatHooks.stopWalk?.();

@@ -1,0 +1,139 @@
+// 주인공의 오른팔(제트)과 샤를로트의 머리카락(뻗어 나가는 강철) 기술 (2026-12-29 사용자 설정, docs/combat.md 16장)
+import assert from 'node:assert/strict';
+import { act, damageRange, mkUnit, moveTargets, newBattle, skillsOf, targetsOf, whyNot, type Battle } from '../src/game/battle-dd/engine';
+import { fullTier } from '../src/game/battle-dd/growth';
+import { FOES } from '../src/game/battle-dd/monsters';
+import { CRACK, HEROES, type Profile, type Skill } from '../src/game/battle-dd/roster';
+import { skillText } from '../src/game/battle-dd/words';
+import { withCraft } from '../src/game/combat/materialSkills';
+import { armHidden } from '../src/game/combat/rightArm';
+import { applyRow, heroOf, likes, makeRowDuel, pickSkills } from '../src/game/combat/rowDuel';
+import { G } from '../src/game/core/state';
+import type { Foe, Npc } from '../src/game/core/types';
+import { initVillage } from '../src/game/initVillage';
+import { insideTownWalls } from '../src/game/map/map';
+import { P } from '../src/game/player/player';
+import { staminaCap } from '../src/game/player/limbLoss';
+import { gainStamina } from '../src/game/player/stamina';
+
+const mika = HEROES.find((h) => h.key === 'mika')!;
+/** 맞고 버티기만 하는 적: 체력이 넉넉하고 저항이 없다 */
+const dummy = (over: Partial<Profile> = {}): Profile => ({ ...FOES.cutter, hp: 900, dodge: 0, prot: 0, dmg: [0, 0], skills: [], res: { stun: 0, blight: 0, bleed: 0, move: 0, debuff: 0 }, ...over });
+const SURE = (s: Skill): Skill => ({ ...s, acc: 999, crit: -100, fx: s.fx.map((f) => (f.to === 'it' ? { ...f, chance: 999 } : f)) });
+function fight(p: Profile, foes: Profile[], at = 0): { b: Battle; me: Battle['heroes'][number] } {
+  const me = mkUnit({ ...p, spd: 99, hp: 200, dmg: [100, 100] }, 'hero', 0, p.skills.map(SURE));
+  const mates = [1, 2, 3].map((i) => mkUnit({ ...HEROES[0], hp: 500, spd: -50 }, 'hero', i));
+  const party = [...mates]; party.splice(at, 0, me);
+  return { b: newBattle(3, party, foes, { surprise: false }), me };
+}
+const next = (b: Battle) => { for (let i = 0; i < 30 && b.turn !== 'hero0' && !b.outcome; i++) act(b, { kind: 'pass' }); assert.equal(b.turn, 'hero0'); };
+const use = (b: Battle, id: string, t: string) => assert.ok(act(b, { kind: 'skill', skill: id, target: t }), id);
+const line = (b: Battle) => b.foes.map((u) => u.id);
+const four = () => [dummy(), dummy(), dummy(), dummy()];
+
+// 제트 정권: 갑옷을 무시하고 한 칸 밀친다
+{
+  const { b, me } = fight(mika, [dummy({ prot: 80 }), dummy(), dummy(), dummy()]);
+  use(b, 'wake', 'hero0');
+  const s = skillsOf(me).find((x) => x.id === 'smash')!;
+  assert.deepEqual(damageRange(me, b.foes[0], s), damageRange(me, b.foes[1], s), '방어 80%도 소용없다');
+  const [first, second] = line(b);
+  use(b, 'smash', first);
+  assert.deepEqual(line(b).slice(0, 2), [second, first]);
+}
+// 역분사: 3번 칸에서 맨 앞으로 파고들고, 맨 앞에서 3번 칸으로 빠지며 피하기 쉬워진다
+{
+  const { b, me } = fight(mika, four(), 2);
+  use(b, 'wake', 'hero0');
+  use(b, 'dash', b.foes[0].id);
+  assert.equal(b.heroes.indexOf(me), 0);
+  next(b);
+  use(b, 'back', 'hero0');
+  assert.equal(b.heroes.indexOf(me), 2);
+  assert.ok(me.buffs.some((x) => x.buff.dodge === 15));
+}
+// 과열 휩쓸기: 앞 두 적에게 불이 붙고 명중이 떨어진다
+{
+  const { b } = fight(mika, four());
+  use(b, 'wake', 'hero0');
+  use(b, 'rake', b.foes[0].id);
+  const burnt = b.foes.filter((u) => u.dots.some((d) => d.kind === 'burn') && u.buffs.some((x) => x.buff.acc === -5));
+  assert.equal(burnt.length, 2);
+}
+// 점토 외피: 잇달아 두 번 뿜으면 갈라지고, 한 차례 쉬면 갈라지지 않는다
+for (const rest of [false, true]) {
+  const { b, me } = fight(mika, four());
+  use(b, 'wake', 'hero0');
+  use(b, 'smash', b.foes[0].id);
+  next(b);
+  if (rest) { act(b, { kind: 'pass' }); next(b); }
+  const hp = me.hp;
+  use(b, 'smash', b.foes[0].id);
+  assert.equal(me.buffs.some((x) => x.buff.prot === CRACK.buff.prot), !rest);
+  assert.equal(hp - me.hp, rest ? 0 : Math.round(me.max / CRACK.hurt), '반동');
+}
+// 억눌린 발톱: 한 번뿐이고, 쓴 사람의 긴장이 두 배로 치민다
+{
+  const { b, me } = fight(mika, four());
+  use(b, 'wake', 'hero0');
+  use(b, 'claw', b.foes[0].id);
+  assert.equal(me.stress, 30);
+  next(b);
+  assert.ok(whyNot(b, me, skillsOf(me).find((x) => x.id === 'claw')!));
+}
+assert.ok(skillText(mika.skills.find((s) => s.jet)!).every((x) => !x.includes('[임시]')));
+
+// 샤를로트: 네 기술만 들고, 주인공과 둘이 서도(2번 칸) 넷 다 쓴다. 혼자 선 적에게도 닿는다
+const girl = { name: '샤를로트', mat: '뻗어 나가는 강철' } as Npc;
+const char = withCraft(heroOf('scout', fullTier(0), '샤를로트', undefined), girl, fullTier(0));
+assert.deepEqual(pickSkills(char, 2).map((s) => s.name), ['바늘 화살', '하늘 갈고리', '묶음 창', '못 박기']);
+assert.ok(char.skills.every((s) => s.launch.includes(2) && s.ranks.includes(1)) && likes(char) > likes(mika));
+assert.notEqual(withCraft(heroOf('scout', fullTier(0), '샤를로트', undefined), { ...girl, mat: '아직 모름 (심판 전)' }, fullTier(0)).skills[0].name, '바늘 화살');
+{
+  const { b, me } = fight(char, [dummy(), dummy(), dummy(), dummy({ prot: 80 })], 2);
+  const arrow = me.skills[0];
+  assert.ok(targetsOf(b, me, arrow).includes(b.foes[3]));
+  assert.deepEqual(damageRange(me, b.foes[3], arrow), damageRange(me, b.foes[0], arrow), '갑옷 틈을 꿰뚫는다');
+  use(b, 'lunge', b.foes[3].id); // 하늘 갈고리: 맨 뒤의 적까지 날아가 맨 앞에 선다
+  assert.equal(b.heroes.indexOf(me), 0);
+  assert.ok(me.buffs.some((x) => x.buff.dodge));
+}
+// 묶음 창은 멀리 밀쳐 내고, 못 박힌 적은 밀리지도 않는다
+for (const pinned of [false, true]) {
+  const { b } = fight(char, four(), 1);
+  const [first] = line(b);
+  if (pinned) { use(b, 'pin', first); assert.ok(b.foes[0].pinned); next(b); }
+  use(b, 'shoveOff', first);
+  assert.equal(line(b).indexOf(first), pinned ? 0 : 3);
+  if (pinned) { for (let i = 0; i < 3; i++) { next(b); act(b, { kind: 'pass' }); } assert.ok(!b.foes[0].pinned, '두 차례 뒤 풀린다'); }
+}
+// 우리 편이 못 박혀도 똑같이 자리를 못 옮긴다
+{ const { b, me } = fight(char, four(), 1); assert.ok(moveTargets(b, me).length); me.pinned = 1; assert.equal(moveTargets(b, me).length, 0); }
+
+// 세계: 성 안에서는 오른팔을 감추고, 성 밖이거나 뒤틀린 자가 끼면 걷는다. 쓴 만큼 굶주린다
+initVillage();
+const mk = (kind: Foe['kind'], mat?: string) => ({ kind, name: '적', x: 0, y: 0, hp: 12, max: 12, armor: 0, dmg: 3, hit: 0.5, sleep: 0, aggr: true, sight: 9, desc: '', facing: [0, 1], ...(mat && { mat, color: [90, 90, 90] }) }) as Foe;
+P.arm = { name: '클라라', hunger: 0 };
+const key = (f: Foe) => makeRowDuel(f, [], [], null).hero.profile.key;
+[P.x, P.y] = [137, 130];
+assert.ok(insideTownWalls(P.x, P.y) && armHidden([mk('dog')]) && !armHidden([mk('dog'), mk('tw', '점토')]));
+assert.notEqual(key(mk('dog')), 'mika');
+assert.equal(key(mk('tw', '점토')), 'mika');
+assert.equal(makeRowDuel(mk('bandit'), [], [], null, {}).hero.profile.key, 'mika', '대본 싸움은 그대로');
+[P.x, P.y] = [137, 200];
+assert.equal(key(mk('dog')), 'mika');
+{
+  const row = makeRowDuel(mk('dog'), [], [], null);
+  Object.assign(row.hero.used, { wake: 1, smash: 2, back: 1 });
+  applyRow(row);
+  assert.equal(P.arm.hunger, 36, '분사 한 번에 12');
+}
+// 굶주린 오른팔은 찰 수 있는 기력을 깎고, 먹이면 돌아온다
+P.arm.hunger = 90;
+P.stamina = 50;
+gainStamina(999, '');
+assert.deepEqual([staminaCap(P), P.stamina], [70, 70]);
+P.arm.hunger = 0;
+assert.equal(staminaCap(P), P.maxStamina);
+assert.ok(G.npcs.length);
+console.log('오른팔과 머리카락 기술 통과');

@@ -311,19 +311,24 @@ const resultOf = (f: PartyFight, hits: boolean) => JSON.stringify([
   f.won, f.rounds, f.firedRound, f.crewAfter.map((c) => [c.role, c.ratio]), f.foeAfter.map((x) => [x.slot, x.ratio]), hits && f.blastHit,
 ]);
 
+/** 적어 둔 시작 체력으로 다시 세운 적. 그사이 자료가 바뀌었으면 null (crewTrip.ts도 쓴다) */
+export function replayFoes(questId: string, from: PartyFight['foeFrom']): Rival[] | null {
+  const post = POSTS.find((p) => p.id === questId);
+  if (!from.length || (!post && questId !== 'forestKing') || (post && from.some((f) => !post.foes[f.slot]))) return null;
+  return from.map(({ slot, ratio }) => ({ slot, ref: post ? makePostFoe(post, slot) : makeForestKing(), from: ratio }));
+}
+
 /**
  * 적어 둔 판을 다시 돌린다 (구경 화면). fight에 적힌 시드·밝기·시작 체력만 쓰고, 지금 몸·적의 체력·시각·주인공은 읽지 않는다.
  * 그사이 규칙이 바뀌어 결과가 달라졌으면 null: 거짓 장면을 보여 주지 않는다.
  */
 export function replayQuestFight(questId: string, fight: PartyFight): FoughtOut | null {
-  const post = POSTS.find((p) => p.id === questId);
-  if (!post && questId !== 'forestKing') return null;
   const members = fight.crew.flatMap(({ role, from }) => {
     const npc = G.npcs.find((n) => isPartyMember(n) && n.partyRole === role);
     return npc ? [{ role, npc, from }] : [];
   });
-  const foes = fight.foeFrom.flatMap(({ slot, ratio }) => (post && !post.foes[slot] ? [] : [{ slot, ref: post ? makePostFoe(post, slot) : makeForestKing(), from: ratio }]));
-  if (!members.length || !foes.length || members.length !== fight.crew.length || foes.length !== fight.foeFrom.length) return null;
+  const foes = replayFoes(questId, fight.foeFrom);
+  if (!members.length || !foes || members.length !== fight.crew.length) return null;
   const out = fightOut(fight.seed, members, foes, fight.light);
   const hits = !!fight.blastHit; // 1단계 때 적은 판에는 없다
   return resultOf(out.fight, hits) === resultOf(fight, hits) ? out : null;

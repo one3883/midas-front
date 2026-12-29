@@ -27,6 +27,7 @@ import { endPlayer } from './ui/endings';
 import { log, quietly } from './ui/log';
 import { heal } from './units/body';
 import { updateFoe } from './units/foes';
+import { stepFieldBattles } from './combat/fieldRow';
 import { partyFighting } from './units/questFight';
 import { senseTurn } from './units/perception';
 import { stepSwim, updateAquatic } from './units/lakeLife';
@@ -198,6 +199,7 @@ function* worldTurn(): Generator<void, void> {
     (f.aquatic ? updateAquatic : updateFoe)(f, G.tick); // 호수 생물은 호수 안에서만 (units/lakeLife.ts)
     yield;
   }
+  stepFieldBattles();
   stepSwim(); // 헤엄치면 기력이 든다
   stepOuting(); // 외출: 길목의 무리·갈림목·돌아옴 (combat/outing.ts)
   stepRoadGuardProximity(); // 길 위 로드사이드 조우 6~7칸 선제 선택 (combat/encounters.ts)

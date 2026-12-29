@@ -4,7 +4,7 @@
 //
 // 고르기는 날짜 해시, 싸움은 날짜와 자리로 만든 시드라 보든 안 보든 같다. 쉬운 것을 골라 주거나 승률을 맞추지 않는다.
 // 문턱에 선 사람이 있고 달아날 수 있으면 물러난다. 숨이 끊어진 사람은 정말 죽는다. 직접 만든 주민만 크게 다친 채 돌아온다(units/crafted.ts).
-import { actor, act, autoAct, canFlee, mkUnit, newBattle } from '../battle-dd/engine';
+import { actor, act, autoAct, canFlee, mkUnit, newBattle, type BattleEvent, type Outcome } from '../battle-dd/engine';
 import { HEIRLOOM } from '../battle-dd/heirloom';
 import { wearHeld } from '../combat/familyArms';
 import { bodyRatio, hurtBody, likes, mateProfile, pickSkills } from '../combat/rowDuel';
@@ -16,7 +16,7 @@ import { legSlow } from '../units/body';
 import { forestKingFell, forestKingOf } from '../units/forestKing';
 import { npcDie } from '../units/people';
 import { addNpcLog } from './farmEconomy';
-import { QUEST_BATTLE_LIGHT, QUEST_BATTLE_MAX_STEPS, buildQuestFoes, foeLine, questBattleSeed } from './questBattle';
+import { QUEST_BATTLE_LIGHT, QUEST_BATTLE_MAX_STEPS, buildQuestFoes, foeLine, questBattleSeed, replayFoes } from './questBattle';
 import { ETERNAL_TERMS, LORD_RESERVE, partyOut, playerCleared, todaysPapers } from './questBoard';
 import { questHash } from './questHash';
 import { TRIP_START } from './questParty';
@@ -29,8 +29,26 @@ const THERE = 3;
 type Fighter = { npc: Npc; from: number };
 type Rival = { slot: number; ref: Foe; from: number };
 
+/** 끝까지 돌린 판: 적어 둘 결과와, 구경 화면이 보여 줄 사건 */
+interface CrewOut { fight: KnightFight; events: BattleEvent[]; outcome: Outcome | null }
 /** 한 판을 끝까지 돌린다. 세계를 고치지 않는다 */
-export function simulateCrew(seed: number, crew: readonly Fighter[], rawFoes: readonly Rival[], light = QUEST_BATTLE_LIGHT): KnightFight {
+export const simulateCrew = (seed: number, crew: readonly Fighter[], rawFoes: readonly Rival[], light = QUEST_BATTLE_LIGHT): KnightFight => fightOut(seed, crew, rawFoes, light).fight;
+
+/**
+ * 적어 둔 판을 다시 돌린다 (구경 화면). 시드와 시작 체력만 쓴다.
+ * 그사이 싸울 사람이 달라졌거나 결과가 어긋나면 null: 거짓 장면을 보여 주지 않는다
+ */
+export function replayCrew(questId: string, fight: KnightFight): CrewOut | null {
+  const crew = fight.crew.flatMap(({ id, from }) => { const npc = G.npcs.find((n) => n.id === id); return npc ? [{ npc, from }] : []; });
+  const foes = replayFoes(questId, fight.foeFrom ?? []);
+  if (!foes || crew.length !== fight.crew.length) return null;
+  const out = fightOut(fight.seed, crew, foes, QUEST_BATTLE_LIGHT);
+  const same = (f: KnightFight) => JSON.stringify([f.won, f.rounds, f.crew.map((c) => [c.id, c.after])]);
+  return same(out.fight) === same(fight) ? out : null;
+}
+
+/** 결과를 정할 때(simulateCrew)도 다시 볼 때(replayCrew)도 이 하나로 돌린다 */
+function fightOut(seed: number, crew: readonly Fighter[], rawFoes: readonly Rival[], light: number): CrewOut {
   const line = crew.map((c, i) => ({ ...c, i, p: mateProfile(c.npc) })).sort((x, y) => likes(x.p) - likes(y.p) || x.i - y.i);
   const units = line.map((c, at) => {
     const u = mkUnit(c.p, 'hero', c.i, pickSkills(c.p, at + 1));
@@ -47,14 +65,14 @@ export function simulateCrew(seed: number, crew: readonly Fighter[], rawFoes: re
     }
     autoAct(b);
   }
-  return {
-    seed, won: b.outcome === 'win', rounds: b.round,
+  return { events: b.events, outcome: b.outcome, fight: {
+    seed, won: b.outcome === 'win', rounds: b.round, foeFrom: rawFoes.map((f) => ({ slot: f.slot, ratio: f.from })),
     crew: crew.map((c, i) => {
       const u = all.find((x) => x.id === `hero${i}`)!;
       // 문턱(체력 0)에서 물러난 사람은 산 사람이다. 0은 숨이 끊어진 사람에게만 적는다
       return { id: c.npc.id, from: c.from, after: b.heroes.includes(u) ? Math.max(1, u.hp) / u.max : 0, ...(u.used[HEIRLOOM] && { relic: u.used[HEIRLOOM] }), ...(u.savedBy && { savedBy: crew[Number(u.savedBy.slice(4))].npc.id }) };
     }),
-  };
+  } };
 }
 
 /** 게시판에서 한 장을 떼고 나선다. 첫째가 앞장선다. home = 돌아오는 때(그날 몇 분째). 다녀올 만한 종이가 없으면 null */

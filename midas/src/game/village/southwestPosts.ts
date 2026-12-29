@@ -16,6 +16,7 @@ import { P, pMonster } from '../player/player';
 import { MAT_COLOR } from '../units/people';
 import { postFoeStep } from '../units/postFoes';
 import { postById, postSpec } from '../units/postZones';
+import { fieldTrips } from './fieldTrips';
 
 /** 저장에 남는 것. near = 지금 곁이라 살펴본 자리, won = 자리마다 마지막으로 이긴 날 */
 export interface SouthwestPosts { near: string[]; won: Record<string, number> }
@@ -29,7 +30,7 @@ export function postManned(p: Post, day = dayOf()): boolean {
   const won = G.swPosts?.won[p.id];
   if (won !== undefined && day - won < p.days) return false;
   if (G.partyTrip?.day === day && G.partyTrip.id === p.id && G.partyTrip.result === 'won') return false; // 토벌대가 이긴 자리는 그날만 빈다
-  if (G.knightTrip?.day === day && G.knightTrip.id === p.id && G.knightTrip.result === 'won') return false; // 철의 기사 쪽도 같다
+  if (fieldTrips(day).some((t) => t.id === p.id && t.result === 'won')) return false; // 철의 기사 일행·주민 파티·라그나도 같다
   return p.chance === undefined || hash01(day, p.rect[0], 6151) < p.chance;
 }
 /** 오늘 구역 적(slot)의 현재 체력과 더디게 아묾 상태. 그날 쓰러졌으면 null */

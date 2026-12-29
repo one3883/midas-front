@@ -33,7 +33,7 @@ export function castSound(name: string, from?: Who, hostile = true): SfxFileId |
   if (/번개|지팡이로 지지기|지져/.test(name)) return 'cast_bolt';
   if (/얼음|서리|추위|얼리기|얼려/.test(name)) return 'cast_ice';
   if (/빛가루 한 방/.test(name)) return 'cast_burst'; // 토벌대 메이브의 한 방 (지도에서 터질 때와 같은 소리)
-  if (/분사/.test(name)) return 'cast_burst'; // 주인공의 깨어난 오른팔
+  if (/분사|제트|과열|억눌린/.test(name)) return 'cast_burst'; // 주인공의 깨어난 오른팔
   if (/점토/.test(name)) return 'cast_earth';
   if (/갑옷 (조각|손)/.test(name)) return 'transform'; // 뒤틀린 자가 제 갑옷으로 치는 기술
   return null;

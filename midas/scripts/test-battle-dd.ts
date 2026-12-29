@@ -132,11 +132,11 @@ const FOUR = ['knight', 'guard', 'archer', 'physician'];
   }
 }
 
-// 자료: 직업 15개에 기술 일곱(미카는 여덟), 원작 수치 몇 개를 짚어 본다. 화면 낱말에 [임시]가 남아 있지 않다
+// 자료: 직업 15개에 기술 일곱(미카는 열), 원작 수치 몇 개를 짚어 본다. 화면 낱말에 [임시]가 남아 있지 않다
 assert.equal(HEROES.length, 15);
 assert.equal(new Set(HEROES.map((h) => h.base)).size, 15);
 for (const h of HEROES) {
-  assert.equal(h.skills.length, h.key === 'mika' ? 8 : 7, h.key);
+  assert.equal(h.skills.length, h.key === 'mika' ? 10 : 7, h.key);
   assert.equal(new Set(h.skills.map((s) => s.id)).size, h.skills.length);
   for (const s of [h, ...h.skills]) assert.ok((/[가-힣]/.test(s.name) && !s.name.includes('[임시]')) && !s.name.includes('변환'));
 }
@@ -244,7 +244,7 @@ assert.notEqual(record(7), record(8));
   assert.equal(b.turn, 'hero0');
   // 화면은 이 값으로 서 있는 그림을 바꾼다 (view.ts stand)
   assert.equal(u.awake, true);
-  assert.deepEqual(skillsOf(u).map((s) => s.id), ['sleep', 'rake', 'smash', 'dash']);
+  assert.deepEqual(skillsOf(u).map((s) => s.id), ['sleep', 'smash', 'dash', 'back', 'rake', 'claw']);
   assert.deepEqual(b.heroes.slice(1).map((x) => x.stress), [8, 8, 8]);
   assert.equal(act(b, { kind: 'skill', skill: 'sleep', target: 'hero0' }), false, '한 차례에 한 번만');
   // 화면은 이 id로 기술마다 다른 공격 그림을 고른다 (art.ts skillUrls)
@@ -688,7 +688,8 @@ console.log('대열 전투 시험판 테스트 통과');
   assert.equal(castSound('단검 긋기', thief), null);
   assert.equal(castSound('얼음 손톱', { art: 'frostMage-f-01' }), 'cast_ice');
   assert.equal(castSound('번개로 찍기', { art: 'wandMage-m-01' }), 'cast_bolt');
-  assert.equal(castSound('분사 돌진', { art: 'mika' }), 'cast_burst');
+  assert.equal(castSound('역분사 돌진', { art: 'mika' }), 'cast_burst');
+  for (const s of HEROES.find((h) => h.key === 'mika')!.skills) if (s.jet) assert.equal(castSound(s.name, { art: 'mika' }), 'cast_burst', s.name);
   // 주인공의 오른팔 깨우기는 포효다
   const wake = HEROES.find((h) => h.key === 'mika')!.skills.find((s) => s.name === '오른팔 깨우기')!;
   assert.ok(wakesArm(wake.id) && !wakesArm('sleep'));

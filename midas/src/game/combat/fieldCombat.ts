@@ -19,7 +19,6 @@ import { playSfx } from '../ui/sfx';
 import { noteRecent } from '../village/recent';
 import { rumor, rumorOf } from '../village/rumor';
 import { armDmg, hurt } from '../units/body';
-import { noteFightLoss } from '../units/limbStory';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { family, npcDie, who } from '../units/people';
 import { addBond } from '../units/relations';
@@ -27,6 +26,7 @@ import { startCombat } from './combat';
 import { impact, startFieldSwing, startSwing } from './effects';
 import { receive } from '../player/pickup';
 import { seedDropOf } from '../rules/seedDrops';
+import { awareOf } from '../village/awareness';
 
 const ANIMAL_DROP: Partial<Record<Foe['kind'], { meat?: number; hide?: number; silver?: number; hunterBounty: number }>> = {
   bear: { meat: 2, hide: 1, silver: 2, hunterBounty: 4 },
@@ -122,20 +122,20 @@ export function humanAttack(a: Person, f: Foe) {
 }
 
 /** 적이 쓰러진다. 주인공이 잡았으면 버려진 씨앗이 나오기도 한다 (rules/seedDrops.ts) */
-export function killFoe(f: Foe, by: Person) {
-  fellFoe(f, by);
+export function killFoe(f: Foe, by: Person, fieldRoll?: () => number) {
+  fellFoe(f, by, fieldRoll);
   const seed = by.isPlayer ? seedDropOf(f) : null;
   if (seed && receive(seed.item, seed.n)) log(`${f.name}의 몸에서 ${ITEM_NAMES[seed.item]} ${seed.n}개가 나왔다.`);
 }
 
 /** 쓰러진 뒤처리: 뒤틀린 자면 핵이 나온다 */
-function fellFoe(f: Foe, by: Person) {
+function fellFoe(f: Foe, by: Person, fieldRoll?: () => number) {
   G.foes = G.foes.filter((x) => x !== f);
   if (G.sel === f) G.sel = null;
   // 무리가 하나 쓰러지면 나머지가 반쯤 달아난다
   const banditKind = f.kind === 'bandit' || f.kind === 'wandbandit';
   if (f.kind === 'dog' || f.kind === 'sixleg' || banditKind)
-    for (const o of G.foes) if ((o.kind === f.kind || (banditKind && (o.kind === 'bandit' || o.kind === 'wandbandit'))) && chance(0.5)) o.fleeing = true;
+    for (const o of G.foes) if ((o.kind === f.kind || (banditKind && (o.kind === 'bandit' || o.kind === 'wandbandit'))) && (fieldRoll ? fieldRoll() < 0.5 : chance(0.5))) o.fleeing = true;
   if (f.kind in ANIMAL_DROP) {
     const decalKind: DecalKind = f.kind === 'bear' || f.kind === 'snake' || f.kind === 'moose' || f.kind === 'fox' || f.kind === 'badger' || f.kind === 'squirrel' ? f.kind : 'dog';
     const drop = ANIMAL_DROP[f.kind]!;
@@ -183,10 +183,10 @@ function fellFoe(f: Foe, by: Person) {
       const m = 15 + R(25);
       G.items.push({ x: f.x, y: f.y, kind: 'coin', amt: m });
       log('도적이 쓰러진다. 허리춤에서 돈주머니가 떨어진다.');
-    } else if (seen(f.x, f.y)) log('도적이 쓰러진다.');
+    } else if (fieldRoll ? awareOf(f.x, f.y, 'sight') : seen(f.x, f.y)) log('도적이 쓰러진다.');
     if (!G.foes.some((o) => !o.post && (o.kind === 'bandit' || o.kind === 'wandbandit'))) {
       if (resolveSupplyCrisis('bandit')) {
-        log('길목 도적들이 물러나 상단 교역로가 다시 열렸다!');
+        if (!fieldRoll || awareOf(f.x, f.y, 'sight')) log('길목 도적들이 물러나 상단 교역로가 다시 열렸다!');
         noteRecent({ kind: 'crisisSolved', crisis: 'bandit', byPlayer: by.isPlayer });
         rumorOf('banditSolved');
       }
@@ -211,7 +211,9 @@ function fellFoe(f: Foe, by: Person) {
     log(`뒤틀린 자가 무너진다. 갑옷 속에서 ${f.mat} 빛깔의 핵이 굴러 나온다.`);
   } else {
     by.knots++;
-    log(`${J(who(by), '이', '가')} 뒤틀린 자를 쓰러뜨리고 ${f.mat} 빛깔의 핵을 꺼냈다는 소식이 돈다.`);
+    const text = `${J(who(by), '이', '가')} 뒤틀린 자를 쓰러뜨리고 ${f.mat} 빛깔의 핵을 꺼냈다는 소식이 돈다.`;
+    if (!fieldRoll || awareOf(f.x, f.y, 'sight')) log(text);
+    else rumor(text);
   }
   // 마을 사람이었던 뒤틀린 자: 그 식구들이 기억한다
   if (f.origin) {
@@ -238,7 +240,6 @@ export function foeAttack(f: Foe, t: Person) {
   const rawDmg = f.dmg + (eventRandom() < 0.3 ? 1 : 0);
   const dmg = ironArmor ? Math.max(1, rawDmg - 1) : rawDmg;
   const r = hurt(t.body, dmg);
-  if (r.lost) noteFightLoss(t.body, r.part, t, f);
   if (!r.blocked) addDecal(t.x, t.y, 'blood', 2880);
   const verb =
     f.kind === 'bear' ? '할퀴고 문다'
@@ -250,7 +251,6 @@ export function foeAttack(f: Foe, t: Person) {
   t.scaredUntil = G.mins + 1440 * 2;
   if (seen(t.x, t.y)) {
     log(`${J(f.name, '이', '가')} ${who(t)}의 ${J(r.part, '을', '를')} ${verb}.`);
-    if (r.lost) log(`${who(t)}의 ${J(r.part, '이', '가')} 떨어져 나갔다.`);
   } else if (!f.reported) {
     // 안 보이는 곳의 싸움은 소리로만 전해진다
     f.reported = true;
@@ -262,7 +262,6 @@ export function foeAttack(f: Foe, t: Person) {
       : '어딘가에서 무언가 부서지는 소리가 울린다.',
     );
   }
-  if (r.lost && !seen(t.x, t.y)) log(`${J(who(t), '이', '가')} ${J(r.part, '을', '를')} 잃었다는 말이 돈다.`);
   if (r.dead) npcDie(t, `${f.name}에게 당해`);
 }
 

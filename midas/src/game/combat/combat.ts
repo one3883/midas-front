@@ -15,6 +15,7 @@
 import { gainStamina } from '../player/stamina';
 import { DINNER, famish } from '../player/hunger';
 import { rungOf } from './firstLadder';
+import { endFieldBattle, foeFieldBattle, npcFieldBattle } from './fieldRow';
 import { rememberPlayerFight } from '../village/playerGrudge';
 import { J } from '../core/korean';
 import { R, chance, rint } from '../core/random';
@@ -44,7 +45,6 @@ import { rumor, rumorOf } from '../village/rumor';
 import { recordCombatEncounter } from '../village/lifeStories';
 import { type Unit, allUnits, attitudeOf, canSee, face, factionOf, isFoeUnit, partyMembers } from '../units/awareness';
 import { hurt, legSlow, lostParts } from '../units/body';
-import { noteFightLoss, noteLimbLoss } from '../units/limbStory';
 import { LIMBS, breakLimbAt, holdingIronLeg, limbTargets, springMoveBonus, wearDown, type LimbId } from '../player/limbs';
 import { spendRelic } from '../player/relicUse';
 import { wearRelic } from '../rules/relicWear';
@@ -376,7 +376,10 @@ function beginGratitude(allies: Unit[], gratitude: Map<Npc, Thought>): (() => vo
 export function startCombat(participants: Unit[], reason: CombatReason, script?: ScriptOpts) {
   finishTurn(); // 나눠 돌던 턴을 끝내고 자리를 잡는다 (core/turn.ts)
   if (CB || duelOpen() || P.gone || G.dead || !participants.length) return;
+  const fieldOf = (u: Unit) => isFoeUnit(u) ? foeFieldBattle(u) : npcFieldBattle(u);
+  for (const u of participants) endFieldBattle(fieldOf(u));
   const { enemies, allies, gratitude } = combatSides(participants, script);
+  for (const u of [...enemies, ...allies]) endFieldBattle(fieldOf(u));
   // 대열 전투로 넘기는 싸움 (오소리·다람쥐와 대본, 주인공이 뒤틀린 몸일 때를 뺀 모두): 지도 칸 전투 대신 대열 전투 화면을 연다 (combat/duel.ts)
   const duelFoe = script ? null : duelTarget(participants);
   if (duelFoe) {
@@ -771,14 +774,14 @@ export function hit(c: Fighter, atk: Attack, t: Fighter) {
   }
   const isSlash = /단검|베기|창|할퀴기|물어뜯기|일격|엑스칼리버/.test(atk.n);
   const drunk = t.isFoe ? Math.min(d, (t.ref as Foe).hp) : d;
-  const blocked = applyDmg(t, d, c, !!atk.nonlethal, atk.n);
+  const blocked = applyDmg(t, d, c, !!atk.nonlethal);
   if (atk.thirst && c.isP && !blocked) {
     gainStamina(drunk, '');
     c.drank = true;
   }
   if (rung === -50 && !blocked) {
     blog(`칼이 주인도 벤다. ${c.name}에게 ${d}.`);
-    applyDmg(c, d, null, false, atk.n);
+    applyDmg(c, d, null);
   }
   impact(c.ref, t.ref, blocked ? 'block' : 'hit');
   if (blocked) playSfx('block');
@@ -841,7 +844,7 @@ function pushAway(c: Fighter, t: Fighter) {
  * 적은 hp가 줄고, 사람은 몸의 한 부위가 다친다. 머리·몸통이 0이 되면 "죽음의 문턱"에 서고,
  * 문턱에서 또 맞으면 1/3 확률로 죽는다.
  */
-function applyDmg(t: Fighter, d: number, src: Fighter | null, nonlethal = false, blow?: string) {
+function applyDmg(t: Fighter, d: number, src: Fighter | null, nonlethal = false) {
   if (!CB) return;
   if (creatorShrug(t)) return true;
   if (t.isFoe) {
@@ -932,12 +935,6 @@ function applyDmg(t: Fighter, d: number, src: Fighter | null, nonlethal = false,
   if (r.blocked) {
     blog(`굳은 ${J(r.part, '이', '가')} 막아낸다.`);
     return true;
-  }
-  if (r.lost) {
-    if (src) noteFightLoss(body, r.part, t.ref, src.isFoe ? src.ref as Foe : src.name, blow);
-    else noteLimbLoss(body, r.part, { how: 'bleed' });
-    blog(`${t.name}의 ${J(r.part, '이', '가')} 떨어져 나간다. 다시는 돌아오지 않는다.`);
-    if (t.isP) addStress(15);
   }
   if (r.dead) {
     t.door = true;
@@ -1045,7 +1042,7 @@ function resolveCut(c: Fighter, atk: Attack, t: Fighter) {
     if (r.attacks) r.attacks = r.attacks.filter((a) => a.n !== charged.n);
     if (charged.finisher) r.finisher = undefined;
   }
-  const blocked = applyDmg(t, rint(atk.dmg[0], atk.dmg[1]) * (c.isP ? creatorAttackMul() : 1), c, false, atk.n);
+  const blocked = applyDmg(t, rint(atk.dmg[0], atk.dmg[1]) * (c.isP ? creatorAttackMul() : 1), c);
   impact(c.ref, t.ref, blocked ? 'block' : 'hit');
   if (t.dead || !t.isFoe) return;
   if (chance(0.2)) twistFoe(t);

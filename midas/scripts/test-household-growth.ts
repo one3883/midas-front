@@ -34,6 +34,10 @@ assert.equal(new Set(G.npcs.map((n) => n.name)).size, G.npcs.length);
 assert.ok(added.every((n) => n.age > 20 && usedNames.has(n.name)));
 assert.deepEqual([G.culprit.id, G.culprit.name, eventRandom()], [20, '아리안', 0.20739025296643376]);
 const originalRows = originals.map(({ id, name, job, gender, tr, mat, hair, skin }) => ({ id, name, job, gender, tr, mat, hair, skin }));
+// 올리버는 2026-12-29에 금발로 정했다. 바뀐 것이 그 하나뿐인지 보려고 전 머리색으로 돌려 견준다
+const oliver = originalRows.find((n) => n.name === '올리버')!;
+assert.deepEqual(oliver.hair, [210, 175, 80]);
+oliver.hair = [150, 156, 166];
 // SHA-256 of the original 78 rows, captured before adding these households.
 assert.equal(createHash('sha256').update(JSON.stringify(originalRows)).digest('hex'),
   '557c1a3705f41f9ff7bb8a9d48757195974d9a097b7c8ae532c0aabf010cd02c');

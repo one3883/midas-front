@@ -1,7 +1,7 @@
 // 기술·상태를 짧은 말로 풀어 쓴다. 전투 화면과 편성 화면이 함께 쓴다.
 import { isIdle, lightOf, type Cond, type GearFx } from './gear';
 import { shockOf } from './elements';
-import { LONG, type Buffs, type Element, type Fx, type Kind, type Skill, type Stat } from './roster';
+import { CRACK, LONG, type Buffs, type Element, type Fx, type Kind, type Skill, type Stat } from './roster';
 
 /** 나중에 새로 넣는 임시 문장은 표시를 떼고 보여 준다 */
 export const T = (s: string) => s.replace(/\[임시\]\s*/g, '');
@@ -76,6 +76,7 @@ function fxText(f: Fx): string {
     case 'dread': return `불안 ${n}${last}`;
     case 'shove': return `${Math.abs(n)}칸 ${n > 0 ? '밀기' : '끌기'}${odds}`;
     case 'shuffle': return '자리 뒤섞기';
+    case 'pin': return `붙잡음${last}`;
     case 'mark': return `${who}표식${last}`;
     case 'unmark': return `${who}표식 지움`;
     case 'unstun': return `${who}기절 깨움`;
@@ -118,6 +119,7 @@ export function skillText(s: Skill): string[] {
   if (s.el) out.push(s.el === 'spark' ? `전기${shockOf(s) ? ` (젖은 상대에게 피해 +${shockOf(s)}%)` : ''}` : EL[s.el]);
   out.push(...s.fx.map(fxText));
   if (s.step) out.push(`${Math.abs(s.step)}칸 ${s.step < 0 ? '앞으로' : '뒤로'}`);
+  if (s.jet) out.push(T(`[임시] 두 차례 잇달아 분사하면 점토가 갈라진다 (${buffText(CRACK.buff)}, 체력 -${CRACK.hurt}%)`));
   if (s.all) out.push('한꺼번에');
   if (s.random) out.push('아무에게나');
   if (s.free) out.push('차례를 쓰지 않음');

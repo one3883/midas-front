@@ -115,7 +115,7 @@ export const TELLER_MAT = '미래가 보이는 수정';
 /** 토벌대 카스퍼의 재질 (사용자 결정 2026-12-28) */
 export const TRICK_MAT = '잔재주를 부리는 가루';
 /** 이름을 바꾼 재질: 옛 이름 → 지금 이름 (save.ts가 옛 저장에 쓴다) */
-export const RENAMED_MATS: Readonly<Record<string, string>> = { '미래를 보는 눈': TELLER_MAT, '기력': TRICK_MAT, '기력을 품는 밀랍': TRICK_MAT };
+export const RENAMED_MATS: Readonly<Record<string, string>> = { '미래를 보는 눈': TELLER_MAT, '기력': TRICK_MAT, '기력을 품는 밀랍': TRICK_MAT, '끊어지지 않는 실': '뻗어 나가는 강철' };
 
 /** 재질별 빛깔 (변환할 때 나는 빛, 뒤틀린 자의 갑옷 색) */
 export const MAT_COLOR: Record<string, number[]> = {
@@ -125,7 +125,7 @@ export const MAT_COLOR: Record<string, number[]> = {
   '심판관도 몰랐다는 무언가': [170, 140, 255], '금': [255, 210, 80], '쇠': [170, 120, 90], '제트점토': [120, 200, 255],
   // 주민 재질표에서 온 재질 (units/residentMats.ts)
   '썩지 않는 나무': [150, 110, 70], '바람을 가두는 수정': [170, 225, 225], '벌레가 꺼리는 연기': [165, 180, 150], '물을 끌어당기는 모래': [190, 190, 160],
-  '빛을 모으는 유리': [245, 240, 205], '꺼지지 않는 잿가루': [205, 130, 95], '무게를 바꾸는 돌': [150, 155, 175], '끊어지지 않는 실': [225, 215, 225],
+  '빛을 모으는 유리': [245, 240, 205], '꺼지지 않는 잿가루': [205, 130, 95], '무게를 바꾸는 돌': [150, 155, 175], '뻗어 나가는 강철': [195, 210, 225],
   '불에 터지는 밀가루': [245, 235, 205], '허기를 달래는 꿀': [240, 185, 70], '열': [235, 130, 100], '짝을 부르는 자석쇠': [150, 120, 140],
   '소리를 가두는 조개껍데기': [240, 205, 195], '식지 않는 쇠': [220, 105, 65], '냄새를 지우는 이끼': [110, 150, 95], '거미줄': [215, 220, 230],
   '단단한 것을 녹이는 식초': [205, 190, 90], '피를 멎게 하는 이끼': [125, 165, 125], '졸음이 오는 가시': [135, 115, 165], '지워지지 않는 먹': [80, 80, 120],
@@ -203,6 +203,9 @@ export function settleGender(n: Npc, gender: Gender) {
 
 /** 경비대장 올리버는 마을 사람 편이다 (사용자 결정 2026-12-28, docs/residents.md) */
 const CAPTAIN_LOYALTY = 92;
+/** 올리버는 금발이다 (2026-12-29 사용자 결정). 자리를 이어받은 다른 대장은 아니다 */
+export const OLIVER_HAIR: [number, number, number] = [210, 175, 80];
+export const isOliver = (n: Pick<Npc, 'name' | 'job'>) => n.name === '올리버' && n.job === '경비대장';
 
 /** 게임에 아이는 없다 (2026-12-28 사용자 결정). 예전에 아이를 만들던 자리에서 주사위만 굴리고 버린 사람들. dress도 자리를 지켜야 해서 남겨 둔다 */
 const unborn: Npc[] = [];
@@ -673,7 +676,8 @@ const SKINS: [number, number, number][] = [[232, 196, 160], [214, 170, 128], [18
 export function dress(n: Npc, roll?: (size: number) => number) {
   const pickColor = (colors: [number, number, number][]) => roll ? colors[roll(colors.length)] : rpick(colors);
   n.hair =
-    n.job === '현자' ? [236, 236, 228]
+    isOliver(n) ? [...OLIVER_HAIR]
+    : n.job === '현자' ? [236, 236, 228]
     : n.job === '기사' ? [168, 174, 188]
     : n.job === '경비병' || n.job === '경비대장' ? [150, 156, 166]
     : n.age > 360 ? [170, 166, 160] // 아무도 늙지 않는다. 연방이 서기 전 늙은 채 미다스를 받은 옛 세대만 머리가 희다

@@ -1,7 +1,7 @@
-// 토벌대가 싸우는 자리의 바닥 테두리. 이 안에 들어서면 구경 화면이 열린다 (village/questWatch.ts fightArea, ui/fightWatch.ts).
+// 의뢰 나온 일행이 싸우는 자리의 바닥 테두리. 이 안에 들어서면 구경 화면이 열린다 (village/questWatch.ts fightArea, ui/fightWatch.ts).
 import { epass, I, W } from '../map/map';
 import { D4 } from '../map/path';
-import { fightArea, watchField } from '../village/questWatch';
+import { fightArea, watchFields } from '../village/questWatch';
 import type { Brush } from './mana';
 
 const T = 16;
@@ -24,9 +24,10 @@ function tile(sides: number): HTMLCanvasElement {
 
 /** 사람과 나무 밑, 땅 위에 깐다. 천천히 밝아졌다 어두워진다 */
 export function drawFightMark(stage: Brush, camX: number, camY: number, cols: number, rows: number, S: number, now: number) {
-  const trip = watchField();
-  if (!trip) return;
-  const area = fightArea(trip), alpha = 0.7 + 0.25 * Math.sin(now / 450);
+  for (const trip of watchFields()) drawArea(fightArea(trip), stage, camX, camY, cols, rows, S, now);
+}
+function drawArea(area: ReadonlySet<number>, stage: Brush, camX: number, camY: number, cols: number, rows: number, S: number, now: number) {
+  const alpha = 0.7 + 0.25 * Math.sin(now / 450);
   stage.setDepth(0.056);
   for (const i of area) {
     const x = i % W, y = Math.floor(i / W);

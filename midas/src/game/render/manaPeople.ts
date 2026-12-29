@@ -83,6 +83,7 @@ const INKY = 100;
 /** 타고난 머리색(units/people.ts dress)에 가까운 머리 색줄 가운데 하나 */
 export function hairTone(rgb: RGB | undefined, id: number): number {
   const r = rgb?.[0] ?? 60;
+  if (rgb && r - rgb[2] >= 100) return 34; // 금발 (토벌대 다프네와 같은 색줄)
   return pick(r < 35 ? [INKY + 2, INKY + 3] : r < 60 ? [37, INKY + 36] : r < 90 ? [37, 36] : r < 140 ? [36, 39, 35] : [1, 0], id, 7);
 }
 const skinTone = (rgb?: RGB) => { const r = rgb?.[0] ?? 214; return r >= 225 ? 0 : r >= 200 ? 4 : r >= 170 ? 9 : 15; };

@@ -298,6 +298,8 @@ function chapter6() {
   G.foes = [];
   G.paused = false;
   P.stress = 0;
+  const king = makeForestKing(); // 왕은 성 밖에 있다. 성 안(집)에서는 오른팔을 감춘다
+  [P.x, P.y] = [king.x, king.y];
   return { mate: classmateFriend()!, guard: G.npcs.find((n) => n.job === '경비병' && !n.dead)! };
 }
 /** 끝까지 자동으로 돌린 판 n개 가운데 주인공이 서서 이긴 수 */

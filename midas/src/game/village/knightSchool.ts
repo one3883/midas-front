@@ -220,7 +220,7 @@ export function bondPlanFor(n: Npc, h: number): Plan | null {
   const trip = fieldTripOf(n);
   if (!trip || h < TRIP_START / 60 || h * 60 >= (trip.home ?? BOND_HOME)) return null;
   if (h * 60 >= trip.back || trip.result) return { key: 'bondBack', label: '의뢰를 마치고 돌아온다', zone: n.loner ? 'inn' : 'home' };
-  return h * 60 < trip.arrive ? { key: 'bondOut', label: '의뢰를 들고 남서쪽으로 걸어간다', zone: 'bondField' } : { key: 'bondFight', label: '의뢰받은 자리에 서 있다', zone: 'bondField' };
+  return h * 60 < trip.arrive ? { key: 'bondOut', label: '의뢰를 들고 남서쪽으로 걸어간다', zone: 'bondField' } : { key: 'bondFight', label: trip.fight?.crew.some((c) => c.id === n.id) ? '의뢰받은 자리에서 싸우고 있다' : '의뢰받은 자리에 서 있다', zone: 'bondField' };
 }
 /** 의뢰 자리에서 서는 칸 */
 export const bondSpotOf = (n: Npc): Pos[] => {
