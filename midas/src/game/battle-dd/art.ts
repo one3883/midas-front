@@ -24,14 +24,14 @@ export const idleUrl = (p: Profile, awake = false): string => (awake ? ownUrl(p.
 export const attackUrl = (p: Profile) => NAMED[p.art]?.[1] ?? ownUrl(p.art, 'attack') ?? castAttackUrl(p.art) ?? idleUrl(p);
 /** 맞는 그림. 미카와 토벌대 네 사람이 있다. 없으면 서 있는 그림으로 맞는다 */
 export const hitUrl = (p: Profile): string | undefined => ownUrl(p.art, 'hit') ?? castHitUrl(p.art) ?? undefined;
-/** 미카가 제 오른팔을 다루는 기술은 무기를 든 그림이 맞지 않아 서 있는 그림으로 쓴다 */
-const STANDING = new Set(['wake', 'sleep', 'hold', 'back']);
+/** 미카가 점토나 제 오른팔을 다루는 기술은 칼로 치는 그림이 맞지 않아 서 있는 그림으로 쓴다. 역분사 회피는 돌진 그림을, 억눌린 발톱은 휩쓸기 그림을 함께 쓴다 */
+const STANDING = new Set(['wake', 'sleep', 'hold', 'bind', 'spew']);
 /** 메이브의 공격 그림은 지팡이로 후리는 것이라, 한 방(장면이 따로 있다)과 엎어지기는 서 있는 그림으로 한다 */
 export const usesPose = (p: Profile, skill = '') => !(p.art === 'mika' && STANDING.has(skill)) && !(p.art === 'partyBlast-f-01' && ['blast', 'spent'].includes(skill)) && !(Object.hasOwn(CALM, p.art) && CALM[p.art].has(skill));
 /** 무기를 휘두르지 않는 기술은 서 있는 그림으로 쓴다. 라그나의 호통은 아직 제 그림이 없다 */
 const CALM: Record<string, Set<string>> = { ragna: new Set(['guard', 'roar', 'order', 'ready']), oliver: new Set(['shout', 'fire']) };
 /** 기술마다 따로 그린 공격 그림 (그림 이름 → 기술 id). 없는 기술은 attackUrl을 쓴다 */
-const SKILL_ART: Record<string, Record<string, string>> = { mika: { dash: mikaDash, smash: mikaSlam, claw: mikaSlam, rake: mikaShot } };
+const SKILL_ART: Record<string, Record<string, string>> = { mika: { dash: mikaDash, back: mikaDash, smash: mikaSlam, claw: mikaShot, rake: mikaShot } };
 /** 출연진의 기술 그림: 기술 id → 동작 이름 (cast.json skillArt) */
 const CAST_SKILLS: Record<string, Record<string, string>> = {
   'partyBlast-f-01': { gather: 'gather' },
