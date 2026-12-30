@@ -21,7 +21,7 @@ import { dialogKey, dialogOpen, frontText } from '../src/game/ui/choice';
 import { HORSE_PRICE } from '../src/game/village/horses';
 import { readSign } from '../src/game/village/wayfinding';
 import { standSlices } from '../src/game/render/standRows';
-import { ROOM_CUTS } from '../src/game/render/manaRooms';
+import { MANA_ROOMS, ROOM_CUTS, wallRows } from '../src/game/render/manaRooms';
 import { bedsIn, INN_BAR_SEATS, NEW_ROOMS, solidCells } from '../src/game/map/roomPlan';
 import { moveSavedRooms, roomRects } from '../src/game/map/roomMoves';
 import { lakeResidents } from '../src/game/render/lakeLook';
@@ -422,4 +422,17 @@ for (const [name, plan] of Object.entries(NEW_ROOMS)) {
   assert.equal(beastFrame(false, 320, 0), 1, '서 있으면 가운데 장면이다');
 }
 
+{ // 회관 던전과 지하실의 통로는 벽과 같은 팩의 돌로 마감한다 (2026-12-30)
+  const stone = Object.entries(MANA_ROOMS).filter(([, r]) => r.stone);
+  const passed = Object.entries(MANA_ROOMS).filter(([, r]) => r.pack === 'dungeon' && r.doors?.length);
+  assert.deepEqual(stone.map(([name]) => name), passed.map(([name]) => name), '던전 재료로 지은 방의 통로는 모두 돌이다');
+  assert.equal(stone.length, 25, '회관 던전과 지하실 24곳');
+  for (const [, r] of stone) {
+    assert.equal(r.pack, 'dungeon');
+    assert.ok(r.doors!.every(([, y, w]) => w >= 2 && y >= wallRows('dungeon')), '벽 끝 모서리가 설 자리');
+    assert.ok((r.gates ?? []).every(([x, , w, h]) => x % 2 === 0 && w === 2 && h === wallRows('dungeon')), '돌 문틀은 두 칸 너비, 벽 높이다');
+  }
+  for (const n of ['stoneEndL', 'stoneEndR', 'stoneDoor']) assert.deepEqual([ROOM_CUTS[`in|${n}`].file, ROOM_CUTS[`in|${n}`].at[3]], [ROOM_CUTS['in|wall|dungeon'].file, wallRows('dungeon')], `${n}: 벽과 같은 팩, 같은 높이`);
+  assert.equal(ROOM_CUTS['in|stonePost'].file, ROOM_CUTS['in|wall|dungeon'].file, '지하실 돌기둥도 벽과 같은 팩');
+}
 console.log('새 마을 배치 테스트 통과');

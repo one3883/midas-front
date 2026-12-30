@@ -558,8 +558,31 @@ function cobweb(g: CanvasRenderingContext2D, x: number, y: number, way: 1 | -1) 
   g.fillStyle = 'rgba(226,226,236,.42)';
   for (const far of [0.4, 0.75]) for (let k = 0; k < 3; k++) line(ends[k].map((v) => v * far), ends[k + 1].map((v) => v * far));
 }
+/** 돌기둥 조각에서 굽이 끝나는 높이 (점) */
+const STONE_POST_FOOT = 75;
+/** 던전과 지하실 통로의 돌 마감: 가로 통로는 벽 양 끝에 둥근 모서리, 세로 문은 양옆에 돌 문설주. 바닥에는 아무것도 놓지 않는다 */
+function stoneFrames(g: CanvasRenderingContext2D, r: ManaRoom, UP: number) {
+  const rows = wallRows(r.pack), [, , fw, fh] = ATLAS[`in|floor|${r.pack}`];
+  for (const [x, y, w] of r.plan.doors ?? []) {
+    const floor = (k: number, b: number) => stamp(g, `in|floor|${r.pack}`, k + 0.5, b + UP, [(k + fw) % fw, b % fh, 1, 1]); // 둥근 귀퉁이와 기둥 둘레로 바닥이 비친다
+    if (w === 2) { // 벽이 한 칸뿐인 지하실은 팩의 한 칸 너비 돌기둥 하나로 선다. 굽이 통로 바닥 줄에 닿게 위를 자른다
+      floor(x, y - 2); floor(x, y - 1);
+      const cut = STONE_POST_FOOT / T - rows;
+      stamp(g, 'in|stonePost', x, y - rows + UP, [0, cut, 2, rows]);
+      continue;
+    }
+    for (const [name, k] of [['in|stoneEndL', x], ['in|stoneEndR', x + w - 2]] as const) { floor(k, y - 1); stamp(g, name, k + 0.5, y - rows + UP); }
+  }
+  // 벽은 반 칸 어긋난 격자라 문 양옆 반 칸이 비어 있다. 팩의 문설주가 꼭 그 반 칸이다
+  for (const [x, y, w, h] of r.plan.gates ?? []) {
+    stamp(g, 'in|stoneDoor', x - 0.5, y + UP, [0.5, 0, 0.5, h]);
+    stamp(g, 'in|stoneDoor', x + w, y + UP, [3, 0, 0.5, h]);
+    g.fillStyle = 'rgba(24,24,32,.45)'; g.fillRect(x * T, (y + 2 + UP) * T, w * T, 8); // 문 위 벽의 그늘
+  }
+}
 /** 옆방으로 가는 통로의 나무 문틀: 벽 양 끝에 기둥, 벽 위에 보, 바닥에 문턱 */
 function doorFrames(g: CanvasRenderingContext2D, r: ManaRoom, UP: number) {
+  if (r.plan.stone) { stoneFrames(g, r, UP); return; }
   const [px, py] = ATLAS['in|doorPost'], [bx, by] = ATLAS['in|doorBeam'], im = art.get('place')!;
   const strip = (sx: number, sy: number, x: number, y: number, w: number, h: number) => { g.fillStyle = '#181820'; g.fillRect(x - 1, y - 1, w + 2, h + 2); g.drawImage(im, sx, sy, w, h, x, y, w, h); };
   const post = (x: number, y: number, h: number) => { for (let d = 0; d < h; d += 32) strip(px * T, py * T, x, y + d, 6, Math.min(32, h - d)); };
@@ -594,6 +617,12 @@ const lintelPic = (pack: RoomPack, w: number, x: number) => once(`lintel|${pack}
   g.fillStyle = '#2d2148'; g.fillRect(0, 0, (w + 1) * T, 8); g.fillStyle = '#181820'; g.fillRect(0, 1, (w + 1) * T, 6); // 벽 윗면 (roomEdge와 같은 두께)
   g.fillRect(0, LINTEL - 1, (w + 1) * T, 8);
   for (let d = 0; d < (w + 1) * T; d += 48) g.drawImage(im, bx * T, by * T + 10, 48, 6, d, LINTEL, 48, 6);
+});
+/** 돌 문틀의 세로 문 위 벽 (두 칸 문만 있다) */
+const stoneLintel = () => once('lintel|stone', 3, 2, (g) => {
+  for (let k = 0; k < 3; k++) stamp(g, 'in|wall|dungeon', k, 0, [(k + 1) % 2, 0, 1, 1]); // 맨 윗줄은 옆 벽의 벽돌을 잇는다 (팩 그림에는 무너진 돌이 섞여 있다)
+  stamp(g, 'in|stoneDoor', 0, 1, [0.5, 1, 3, 1]);
+  g.fillStyle = '#2d2148'; g.fillRect(0, 0, 3 * T, 8); g.fillStyle = '#181820'; g.fillRect(0, 1, 3 * T, 6); // 벽 윗면 (roomEdge와 같은 두께)
 });
 /** 방을 두른 어둠과 벽 테두리. 밤빛보다 위에 얹어, 방 안이 물들어도 방 밖은 늘 같은 어둠이다 */
 const roomEdge = (r: ManaRoom) => once(`edge|${r.name}`, r.span, r.h + 2, (g) => {
@@ -716,7 +745,7 @@ export function drawMana(stage: Brush, camX: number, camY: number, cols: number,
     }
     for (const [x, y, w, h] of room.plan.gates ?? []) {
       stage.setDepth(0.1 + (room.y + y + h - 1) * 0.001 + 0.0009);
-      const im = stage.image(lintelPic(room.pack, w, x), X + (x - 0.5) * S, Y + y * S, (w + 1) * S, (room.pack === 'manor' ? 4 : 2) * S);
+      const im = stage.image(room.plan.stone ? stoneLintel() : lintelPic(room.pack, w, x), X + (x - 0.5) * S, Y + y * S, (w + 1) * S, (room.pack === 'manor' ? 4 : 2) * S);
       im.setTint(tintAt(room.x + x, room.y + y), tintAt(room.x + x + w, room.y + y), tintAt(room.x + x, room.y + y + 1), tintAt(room.x + x + w, room.y + y + 1));
     }
     if (room.name === '마을 회관') drawSecretWall(stage, room, X, Y, S);

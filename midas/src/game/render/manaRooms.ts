@@ -104,6 +104,8 @@ const PIECES: Record<string, Cut> = {
   // 새 살림집: 개수대, 한 칸 탁자, 흔들의자, 앞을 보는 의자. 문틀은 기둥(왼쪽 여섯 점)과 보(아래쪽 여섯 점)를 오려 쓴다
   sink: cut('16x48', 4, 0), side1P: cut('16x32', 6, 4), rocker: cut('32x32', 0, 2), chairFrontPlain: cut('16x32', 3, 4), chairFrontOak: cut('16x32', 3, 6), chairFrontRed: cut('16x32', 3, 8),
   doorPost: { file: 'Iconic Homestead 2.1/iconic interiors', at: [15, 7, 1, 2] }, doorBeam: { file: 'Iconic Homestead 2.1/iconic interiors', at: [12, 2, 3, 1] },
+  // 던전과 지하실의 돌 마감: 벽이 끊기는 양 끝의 둥근 모서리, 벽이 한 칸뿐인 곳의 돌기둥, 한가운데 두 칸이 뚫린 돌 문틀(네 칸, 가운데 세 칸만 쓴다)
+  stoneEndL: { file: DUNGEON, at: [22, 12, 1, 4] }, stoneEndR: { file: DUNGEON, at: [32, 12, 1, 4] }, stonePost: { file: DUNGEON, at: [28, 5, 2, 5] }, stoneDoor: { file: DUNGEON, at: [11, 7, 4, 4] },
   // 여관: 두 줄 긴 탁자, 술청 탁자, 벽 앞 기둥. 의원: 환자 침대(잠자리로 세지 않는다)
   tallOak: { file: `${COZY}variable size`, at: [3, 7, 3, 3] }, barTop: { file: `${COZY}variable size`, at: [4, 13, 2, 2] }, pillar: { file: INN, at: [2, 16, 1, 4] },
   sickHead: cut('32x32', 12, 4), sickFoot: cut('32x32', 14, 4),
@@ -189,6 +191,8 @@ export interface RoomPlan {
   doors?: readonly (readonly [number, number, number, number])[];
   /** 아래쪽 방으로 내려가는 세로 문 (map/roomPlan.ts gates) */
   gates?: readonly (readonly [number, number, number, number])[];
+  /** 통로와 문을 돌로 마감한다 (map/roomKit.ts stone) */
+  stone?: true;
   /** 비스듬한 계단의 맨 아래 칸 (map/roomKit.ts slope) */
   slope?: readonly [x: number, y: number];
   /** 집 바깥과 다른 재료를 쓰는 방 */
@@ -242,7 +246,7 @@ const BASE_ROOMS: Readonly<Record<string, RoomPlan>> = {
 };
 /** 새로 짠 방(map/roomPlan.ts)을 그리는 자료로 바꾼다: 침대는 머리판과 발치 두 조각이 된다 */
 const drawn = (r: NewRoom): RoomPlan => ({
-  floor: r.floor, doors: r.doors, gates: r.gates, zones: r.zones, glass: r.glass, gothic: r.gothic, wall: r.wall, rugs: r.rugs, hearth: r.hearth, forge: r.oven, fireplace: r.fire, bake: r.bake, pack: r.pack, climb: r.climb, climbRight: r.climbRight, stair: r.stair, worn: r.worn, hatch: r.hatch, slope: r.slope, windows: [],
+  floor: r.floor, doors: r.doors, gates: r.gates, stone: r.stone, zones: r.zones, glass: r.glass, gothic: r.gothic, wall: r.wall, rugs: r.rugs, hearth: r.hearth, forge: r.oven, fireplace: r.fire, bake: r.bake, pack: r.pack, climb: r.climb, climbRight: r.climbRight, stair: r.stair, worn: r.worn, hatch: r.hatch, slope: r.slope, windows: [],
   items: [
     ...bedsIn(r).flatMap(([x, y, color]): Item[] => [{ n: `head${color || 2}`, x, y: y - 1, flat: true }, { n: `foot${color || 2}`, x, y: color === 'Gold2' ? y : y + 1, flat: true, z: y + 0.7 }]),
     ...r.items, ...tableItems(r),

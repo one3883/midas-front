@@ -20,7 +20,7 @@ const STORES = {
 function cellar(at: Spot, stores: keyof typeof STORES, flip = false, worn?: true): NewRoom {
   const turn = (x: number, w = 1) => (flip ? W - x - w : x);
   return {
-    at, w: W, h: H, exit: [turn(4), 3], stair: flip ? 'upRight' : 'up', pack: 'dungeon', worn, hide: [turn(12), 3],
+    at, w: W, h: H, exit: [turn(4), 3], stair: flip ? 'upRight' : 'up', pack: 'dungeon', stone: true, worn, hide: [turn(12), 3],
     floor: [[turn(1, 8), 2, 8, 6], [turn(9, 2), 4, 2, 1], [turn(11, 4), 2, 4, 6]], doors: [[turn(9, 2), 4, 2, 1]],
     items: (STORES[stores] as readonly Thing[]).map(([n, x, y, w]): Item => (y === 2 && x < 4 ? { n, x: turn(x + 1, w), y: 7 } : { n, x: turn(x, w), y })),
     glass: [], wall: [], rugs: [],

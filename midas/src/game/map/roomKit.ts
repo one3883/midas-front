@@ -14,10 +14,12 @@ export interface NewRoom {
   at: Spot; w: number; h: number; exit: Spot;
   /** 바닥 네모들 (나가는 칸은 빼고) */
   floor: readonly Box[];
-  /** 옆방으로 가는 통로 [왼쪽 칸, 바닥 줄, 너비, 줄 수]: 양쪽에 나무 기둥과 문턱을 단다 */
+  /** 옆방으로 가는 통로 [왼쪽 칸, 바닥 줄, 너비, 줄 수]: 양쪽에 나무 기둥과 문턱을 단다 (stone이면 돌 모서리) */
   doors: readonly Box[];
   /** 아래쪽 방으로 내려가는 세로 문 [왼쪽 칸, 첫 줄, 너비, 줄 수]. 줄 수는 벽 높이와 같고, 문 위 벽이 지나는 사람을 잠깐 가린다 */
   gates?: readonly Box[];
+  /** 통로와 세로 문을 나무 대신 던전 팩의 돌 모서리와 돌 문틀로 마감한다 (dungeon 재료만) */
+  stone?: true;
   /** 막는 가구와 침대. 침대는 beds에서 저절로 나온다 */
   items: readonly Item[];
   /** 침대: 자는 줄의 왼쪽 칸과 색 (빈 이름 = 한 사람 침대). 맨 앞이 집주인 자리다 */

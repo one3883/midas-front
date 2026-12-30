@@ -21,7 +21,7 @@ const loot = (k: number, x: number, y: number): Item => ({ n: 'crateLid', x, y, 
 export const DUNGEON_WAY_UP: readonly Spot[] = [[47, 6], [48, 6]];
 
 export const DUNGEON_ROOM: NewRoom = {
-  at: [91, 368], w: 54, h: 60, exit: [27, 58], pack: 'dungeon',
+  at: [91, 368], w: 54, h: 60, exit: [27, 58], pack: 'dungeon', stone: true,
   floor: [...DUNGEON_PARTS.map(([, box]) => box), [26, 46, 2, 4], [16, 40, 4, 2], [34, 40, 4, 2], [8, 32, 2, 4], [44, 32, 2, 4], [16, 26, 4, 2], [34, 26, 4, 2], [26, 18, 2, 4], [10, 11, 4, 2], [40, 11, 4, 2]],
   doors: [[16, 40, 4, 2], [34, 40, 4, 2], [16, 26, 4, 2], [34, 26, 4, 2], [10, 11, 4, 2], [40, 11, 4, 2]],
   gates: [[26, 46, 2, 4], [8, 32, 2, 4], [44, 32, 2, 4], [26, 18, 2, 4]],
