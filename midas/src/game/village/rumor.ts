@@ -336,7 +336,7 @@ export function gossipOf(e: ChronicleEntry, d: number, teller?: Npc): RumorSelec
 }
 
 /**
- * 아침 한마디 (소문 ④): 어제·오늘 새벽 연대기에 오른 큰일 가운데 주인공이 아직 못 들은 것을 이 주민이 꺼낸다.
+ * 아침 한마디 (소문 ④): 어제·오늘 새벽 연대기에 오른 큰일 가운데 주인공이 보지도 듣지도 못한 것을 이 주민이 꺼낸다.
  * 제 이야기나 제 식구 이야기는 꺼내지 않는다(rumorForNpc 연대기 길과 같은 규칙). 가장 최근 것 하나를 고른다(난수 없음).
  * 주인공이 소리만 들은 일(playerNoise, 예: 멀리서 들린 몸싸움)이 있으면 그것을 먼저 꺼낸다. 들은 소리가 무엇이었는지 이튿날 알게 된다.
  */
@@ -347,7 +347,7 @@ export function morningGossipFor(n: Npc, d = dayOf()): RumorSelection | null {
   for (let i = G.chronicle.length - 1; i >= 0; i--) {
     const e = G.chronicle[i];
     if (d - e.day > 1) break; // 연대기는 날짜 순이다
-    if (e.playerHeard || e.kind === 'scar' || e.who.includes(n.id) || e.houses.includes(own)) continue;
+    if (e.playerHeard || e.playerWitnessed || e.kind === 'scar' || e.who.includes(n.id) || e.houses.includes(own)) continue;
     latest ??= e;
     if (e.playerNoise !== undefined) noise ??= e;
     const home = B[e.houses[0]];

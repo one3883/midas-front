@@ -18,11 +18,12 @@ import { D8, cheb, roadPath } from '../map/path';
 import { P, pMonster } from '../player/player';
 import { dialogOpen, say } from '../ui/choice';
 import { isDowned, lostParts, needsBedRest } from '../units/body';
+import { addBond } from '../units/relations';
 import { isFoeUnit, type Unit } from '../units/awareness';
 import { samePlayerSpace } from '../village/awareness';
 import { twistNpc } from '../village/economy';
 import { isExtra } from '../village/extras';
-import { COMPANION_FROM, COMPANION_TO, besidePlayer } from './classmate';
+import { COMPANION_FROM, COMPANION_TO, besidePlayer, classmateFriend } from './classmate';
 import { TUTORIAL_POST, cutAway, cutFront, findWay, tutorialHunting } from './tutorial';
 
 /** 이만큼 앞서면 서서 기다린다 */
@@ -41,10 +42,10 @@ export const isSchoolmate = (n: Npc) => !!P.tutorialMate?.met && P.tutorialMate.
 const fit = (n: Npc) => !isDowned(n.body) && !needsBedRest(n.body) && !lostParts(n.body).length && !n.transforming && !n.fugitive &&
   !n.leaving && !n.outsider && n.backDay === undefined && n.carriedBy === undefined && n.rescueId === undefined && !(n.jailedUntil && G.mins < n.jailedUntil);
 
-/** 품을 파는 서민 가운데 한 사람. 귀금속 재질은 등록된 금광인이라 빼고, 2단계를 배우는 사람도 뺀다 */
+/** 품을 파는 서민 가운데 한 사람. 귀금속 재질은 등록된 금광인이라 빼고, 2단계를 배우는 사람도 뺀다. 샤를로트네 식구도 뺀다 (제 손으로 식구를 쓰러뜨리게 된다) */
 export function pickSchoolmate(): Npc | undefined {
-  const seed = G.gameSeed ?? 0;
-  return G.npcs.filter((n) => isExtra(n) && fit(n) && n !== G.culprit && n.home !== P.home && !n.school && !n.follow && !/^(금|은|백금)/.test(n.mat))
+  const seed = G.gameSeed ?? 0, rescuerHome = classmateFriend()?.home;
+  return G.npcs.filter((n) => isExtra(n) && fit(n) && n !== G.culprit && n.home !== P.home && n.home !== rescuerHome && !n.school && !n.follow && !/^(금|은|백금)/.test(n.mat))
     .sort((a, b) => hash01(a.id, seed, 4127) - hash01(b.id, seed, 4127) || a.id - b.id)[0];
 }
 
@@ -135,7 +136,20 @@ function meet(n: Npc) {
 export function schoolmateFight(foe: Unit): { mate: Npc; script: DuelScript } | null {
   const mate = schoolmate();
   if (!mate || !isSchoolmate(mate) || isDowned(mate.body) || !tutorialHunting() || !isFoeUnit(foe) || foe.post !== TUTORIAL_POST || !samePlayerSpace(mate.x, mate.y)) return null;
-  return { mate, script: { noFlee: true, noParley: true, mateBreaks: { say: '이젠 싫어…', twist: (n) => { twistNpc(n, { wholeBody: true, aggr: true, away: true }); } } } };
+  // 주인공이 쓰러진 순간 샤를로트가 끼어든다. 마을에 없거나 쓰러져 있으면 주인공은 집에서 깨어난다
+  const friend = classmateFriend(), helper = friend && friend !== mate && !isDowned(friend.body) && friend.carriedBy === undefined ? friend : undefined;
+  return { mate, script: { noFlee: true, noParley: true, mateBreaks: {
+    say: '이젠 싫어…',
+    twist: (n) => {
+      if (helper) {
+        besidePlayer(helper);
+        helper.met = true;
+        addBond(helper, 5);
+      }
+      return twistNpc(n, { wholeBody: true, aggr: true, away: true });
+    },
+    helper: helper && { npc: helper, say: [`[임시] ${helper.name}의 굳은 머리카락이 뒤틀린 동창의 팔을 쳐 낸다`, '[임시] 일어나라고, 함께 싸우자고 한다'] },
+  } } };
 }
 
 const atDoor = (n: Npc) => warpIn.has(I(n.x, n.y)) || D8.some(([dx, dy]) => warpIn.has(I(n.x + dx, n.y + dy)));

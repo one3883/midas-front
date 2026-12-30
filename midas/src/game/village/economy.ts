@@ -873,7 +873,7 @@ export function stepTheft(n: Npc, stepTo: (npc: Npc, cell: number) => void, wake
 }
 
 /** 마을 사람이 뒤틀린다 (배고픔 변환 실패 또는 여관 난동 우발 폭주). 식구가 플레이어에게 도움을 청한다 */
-export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome' | { wholeBody: true; aggr: boolean; /** 마을 밖에서 일어났다. 식구가 숨기지 못한다 */ away?: true } = 'desperate'): Foe {
+export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome' | { wholeBody: true; aggr: boolean; /** 마을 밖, 주인공 눈앞에서 일어났다. 식구가 숨기지 못한다 */ away?: true } = 'desperate'): Foe {
   if (!G.monthRun && seen(a.x, a.y)) playSfx('twist_roar');
   const h = a.home;
   const m = plainMat(a.mat); // '전기 (2단계)'의 꼬리말은 갑옷 재질이 아니다
@@ -886,7 +886,7 @@ export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome'
   // 뒤틀림은 감정 때문이 아니라 변환 중 신경 제어에 실패해서 일어난다(세계관 3장)
   const isTantrum = reason === 'tantrum' || reason === 'tantrumHome';
   const wholeBody = typeof reason === 'object' ? reason : undefined;
-  const wholeWitnessed = wholeBody ? awareOf(a.x, a.y, 'sight') === 'seen' : undefined;
+  const wholeWitnessed = wholeBody ? wholeBody.away || awareOf(a.x, a.y, 'sight') === 'seen' : undefined;
   const brokeAtHome = reason === 'tantrumHome';
   const placeName = brokeAtHome ? `${hn} 집` : innH.name;
   const pos = isTantrum || wholeBody ? [a.x, a.y] : indoor(a.x, a.y) ? [h.door[0], h.door[1] + 1] : [a.x, a.y];

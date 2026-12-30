@@ -82,10 +82,11 @@ export interface DuelScript {
   /** 동료 그림을 정해 둘 때 (cast.json id 또는 'clara' 클라라·'classmate' 클라라의 반 친구 그림). 없으면 직업에 맞는 출연진 */
   allyCast?: string;
   /**
-   * 함께 온 동료 한 사람이 1번 칸에 서고 적은 그 사람만 노린다. 그 사람이 무너지면 뒤틀려 판을 끝낸다 (prologue/schoolmate.ts).
+   * 함께 온 동료 한 사람이 1번 칸에 서고 적은 그 사람만 노린다. 그 사람이 무너지면 뒤틀려 주인공까지 눕힌다 (prologue/schoolmate.ts).
+   * helper가 있으면 그때 끼어들어 같은 판에서 주인공과 함께 싸우고, 지면 그 순간부터 다시 한다. 없으면 거기서 진다.
    * twist는 판이 끝난 뒤 세계에서 그 사람을 뒤틀리게 한다
    */
-  mateBreaks?: { say: string; twist: (n: Npc) => void };
+  mateBreaks?: { say: string; twist: (n: Npc) => Foe; helper?: { npc: Npc; say: string[] } };
   /** acted: 주인공이 한 번이라도 직접 행동을 골랐다. felled: 적을 모두 쓰러뜨려 이겼다 (버티기만 했으면 false) */
   onEnd?: (res: CombatResult, acted: boolean, felled: boolean) => void;
 }

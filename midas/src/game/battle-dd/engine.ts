@@ -105,6 +105,7 @@ type EventBody =
   | { t: 'door'; id: string }
   | { t: 'plead'; id: string; text: string }
   | { t: 'twist'; id: string; name: string }
+  | { t: 'rescue'; id: string; say: string[] }
   | { t: 'endure'; id: string }
   | { t: 'death'; id: string }
   | { t: 'change'; id: string }
@@ -137,9 +138,12 @@ export interface Script {
   noFlee?: boolean;
   /** 적은 이 사람만 노린다 */
   prey?: string;
-  /** 이 사람은 체력이 0이 되거나 마지막 적이 쓰러지려 하면 뒤틀린다. 문턱에는 서지 않는다. 남은 적을 모두 죽이고 lead를 한 대 쳐서 눕힌다 (breakDown) */
-  breaks?: { who: string; say: string; into: Profile };
+  /** 이 사람은 체력이 0이 되거나 마지막 적이 쓰러지려 하면 뒤틀린다. 문턱에는 서지 않는다. 남은 적을 모두 죽이고 lead를 한 대 쳐서 눕힌다 (breakDown). rescue가 있으면 판이 이어진다 */
+  breaks?: { who: string; say: string; into: Profile; /** 그때 끼어들어 lead와 함께 뒤틀린 그 사람과 싸울 사람. 없으면 거기서 진다 */ rescue?: Rescue };
 }
+export interface Rescue { unit: Unit; /** 남은 체력의 몫 */ ratio: number; /** 설 자리 (0부터) */ at: number; say: string[] }
+/** 구하러 온 순간의 판. 지면 여기서 다시 싸운다 (retry) */
+interface Checkpoint { heroes: [Unit, Unit][]; foe: [Unit, Unit]; light: number }
 export interface Battle {
   /** 세계 턴이 다음 라운드를 열 때까지 기다린다. */
   worldRounds?: true;
@@ -187,6 +191,8 @@ export interface Battle {
   breaking?: true;
   /** 그 사람이 뒤틀려 적으로 선 번호 */
   broke?: string;
+  /** 구하러 온 사람이 있으면 그 순간 */
+  save?: Checkpoint;
   /** 대본이 정한 라운드를 다 채워 끝났다 */
   ranOut: boolean;
 }
@@ -1000,7 +1006,7 @@ function help(b: Battle, u: Unit, t: Unit, s: Skill): Hit {
 // ── 차례 ──────────────────────────────────────────────────
 function checkEnd(b: Battle): boolean {
   if (b.outcome) return true;
-  if (b.breaking && !b.hold) { breakDown(b); return true; }
+  if (b.breaking && !b.hold) { breakDown(b); return !!b.outcome; }
   const won = !living(b, 'foe').some((u) => !u.hero);
   // 남은 사람이 모두 홀리거나 갇혔으면 풀려난다
   if (won || !b.heroes.length) for (const u of [...b.foes]) {
@@ -1047,7 +1053,42 @@ function breakDown(b: Battle) {
     lead.hp = 0;
     if (!lead.door) { lead.door = true; emit(b, { t: 'door', id: lead.id }); }
   });
-  finish(b, 'lose');
+  const help = b.script!.breaks!.rescue;
+  if (!help || !lead || !here(b, lead)) { finish(b, 'lose'); return; }
+  // 같은 판이 이어진다: 구하러 온 사람이 서고, 다음 라운드부터 둘이서 뒤틀린 그 사람과 싸운다
+  b.script!.prey = undefined;
+  joinWorldBattle(b, help.unit, help.ratio, help.at);
+  emit(b, { t: 'rescue', id: help.unit.id, say: help.say });
+  b.save = { heroes: b.heroes.map((x) => [x, copyOf(x)]), foe: [turned, copyOf(turned)], light: b.light };
+  newRound(b);
+}
+/** 하던 라운드를 거두고 다음 라운드부터 시작한다 */
+function newRound(b: Battle) {
+  Object.assign(b, { queue: [], turn: null, closed: true, stall: 0, rushed: false, aims: [], ask: null } satisfies Partial<Battle>);
+}
+function copyOf(u: Unit): Unit {
+  const c = { ...u, dots: u.dots.map((d) => ({ ...d })), buffs: u.buffs.map((x) => ({ ...x })), used: { ...u.used }, cd: { ...u.cd } };
+  delete c.attackMul; // 세계의 몸을 보고 그때그때 나오는 값이라 적어 두지 않는다
+  return c;
+}
+/** 졌지만 구하러 온 순간부터 다시 싸울 수 있다 */
+export const canRetry = (b: Battle) => b.outcome === 'lose' && !!b.save;
+/** 구하러 온 순간으로 되돌려 다시 싸운다. 그동안 다친 것과 쓴 것은 없던 일이 되고, 주사위는 이어서 굴린다 */
+export function retry(b: Battle): boolean {
+  if (!canRetry(b)) return false;
+  const back = ([u, was]: [Unit, Unit]) => {
+    for (const k of Object.keys(u) as (keyof Unit)[]) if (k !== 'attackMul' && !(k in was)) delete (u as Partial<Unit>)[k];
+    return Object.assign(u, copyOf(was));
+  };
+  const { heroes, foe, light } = b.save!;
+  b.heroes.splice(0, b.heroes.length, ...heroes.map(back));
+  b.foes.splice(0, b.foes.length, back(foe));
+  delete b.slain[foe[0].id];
+  Object.assign(b, { outcome: null, light, events: [] } satisfies Partial<Battle>);
+  newRound(b);
+  settleAll(b);
+  advance(b);
+  return true;
 }
 function finish(b: Battle, outcome: Outcome) {
   for (const u of [...b.foes]) { if (u.charm) uncharm(b, u); else if (u.held) release(b, u); }
@@ -1198,7 +1239,7 @@ function advance(b: Battle) {
       emit(b, { t: 'say', id: u.id, text: QUIRK_SAY.ambitious });
       runSkill(b, u, lunge, prey);
       if (checkEnd(b)) return;
-      if (!here(b, u) || u.corpse) { b.turn = null; continue; }
+      if (!here(b, u) || u.corpse || !b.turn) { b.turn = null; continue; }
     }
     if (u.charm) { charmTurn(b, u); endTurn(b, u); continue; }
     if (u.side === 'foe') { foeTurn(b, u); endTurn(b, u); continue; }
@@ -1465,7 +1506,7 @@ export function act(b: Battle, a: { kind: 'skill'; skill: string; target: string
     const t = unitOf(b, a.target);
     if (!s || !t || whyNot(b, u, s) || !targetsOf(b, u, s).includes(t)) return false;
     runSkill(b, u, s, t);
-    if (s.free && here(b, u)) { u.freed = true; checkEnd(b); return true; }
+    if (s.free && here(b, u)) { u.freed = true; if (!checkEnd(b) && !b.turn) advance(b); return true; }
   } else if (a.kind === 'move') {
     const t = moveTargets(b, u).find((x) => x.id === a.target);
     if (!t) return false;

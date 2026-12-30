@@ -15,7 +15,7 @@ import { hourOf } from '../core/time';
 import type { Body, Foe, Npc, PartName } from '../core/types';
 import { plainMat } from '../rules/materials';
 import '../battle-dd/battle-dd.css';
-import { battleSnapshot, joinWorldBattle, mkUnit, newBattle, resumeBattle, type BagItem, type Battle, type Offer, type Script, type Talk, type Unit as Fighter } from '../battle-dd/engine';
+import { battleSnapshot, canRetry, joinWorldBattle, mkUnit, newBattle, resumeBattle, type BagItem, type Battle, type Offer, type Rescue, type Script, type Talk, type Unit as Fighter } from '../battle-dd/engine';
 import { capOf, forgeOf, fullTier, grown, type Tier } from '../battle-dd/growth';
 import { FOES as ROW_FOES } from '../battle-dd/monsters';
 import { ARM_WAKE_COST, HEROES, LONG, type Profile, type Skill } from '../battle-dd/roster';
@@ -236,6 +236,8 @@ export interface RowDuel {
   friendArm: boolean;
   joinedAfter?: number;
   mates: Mate[];
+  /** 동료가 뒤틀리면 끼어들 사람 (대본 mateBreaks.helper) */
+  helper?: Mate;
   foes: FoeSlot[];
   /** 말 걸기로 내준 것 */
   script?: DuelScript;
@@ -305,6 +307,7 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
   }
   const breaks = script?.mateBreaks && mates.length ? script.mateBreaks : undefined;
   // 동료가 무너지는 대본에서는 동료가 1번, 주인공이 2번 칸이다
+  const help = breaks?.helper && rescuer(breaks.helper, player.profile);
   const line = crew.map((c, i) => ({ ...c, i })).sort((x, y) => (breaks ? y.i - x.i : likes(x.p) - likes(y.p) || x.i - y.i));
   const stress = startStress();
   const party = line.map((c, at) => {
@@ -337,12 +340,13 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
     // 의뢰 자리의 적과 숲의 왕도 지금 체력으로 맞는다 (상처 규칙: 더디게 아무는 적만 상처가 남는다)
     foeHp: foes.map(({ ref }) => (isFoeUnit(ref) ? ref.hp / ref.max : bodyRatio(ref.body))),
     talk: script?.noParley ? undefined : talkOf(slots, spent),
-    script: script && { ...ruleOf(script), ...(breaks && { prey: 'hero1', breaks: { who: 'hero1', say: breaks.say, into: twistedMate(mates[0]) } }) },
+    script: script && { ...ruleOf(script), ...(breaks && { prey: 'hero1', breaks: { who: 'hero1', say: breaks.say, into: twistedMate(mates[0]), rescue: help } }) },
     ...(breaks && { surprise: false }), // 기습은 대열을 뒤섞으므로 이 대본에서는 어느 쪽도 하지 못한다
   });
   foes.forEach((f, i) => slots.push({ ref: f.ref, unit: battle.foes.find((u) => u.id === `foe${i}`)! }));
   return {
     battle, hero: unitOf(0), from: player.from, stress, friendArm: player.friendArm, foes: slots, spent, script,
+    helper: help && { ref: breaks!.helper!.npc, unit: help.unit, from: help.ratio },
     mates: crew.slice(1).map((c, i) => ({ ref: c.ref!, unit: unitOf(i + 1), from: c.from })),
   };
 }
@@ -369,8 +373,17 @@ export function makeJoinedRow(battle: Battle, mates: Mate[], foes: FoeSlot[], co
   return { battle, hero, from: hero.hp / hero.max, stress, friendArm: player.friendArm, foes, mates, spent, joinedAfter: battle.round };
 }
 
-/** 이 사람이 뒤틀리면 서는 몸. 여느 뒤틀린 자와 같은 자료다 */
-const twistedMate = (n: Npc) => foeOf({ kind: 'tw', name: '뒤틀린 자', mat: plainMat(n.mat) } as Foe);
+/** 동료가 뒤틀린 뒤 끼어들 사람. 여느 동료처럼 주인공과 나란히 서기 좋은 칸에 선다 */
+function rescuer({ npc, say }: { npc: Npc; say: string[] }, hero: Profile): Rescue {
+  const p = mateProfile(npc), at = likes(p) < likes(hero) ? 0 : 1;
+  return { unit: mkUnit(p, 'hero', 2, pickSkills(p, at + 1)), ratio: bodyRatio(npc.body), at, say };
+}
+/** 이 사람이 뒤틀리면 서는 몸. 그림은 여느 뒤틀린 자와 같고, 수치는 원작의 가장 쉬운 단계다 (갓 뒤틀린 서민이라 약하다. 2026-12-30 사용자 결정) */
+function twistedMate(n: Npc): Profile {
+  const foe = { kind: 'tw', name: '뒤틀린 자', mat: plainMat(n.mat) } as Foe;
+  const base = ROW_FOES[foeInfo(foe)!.twisted!.family === 'ranged' ? 'skeleton_arbalist_A' : 'fungal_bloat_A'];
+  return { ...base, name: foe.name, art: foeOf(foe).art, tint: 0 };
+}
 /** 대본 → 판의 규칙. 대본 싸움은 주인공이 쓰러지면 거기서 끝난다 */
 const ruleOf = (s: DuelScript): Script => ({ lead: 'hero0', rounds: s.unbeatable?.rounds ?? s.surviveRounds, unbeatable: !!s.unbeatable, noFlee: s.noFlee });
 /** 대본 싸움의 끝 카드 */
@@ -378,7 +391,8 @@ export function scriptEnding(row: RowDuel): { title: string; note: string } | nu
   const s = row.script;
   const b = row.battle;
   if (s?.unbeatable && b.outcome === 'lose') return { title: '혼자서는 이길 수 없었다', note: s.unbeatable.text };
-  if (b.broke) return { title: '[임시] 쓰러졌다', note: '[임시] 뒤틀린 동창에게 맞고 정신을 잃는다' };
+  if (canRetry(b)) return { title: '[임시] 쓰러졌다', note: '[임시] 구하러 온 동창이 앞을 막고 서 있다. 다시 일어선다' };
+  if (b.broke && b.outcome === 'lose') return { title: '[임시] 쓰러졌다', note: '[임시] 뒤틀린 동창에게 맞고 정신을 잃는다' };
   if (s?.surviveText && b.ranOut) return { title: '끝까지 버텨 냈다', note: s.surviveText };
   return null;
 }
@@ -529,7 +543,7 @@ export function rowEnds(row: RowDuel): FoeEnd[] {
     const ratio = Math.max(0, s.unit.hp) / s.unit.max;
     return {
       over, ratio, peace: s.peace, gearEnd: s.gearEnd,
-      ...(b.broke && b.slain[id] !== row.hero.id && { mine: false as const }),
+      ...(b.broke && id !== b.broke && b.slain[id] !== row.hero.id && { mine: false as const }),
       profile: foeInfo(s.ref) ?? { id: 'person' },
     };
   });
@@ -554,6 +568,15 @@ function wearUsed(row: RowDuel) {
 export function applyRow(row: RowDuel) {
   const b = row.battle;
   const fell = heroFell(row);
+  // 뒤틀린 동료를 세계에 세운다. 구하러 온 사람과 싸웠으면 그 결과도 여느 동료와 적처럼 아래에서 적는다
+  const lost = b.broke ? row.mates.find((m) => m.unit.id === b.script!.breaks!.who) : undefined;
+  if (lost) {
+    const ref = row.script!.mateBreaks!.twist(lost.ref as Npc);
+    if (b.save) {
+      row.mates.push(row.helper!);
+      row.foes.push({ ref, unit: b.save.foe[0] });
+    }
+  }
   const foes = row.foes.map((s) => s.ref);
   const lead = foes[0];
   const leadName = isFoeUnit(lead) ? lead.name : who(lead);
@@ -575,6 +598,7 @@ export function applyRow(row: RowDuel) {
   // 동료: 숨이 끊어졌으면 세계에서도 죽는다. 살았으면 다친 몸으로 일과에 돌아간다
   const alive: Npc[] = [];
   for (const m of row.mates) {
+    if (m === lost) continue;
     const dead = !b.heroes.includes(m.unit);
     const part = m.unit.hp / m.unit.max;
     if (isFoeUnit(m.ref)) {
@@ -584,8 +608,7 @@ export function applyRow(row: RowDuel) {
         G.foes = G.foes.filter((x) => x !== beast);
         if (G.sel === beast) G.sel = null;
       } else beast.hp = Math.max(1, Math.min(beast.hp, Math.round(beast.max * part)));
-    } else if (b.broke && b.script?.breaks?.who === m.unit.id) row.script!.mateBreaks!.twist(m.ref);
-    else if (dead) npcDie(m.ref, `${leadName}에게 당해`, true);
+    } else if (dead) npcDie(m.ref, `${leadName}에게 당해`, true);
     else {
       hurtBody(m.ref.body, m.from - part);
       m.ref.key = null;

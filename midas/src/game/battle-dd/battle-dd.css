@@ -178,6 +178,12 @@
 
 .dd-end { position: absolute; inset: 0; z-index: 90; display: grid; place-items: center; background: #000b; text-align: center; }
 .dd-end h2 { margin: 0; font: var(--f80); color: var(--gold); } .dd-end p { font: var(--f26); } .dd-end button { padding: 1.4cqh 3cqw; font: var(--f30); position: relative; background: linear-gradient(160deg, #3b2c1e, #14100c 75%); border: .3cqh solid transparent; }
+.dd-rescue { position: absolute; inset: 0; z-index: 85; background: #000 center / cover; animation: dd-rescue .5s ease-out; }
+.dd-rescue img { position: absolute; left: 14%; top: 5%; height: 82%; filter: drop-shadow(0 0 1.5cqh #000); }
+.dd-rescue div { position: absolute; inset: auto 0 0; padding: 14cqh 4cqw 4cqh; text-align: center; background: linear-gradient(#0000, #000d 45%); }
+.dd-rescue p { margin: 0 0 1.4cqh; font: var(--f30); }
+.dd-rescue button { margin-top: 1cqh; padding: 1.4cqh 3cqw; font: var(--f30); background: linear-gradient(160deg, #3b2c1e, #14100c 75%); border: .3cqh solid #8a6b3c; }
+@keyframes dd-rescue { from { opacity: 0; } to { opacity: 1; } }
 .dd-end button:disabled, .dd-setup button:disabled { opacity: .35; cursor: default; }
 .dd-fig.hiding .dd-body { opacity: .45; }
 /* 짐승은 옆으로 길고 왼쪽을 본다. 큰 적은 두 칸에서 네 칸을 차지한다 */

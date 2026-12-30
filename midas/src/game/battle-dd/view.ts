@@ -5,6 +5,7 @@ import { attackUrl, facesLeft, hitUrl, idleUrl, isBeast, sceneUrl, skillUrls, ti
 import {
   act, actor, afterFight, canEat, canFlee, critChance, damageRange, drain, eat, hitChance, isGentle, moveTargets, newTrip, ranksIn, skillFullIssue, skillsOf, startFight, stat, targetsOf, unitOf, whyNot,
   type BagItem, type Battle, type BattleEvent, type Offer, type Pick, type Snap, type Trip, type Unit,
+  canRetry, retry,
 } from './engine';
 import { icon, skillIcon, type Icon } from './icons';
 import { placeOf, type Course } from './monsters';
@@ -230,6 +231,22 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
         return;
       }
       case 'twist': playSfx('twist_roar'); stage.classList.add('quake'); draw(e.snap); figs.get(e.id)?.classList.add('flash'); shout(e.name, 'bad big'); await wait(1500); stage.classList.remove('quake'); return;
+      // 구하러 온 사람: 그림과 말을 띄우고, 누르면 싸움이 이어진다
+      case 'rescue': {
+        // 싸우던 자리의 배경 위에 구하러 온 사람이 내지르는 그림을 겹친다
+        const helper = b.heroes.find((u) => u.id === e.id);
+        const card = el('dd-rescue', `<img src="${helper && skillUrls(helper.profile).shoveOff || ''}" alt=""><div>${e.say.map((t) => `<p>${T(t)}</p>`).join('')}<button>${T('[임시] 함께 싸운다')}</button></div>`);
+        card.style.backgroundImage = $('.dd-bg').style.backgroundImage;
+        stage.append(card);
+        playSfx('transform');
+        const btn = card.querySelector('button')!;
+        btn.focus();
+        await new Promise<void>((r) => btn.addEventListener('click', () => r(), { once: true }));
+        card.remove();
+        draw(e.snap);
+        figs.get(e.id)?.classList.add('flash');
+        return wait(700);
+      }
       case 'endure': float(e.id, '버틴다!', 'good'); playSfx('dread'); draw(e.snap); return wait(800);
       case 'death': playSfx('death'); if (e.id.startsWith('hero')) shout(watch || b.script ? '쓰러졌다' : '숨이 끊어졌다', 'bad big'); draw(e.snap); return wait(e.id.startsWith('hero') ? 1500 : 500);
       case 'change': draw(e.snap); shout(e.snap.foes.find((u) => u.id === e.id)?.profile.name ?? '', 'bad'); playSfx('bad'); return wait(900);
@@ -576,8 +593,13 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
       const calm = won && !Object.keys(b.slain).length;
       const text = !up ? (won ? '동료들이 이겼다' : '쓰러졌다') : calm ? '싸움이 그쳤다' : won ? '이겼다' : '빠져나왔다';
       const own = opts.world.ending?.(b);
-      const card = el('dd-end', `<div><h2>${T(own?.title ?? text)}</h2>${own ? `<p>${T(own.note)}</p>` : ''}<button>돌아가기</button></div>`);
-      card.querySelector('button')!.addEventListener('click', () => { if (!closed) opts.world!.onDone(b); });
+      const card = el('dd-end', `<div><h2>${T(own?.title ?? text)}</h2>${own ? `<p>${T(own.note)}</p>` : ''}<button>${canRetry(b) ? T('[임시] 다시 일어선다') : '돌아가기'}</button></div>`);
+      card.querySelector('button')!.addEventListener('click', () => {
+        if (closed) return;
+        if (!retry(b)) { opts.world!.onDone(b); return; }
+        card.remove();
+        fight(b);
+      }, { once: true });
       stage.append(card);
       return;
     }
