@@ -67,6 +67,9 @@ export function daylight(h: number): number {
   return 0;
 }
 
+/** 지금 바깥 하늘의 밝기 0(밤) ~ 1(맑은 한낮). 비 오는 날은 어둑하다. 마을 화면(render.ts)과 전투 화면(combat/duelBackdrop.ts)이 함께 읽는다 */
+export const skylight = () => daylight(hourOf()) * (isWet(G.weather) ? 0.7 : G.weather === '눈' ? 0.9 : 1);
+
 /**
  * 달력. 한 해는 네 달이고 한 달(30일)이 곧 한 계절이다: 봄 → 여름 → 가을 → 겨울.
  * 게임 첫날(0일)은 미다스 412년 가을 1일이다 (심판은 가을 JDAY일). 겨울 30일이 지나면 새해 봄 1일(60일째).

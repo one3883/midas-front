@@ -5,7 +5,7 @@ import type { Outcome } from '../battle-dd/engine';
 import { CB } from '../combat/combat';
 import { canJoinFieldDuel, duelOpen, joinFieldDuel } from '../combat/duel';
 import { fieldBattleOf, fieldFootage, fieldHasRoom } from '../combat/fieldRow';
-import { duelBackdrop } from '../combat/duelBackdrop';
+import { duelBackdrop, duelNight } from '../combat/duelBackdrop';
 import { G } from '../core/state';
 import { finishTurn } from '../core/turn';
 import { J } from '../core/korean';
@@ -30,12 +30,12 @@ function endLine(end: Outcome, crew: readonly (Npc | undefined)[]): string {
 /** 판의 hero0…에 선 사람 */
 const crewOf = (trip: FieldTrip) => ('crew' in trip ? trip.fight!.crew.map((c) => G.npcs.find((n) => n.id === c.id)) : trip.fight!.crew.map((c) => G.npcs.find((n) => n.partyRole === c.role)));
 
-type WatchView = (watch: WatchFight, backdrop: string) => { destroy: () => void };
-const domView: WatchView = (watch, backdrop) => {
+type WatchView = (watch: WatchFight, backdrop: string, night: number) => { destroy: () => void };
+const domView: WatchView = (watch, backdrop, night) => {
   const el = document.createElement('div');
   el.className = 'dd-overlay';
   document.body.appendChild(el);
-  const h = mountBattle(el, { backdrop, watch });
+  const h = mountBattle(el, { backdrop, watch, night });
   return { destroy() { h.destroy(); el.remove(); } };
 };
 let view = domView;
@@ -91,7 +91,7 @@ export function openFightWatch(u: Npc | Foe) {
       closeFightWatch();
       joinFieldDuel(field);
     } : undefined,
-  }, duelBackdrop(u.x, u.y) ?? 'plateau');
+  }, duelBackdrop(u.x, u.y) ?? 'plateau', duelNight(u.y));
 }
 
 function show(find: () => FieldTrip | null) {
@@ -107,13 +107,13 @@ function show(find: () => FieldTrip | null) {
     end: seen.end ? endLine(seen.end, crew) : '아직 싸우는 중이다',
     face: (id) => { const n = crew[Number(id.replace('hero', ''))]; return n && (n.partyRole ? partyPortraitUrl(n.partyRole) : portraitUrl(n)); },
     onClose: closeFightWatch,
-  }, POSTS.find((p) => p.id === trip.id)?.backdrop ?? 'plateau'); // 숲의 왕은 산꼭대기 (combat/duelBackdrop.ts)
+  }, POSTS.find((p) => p.id === trip.id)?.backdrop ?? 'plateau', duelNight(P.y)); // 숲의 왕은 산꼭대기 (combat/duelBackdrop.ts)
 }
 
-function mountWatch(watch: WatchFight, backdrop: string) {
+function mountWatch(watch: WatchFight, backdrop: string, night: number) {
   open = { paused: G.paused, handle: { destroy() {} } };
   G.paused = true;
-  open.handle = view(watch, backdrop);
+  open.handle = view(watch, backdrop, night);
 }
 
 export function closeFightWatch() {

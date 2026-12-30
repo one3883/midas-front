@@ -2,6 +2,7 @@
 // 그림 이름은 battle/backdrops.ts가 art/combat/bg/bg-<이름>에서 찾는다. 표는 art/combat/prompts-backgrounds.md.
 // 화면 전용이다. 난수·저장·세계 상태를 건드리지 않는다.
 
+import { skylight } from '../core/time';
 import type { Pos } from '../core/types';
 import { caveRoomAt } from '../map/caves';
 import { eternalAt } from '../map/eternal';
@@ -54,6 +55,9 @@ function dungeonBackdrop(y: number): BackdropName {
   const ly = y - MANOR_DUNGEON!.y;
   return ly >= 46 ? 'sewer' : ly >= 20 ? 'prison' : 'manor';
 }
+
+/** 그 자리 전투 화면의 어둠 0(낮) ~ 1(밤). 집·굴·던전 안은 하늘과 상관없어 늘 0이다 */
+export const duelNight = (y: number) => (y >= OUTDOOR_H ? 0 : 1 - skylight());
 
 /**
  * 싸움이 난 자리의 배경 이름. 그림이 없는 곳(하늘섬 등)은 undefined → CSS 하늘·바위.

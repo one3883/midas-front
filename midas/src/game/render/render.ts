@@ -8,7 +8,7 @@ import { familyAtHome, inFamilyHouse } from '../village/plazaFamily';
 import { homeOrderLot } from '../village/homeWorks';
 import { G } from '../core/state';
 import { isDowned } from '../units/body';
-import { dayOf, daylight, hourOf, isWet, seasonOf } from '../core/time';
+import { dayOf, hourOf, isWet, seasonOf, skylight } from '../core/time';
 import { hash01 } from '../core/random';
 import { bossReach } from './bossArt';
 import { brawlPose } from './brawl';
@@ -354,7 +354,7 @@ export function render() {
   const now = performance.now();
   const { cols, rows } = cam;
   const h = hourOf();
-  light.DL = daylight(h) * (isWet(G.weather) ? 0.7 : G.weather === '눈' ? 0.9 : 1); // 비 오는 날은 어둑하다
+  light.DL = skylight();
 
   // 방 안이면 그 방에 카메라를 묶는다 (map.ts roomSight). 관전 모드에는 주인공이 없으므로
   // 따라가는 주민이 선 칸이나 들여다보는 방의 칸으로 고르고, 둘 다 없으면 바깥이다 (ui/watchMode.ts)

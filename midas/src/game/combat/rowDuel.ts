@@ -43,7 +43,7 @@ import { isOliver, npcDie, who } from '../units/people';
 import { PLAYER_ID } from '../units/thoughts';
 import { thankSaver } from '../village/traces';
 import { gearEndLine, allyFighterKey, applyForestKing, applyOther, duelFoeId, npcCastId, ownCast, personFate, tallyFoes, type DuelScript, type FoeEnd } from './duel';
-import { duelBackdrop } from './duelBackdrop';
+import { duelBackdrop, duelNight } from './duelBackdrop';
 import { HEIRLOOM } from '../battle-dd/heirloom';
 import { withCraft } from './materialSkills';
 import { armHidden } from './rightArm';
@@ -491,6 +491,7 @@ const domView: RowView = (row, onDone) => {
   if (row.joinedAfter !== undefined) resumeBattle(row.battle);
   const h = mountBattle(el, {
     backdrop: postById(row.foes.map((s) => s.ref).find((u) => isFoeUnit(u))?.post)?.backdrop ?? duelBackdrop(P.x, P.y, row.foes.some((s) => isFoeUnit(s.ref) && !!s.ref.forestKing)) ?? null,
+    night: duelNight(P.y), torch: countItem(P.inv, 'torch') > 0,
     world: {
       battle: row.battle, playerId: row.hero.id, onDone, ending: () => scriptEnding(row), icon: paintItem, kit: (id) => kitOf(row, id),
       face: row.joinedAfter === undefined ? undefined : (id) => {

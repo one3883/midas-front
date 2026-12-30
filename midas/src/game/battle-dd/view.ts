@@ -36,9 +36,10 @@ const BLOW = { wind: 100, lunge: 70, stop: 80, critStop: 120 };
 /** 구경하는 빠르기. 다시 열어도 고른 대로 둔다 */
 let watchSpeed = 1;
 
-export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: string | null; world?: WorldFight; watch?: WatchFight }): { destroy: () => void } {
-  const stage = el('dd-stage');
-  stage.innerHTML = `<div class="dd-scene"><div class="dd-bg"></div><div class="dd-shade"></div><div class="dd-field"></div></div>
+export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: string | null; /** 어둠 0(낮) ~ 1(밤). 그림만 어두워지고 규칙은 판의 불빛이 정한다 */ night?: number; /** 밤에 우리 편 곁을 비추는 횃불 */ torch?: boolean; world?: WorldFight; watch?: WatchFight }): { destroy: () => void } {
+  const stage = el(`dd-stage${opts.torch ? ' torch' : ''}`);
+  stage.style.setProperty('--night', String(opts.night ?? 0));
+  stage.innerHTML = `<div class="dd-scene"><div class="dd-bg"></div><div class="dd-night"></div><div class="dd-shade"></div><div class="dd-field"></div></div>
     <div class="dd-top"><span class="dd-round"></span><span class="dd-light"></span><span class="dd-order"></span></div><div class="dd-banner"></div>
     <div class="dd-panel"><div class="dd-left"><div class="dd-head"><div class="dd-face"></div><div class="dd-name"></div><div class="dd-skills"></div></div>
       <div class="dd-low"><div class="dd-stats"></div><div class="dd-kit"></div><div class="dd-desc"></div></div></div>

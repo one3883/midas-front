@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { G } from '../src/game/core/state';
 import { initVillage } from '../src/game/initVillage';
-import { B } from '../src/game/map/map';
+import { duelNight } from '../src/game/combat/duelBackdrop';
+import { B, OUTDOOR_H } from '../src/game/map/map';
 import { BLOW_SIZE, blowDots } from '../src/game/render/blowArt';
 import { CHIMNEYS, puffs, smoking } from '../src/game/render/chimneys';
 import { family } from '../src/game/units/people';
@@ -42,4 +43,18 @@ for (const heavy of [false, true]) for (let frame = 0; frame < 4; frame++) {
   assert.ok(dots.length > 0 && dots.every(([x, y]) => x >= 0 && y >= 0 && x < BLOW_SIZE && y < BLOW_SIZE));
 }
 assert.ok(width(true) > width(false));
+
+// ── 밤의 전투 화면: 바깥만 하늘 따라 어두워지고, 집·굴·던전 안은 늘 같다 (combat/duelBackdrop.ts duelNight) ──
+{
+  const weather = G.weather, out = OUTDOOR_H - 1;
+  G.weather = '맑음';
+  at(12); assert.equal(duelNight(out), 0, '맑은 한낮은 그대로다');
+  at(19.5); const dusk = duelNight(out);
+  assert.ok(dusk > 0.3 && dusk < 0.7, '저녁에는 반쯤 어둡다');
+  at(23); assert.equal(duelNight(out), 1, '밤에는 다 어둡다');
+  assert.equal(duelNight(OUTDOOR_H), 0, '실내는 밤에도 그대로다');
+  at(12); G.weather = '비';
+  assert.ok(duelNight(out) > 0 && duelNight(out) < dusk, '비 오는 낮은 조금 어둑하다');
+  G.weather = weather;
+}
 console.log('마을 마무리 그림 확인');
