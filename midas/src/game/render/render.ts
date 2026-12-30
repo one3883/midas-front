@@ -16,9 +16,8 @@ import { caveRoomAt } from '../map/caves';
 import { eternalAt } from '../map/eternal';
 import { ETERNAL_DARK } from './eternal';
 import { CAVE_DARK } from './caves';
-import { B, BASE_B_COUNT, BERRY_NODES, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, H, I, OUTDOOR_H, W, tile, bidA, depot, homeWell, villageWells, INN_CHAIRS, innH, roomSight } from '../map/map';
+import { B, BASE_B_COUNT, BERRY_NODES, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, H, I, OUTDOOR_H, W, tile, bidA, homeWell, villageWells, INN_CHAIRS, innH, roomSight } from '../map/map';
 import { F_BED, F_BIGBED, F_CHEST, F_COT, furn } from '../map/furniture';
-import { BIGS } from './manaTown';
 import { DOOR, FIELD, GRAVE, LAKE, STONE, HOME_FIELD, WELL, fieldDebris } from '../map/tiles';
 import { TILLED, WATERED, decals, farmSoil } from '../map/traces';
 import { PLAYER_CARRIER, corpseById, rotOf } from '../map/corpses';
@@ -81,13 +80,10 @@ import { placeOf, supperCarriedBy, supperOf, tableOf } from '../village/supper';
 import { playerRemarkFacing } from '../units/speech';
 import { brawlFoe, chatPartner } from '../units/chat';
 import { SHEET } from './world';
+import { BLOW_SIZE, blowPic } from './blowArt';
+import { CHIMNEYS, puffs, smoking } from './chimneys';
 import { drawFightMark } from './fightMark'; // 맨 뒤에 둔다: 앞에 두면 파일을 부르는 순서가 바뀌어 게임이 안 뜬다
 
-/** 보온석 창고 지붕의 굴뚝 구멍: 그림 왼쪽에서 다섯 칸, 위에서 한 칸 (지하 소각로가 타면 연기가 오른다) */
-const DEPOT_CHIMNEY: readonly [number, number] = (() => {
-  const big = BIGS.find((b) => b.door && b.door[0] === depot.door[0] && b.door[1] === depot.door[1])!;
-  return [big.at[0][0] + 5, big.at[0][1] + 1];
-})();
 
 /** 소품을 칸 아래 가운데에 맞춰 세운다 (칸보다 크면 위·양옆으로 넘친다) */
 function standProp(img: HTMLCanvasElement, X: number, Y: number, S: number, z: number, depth?: number) {
@@ -991,16 +987,12 @@ export function render() {
       stage.setDepth(ud + 0.00001);
       drawHorse(stage, manaArt('horses'), 'top', P.horse!.v, steed, X, Y, S);
     }
-    const hitSheet = blow?.fx && (blow.fx.heavy ? SHEET.brawlHeavy : SHEET.brawlHit);
-    if (blow?.fx && hitSheet) {
+    const burst = blow?.fx ?? (smack === undefined ? undefined : { frame: Math.min(3, Math.floor(smack * 4)), heavy: false });
+    if (burst) {
+      const size = (BLOW_SIZE / 16) * S; // 그림 한 점이 화면의 S/16이다
       stage.setDepth(ud + 0.0011); // 바로 앞줄 사람에게는 가리지 않고, 싸우는 두 사람보다는 앞에
       stage.tint = 0xffffff;
-      stage.image(hitSheet, Math.round(X + shove + S / 2 + side * S * 0.25 - 16 * z), Math.round(Y + S - 21 * z), 32 * z, 32 * z, blow.fx.frame * 32, 0, 32, 32);
-    }
-    if (smack !== undefined && SHEET.brawlHit) {
-      stage.setDepth(ud + 0.0011);
-      stage.tint = 0xffffff;
-      stage.image(SHEET.brawlHit, Math.round(X + S / 2 - 16 * z), Math.round(Y + S - 21 * z), 32 * z, 32 * z, Math.floor(smack * 4) * 32, 0, 32, 32);
+      stage.image(blowPic(burst.frame, burst.heavy), Math.round(X + S / 2 + (blow ? shove + side * S * 0.25 : 0) - size / 2), Math.round(Y + S * 0.15 - size / 2), size, size);
     }
     stage.setDepth(ud + 0.00002);
     if (carryBodyImg && a.doll) { // 두 팔로 머리 위에 받쳐 든다
@@ -1086,13 +1078,13 @@ export function render() {
     if (moment) drawBubble(x, y, n, { kind: 'emotion', emotion: moment.emotion }, moment);
   }
   if (work && !manaOn) drawFarmAction(work, (P.x - camX) * S, (P.y - camY) * S, S);
-  // 창고 지하 소각로가 타는 동안 보온석 창고 굴뚝 위로 연기가 피어오른다
-  if ((G.crematorUntil ?? -1) > G.mins && vis(Math.floor(DEPOT_CHIMNEY[0]), Math.floor(DEPOT_CHIMNEY[1]))) {
-    const px = S / 9; // 연기 덩이의 한 눈금
-    for (let k = 0; k < 6; k++) {
-      const p = (now / 3000 + k / 6) % 1, w = Math.round(4 + 7 * p) * px; // 올라가며 퍼지고 옅어진다
-      const x = (DEPOT_CHIMNEY[0] - camX) * S + Math.round(Math.sin(now / 900 + k * 2) * 2 + p * 6) * px, y = (DEPOT_CHIMNEY[1] - camY) * S - Math.round(p * 28) * px;
-      ctx.fillStyle = `rgba(48,45,48,${(0.85 * (1 - p)).toFixed(2)})`;
+  // 굴뚝 연기 (render/chimneys.ts): 밤에는 옅은 연기도 어둡게 물든다
+  for (const c of CHIMNEYS) {
+    if (!vis(Math.floor(c.x), Math.floor(c.y)) || !smoking(c)) continue;
+    const px = S / 9, day = 0.35 + 0.65 * light.DL, rgb = c.dark ? '48,45,48' : [226, 224, 218].map((v) => Math.round(v * day)).join(','); // px = 연기 덩이의 한 눈금
+    for (const p of puffs(c, now, windyMill(G.weather))) {
+      const x = (c.x - camX) * S + p.dx * px, y = (c.y - camY) * S + p.dy * px, w = p.w * px;
+      ctx.fillStyle = `rgba(${rgb},${p.a.toFixed(2)})`;
       ctx.fillRect(Math.round(x - w / 2), Math.round(y - w / 2 + px), Math.round(w), Math.round(w - 2 * px));
       ctx.fillRect(Math.round(x - w / 2 + px), Math.round(y - w / 2), Math.round(w - 2 * px), Math.round(w));
     }

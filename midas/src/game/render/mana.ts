@@ -631,6 +631,8 @@ function slicesOf(file: string, left: number, top: number, old: (x: number) => n
 }
 
 // ───────── 그리기 (render.ts가 부른다) ─────────
+/** 바깥 가로등과 촛불이 일렁이는 폭 */
+const LAMP_SWAY = 0.12;
 export interface Brush {
   setDepth(d: number): void;
   image(src: HTMLCanvasElement | HTMLImageElement, x: number, y: number, w: number, h: number, sx?: number, sy?: number, sw?: number, sh?: number): { setTint(a: number, b?: number, c?: number, d?: number): unknown; setAlpha(a: number): unknown };
@@ -798,7 +800,10 @@ export function drawMana(stage: Brush, camX: number, camY: number, cols: number,
     const im = decoPic(turned ?? d.name), w = im.width / T, h = im.height / T, row = Math.floor(d.z);
     stage.setDepth(d.rug ? 0.0059 : d.flat ? 0.1 + (d.z - 0.5) * 0.001 + d.x * 1e-7 : 0.1 + d.z * 0.001 + d.x * 1e-7);
     stage.image(im, (d.x - camX) * S, (d.y - camY) * S, w * S, h * S).setTint(tintAt(Math.floor(d.x + w / 2), row));
-    if (litAlpha > 0) for (const [lx, ly, size] of DECO_LIGHT[d.prop as keyof typeof DECO_LIGHT] ?? []) stage.glow(0xffb45a, litAlpha * 0.8, (d.x + lx - camX) * S, (d.y + h - ly - camY) * S, S * size);
+    if (litAlpha > 0) for (const [lx, ly, size] of DECO_LIGHT[d.prop as keyof typeof DECO_LIGHT] ?? []) {
+      const sway = flicker({ x: d.x + lx, y: d.y - ly, sway: LAMP_SWAY }, performance.now()); // 밝기와 크기가 함께 흔들린다
+      stage.glow(0xffb45a, litAlpha * 0.8 * sway, (d.x + lx - camX) * S, (d.y + h - ly - camY) * S, S * size * (0.5 + 0.5 * sway));
+    }
   }
   // 상단이 온 날의 양탄자와 짐수레
   if (wagonHere() && sees(WAGON.x, WAGON.y - 4, 11, 9)) {

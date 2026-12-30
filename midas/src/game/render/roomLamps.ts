@@ -104,9 +104,11 @@ function findLamps(r: ManaRoom): Lamp[] {
   return lamps;
 }
 
-const phaseOf = (lamp: Lamp) => hash01(Math.round(lamp.x * 2), Math.round(lamp.y * 2), 761);
+/** 일렁이는 불 하나. 바깥 가로등도 이것만 넘긴다 (render/mana.ts) */
+type Flame = Pick<Lamp, 'x' | 'y' | 'sway'>;
+const phaseOf = (lamp: Flame) => hash01(Math.round(lamp.x * 2), Math.round(lamp.y * 2), 761);
 /** 지금 이 등불의 세기 (1 - sway ~ 1). 빠르기가 다른 물결 둘을 겹쳐 규칙이 눈에 띄지 않게 한다. 등불마다 어긋나게 흔들린다 */
-export function flicker(lamp: Lamp, now: number): number {
+export function flicker(lamp: Flame, now: number): number {
   const phase = phaseOf(lamp) * Math.PI * 2;
   const wave = 0.6 * Math.sin(now / 310 + phase) + 0.4 * Math.sin(now / 127 + phase * 3);
   return 1 - lamp.sway * (0.5 + 0.5 * wave);
