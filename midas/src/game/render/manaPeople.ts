@@ -427,7 +427,7 @@ const HOP: Partial<Record<ActName, readonly [number, number]>> = { laugh: [1.5, 
 /** NPC 팩 사람도 손에 드는 칼·연장·음표는 농부 그림의 것을 같은 자리에 겹쳐 그린다 */
 const HELD = new Set<ActName>(['slash', 'ready', 'hoe', 'mine', 'chop', 'sickle', 'water', 'seed', 'smith', 'cast', 'wait', 'bite', 'catch', 'sing']);
 /** 앉거나 쪼그리는 동작은 다리를 이만큼 감추고 몸을 낮춘다 (그림 점) */
-const LOW: Partial<Record<ActName, number>> = { chair: 4, barDrink: 4, slump: 6, floor: 6, weed: 5, gather: 4, pick: 4 };
+const LOW: Partial<Record<ActName, number>> = { chair: 4, barDrink: 4, seatTalk: 4, seatListen: 4, slump: 6, floor: 6, weed: 5, gather: 4, pick: 4 };
 /** 물에 잠겨 보이지 않는 높이 (그림 점) */
 const SINK = 12;
 /** 칸 (X, Y) 위에 사람을 그린다. S = 화면에서 한 칸 크기 (그림 16점). sunk = 물속이라 허리 아래를 그리지 않는다 */

@@ -6,7 +6,7 @@ import { initVillage } from '../src/game/initVillage';
 import { bidA, I, innH, marketT, pass, squareT } from '../src/game/map/map';
 import { PROP_KINDS, TOWN_PROPS } from '../src/game/map/townProps';
 import { P } from '../src/game/player/player';
-import { seatPose } from '../src/game/render/feelings';
+import { chatTurn, seatPose } from '../src/game/render/feelings';
 import { BAND_MAX, instrumentOf, musicOf, pickBand } from '../src/game/render/musicians';
 import { say } from '../src/game/ui/choice';
 import { chatPartner, holdChat, startChat } from '../src/game/units/chat';
@@ -140,6 +140,21 @@ for (const [s, zone] of [[benches[0], 'square'], [wide, 'inn']] as const) {
   assert.deepEqual(a.facing, s.face);
   assert.deepEqual(b.facing, [-s.face[0], 0]);
 }
+// 벤치에서 이야기하는 두 사람은 말하기와 듣기를 번갈아 한다. 무거운 이야기를 듣는 사람은 다리를 흔들지 않는다
+put(a, benches[0].pos); put(b, benches[0].across!);
+assert.equal(chatTurn(a, 0), undefined, '이야기하지 않으면 차례가 없다');
+startChat(a, b);
+const turns = Array.from({ length: 100 }, (_, k) => [chatTurn(a, k * 100), chatTurn(b, k * 100)]);
+assert.ok(turns.every(([x, y]) => x && y && x !== y), '한 사람이 말하면 한 사람은 듣는다');
+assert.equal(new Set(turns.map(([x]) => x)).size, 2, '차례가 바뀐다');
+for (const s of benches) {
+  const dir = s.face[0] > 0 ? 3 : 2;
+  assert.deepEqual(seatPose('talk', dir, 0, 1, s, 'talk'), { act: 'seatTalk', dir, shift: s.shift });
+  assert.deepEqual(seatPose('talk', dir, 0, 1, s, 'listen'), { act: 'seatListen', dir, shift: [s.shift![0], s.shift![1] + 1] });
+  assert.equal(seatPose('quarrel', dir, 0, 1, s, 'listen').act, 'chair');
+  assert.equal(seatPose('talk', dir, 0, 1, s).act, 'chair', '이야기가 끝나면 가만히 앉는다');
+}
+assert.notEqual(seatPose(null, 3, 0, 1, wide, 'talk').act, 'seatTalk', '여관 자리는 전과 같다');
 put(a, benches[0].pos); put(b, [benches[0].pos[0], benches[0].pos[1] + 2]);
 startChat(a, b);
 assert.ok(!a.chat?.spot && b.chat?.spot, '한쪽만 앉아 있으면 선 사람이 다가온다');

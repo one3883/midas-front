@@ -166,11 +166,25 @@ export function habitPose(key: string | null | undefined, dir: number, now: numb
 const LISTEN: readonly (ActName | null)[] = [null, 'laugh', null, 'drink', null, 'thumbs'];
 export const listenPose = (dir: number, now: number, seed: number): Pose =>
   ({ act: LISTEN[Math.floor(hash01(seed, Math.floor((now + seed * 1361) / HABIT_MS), 967) * LISTEN.length)] ?? 'idle', dir });
-/** 앉은 사람. 여관에서는 마시고, 앉아 쉬고, 마음이 무너진 사람은 탁자에 엎드린다 */
-export function seatPose(feeling: Feeling | null, dir: number, now: number, seed: number, seat?: Pick<Seat, 'face' | 'plate' | 'shift'>): Pose {
+/** 벤치에서 한 사람이 말하는 동안. 끝나면 상대가 말한다 */
+const TURN_MS = 2400;
+/** 이야기하는 사람이 지금 말할 차례인가, 들을 차례인가. 두 사람의 답은 늘 반대다. 이야기하는 중이 아니면 undefined */
+export function chatTurn(n: Npc, now: number): 'talk' | 'listen' | undefined {
+  const other = chatPartner(n);
+  return other && ((n.id < other.id) === (Math.floor(now / TURN_MS) % 2 === 0) ? 'talk' : 'listen');
+}
+/** 이런 이야기를 듣는 사람은 다리를 흔들지 않고 가만히 앉아 있는다 */
+const HEAVY: ReadonlySet<Feeling | null> = new Set<Feeling>(['brawl', 'quarrel', 'confront', 'jealous', 'sided', 'hostile', 'apology', 'leaked', 'gloom', 'refused', 'grief', 'hurt', 'alarm', 'scared']);
+/** 앉은 사람. 벤치에서 이야기할 때는 차례대로 손짓하고 듣는다. 여관에서는 마시고, 앉아 쉬고, 마음이 무너진 사람은 탁자에 엎드린다 */
+export function seatPose(feeling: Feeling | null, dir: number, now: number, seed: number, seat?: Pick<Seat, 'face' | 'plate' | 'shift'>, turn?: 'talk' | 'listen'): Pose {
   const shift = seat?.shift;
   if (seat?.face[1] === 1) dir = 0;
-  if (seat && !seat.plate) return { act: 'chair', dir, shift };
+  if (seat && !seat.plate) {
+    if (dir < 2 || !turn) return { act: 'chair', dir, shift }; // 이야기하는 그림은 옆모습뿐이다
+    if (turn === 'talk') return { act: 'seatTalk', dir, shift };
+    if (HEAVY.has(feeling)) return { act: 'chair', dir, shift };
+    return { act: 'seatListen', dir, shift: shift && [shift[0], shift[1] + 1] }; // 원본이 한 점 낮게 그려져 있어 머리 높이를 맞춘다
+  }
   if (feeling === 'grief') return { act: 'slump', dir, shift };
   if (seat?.face[1] === 1) return { act: 'chair', dir, shift }; // 앉아 마시는 그림은 옆모습뿐이다
   return { act: hash01(seed, Math.floor((now + seed * 1361) / HABIT_MS), 953) < 0.55 ? 'barDrink' : 'chair', dir };

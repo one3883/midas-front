@@ -66,7 +66,7 @@ import { boulderImg, decalImg, fieldInset, grassImg, isFieldTile, isSkyStalk, pr
 import { drawMana, inManaArea, manaArt, mulTint, manaBarn, manaBuilding, manaPlaced, manaCarry, manaBedShift, manaBerry, manaChestShift, manaCrop, MANA_DARK, manaBigTree, manaDebris, manaFarmCrop, manaFiber, manaFlower, manaFurniture, manaGrass, manaHerb, manaOn, manaOre, manaRock, manaRoomAt, manaRoomView, manaShadows, manaSoil, manaTree, manaWell, wornHome } from './mana';
 import { deedPose, fightPose, manaEmoji, overheadSpot, type Pose, tendPose, trimOf, workPose } from './manaPeople';
 import { type Moment, momentBoard } from './moments';
-import { EMOJI_SIZE, emojiAt, emojiOf, type Feeling, feelingOf, feelingPose, habitPose, isUrgent, listenPose, seatPose } from './feelings';
+import { chatTurn, EMOJI_SIZE, emojiAt, emojiOf, type Feeling, feelingOf, feelingPose, habitPose, isUrgent, listenPose, seatPose } from './feelings';
 import { musicOf } from './musicians';
 import { deedOf } from '../village/fieldDeeds';
 import { drawFestivalProps } from './festivalProps';
@@ -257,7 +257,7 @@ function dollPose(u: { x: number; y: number; id?: number | string; key?: string 
   const i = I(u.x, u.y);
   if (u.key === 'sleep' || u.key === 'cvs' || u.key === 'hurt') return furn[i] === F_BED || furn[i] === F_BIGBED || furn[i] === F_COT || (u as Partial<Npc>).home?.beds?.some(([x, y]) => x === u.x && y === u.y) || manaBedShift(u.x, u.y) !== undefined ? { act: 'sleep', dir: 0, quilted: manaBedShift(u.x, u.y) !== undefined } : { act: 'floor', dir };
   const seed = seedOf(u);
-  if ('plan' in u && isSeated(u as Npc)) return seatPose(feeling, dir, now, seed, seatOf(u as Npc));
+  if ('plan' in u && isSeated(u as Npc)) return seatPose(feeling, dir, now, seed, seatOf(u as Npc), chatTurn(u as Npc, now));
   const told = feelingPose(feeling, dir, now, seed, true); // 놀람·다툼·이야기처럼 하던 일을 멈추는 감정
   if (told) return told;
   if (!('plan' in u) || chatPartner(u as Npc)) return; // 적은 몸짓을 하지 않는다. 듣는 사람은 상대를 보고 선다
