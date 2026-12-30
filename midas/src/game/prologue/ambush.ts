@@ -4,7 +4,7 @@
 // 2) 혼자 하는 판은 이길 수 없다: 무엇으로 쳐도 피해 1, 체력은 1 밑으로 내려가지 않고, 달아나지도 못한다
 //    (battle-dd/engine.ts Script.unbeatable). 쓰러지거나 정해진 라운드가 지나면 진다
 // 3) 지면 컷씬(art/story/classmate-rescue.webp)과 함께 클라라의 반 친구가 끼어들고, 같은 도적과 둘이서 다시 싸운다.
-//    도적의 능력치(현상금 사냥꾼 3단계)는 그대로고 "이길 수 없는 규칙"만 빠진다. 져도 다시 일어서거나 친구에게 맡기고 넘어간다
+//    도적의 능력치(현상금 사냥꾼 1단계. 3단계는 너무 세서 낮췄다, 2026-12-30 사용자 결정)는 그대로고 "이길 수 없는 규칙"만 빠진다. 져도 다시 일어서거나 친구에게 맡기고 넘어간다
 // 4) 이기면 반 친구가 클라라를 묻는 장면(classmate.ts ask)으로 이어진다
 //
 // 두 판 모두 대본 판(noWriteBack)이라 판의 결과는 몸·물건·돈에 적지 않는다. 몇 번을 다시 해도 더 다치지 않는다.
@@ -30,7 +30,7 @@ export const AMBUSH_ROUNDS = 5;
 export const AMBUSH_BODY = 0.75;
 
 /** 이 도적은 현상금을 좇던 사냥꾼이다: 끌어내고 기절시켜, 왜 혼자서는 못 이기는지 몸으로 안다 */
-const SCRIPT: DuelScript = { noParley: true, noWriteBack: true, noFlee: true, foeJob: ['hunter', 3] };
+const SCRIPT: DuelScript = { noParley: true, noWriteBack: true, noFlee: true, foeJob: ['hunter', 1] };
 
 /** 지도에 세우는 도적. 말이 오가는 동안 서 있기만 하고, 끝나면 사라진다 */
 function placeBandit(): Foe {

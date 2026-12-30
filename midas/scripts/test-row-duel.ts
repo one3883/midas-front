@@ -410,7 +410,7 @@ const fallen = (b: Battle) => { b.heroes = b.heroes.filter((u) => u.id !== 'hero
   assert.equal(frontChoiceLabels().join(), '봉을 쥐고 맞선다');
   dialogKey('1');
   let s = open!;
-  assert.ok(s.row.foes[0].unit.profile.base === 'bounty_hunter' && s.row.foes[0].unit.max === 40, '현상금 사냥꾼 3단계');
+  assert.ok(s.row.foes[0].unit.profile.base === 'bounty_hunter' && s.row.foes[0].unit.max === 30, '현상금 사냥꾼 1단계');
   assert.ok(s.row.mates.length === 0 && !s.row.battle.talk && !canFlee(s.row.battle), '말도 도망도 통하지 않는다');
   const script = s.row.script!;
   const bandit = s.row.foes[0].ref;
@@ -443,7 +443,7 @@ const fallen = (b: Battle) => { b.heroes = b.heroes.filter((u) => u.id !== 'hero
   assert.ok(s.row.mates[0].ref === mate && !s.row.battle.script!.unbeatable && !canFlee(s.row.battle));
   const both = tally(100, () => makeRowDuel(bandit, [], [mate], null, s.row.script));
   G.mins = JSON.parse(was)[6];
-  assert.ok(both >= 75, `함께면 이길 만하다 (${both}/100)`);
+  assert.ok(both >= 90, `함께면 거의 이긴다 (${both}/100)`);
   // 지면 다시 할 수 있고, 판에서 쓰러진 반 친구도 멀쩡하다
   fallen(s.row.battle);
   s.row.battle.heroes = [];
