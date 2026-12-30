@@ -151,7 +151,7 @@ const PLOT_CROPS = 3;
 const decos: readonly Deco[] = [
   ...TOWN_PROPS.flatMap(([name, at]) => {
     const [, [, , , h], dx = 0, dy = 0] = DECO_ART[name], kind: PropKind = PROP_KINDS[name];
-    return at.map(([x, y]): Deco => ({ name: `deco|${name}`, x: x - dx, y: y + 1 + dy - h, z: y, flat: kind.flat, rug: kind.rug, turn: name in DECO_TURN, bloom: kind.bloom, prop: name }));
+    return at.map(([x, y]): Deco => ({ name: `deco|${name}`, x: x - dx, y: y + 1 + dy - h, z: y + (kind.depthOffset ?? 0), flat: kind.flat, rug: kind.rug, turn: name in DECO_TURN, bloom: kind.bloom, prop: name }));
   }),
   ...SHOP_POSTS.flatMap(({ shop, at: [x, y] }): Deco[] => [{ name: 'shopPost', x: x - 1, y: y - 4, z: y }, { name: `shopIcon|${shop}`, x: x + 1.0625, y: y - 2, z: y + 0.01 }]),
   ...PLAN_FENCES.flatMap((f) => fenceCells(f).map((c): Deco => { const name = fenceCut(f.kind, c.side, c.part, c.y); return { name, x: c.x, y: c.y + 1 - ATLAS[name][3], z: c.y }; })),

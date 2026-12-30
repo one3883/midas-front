@@ -20,6 +20,7 @@ import { P, PROLOGUE_NAME } from '../player/player';
 import { seen } from '../render/screen';
 import { log } from '../ui/log';
 import { FREE_SOCIAL_KEYS, extendChat, faceToward, inChat, startChat } from '../units/chat';
+import { acrossTable } from '../units/seats';
 import { isDowned } from '../units/body';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { copingOf, traumaBand } from '../units/coping';
@@ -785,7 +786,7 @@ export function stepNpcSocial(t: number) {
     // 2칸 이내의 인접 상대 중 쿨다운이 지난 1명 찾기
     const partner = pool.find((b, j) => {
       if (j <= i || handled.has(b.id) || !b.life || inChat(b)) return false;
-      if (cheb(a, b) > 2) return false;
+      if (cheb(a, b) > 2 && !acrossTable(a, b)) return false; // 탁자를 사이에 두고 마주 앉은 사람과도 이야기한다
       const bothWorking = !FREE_SOCIAL_KEYS.has(a.key ?? '') && !FREE_SOCIAL_KEYS.has(b.key ?? '');
       if (bothWorking && !(h >= 11 && h < 14) && h < 17) return false;
       const prevMins = a.life!.rels?.[b.id]?.lastMins ?? -9999;

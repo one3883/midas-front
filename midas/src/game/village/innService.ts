@@ -90,6 +90,6 @@ export function stepServe(n: Npc, p: Plan, stepTo: (npc: Npc, cell: number) => v
     return true;
   }
   const seat = seatAt(guest.x, guest.y);
-  setDown(d, diner, G.mins + EAT_MINS, seat && [seat.pos[0] + seat.face[0], seat.pos[1]]);
+  setDown(d, diner, G.mins + EAT_MINS, seat?.plate);
   return true;
 }

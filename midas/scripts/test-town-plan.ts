@@ -22,7 +22,7 @@ import { HORSE_PRICE } from '../src/game/village/horses';
 import { readSign } from '../src/game/village/wayfinding';
 import { standSlices } from '../src/game/render/standRows';
 import { ROOM_CUTS } from '../src/game/render/manaRooms';
-import { bedsIn, NEW_ROOMS, solidCells } from '../src/game/map/roomPlan';
+import { bedsIn, INN_BAR_SEATS, NEW_ROOMS, solidCells } from '../src/game/map/roomPlan';
 import { moveSavedRooms, roomRects } from '../src/game/map/roomMoves';
 import { lakeResidents } from '../src/game/render/lakeLook';
 import { BEAST_CUTS, BEAST_LOOKS, BEAST_SHEET, beastDyed, beastFrame, beastTone, foeBeast } from '../src/game/render/manaBeast';
@@ -286,6 +286,7 @@ for (const [name, plan] of Object.entries(NEW_ROOMS)) {
   const solid = new Set(solidCells(plan, (n) => ROOM_CUTS[`in|${n}`].at[2]).map(([x, y]) => `${x},${y}`));
   for (const k of solid) assert.ok(floor.has(k), `${name} 가구 ${k}가 바닥 위에 있다`);
   for (const t of plan.table ? [plan.table] : []) for (const x of [0, 4]) solid.delete(`${t.at[0] + x},${t.at[1]}`); // 의자에는 앉는다
+  if (name === '중앙 여관') for (const [x, y] of INN_BAR_SEATS) solid.delete(`${x},${y}`); // 술청 걸상에도 앉는다
   for (const [x, y] of [plan.sack, plan.chest].filter((p) => p !== undefined)) solid.add(`${x},${y}`);
   for (let y = 0; y < plan.h; y++) for (let x = 0; x < plan.w; x++) if (x !== plan.exit[0] || y !== plan.exit[1]) assert.equal(pass(x0 + x, y0 + y), floor.has(`${x},${y}`) && !solid.has(`${x},${y}`), `${name} ${x},${y}`);
   const seen = new Set([`${plan.exit}`]);

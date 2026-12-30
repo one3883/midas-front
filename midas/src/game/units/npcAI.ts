@@ -55,7 +55,7 @@ import { stepConfront } from '../village/socialDrama';
 import { resolveTwistedFeedArrival } from '../village/roadside';
 import { activeSecrets, ensureTwistedFeedPos } from '../village/secrets';
 import { brawlFoe, chatPartner, endChat, faceChat, holdChat, markOverdue } from './chat';
-import { isInnGuest, seatAt } from './seats';
+import { isInnGuest, isOutResting, seatAt, seatOf, seatTaken } from './seats';
 import { carryAlong, clinicBed, inClinic, isCarryingDowned, quitRescue, rescuerDeliver, rescuerPickUp } from '../village/downedHelp';
 
 /** NPC가 곧은 방향 한 칸을 걷는 시간 (밀리초). 대각선은 √2배, 다리를 잃으면 2배 */
@@ -1514,9 +1514,9 @@ function stepNpcTurn(n: Npc, h: number) {
     retarget(n, false);
   }
   n.label = activePlanLabel(n, p);
-  // 앉으러 가던 의자에 주인공이 먼저 앉았으면 다른 자리를 찾는다
+  // 앉으러 가던 의자에 주인공이나 다른 사람이 먼저 앉았으면 다른 자리를 찾는다
   const goal = n.path.at(-1);
-  if (goal !== undefined && isInnGuest(n) && playerAt(goal % W, (goal / W) | 0)) retarget(n, false);
+  if (goal !== undefined && (((isInnGuest(n) || isOutResting(n)) && playerAt(goal % W, (goal / W) | 0)) || seatTaken(n, goal % W, (goal / W) | 0))) retarget(n, false);
   if (n.path.length) {
     stepTo(n, n.path.shift()!);
     if (!n.path.length) {
@@ -1534,11 +1534,9 @@ function stepNpcTurn(n: Npc, h: number) {
     if ((!n.anchor || cheb(n, { x: n.anchor[0], y: n.anchor[1] }) > 3) && G.tick % 8 === 0) retarget(n, false);
     processMarketArrival(n);
   }
-  // 여관 의자에 앉은 손님은 탁자 쪽(건너편 사람)을 본다 (units/seats.ts)
-  if (!n.path.length && isInnGuest(n)) {
-    const seat = seatAt(n.x, n.y);
-    if (seat) n.facing = [seat.face[0], seat.face[1]];
-  }
+  // 앉은 사람은 탁자 쪽(건너편 사람)이나 벤치 앞쪽을 본다 (units/seats.ts)
+  const seat = seatOf(n);
+  if (seat) n.facing = [seat.face[0], seat.face[1]];
   if (n.key === 'study' && !n.path?.length && school.desks?.some(([x, y]) => x === n.x && y === n.y)) {
     n.facing = [0, -1]; // 책상과 교탁이 앞에 있다
   }

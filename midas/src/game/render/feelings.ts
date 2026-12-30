@@ -5,6 +5,7 @@
 import { hash01 } from '../core/random';
 import type { Npc } from '../core/types';
 import { chatPartner } from '../units/chat';
+import type { Seat } from '../units/seats';
 import { activeSpeech } from '../units/speech';
 import type { ActName } from './manaCells';
 import type { Pose } from './manaPeople';
@@ -156,13 +157,21 @@ const HABIT_MS = 4600;
 export function habitPose(key: string | null | undefined, dir: number, now: number, seed: number): Pose | null {
   const list = key ? HABITS[key] : undefined;
   if (!list) return null;
-  // 악기와 노래는 축제에서만 하고, 한 사람이 한 가지를 오래 한다
+  // 축제에서는 악기와 노래를 한 사람이 한 가지씩 오래 한다. 평소의 연주자는 render/musicians.ts가 따로 고른다
   const span = key === 'festival' ? HABIT_MS * 4 : HABIT_MS;
   const act = list[Math.floor(hash01(seed, Math.floor((now + seed * 1361) / span), 947) * list.length)];
   return act && { act, dir };
 }
-/** 여관 의자에 앉은 손님: 마시고, 앉아 쉬고, 마음이 무너진 사람은 탁자에 엎드린다 */
-export function seatPose(feeling: Feeling | null, dir: number, now: number, seed: number): Pose {
-  if (feeling === 'grief') return { act: 'slump', dir };
+/** 연주를 듣는 사람: 연주자를 보고 서 있다가 웃거나 마시거나 엄지를 든다 */
+const LISTEN: readonly (ActName | null)[] = [null, 'laugh', null, 'drink', null, 'thumbs'];
+export const listenPose = (dir: number, now: number, seed: number): Pose =>
+  ({ act: LISTEN[Math.floor(hash01(seed, Math.floor((now + seed * 1361) / HABIT_MS), 967) * LISTEN.length)] ?? 'idle', dir });
+/** 앉은 사람. 여관에서는 마시고, 앉아 쉬고, 마음이 무너진 사람은 탁자에 엎드린다 */
+export function seatPose(feeling: Feeling | null, dir: number, now: number, seed: number, seat?: Pick<Seat, 'face' | 'plate' | 'shift'>): Pose {
+  const shift = seat?.shift;
+  if (seat?.face[1] === 1) dir = 0;
+  if (seat && !seat.plate) return { act: 'chair', dir, shift };
+  if (feeling === 'grief') return { act: 'slump', dir, shift };
+  if (seat?.face[1] === 1) return { act: 'chair', dir, shift }; // 앉아 마시는 그림은 옆모습뿐이다
   return { act: hash01(seed, Math.floor((now + seed * 1361) / HABIT_MS), 953) < 0.55 ? 'barDrink' : 'chair', dir };
 }

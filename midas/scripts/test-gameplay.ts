@@ -9628,7 +9628,8 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
 {
   initVillage();
   P.story = 'free';
-  const seats = innSeats();
+  const all = innSeats();
+  const seats = all.filter((s): s is typeof s & { across: [number, number] } => !!s.across); // 탁자 양옆 의자. 탁자 뒤 의자와 술청 걸상은 test-seats
   assert.ok(seats.length >= 6, `여관 홀에 의자가 여럿 있어야 함 (${seats.length})`);
   for (const st of seats) {
     assert.ok([3, 4].includes((st.across[0] - st.pos[0]) * st.face[0]) && seats.some((o) => o.pos[0] === st.across[0] && o.pos[1] === st.across[1] && o.face[0] === -st.face[0]), '건너편 자리는 탁자 너머 마주 보는 의자');
@@ -9647,7 +9648,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   const others = [a, friend, stranger];
 
   // 아무도 없으면 빈 의자 전부가 후보
-  assert.equal(innSeatChoices(a, others).length, seats.length, '아무도 없으면 빈 의자 전부');
+  assert.equal(innSeatChoices(a, others).length, all.length, '아무도 없으면 빈 의자 전부');
   // 누가 앉아 있으면 그 건너편, 친한 사람이 있으면 그 건너편이 먼저
   const strangerSeat = seats.find((st) => st !== pair && seats.some((o) => o.pos[0] === st.across[0] && o.pos[1] === st.across[1]) && !(st.across[0] === pair.pos[0] && st.across[1] === pair.pos[1]))!;
   [stranger.x, stranger.y] = strangerSeat.pos;
@@ -9667,8 +9668,8 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   retarget(a, false);
   assert.ok(a.anchor && seatAt(a.anchor[0], a.anchor[1]) && cand.some((c) => c[0] === a.anchor![0] && c[1] === a.anchor![1]), '여관 손님은 의자를 목적지로 잡는다 ' + a.anchor);
   // 의자가 다 차면 후보가 없다 (예전처럼 홀 바닥에 선다)
-  const crowd = G.npcs.filter((n) => !others.includes(n)).slice(0, seats.length);
-  crowd.forEach((n, k) => { [n.x, n.y] = seats[k].pos; });
+  const crowd = G.npcs.filter((n) => !others.includes(n)).slice(0, all.length);
+  crowd.forEach((n, k) => { [n.x, n.y] = all[k].pos; });
   [a.x, a.y] = innH.floors[0];
   assert.deepEqual(innSeatChoices(a, [...others, ...crowd]), [], '의자가 다 차면 후보가 없다');
   // 앉은 그림: 의자에 닿아 멈춘 손님만 앉은 것으로 본다 (render/render.ts가 다리를 잘라 그린다)
@@ -15823,7 +15824,7 @@ console.log('TEST SUITE PASSED:', {
   const { MANOR_YARD, findFillers, inManaArea, loadMana, manaBigTree, manaHides, manaOn, manaRoomAt, manaRooms, manaShadows } = await import('../src/game/render/mana');
   const { TOWN_CLIFFS, BRIDGES, buildWild, isLake, isMidas, SIGNS } = await import('../src/game/render/manaWild');
   const { MANA_ROOMS, wallRows } = await import('../src/game/render/manaRooms');
-  const { NEW_ROOMS, fixedCells } = await import('../src/game/map/roomPlan');
+  const { INN_BAR_SEATS, NEW_ROOMS, fixedCells } = await import('../src/game/map/roomPlan');
   const { ATLAS, ATLAS_H, ATLAS_W, CROP_ART, CUTS, FOUNTAIN_FRAMES, SEASONS4, TREES, WANG_AT } = await import('../src/game/render/manaPlace');
   const { BIGS, BOARDS, FOUNTAIN, housePlan, MANA_HOUSES, SIDE_WALLS, TOWN_GROUND, WILD_HOUSES } = await import('../src/game/render/manaTown');
   const { LOGGING_TREES: trees, FLOWER_NODES: flowers, BOULDERS: rocks, BIG_TREES: giants } = await import('../src/game/map/map');
@@ -15984,6 +15985,7 @@ console.log('TEST SUITE PASSED:', {
           assert.ok(open(Math.floor(f.x + k), f.y) || onWall(Math.floor(f.x + k), f.y), `${name} ${f.n}이 바닥이나 벽 앞에 있다`);
           if (f.free) assert.ok((name === '중앙 여관' || (NEW_ROOMS[name] && /^(chair|stool)/.test(f.n))) && !solid(f.x + k, f.y), `${name} ${f.n}은 걷는 칸에 세운 여관 가구나 의자다`);
           else if (chairs.some(([x, y]) => x === f.x && y === f.y)) assert.ok(f.n.startsWith('chair') && !solid(f.x, f.y), `${name} 식탁 의자 ${f.x},${f.y}에 앉을 수 있다`);
+          else if (name === '중앙 여관' && f.n === 'stoolOak') assert.ok(INN_BAR_SEATS.some(([x, y]) => x === f.x && y === f.y) && !solid(f.x, f.y), `${name} 술청 걸상 ${f.x},${f.y}에 앉을 수 있다`);
           else if (!f.deep) assert.ok(solid(Math.floor(f.x + k), f.y) && solid(Math.ceil(f.x + k), f.y), `${name} ${f.n} 발밑 ${f.x + k},${f.y}은 원래 막힌 칸이다`);
         }
         // 뒷줄에 자루나 궤짝이 있으면 낮은 것만 놓는다

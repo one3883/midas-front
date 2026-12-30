@@ -66,7 +66,8 @@ import { boulderImg, decalImg, fieldInset, grassImg, isFieldTile, isSkyStalk, pr
 import { drawMana, inManaArea, manaArt, mulTint, manaBarn, manaBuilding, manaPlaced, manaCarry, manaBedShift, manaBerry, manaChestShift, manaCrop, MANA_DARK, manaBigTree, manaDebris, manaFarmCrop, manaFiber, manaFlower, manaFurniture, manaGrass, manaHerb, manaOn, manaOre, manaRock, manaRoomAt, manaRoomView, manaShadows, manaSoil, manaTree, manaWell, wornHome } from './mana';
 import { deedPose, fightPose, manaEmoji, overheadSpot, type Pose, tendPose, trimOf, workPose } from './manaPeople';
 import { type Moment, momentBoard } from './moments';
-import { EMOJI_SIZE, emojiAt, emojiOf, type Feeling, feelingOf, feelingPose, habitPose, isUrgent, seatPose } from './feelings';
+import { EMOJI_SIZE, emojiAt, emojiOf, type Feeling, feelingOf, feelingPose, habitPose, isUrgent, listenPose, seatPose } from './feelings';
+import { musicOf } from './musicians';
 import { deedOf } from '../village/fieldDeeds';
 import { drawFestivalProps } from './festivalProps';
 import { actorGlow, actorTint, computeLight, cornerTint, drawLightMap, light, litBids, overheadTintOf, windowGlow } from './light';
@@ -74,7 +75,7 @@ import { stage, type StandShadow } from './stage';
 import { BASE_H, BASE_W, cam, ctx, resetView } from './screen';
 import { eyeOrigin, followed, watchCell, watching, watchPace } from '../ui/watchMode';
 import { type Anim, type BubbleContent, EMOTION_COORDS, ICONS, carriedImg, corpseImg, drawUnit, emotionFallbackImg, fishRippleImg, foeBubbleOf, foeSprite, livestockSprite, furnImg, groundItemImg, machineImg, npcBubbleOf, npcMoodOf, personSprite, playerMonsterSprite, playerSwimSprite, SIT_CUT, twistedCorpseImg } from './sprites';
-import { isSeated, playerSeat } from '../units/seats';
+import { isSeated, playerSeat, seatOf } from '../units/seats';
 import { dishCarriedBy, dishHeldBy, INN_MENU } from '../village/dishes';
 import { placeOf, supperCarriedBy, supperOf, tableOf } from '../village/supper';
 import { playerRemarkFacing } from '../units/speech';
@@ -243,7 +244,7 @@ function dollPose(u: { x: number; y: number; id?: number | string; key?: string 
   if (u !== P && 'body' in u && fallenInFight(u as Npc)) return { act: 'lie', dir: 0 };
   if (CB) return;
   const seat = u === P && !moving && !blow ? playerSeat() : undefined;
-  if (seat) return seatPose(null, dirOf(...seat.face, dir), now, 7);
+  if (seat) return seatPose(null, dirOf(...seat.face, dir), now, 7, seat);
   // 칼을 쓰는 사람은 칼을 휘두르고, 나머지는 주먹질한다
   const job = 'kind' in u && (u.kind === 'bandit' || u.kind === 'wandbandit') || (u as Partial<Npc>).loner ? '도적' : (u as Partial<Npc>).job; // 라그나도 칼을 쓴다
   if (blow) return blow.hurt || blow.push < -0.13 && blow.phase === undefined ? { act: 'hurt', dir } : fightPose(job, dir, blow.phase);
@@ -259,12 +260,15 @@ function dollPose(u: { x: number; y: number; id?: number | string; key?: string 
   const i = I(u.x, u.y);
   if (u.key === 'sleep' || u.key === 'cvs' || u.key === 'hurt') return furn[i] === F_BED || furn[i] === F_BIGBED || furn[i] === F_COT || (u as Partial<Npc>).home?.beds?.some(([x, y]) => x === u.x && y === u.y) || manaBedShift(u.x, u.y) !== undefined ? { act: 'sleep', dir: 0, quilted: manaBedShift(u.x, u.y) !== undefined } : { act: 'floor', dir };
   const seed = seedOf(u);
-  if ('plan' in u && isSeated(u as Npc)) return seatPose(feeling, dir, now, seed);
+  if ('plan' in u && isSeated(u as Npc)) return seatPose(feeling, dir, now, seed, seatOf(u as Npc));
   const told = feelingPose(feeling, dir, now, seed, true); // 놀람·다툼·이야기처럼 하던 일을 멈추는 감정
   if (told) return told;
   if (!('plan' in u) || chatPartner(u as Npc)) return; // 적은 몸짓을 하지 않는다. 듣는 사람은 상대를 보고 선다
   if (tellerReady(u as Npc) || ((u as Npc).job === '무역주 상인' && u.key === 'cvt')) return { act: 'idle', dir: 0, craft: true }; // 구슬 보기, 양탄자에 앉아서 팔기
   if (u.key === 'f1' || u.key === 'f2') return tile[i] === FIELD ? tendPose(plantKind[i] > 0, dir, now, seed) ?? undefined : undefined;
+  const music = musicOf(u as Npc, now); // 서서 쉬는 사람은 연주하거나 가까운 연주를 듣는다
+  if (music && 'turn' in music) return { act: 'idle', dir: dirOf(Math.sign(P.x - u.x), Math.sign(P.y - u.y), dir) }; // 말을 걸면 멈추고 돌아본다
+  if (music) return 'play' in music ? { act: music.play, dir: 0 } : listenPose(dirOf(Math.sign(music.hear.x - u.x), Math.sign(music.hear.y - u.y), dir), now, seed);
   const face = u.key === 'fish1' || u.key === 'fish2' ? waterDir(u, dir) : dir;
   return (face < 0 ? null : workPose(u.key, face, now, seed)) ?? feelingPose(feeling, dir, now, seed, false) ?? (isUrgent(feeling) ? null : habitPose(u.key, dir, now, seed)) ?? undefined;
 }
@@ -790,7 +794,7 @@ export function render() {
     // 둥근 탁자는 의자 줄에 서고, 긴 탁자는 의자 줄 하나 아래가 맨 앞줄이다 (roomPlan.ts INN_SEATS)
     for (const d of G.dishes) if (d.cell) {
       const [x, y] = d.cell, long = INN_CHAIRS.some(([a, b, dx, gap]) => gap > 3 && room.x + a + dx === x && room.y + b === y);
-      put(d.item, x, y - (long ? 0.3 : 0.9), long ? y + 1 : y);
+      put(d.item, x, y - (long ? 0.3 : 0.9), long ? y + 1 : Math.ceil(y)); // 탁자 뒤 의자와 술청의 음식은 소수 칸에 놓인다 (units/seats.ts plate)
     }
     if (manaOn) INN_MENU.forEach((id, k) => { if ((innH.goods?.[id] ?? 0) > 0) put(id, room.x + 8.4 + k, room.y + 1.3, room.y + 2); }); // 벽난로 옆 서랍 탁자
     }
@@ -944,7 +948,7 @@ export function render() {
     const carryY = Math.round(Y + S * (pose.row < 2 ? 0.46 : 0.32) + bob - 4 * z);
     const overhead = !!act && (act.act === 'carry' || act.act === 'hold'); // 새 그림은 짐을 머리 위로 든다
     stage.setDepth(ud - 0.00002);
-    if (look && !steed && !a.beast && tile[I(u.x, u.y)] !== LAKE) stage.footShade(X + shove - z, Y + S - 3 * z, 10 * z, 4 * z);
+    if (look && !act?.shift && !a.beast && tile[I(u.x, u.y)] !== LAKE) stage.footShade(X + shove - z, Y + S - 3 * z, 10 * z, 4 * z);
     stage.tint = actorTint(I(u.x, u.y));
     if (carry && pose.row >= 2 && !overhead) stage.image(carry, carryX, carryY, 8 * z, 8 * z);
     if (carryBodyImg && !a.doll && pose.row >= 2) stage.image(carryBodyImg, Math.round(X + S / 2 - 8 * z), Math.round(Y - 8 * z + bob), 16 * z, 16 * z);
@@ -1015,9 +1019,10 @@ export function render() {
     }
     stage.setDepth(ud + 0.00005);
     actorGlow(I(u.x, u.y), X, Y, S);
+    const lift = (act?.shift ?? [0, 0]).map((v) => v / 16); // 벤치 위로 당겨 그린 사람은 말풍선도 함께 옮긴다
     const shown = bubble?.kind === 'npc' ? npcBubbleOf(bubble.ref, G.mins, now) : content;
-    if (bubble?.kind === 'npc') onScreen.push({ n: bubble.ref, busy: !!shown, x: d.x, y: d.y });
-    if (bubble && shown) queuedBubbles.push({ x: d.x, y: d.y, ref: bubble.ref, content: shown });
+    if (bubble?.kind === 'npc') onScreen.push({ n: bubble.ref, busy: !!shown, x: d.x + lift[0], y: d.y - lift[1] });
+    if (bubble && shown) queuedBubbles.push({ x: d.x + lift[0], y: d.y - lift[1], ref: bubble.ref, content: shown });
   }
   stage.tint = 0xffffff;
   if (look) stage.skyWash(skyTint(h, seasonOf(dayOf())));

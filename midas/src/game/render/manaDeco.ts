@@ -17,7 +17,7 @@ export const DECO_ART: Readonly<Record<PropName, DecoArt>> = {
   // 점술사 자리 (사람은 [146,118]에 선다: village/fortune.ts)
   tellerTent: ['@tellerTent', [0, 0, 4, 4], 0.375], tellerRug: ['Cozy Furnishings 2.3/cozy furnishings variable size', [9, 0, 4, 4], 0.5, -0.33], tellerTable: ['NPC Pack #1 3.0/npc mystic A v01', [2, 14, 2, 2], -0.5, 0.17],
   tallCandleL: [CANDLE, [1, 4, 1, 2], 0.5, -0.375], tallCandleR: [CANDLE, [3, 4, 1, 2], 0.5, -0.375],
-  marbleBench: [`${ROYAL} garden v01`, [1, 5, 3, 2]], lampRing: [V80, [0, 10, 3, 5]], topiary: [V48, [0, 0, 1, 3]],
+  marbleBenchV: [`${ROYAL} garden v01`, [0, 4, 1, 3]], lampRing: [V80, [0, 10, 3, 5]], topiary: [V48, [0, 0, 1, 3]],
   fruitCrate: [V1632, [5, 2, 1, 2]], fishBarrel: [`${FISH}16x32`, [1, 2, 1, 2]], pumpkins: [CROPS, [0, 29, 1, 1]], oven: ['Smithing Gear 2.0/blacksmithing objects/blacksmithing forge', [0, 0, 4, 6]],
   bench: [COZY, [6, 4, 2, 2]], lamp: [V80, [12, 5, 3, 5], 1], sign1: [`${VILLAGE} signposts 48x64`, [9, 4, 3, 4], 1], sign2: [`${VILLAGE} signposts 48x64`, [12, 8, 3, 4], 1], sign3: [`${VILLAGE} signposts 48x64`, [18, 8, 3, 4], 1],
   goldBush: [`${ROYAL} 32x32 v01`, [2, 0, 2, 2]], whiteBush: [`${ROYAL} 32x32 v01`, [0, 2, 2, 2]], purpleBush: [`${ROYAL} 32x32 v01`, [2, 2, 2, 2]], redBush: [`${ROYAL} 32x32 v01`, [2, 4, 2, 2]], sunflower: [`${ROYAL} 16x32 v01`, [0, 0, 1, 2]],

@@ -27,7 +27,7 @@ import { COOP_YARD, TELLER_SPOT } from '../map/townProps';
 import { onHenDuty } from '../rules/schoolCoop';
 import { DAYOFF_JOBS, FREE_KEYS, choosePastime, isDayOff } from './leisure';
 import { withdrawnToday } from './coping';
-import { innSeatChoices } from './seats';
+import { benchChoices, innSeatChoices, wantsBench } from './seats';
 import { travelerPlanFor } from '../village/dishes';
 import { boardSpotOf, isPartyMember, partyPlanFor, tripSpotOf } from '../village/questParty';
 import { lonerPlanFor } from '../village/loner';
@@ -513,6 +513,11 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
   // 여관 손님은 탁자 옆 의자에 앉는다(units/seats.ts). 의자가 다 찼으면 예전처럼 홀 바닥에 선다. 고르는 pick은 한 번 그대로다
   if (zone === 'inn' && (p.key === 'tavern' || p.key === 'eve')) {
     const seats = innSeatChoices(n, G.npcs);
+    if (seats.length) return pick(seats);
+  }
+  // 광장과 장터에서 쉬는 사람은 빈 벤치에 앉는다. 다 찼으면 전처럼 선다. 여기서도 pick은 한 번이다
+  if (wantsBench(p)) {
+    const seats = benchChoices(n, zone, G.npcs);
     if (seats.length) return pick(seats);
   }
   // 교실에서는 빈 걸상에 앉는다. 다 찼으면 전처럼 아무 자리다

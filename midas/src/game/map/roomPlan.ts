@@ -19,6 +19,10 @@ const ROUND: readonly Spot[] = [[3, 5], [8, 5], [3, 9], [8, 9]], LONG: readonly 
 export const INN_SEATS: readonly InnChair[] = [
   ...ROUND.flatMap(([x, y]): InnChair[] => [[x - 1, y, 1, 3], [x + 2, y, -1, 3]]), ...LONG.flatMap(([x, y]): InnChair[] => [[x - 1, y - 1, 1, 4], [x + 3, y - 1, -1, 4]]),
 ];
+/** 둥근 탁자 뒤 의자: 앉는 칸. 의자 그림은 오른쪽으로 반 칸 치우쳐 있다 */
+export const INN_BACK_SEATS: readonly Spot[] = ROUND.map(([x, y]): Spot => [x, y - 1]);
+/** 술청 걸상: 앉는 칸. 지도에서는 막힌 칸이라 map.ts가 바닥으로 연다 */
+export const INN_BAR_SEATS: readonly Spot[] = [[2, 11], [4, 11], [6, 11]];
 
 const BASE: Readonly<Record<string, NewRoom>> = {
   // 보통 살림집의 본보기: 부엌과 거실, 부부 침실, 아이들 침실

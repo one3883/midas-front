@@ -5,14 +5,14 @@
 type Spot = readonly [x: number, y: number];
 type Rect = readonly [x: number, y: number, w: number, h: number];
 
-/** 소품 종류: 막는 너비 w와 깊이 d (칸). flat = 막지 않는 풀, rug = 막지 않고 사람 밑에 깔리는 것(flat과 함께 쓴다), road = 광장이나 길 위에 놓아도 되는 것, bloom = 겨울에는 지는 것 */
-export interface PropKind { w: number; d: number; flat?: true; rug?: true; road?: true; bloom?: true }
+/** 소품 종류: 막는 너비 w와 깊이 d (칸). flat = 막지 않는 풀, rug = 막지 않고 사람 밑에 깔리는 것(flat과 함께 쓴다), road = 길 위에 놓을 수 있는 것, bloom = 겨울에 지는 것, depthOffset = 맨 아랫줄 기준 그리기 순서 보정 */
+export interface PropKind { w: number; d: number; flat?: true; rug?: true; road?: true; bloom?: true; depthOffset?: number }
 const k = (w: number, d = 1, more: Omit<PropKind, 'w' | 'd'> = {}): PropKind => ({ w, d, ...more });
 const road = { road: true } as const, flat = { flat: true } as const, bloom = { bloom: true } as const;
 export const PROP_KINDS = {
   // 광장
   tellerTent: k(4, 2, road), tellerRug: k(4, 4, { flat: true, rug: true, road: true }), tellerTable: k(2, 1, road), tallCandleL: k(1, 1, road), tallCandleR: k(1, 1, road),
-  marbleBench: k(3, 1, road), lampRing: k(3, 1, road), topiary: k(1, 1, road), fruitCrate: k(1, 1, road), fishBarrel: k(1, 1, road), pumpkins: k(1, 1, road),
+  marbleBenchV: k(1, 3, { ...road, depthOffset: -2 }), lampRing: k(3, 1, road), topiary: k(1, 1, road), fruitCrate: k(1, 1, road), fishBarrel: k(1, 1, road), pumpkins: k(1, 1, road),
   oven: k(4, 2, road),
   // 쉬는 자리와 등불
   bench: k(2), lamp: k(1), sign1: k(1, 1, road), sign2: k(1, 1, road), sign3: k(1, 1, road),
@@ -31,6 +31,12 @@ export const PROP_KINDS = {
   apple: k(1), apricot: k(1), plum: k(1), peach: k(1), ladder: k(1),
 } satisfies Record<string, PropKind>;
 export type PropName = keyof typeof PROP_KINDS;
+
+/** 마주 보는 세로 벤치의 [왼쪽, 오른쪽] 기준 칸 */
+export const MARBLE_BENCH_PAIRS = [
+  [[132, 128], [135, 128]],
+  [[146, 125], [149, 125]],
+] as const satisfies readonly (readonly [Spot, Spot])[];
 
 /** 놓인 소품 [종류, 자리들]. 자리 = 막는 네모의 왼쪽 아래 칸 */
 export const TOWN_PROPS: readonly (readonly [name: PropName, at: readonly Spot[]])[] = [
@@ -52,7 +58,7 @@ export const TOWN_PROPS: readonly (readonly [name: PropName, at: readonly Spot[]
   ['tallCandleL', [[145, 118]]],
   ['tallCandleR', [[148, 118]]],
   ['tellerTable', [[145, 119]]],
-  ['marbleBench', [[148, 125], [151, 125], [129, 128], [132, 128]]],
+  ['marbleBenchV', MARBLE_BENCH_PAIRS.flat()],
   ['fruitCrate', [[149, 118]]],
   ['fishBarrel', [[150, 118], [180, 140]]],
   ['pumpkins', [[151, 119]]],

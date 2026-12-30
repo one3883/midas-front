@@ -4,9 +4,10 @@
 // showEncounter가 말풍선을 띄우면 둘 다 쉬는 중일 때는 40분(첫 말 10 + 답 30), 일하는 사람이 섞이면 20분(첫 말 10 + 답 10) 멈추며 못 띄우면 CHAT_MINS(10분)만 선다.
 // 시비·누설·따지기·사과·화해(village/socialDrama.ts)도 말풍선이 끝날 때까지 startChat으로 멈춘다.
 // 먼저 말을 건 쪽이 상대의 같은 y 바로 왼쪽이나 오른쪽(x±1) 빈칸으로 걸어가 서고(둘 다 막혔으면 그 자리에서),
-// 도착한 뒤에는 걷지 않으며 대화 중에는 facing을 좌우([±1, 0])로만 고정한다.
+// 도착한 뒤에는 걷지 않으며 대화 상대 쪽을 본다. 여관에서 앞을 보는 자리는 앉은 채 정면을 본다.
 // 평소 일과로 걷기 직전에 units/npcAI.ts stepNpc가 stepChatSpot·holdChat을 보고, 턴 사이 걸음(walkTick)도 같은 chatPartner 판정으로 멈춘다. 가던 길(n.path)은 지우지 않아 이야기가 끝나면 이어 걷는다.
 // 도망·싸움·잠·시신 수습처럼 먼저 처리되는 일이 그 턴을 가져가면 stepNpc가 endChat으로 이야기를 끝내며, 두 사람의 그 대화 말풍선도 함께 닫는다(사건 대화 포함).
+// 두 사람 모두 앉아 있으면(units/seats.ts isSeated) 옆칸으로 옮기지 않고 앉은 채 서로를 본다. 말을 건 쪽만 앉아 있으면 서 있는 상대가 다가온다. 탁자 건너편 사람과는 네 칸 떨어져 있어도 이야기한다. 주먹다짐은 전처럼 일어나서 한다.
 // 난수를 쓰지 않는다. 다만 facing은 시야(앞쪽 반)에도 쓰이므로, 돌아서면 무엇을 보는지가 바뀐다.
 
 import { G } from '../core/state';
@@ -15,6 +16,7 @@ import { I, W, bidA, pass, tile } from '../map/map';
 import { bfs, canStep, cheb } from '../map/path';
 import { isDowned } from './body';
 import { npcAt, playerAt } from './occupancy';
+import { acrossTable, isSeated, seatOf } from './seats';
 import { hasOrders } from '../village/dishes';
 
 /** 말풍선이 없을 때 이야기하는 동안 서 있는 기본 시간 (분) */
@@ -34,6 +36,11 @@ export function faceToward(n: Npc, other: { x: number; y: number }) {
 }
 
 function faceChatFrom(n: Npc, from: { x: number; y: number }, other: { x: number; y: number }) {
+  const seat = n.chat?.forced ? undefined : seatOf(n);
+  if (seat?.face[1] === 1) {
+    n.facing = seat.face;
+    return;
+  }
   const dx = Math.sign(other.x - from.x);
   if (dx !== 0) {
     n.facing = [dx, 0];
@@ -43,7 +50,7 @@ function faceChatFrom(n: Npc, from: { x: number; y: number }, other: { x: number
   n.facing = [prev !== 0 ? prev : 1, 0];
 }
 
-/** 대화 중에는 좌우로만 마주본다. 상대가 오른쪽이면 [1,0], 왼쪽이면 [-1,0], 같은 x면 지난 좌우를 유지한다 */
+/** 대화는 좌우로 마주보고, 여관 정면 자리에 앉은 사람은 아래를 본다 */
 export function faceChat(n: Npc, other: { x: number; y: number }) {
   faceChatFrom(n, n, other);
 }
@@ -83,7 +90,7 @@ export function chatPartner(n: Npc): Npc | undefined {
   const c = n.chat;
   if (!c || G.mins >= c.until || isDowned(n.body)) return undefined;
   const other = G.npcs.find((o) => o.id === c.withId);
-  if (!other || other.chat?.withId !== n.id || isDowned(other.body) || cheb(n, other) > CHAT_RANGE) return undefined;
+  if (!other || other.chat?.withId !== n.id || isDowned(other.body) || (cheb(n, other) > CHAT_RANGE && !acrossTable(n, other))) return undefined;
   return other;
 }
 
@@ -157,16 +164,19 @@ export function startChat(a: Npc, b: Npc, mins = CHAT_MINS, force = false) {
   if (b.chat && b.chat.withId !== a.id) endChat(b);
   const startedAt = G.mins;
   const until = startedAt + mins;
-  const spot = pickChatSpot(a, b);
-  a.chat = spot ? { withId: b.id, until, startedAt, spot } : { withId: b.id, until, startedAt };
-  b.chat = { withId: a.id, until, startedAt };
-  const atPos = spot ? { x: spot[0], y: spot[1] } : a;
-  faceChatFrom(a, atPos, b);
-  faceChatFrom(b, b, atPos);
+  // 앉은 사람은 일어나지 않는다: 둘 다 앉아 있으면 그대로 이야기하고, 말을 건 쪽만 앉아 있으면 서 있는 상대가 다가온다
+  const [comes, stays] = !force && isSeated(a) ? [b, a] : [a, b];
+  const spot = !force && isSeated(comes) ? undefined : pickChatSpot(comes, stays);
+  const timing = { until, startedAt, ...(force ? { forced: true as const } : {}) };
+  comes.chat = { withId: stays.id, ...timing, ...(spot ? { spot } : {}) };
+  stays.chat = { withId: comes.id, ...timing };
+  const atPos = spot ? { x: spot[0], y: spot[1] } : comes;
+  faceChatFrom(comes, atPos, stays);
+  faceChatFrom(stays, stays, atPos);
 }
 
 /**
- * 이야기하는 중이면 상대 쪽을 좌우로 보고 true (이번 턴은 걷지 않는다).
+ * 이야기하는 중이면 대화 방향을 정하고 true (이번 턴은 걷지 않는다).
  * 아직 상대 옆칸(chat.spot)으로 걸어가는 중이면 false로 막지 않는다.
  * 이어지는 이야기가 아니면(chatPartner) 두 사람 기록과 대화 말풍선을 닫고 false
  */

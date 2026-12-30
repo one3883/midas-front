@@ -1,4 +1,4 @@
-import { INN_SEATS, NEW_ROOMS, stairWays } from './roomPlan';
+import { INN_BAR_SEATS, INN_SEATS, NEW_ROOMS, stairWays } from './roomPlan';
 import { CREMATORY, FURNACE_MOUTH } from './cellarRooms';
 import { DUNGEON_NAME, DUNGEON_PARTS, DUNGEON_WAY_UP } from './dungeonPlan';
 import { PLAN_LIBRARY, PLAN_WALLS } from './townPlan';
@@ -446,6 +446,8 @@ export const tailorShopH = B.find(b => b.name === '직물점')!;
 export const innH = B.find(b => b.name === '중앙 여관')!;
 /** 중앙 여관 홀 손님 의자 (자리는 roomPlan.ts INN_SEATS) */
 export const INN_CHAIRS = INN_SEATS;
+// 술청 걸상은 손님이 앉도록 바닥으로 연다. 탁자 의자처럼 여관 바닥에 든다
+if (innH.warp) for (const [x, y] of INN_BAR_SEATS) { const i = I(innH.warp.x + x, innH.warp.y + y); if (tile[i] === STALL) { tile[i] = FLOOR; innH.floors.push([innH.warp.x + x, innH.warp.y + y]); } }
 const inBox = (r: { x: number; y: number; w: number; h: number } | undefined, [x, y]: Pos) => !!r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 // 여관 2층: 손님방과 복도는 여관이지만 모이는 홀이 아니라 innH.floors에서 뺀다
 if (innH.upper) innH.floors = innH.floors.filter((p) => !inBox(innH.upper, p));
