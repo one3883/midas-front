@@ -51,6 +51,7 @@ import { chapter3, judgmentMorning, skipChapter3 } from './prologue/ch3';
 import { setupPrologue } from './prologue/ch4';
 import { chapter5 } from './prologue/ch5';
 import { startChapter6 } from './prologue/ch6';
+import { startTutorial } from './prologue/tutorial';
 import { stepWorld } from './world';
 
 initScreen();
@@ -73,6 +74,7 @@ playOpening(new Promise<void>((done) => { stageReady = done; }), (kind) => {
   if (kind === 'watch') return startWatching();
   startChapter6();
   if (kind === 'test') enterTestMode();
+  startTutorial();
 });
 
 // 화면: 글꼴과 UI 그림을 불러온 뒤 매 프레임 그린다

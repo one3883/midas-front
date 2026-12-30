@@ -16,6 +16,7 @@ import { P, pMonster } from '../player/player';
 import { MAT_COLOR } from '../units/people';
 import { postFoeStep } from '../units/postFoes';
 import { postById, postSpec } from '../units/postZones';
+import { TUTORIAL_POST, tutorialHunting, tutorialOn } from '../prologue/tutorial';
 import { fieldTrips } from './fieldTrips';
 
 /** 저장에 남는 것. near = 지금 곁이라 살펴본 자리, won = 자리마다 마지막으로 이긴 날 */
@@ -27,6 +28,7 @@ const TRAITS = { 연방신뢰: 15, 인정: 30, 자기보호: 65, 야망: 60, 의
 
 /** 오늘 이 자리에 적이 나와 있나 */
 export function postManned(p: Post, day = dayOf()): boolean {
+  if (p.id === TUTORIAL_POST && tutorialOn()) return tutorialHunting(); // 길잡이 동안은 의뢰를 맡은 주인공만 만난다
   const won = G.swPosts?.won[p.id];
   if (won !== undefined && day - won < p.days) return false;
   if (G.partyTrip?.day === day && G.partyTrip.id === p.id && G.partyTrip.result === 'won') return false; // 토벌대가 이긴 자리는 그날만 빈다

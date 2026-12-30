@@ -7,6 +7,7 @@ import { P } from '../player/player';
 import { log } from '../ui/log';
 import type { JournalGoal } from '../ui/objective';
 import { startFirstSteps } from './firstSteps';
+import { tutorialOn } from './tutorial';
 
 /** 거둬야 할 작물 수 */
 export const CROP_GOAL = 4;
@@ -31,7 +32,7 @@ export function noteHarvest(qty: number) {
 
 /** 목표 장부의 서브 목표 (ui/objective.ts). 끝났거나 열리지 않았으면 없다 */
 export function cropGoalEntry(): JournalGoal | null {
-  if (P.cropGoal === undefined || P.cropGoal >= CROP_GOAL) return null;
+  if (P.cropGoal === undefined || P.cropGoal >= CROP_GOAL || tutorialOn()) return null; // 씨앗도 도구도 없는 길잡이 동안은 보이지 않는다
   return {
     id: 'cropGoal',
     title: `작물 ${CROP_GOAL}개 기르기 (${P.cropGoal}/${CROP_GOAL})`,

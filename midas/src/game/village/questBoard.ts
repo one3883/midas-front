@@ -17,6 +17,7 @@ import { ETERNAL_POSTS } from '../map/eternalPosts';
 import { B, lordH } from '../map/map';
 import { POSTS, type Post } from '../map/southwestPosts';
 import { P } from '../player/player';
+import { TUTORIAL_POST, endTutorial, tutorialOn, tutorialQuest } from '../prologue/tutorial';
 import { log } from '../ui/log';
 import { FOREST_KING_ANCHOR, FOREST_KING_NAME, forestKingOf, makeForestKing } from '../units/forestKing';
 import { bossBeaten, finalAwake } from './eternal';
@@ -130,9 +131,15 @@ export function todaysPapers(day = dayOf()): Quest[] {
   return mine ? [mine, ...papers.filter((q) => q.id !== mine.id)] : papers;
 }
 
+/** 주인공이 보는 게시판. 새 게임 길잡이 동안은 지름길 도적 한 장만 붙는다. 다른 일행은 todaysPapers에서 고른다 */
+export const boardPapers = (): Quest[] => (tutorialOn() ? [questOf(TUTORIAL_POST)!] : todaysPapers());
+/** 게시판의 갈래: 싸움은 토벌, 배달과 재료는 의뢰 */
+export const isHunt = (q: Quest) => !q.food && !q.goods;
+
 /** 맡을 수 없는 까닭. 맡을 수 있으면 null. 재료는 맡지 않으므로 넘길 수 없는 까닭이다 */
 export function whyNot(q: Quest): 'taken' | 'cleared' | 'out' | 'poor' | 'short' | null {
   if (G.questBoard?.taken && !q.goods) return 'taken';
+  if (tutorialQuest(q.id)) return null;
   if (!standing(q.id, dayOf())) return 'cleared';
   if (partyOut(q.id)) return 'out';
   if (lordH.money < q.pay + (q.food?.cost ?? 0) + LORD_RESERVE) return 'poor';
@@ -141,7 +148,7 @@ export function whyNot(q: Quest): 'taken' | 'cleared' | 'out' | 'poor' | 'short'
 
 export function takeQuest(id: string): boolean {
   const q = questOf(id);
-  if (!q || q.goods || !todaysPapers().some((o) => o.id === id) || whyNot(q)) return false;
+  if (!q || q.goods || !boardPapers().some((o) => o.id === id) || whyNot(q)) return false;
   lordH.money -= q.pay + (q.food?.cost ?? 0);
   if (q.food) packFood(q.food);
   G.questBoard = { taken: { id, pay: q.pay, until: dayOf() + q.days - 1, ...(q.food && { food: { ...q.food } }) } };
@@ -150,7 +157,7 @@ export function takeQuest(id: string): boolean {
 
 /** 구해 온 재료를 게시판에서 넘기고 그 자리에서 값을 받는다. 받은 닢을 돌려준다 */
 export function turnInGoods(id: string): number {
-  const q = todaysPapers().find((o) => o.id === id);
+  const q = boardPapers().find((o) => o.id === id);
   if (!q?.goods || whyNot(q) || !giveGoods(q.goods)) return 0;
   lordH.money -= q.pay;
   lordH.dailySpent = (lordH.dailySpent ?? 0) + q.pay;
@@ -185,6 +192,7 @@ export function collectPay(): number {
   G.money += mine;
   for (const m of t.with ?? []) payShare(m.id, m.home, share);
   lordH.dailySpent = (lordH.dailySpent ?? 0) + t.pay;
+  if (tutorialQuest(t.id)) endTutorial();
   G.questBoard = null;
   return mine;
 }
@@ -244,6 +252,7 @@ export const forestKingWon = () => questWon(KING);
 /** 자정 (world.ts): 기한이 지난 의뢰는 없던 일이 된다. 이긴 의뢰의 품삯은 언제든 받는다 */
 export function questMidnight() {
   const t = G.questBoard?.taken, name = t && questOf(t.id)?.name;
+  if (t && tutorialQuest(t.id)) t.until = Math.max(t.until, dayOf()); // 길잡이의 의뢰는 기한이 없다
   if (t && !t.won && dayOf() > t.until && dropQuest()) log(`${name ?? '맡은'} 의뢰의 기한이 지났다.`);
   pinErrands(); // 돌아온 꾸러미까지 센 다음에 고른다
 }
@@ -252,8 +261,8 @@ export function questMidnight() {
 export function questObjective(): { title: string; next: string; detail?: string } | null {
   const t = G.questBoard?.taken, q = t && questOf(t.id);
   if (!q || P.gone) return null;
-  const left = t.until - dayOf(), when = left <= 0 ? '오늘까지' : `${left}일 남음`;
+  const left = t.until - dayOf(), when = tutorialQuest(t.id) ? '' : left <= 0 ? ' (오늘까지)' : ` (${left}일 남음)`;
   return t.won
     ? { title: `의뢰: ${q.name}`, next: `중앙 여관 게시판에서 품삯 ${playerShare(t)}닢 받기` }
-    : { title: `의뢰: ${q.name}`, next: q.food ? `${q.where} 사람에게 ${q.foes} 건네기 (${when})` : `가을빛 구릉 ${q.where}에서 ${q.foes} 쓰러뜨리기 (${when})`, detail: q.desc };
+    : { title: `의뢰: ${q.name}`, next: q.food ? `${q.where} 사람에게 ${q.foes} 건네기${when}` : `가을빛 구릉 ${q.where}에서 ${q.foes} 쓰러뜨리기${when}`, detail: q.desc };
 }

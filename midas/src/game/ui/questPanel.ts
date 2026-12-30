@@ -7,7 +7,8 @@ import { J } from '../core/korean';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import { render } from '../render/render';
-import { clearedToday, collectPay, dropQuest, partyOut, playerShare, takeQuest, todaysPapers, turnInGoods, whyNot, type Quest } from '../village/questBoard';
+import { boardPapers, clearedToday, collectPay, dropQuest, isHunt, partyOut, playerShare, questOf, takeQuest, turnInGoods, whyNot, type Quest } from '../village/questBoard';
+import { tutorialQuest } from '../prologue/tutorial';
 import { goodsHeld } from '../village/questErrands';
 import { paintItem } from './itemIcons';
 import { log } from './log';
@@ -55,10 +56,21 @@ export function openQuestBoard() {
   const close = el('button', '', '닫기');
   close.onclick = () => panel.close();
   const wood = el('div', 'wood');
-  panel.append(el('header', '', el('b', '', '의뢰 게시판'), close), wood);
+  // 위쪽 [의뢰]·[토벌]: 맡은 종이가 있는 쪽을 먼저 펼치고, 없으면 토벌부터 보인다
+  const held = G.questBoard?.taken && questOf(G.questBoard.taken.id);
+  let hunts = !held || isHunt(held);
+  const tabs = el('nav', 'tabs');
+  tabs.setAttribute('aria-label', '의뢰 갈래');
+  panel.append(el('header', '', el('b', '', '의뢰 게시판'), tabs, close), wood);
 
   const draw = () => {
-    const papers = todaysPapers();
+    const all = boardPapers(), papers = all.filter((q) => isHunt(q) === hunts);
+    tabs.replaceChildren(...([['의뢰', false], ['토벌', true]] as const).map(([name, side]) => {
+      const b = el('button', '', `${name} ${all.filter((q) => isHunt(q) === side).length}`);
+      b.setAttribute('aria-pressed', String(side === hunts));
+      b.onclick = () => { if (side === hunts) return; playSfx('click'); hunts = side; draw(); wood.scrollLeft = 0; tabs.querySelector<HTMLElement>('[aria-pressed=true]')?.focus(); };
+      return b;
+    }));
     wood.replaceChildren(...papers.map((q, i) => {
       const paper = el('button', 'paper', el('strong', '', q.name), picture(q), el('span', '', q.where), skulls(q.skulls), el('b', '', `${mine(q)?.pay ?? q.pay}닢`));
       // 비뚤게 붙은 정도는 의뢰마다 늘 같다
@@ -83,7 +95,7 @@ export function openQuestBoard() {
     const back = act('덮는다', () => {});
     buttons.append(back);
     const info = el('section', '', el('strong', '', q.name), skulls(q.skulls), el('p', '', q.desc),
-      el('p', '', q.goods || q.food ? `곳: ${q.where}` : `곳: 가을빛 구릉, ${q.where}`, el('br', ''), `${q.goods ? '구할 것' : q.food ? '나를 것' : '잡을 것'}: ${q.foes}`, ...(q.goods ? [el('br', ''), `가진 것: ${goodsHeld(q.goods)}`] : []), el('br', ''), `품삯: ${t?.pay ?? q.pay}닢`, ...(t?.won || q.goods ? [] : [el('br', ''), `기한: ${days <= 1 ? '오늘까지' : `오늘부터 ${days}일`}`])));
+      el('p', '', q.goods || q.food ? `곳: ${q.where}` : `곳: 가을빛 구릉, ${q.where}`, el('br', ''), `${q.goods ? '구할 것' : q.food ? '나를 것' : '잡을 것'}: ${q.foes}`, ...(q.goods ? [el('br', ''), `가진 것: ${goodsHeld(q.goods)}`] : []), el('br', ''), `품삯: ${t?.pay ?? q.pay}닢`, ...(t?.won || q.goods || tutorialQuest(q.id) ? [] : [el('br', ''), `기한: ${days <= 1 ? '오늘까지' : `오늘부터 ${days}일`}`])));
     if (no) info.append(el('p', 'no', REFUSED[no]));
     info.append(buttons);
     const fold = el('div', 'fold', el('article', '', picture(q), info));
@@ -94,4 +106,5 @@ export function openQuestBoard() {
   draw();
   document.body.append(panel);
   panel.showModal();
+  tabs.querySelector<HTMLElement>('[aria-pressed=true]')?.focus();
 }

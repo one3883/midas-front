@@ -56,6 +56,7 @@ import { drawEnding, endingOpen } from '../ui/endings';
 import { clearHits } from '../ui/hits';
 import { drawHud } from '../ui/hud';
 import { drawDisturbanceAlerts, spectateFocus } from '../ui/disturbanceAlert';
+import { drawGuideArrow } from '../ui/guideArrow';
 import { drawPanels, lifeOpen, panelOpen } from '../ui/panels';
 import { moveMark } from '../ui/moveMark';
 import { mapCorners } from '../ui/assets';
@@ -1173,6 +1174,7 @@ export function render() {
   }
 
   // ── 지도 위 정보와 창들 (나중에 그린 것이 위에 온다) ──
+  if (!CB && !sleepRunning() && !G.dead) drawGuideArrow(drawnPos(P, now), now);
   if (!CB && !sleepRunning()) drawDisturbanceAlerts();
   drawHud();
   drawPanels();

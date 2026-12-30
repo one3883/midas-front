@@ -62,7 +62,7 @@ import { canAskTaste, canGiftToday, giftableItems, giveGift, isFoodItem, itemNam
 import { fugitiveMeet } from '../village/visitors';
 import { cannotLearn, payToLearn, SCHOOL_FEE, teacherOf } from '../village/knightSchool';
 import { readSign } from '../village/wayfinding';
-import { signNear } from '../rules/wayfinding';
+import { signAt, signNear } from '../rules/wayfinding';
 import { playerLockedDoor, refusesPlayerTrade } from '../village/shopClosure';
 
 /** 원한 깊은 장사꾼의 거절 (village/shopClosure.ts refusesPlayerTrade) */
@@ -602,6 +602,10 @@ export function talk() {
       return;
     }
   }
+
+  // ── 의뢰 게시판을 바로 보고 섰으면 곁에 사람이 있어도 게시판이다 (아침 7시에는 토벌대가 그 앞에 모인다) ──
+  const faced = signAt(P.x + P.facing[0], P.y + P.facing[1]);
+  if (faced?.kind === 'quest') return readSign(faced);
 
   // ── 떠돌이 학자 (prologue/scholar.ts) ──
   if (scholarTalk()) return;

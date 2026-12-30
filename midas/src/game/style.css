@@ -129,6 +129,9 @@ canvas#screen {
 .quest-board section p { margin: 8px 0; word-break: keep-all; }
 .quest-board .no { color: #a02516; }
 .quest-board nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.quest-board .tabs { flex-wrap: nowrap; margin: 0 auto 0 14px; }
+.quest-board .tabs button { white-space: nowrap; }
+.quest-board .tabs [aria-pressed=true] { color: #2a1c10; background: #ffdb89; border-color: #ffdb89; }
 .quest-board nav button, .quest-board header button { min-height: 44px; padding: 5px 16px; cursor: pointer; font: 16px serif; color: #ffdb89; background: #302a22; border: 1px solid #8f8067; }
 @media (max-width: 560px) and (orientation: portrait) { .quest-board article { flex-direction: column; } .quest-board article img { flex: none; height: 28dvh; } }
 @media (max-height: 480px) { .quest-board header { padding: 3px 12px; } .quest-board .paper { padding: 18px 10px 8px; gap: 3px; transform: rotate(var(--tilt)); } .quest-board .paper img { height: 27dvh; } }

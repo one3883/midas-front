@@ -17,6 +17,7 @@
 // 약을 오른팔에게 먹이는 것은 [먹을 것] 메뉴(prologue/ch6.ts feedPotion)이고, 먹였는지는 P.arm.potion이다.
 // NPC 하나를 직접 만든다. mk()는 난수로 생김새·성향을 뽑으므로 쓰지 않는다(체크리스트 1: 난수 순서를 밀지 않는다).
 
+import { tutorialOn } from './tutorial';
 import { J } from '../core/korean';
 import { G } from '../core/state';
 import { dayOf, JDAY } from '../core/time';
@@ -58,6 +59,7 @@ const INVITE_GIVE_UP = 20 * 60;
 
 /** 옛 6장은 심판 다음 날 시작했다. 이미 물린 기록이 있는 저장은 첫 만남을 계속 열어 둔다. */
 function scholarNightPassed(): boolean {
+  if (tutorialOn()) return false; // 새 게임 길잡이가 끝난 뒤에 나타난다 (prologue/tutorial.ts)
   const arm = P.arm;
   return !!arm && ((arm.bites ?? 0) >= SCHOLAR_AFTER_BITES
     || dayOf() - (arm.hidingSinceDay ?? JDAY + 1) >= SCHOLAR_AFTER_BITES);
@@ -207,7 +209,7 @@ function besideSpot(): [number, number] | null {
  * 아직 학자를 만나지 않았을 때만. 곁에 빈 칸이 없으면 예전 길(성 밖 낮)로 미룬다
  */
 export function scholarOverhears() {
-  if (P.story !== 'ch6' || !P.arm || (G.scholarStage ?? 0) !== 0 || pMonster()) return;
+  if (P.story !== 'ch6' || !P.arm || (G.scholarStage ?? 0) !== 0 || pMonster() || tutorialOn()) return;
   const at = besideSpot();
   if (!at) return;
   const n = makeScholar(lordH, at[0], at[1]);

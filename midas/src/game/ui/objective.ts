@@ -11,6 +11,7 @@ import { P, pMonster } from '../player/player';
 import { debtCreditor } from '../player/debt';
 import { cropGoalEntry } from '../prologue/cropGoal';
 import { firstStepsEntry } from '../prologue/firstSteps';
+import { tutorialEntry } from '../prologue/tutorial';
 import { ch3CardTutActive } from '../prologue/ch3';
 import { SCHOLAR_HOUSE, heistObjective, scholarObjective } from '../prologue/scholar';
 import { currentOrder, filledSlots, restoreLines, restoreOpen } from '../prologue/restore';
@@ -174,6 +175,8 @@ function sideGoals(): JournalGoal[] {
   if (P.nameless || (P.pilgrim && pMonster())) return goals;
   const townLife = P.story === 'free' || P.story === 'main' || P.story === 'ch6' || P.story === undefined;
   if (!townLife) return goals;
+  const guide = tutorialEntry();
+  if (guide) goals.push(guide);
   const quest = questObjective();
   if (quest) goals.push({ id: 'quest', ...quest }); // 여관 게시판에서 맡은 의뢰
   const lessons = schoolObjective();
