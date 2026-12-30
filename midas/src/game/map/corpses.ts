@@ -3,8 +3,8 @@
 // 누가 치우나 (죽는 순간 정한다: plan)
 //   - 식구가 있으면 식구가 와서 분지 서쪽 무덤 자리까지 끌고 가 묻는다 (bury)
 //   - 연고가 없으면 하루를 기다렸다가 경비병이 와서 보온석 창고 지하 소각로까지 옮겨 태운다 (burn). 창고 굴뚝에서 연기가 오른다
-//   - 귀금속(금·은 …) 갑옷을 두른 뒤틀린 자의 몸은 연방 것이다. 이튿날 아침 연방 관리가 서쪽 길로 와서 수레째 실어 간다 (collect)
-//     식구도 묻지 못하고, 주인공이 손대면 자원 절도다 (10·41·59번: 귀금속은 연방이 거둔다)
+//   - 귀금속(금·은 …) 갑옷을 두른 뒤틀린 자의 몸은 쓰러뜨린 사람이 두고 가면 연방 것이 된다. 이튿날 아침 연방 관리가 서쪽 길로 와서 수레째 실어 간다 (collect)
+//     장부에 오른 뒤에는 식구도 묻지 못하고 주인공도 들지 못한다. 쓰러뜨린 자리에서 가져가는 것은 죄가 아니다 (60번, village/bodySpoils.ts)
 //   - 황무지(x < 8)에서 죽었거나, 뒤틀린 자의 몸을 식구가 거두지 않으면 아무도 오지 않는다 (none)
 //     뒤틀린 자의 갑옷은 재질이라 썩지도 타지도 않는다. 속의 몸만 썩는다
 // 치우러 올 수 없는 때
@@ -82,7 +82,6 @@ function addCorpse(c: Omit<Corpse, 'id' | 'plan' | 'claimAt'>, twistedKinChance 
   // 식구는 소식을 듣고 몇 시간 안에 온다. 연고가 없으면 하루를 기다려 본다
   // 연방 관리는 이튿날 아침 8시에 서쪽 길로 온다
   full.claimAt = full.plan === 'collect' ? (dayOf() + 1) * 1440 + 8 * 60 : G.mins + (full.plan === 'burn' ? UNCLAIMED_WAIT : full.plan === 'guardBury' ? 0 : 120 + R(240));
-  if (full.plan === 'collect') rumor(`${full.name}의 몸은 ${full.mat} 갑옷째 연방 것이 된대. 내일 아침 관리가 온다나.`);
   G.corpses.push(full);
   return full;
 }
@@ -104,16 +103,21 @@ export function dropCorpse(n: Npc, cause: string) {
   });
 }
 
-/** 핵을 꺼낸 마을 사람 출신 뒤틀린 자의 몸. 갑옷째 그 자리에 남는다 (combat.ts, fieldCombat.ts) */
-export function dropTwistedCorpse(f: Foe) {
-  if (!f.origin) return;
-  addCorpse(
+/** 귀금속 몸을 두고 갔다: 연방 관리가 온다는 말이 돈다. 누가 가져간 몸에는 관리가 오지 않으므로 두고 간 뒤에 부른다 (village/bodySpoils.ts) */
+export function tellCollect(c: Corpse) {
+  if (c.plan === 'collect') rumor(`${c.name}의 몸은 ${c.mat} 갑옷째 연방 것이 된대. 내일 아침 관리가 온다나.`);
+}
+
+/** 마을 사람 출신 뒤틀린 자의 몸. 갑옷째 그 자리에 남는다 (village/bodySpoils.ts) */
+export function dropTwistedCorpse(f: Foe): Corpse | undefined {
+  if (!f.origin) return undefined;
+  return addCorpse(
     {
       x: f.x,
       y: f.y,
       name: f.origin,
       job: '뒤틀린 자',
-      cause: '핵을 뽑혀',
+      cause: '뒤틀린 채',
       at: G.mins,
       kind: 'twisted',
       home: f.originHome ?? null,
@@ -156,7 +160,7 @@ function describe(c: Corpse): string {
   const when = d === 0 ? '오늘' : `${d}일 전`;
   if (c.kind === 'twisted') {
     const inside = ['', ' 갑옷 틈에서 단내가 난다.', ' 갑옷 틈으로 파리가 드나든다.', ' 갑옷 속이 비어 간다. 껍데기만 남았다.'][rotOf(c)];
-    return `${corpseName(c)}. ${c.mat} 갑옷은 썩지도 타지도 않는다. 가슴께가 벌어져 있다. 핵을 꺼낸 자리다. ${when} 죽었다.${inside}`;
+    return `${corpseName(c)}. ${c.mat} 갑옷은 썩지도 타지도 않는다. 가슴께가 벌어져 있다. ${when} 죽었다.${inside}`;
   }
   const look = ['아직 살갗에 핏기가 남았다.', '몸이 부풀었다. 단내가 난다.', '살이 무너져 내린다. 냄새가 숨을 막는다.', '뼈만 남았다. 옷이 흙빛이 되었다.'][rotOf(c)];
   const dog = c.gnawed ? ' 들개 이빨 자국이 있다.' : '';
@@ -470,7 +474,7 @@ export function pickUpCorpse(c: Corpse): boolean {
     return false;
   }
   if (c.plan === 'collect') {
-    log(`${c.mat} 갑옷은 연방 몫이다. 손대면 자원 절도다.`);
+    log(`${c.mat} 갑옷은 연방 몫으로 장부에 올랐다. 이제는 가져갈 수 없다.`);
     return false;
   }
   if (c.carrier !== undefined) {
@@ -617,8 +621,8 @@ export function corpseMenu(c: Corpse, act: (n: number) => void) {
     return;
   }
   if (c.plan === 'collect') {
-    // 귀금속 갑옷은 연방 것이다. 손대면 자원 절도로 일가가 처형된다 (세계관 2장)
-    choose(`${describe(c)} ${c.mat} 갑옷은 연방 몫으로 장부에 올랐다. 묻어 줄 수도, 조각 하나 뗄 수도 없다. 손대면 자원 절도다.${c.handler !== undefined ? ' 연방 관리가 수레를 끌고 오고 있다.' : ' 내일 아침 연방 관리가 거두러 온다.'}`, [{ label: '물러선다', fn: () => {} }], '나레이션');
+    // 쓰러뜨린 사람이 두고 간 귀금속 몸은 연방 것이다
+    choose(`${describe(c)} ${c.mat} 갑옷은 연방 몫으로 장부에 올랐다. 묻어 줄 수도, 조각 하나 뗄 수도 없다.${c.handler !== undefined ? ' 연방 관리가 수레를 끌고 오고 있다.' : ' 내일 아침 연방 관리가 거두러 온다.'}`, [{ label: '물러선다', fn: () => {} }], '나레이션');
     return;
   }
   const opts = [];

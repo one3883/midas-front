@@ -132,13 +132,19 @@ function meet(n: Npc) {
   say(n, '[임시] 지름길을 안다며 함께 가자고 하고 앞장선다');
 }
 
+/**
+ * 길잡이의 도적 넷은 여느 날의 길목 도적보다 세다. 칼 든 둘은 원작의 중간 단계, 활 든 둘은 가장 어려운 단계다 (2026-12-30 사용자 결정).
+ * 동창이 다 이긴 싸움에서 갑자기 뒤틀리지 않고, 밀리다가 쓰러지며 뒤틀리게 하려는 것이다
+ */
+const STRONG_BANDITS = { brigand_cutthroat_A: 'brigand_cutthroat_B', brigand_fusilier_A: 'brigand_fusilier_C' };
+
 /** 길잡이의 도적과 붙었고 동창이 함께 왔으면 그 싸움의 짝과 대본. 동창이 없으면 여느 싸움이다 (combat/combat.ts startCombat) */
 export function schoolmateFight(foe: Unit): { mate: Npc; script: DuelScript } | null {
   const mate = schoolmate();
   if (!mate || !isSchoolmate(mate) || isDowned(mate.body) || !tutorialHunting() || !isFoeUnit(foe) || foe.post !== TUTORIAL_POST || !samePlayerSpace(mate.x, mate.y)) return null;
   // 주인공이 쓰러진 순간 샤를로트가 끼어든다. 마을에 없거나 쓰러져 있으면 주인공은 집에서 깨어난다
   const friend = classmateFriend(), helper = friend && friend !== mate && !isDowned(friend.body) && friend.carriedBy === undefined ? friend : undefined;
-  return { mate, script: { noFlee: true, noParley: true, mateBreaks: {
+  return { mate, script: { noFlee: true, noParley: true, postRows: STRONG_BANDITS, mateBreaks: {
     say: '이젠 싫어…',
     twist: (n) => {
       if (helper) {
@@ -146,7 +152,9 @@ export function schoolmateFight(foe: Unit): { mate: Npc; script: DuelScript } | 
         helper.met = true;
         addBond(helper, 5);
       }
-      return twistNpc(n, { wholeBody: true, aggr: true, away: true });
+      const foe = twistNpc(n, { wholeBody: true, aggr: true, away: true });
+      foe.bodyGrade = '일반'; // 원작의 가장 쉬운 단계로 선다 (combat/rowDuel.ts twistedMate)
+      return foe;
     },
     helper: helper && { npc: helper, say: [`[임시] ${helper.name}의 굳은 머리카락이 뒤틀린 동창의 팔을 쳐 낸다`, '[임시] 일어나라고, 함께 싸우자고 한다'] },
   } } };

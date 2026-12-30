@@ -137,7 +137,7 @@ function logIcon(id: string): { im: HTMLCanvasElement | HTMLImageElement; sx: nu
   return { im: c, sx: 0 };
 }
 
-/** 신체 재료: 사용자 그림을 묶은 32×32 여덟 칸 (scripts/pack-body-icons.mjs). 위 줄은 팔, 아래 줄은 온몸이고,
+/** 굳은 팔과 굳은 몸: 사용자 그림을 묶은 32×32 여덟 칸 (scripts/pack-body-icons.mjs). 위 줄은 팔, 아래 줄은 온몸이고,
  * 오른쪽으로 갈수록 밝은 네 칸을 오가며 천천히 빛난다 */
 const BODY_ICONS = ['rawArm', 'rawWhole'], GLOW = [0, 1, 2, 3, 2, 1], GLOW_MS = 220;
 let bodySheet: HTMLImageElement | undefined;

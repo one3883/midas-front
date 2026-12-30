@@ -5,6 +5,7 @@
 // 마을이 심심할 때 몸을 바꾸면 뒤틀린다 → twistNpc(). "형편 → 사건"이 살아있는 마을의 핵심이다.
 
 import { isCrafted } from '../units/crafted';
+import { cashBodies } from './bodySpoils';
 import { clinicBed, inClinic, rescuerOf } from './downedHelp';
 import { isExtra } from './extras';
 import { dullTown } from './storyteller';
@@ -136,7 +137,7 @@ export function sponsorWarmth(h: Building, free = false): boolean {
   return true;
 }
 
-/** 하루 결산 (21시). 핵 정산과 저녁 식사 뒤 치료비와 겨울 보온석 값을 치른다. */
+/** 하루 결산 (21시). 굳은 몸 정산과 저녁 식사 뒤 치료비와 겨울 보온석 값을 치른다. */
 export function settle() {
   const d = dayOf();
   const winter = seasonOf(d) === '겨울';
@@ -146,7 +147,8 @@ export function settle() {
     ensureHouseFields(h);
     if (!fam.length) continue;
     for (const n of fam) {
-      // 헌터가 모은 핵은 집 돈이 된다
+      // 가져온 굳은 몸은 상인에게 팔려 집 돈이 된다. 핵은 옛 저장에 남은 몫이다
+      h.money += cashBodies(n);
       if (n.knots > 0) {
         h.money += 150 * n.knots;
         n.knots = 0;
@@ -892,7 +894,7 @@ export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome'
   const pos = isTantrum || wholeBody ? [a.x, a.y] : indoor(a.x, a.y) ? [h.door[0], h.door[1] + 1] : [a.x, a.y];
   const f: Foe = {
     kind: 'tw', name: '뒤틀린 자', mat: m, x: pos[0], y: pos[1], ...TWISTED_BODY, hit: 0.5, color: c, sleep: 0,
-    aggr: wholeBody ? wholeBody.aggr : isTantrum ? true : chance(DESPERATE_AGGRESSION), sight: 6, slow: true, origin: a.name, originHome: h, born: G.mins, needTier: 0,
+    aggr: wholeBody ? wholeBody.aggr : isTantrum ? true : chance(DESPERATE_AGGRESSION), sight: 6, slow: true, origin: a.name, originHome: h, originJob: a.job, born: G.mins, needTier: 0,
     desc: wholeBody ? '온몸을 바꾸다 뒤틀린 사람이다.' : isTantrum
       ? `${placeName}에서 쌓인 괴로움을 못 이겨 팔을 굳히려다 신경 제어를 놓친 ${a.name}. ${J(m, '이', '가')} 팔과 가슴을 덮었다.`
       : `어제까지 ${J(a.job, '이었던', '였던')} ${a.name}. ${J(m, '이', '가')} 왼팔에서부터 뒤틀려 온몸을 덮었다.`,

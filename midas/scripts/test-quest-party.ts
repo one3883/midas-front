@@ -1,5 +1,6 @@
 // 여관 의뢰 게시판 토벌대 네 사람 1단계 (village/questParty.ts):
 // 새 판·옛 저장 호환, 사는 곳·침대·골목 서쪽 집 제외·집 사기, 하루 일과, 대사, 고정 인물 제외, 검은 고양이.
+import { PLAYER_ID } from '../src/game/units/thoughts';
 import * as partyLines from '../src/game/village/questPartyLines';
 import assert from 'node:assert/strict';
 import { G } from '../src/game/core/state';
@@ -546,13 +547,14 @@ const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d,
   assert.ok(!isSpent(blast));
 }
 
-// 17) 보통 구역은 이긴 다음 날 다시 나오고, 핵은 전처럼 7일에 네 개·두 개쯤만 나온다
+// 17) 보통 구역은 이긴 다음 날 다시 나오고, 굳은 몸은 예전 핵처럼 7일에 네 개·두 개쯤만 나온다
 {
   initVillage();
+  const bodies = () => (G.storeRelics ?? []).filter((r) => r.body && r.state.kind === 'raw' && r.state.owner === PLAYER_ID).length;
   const cores = (id: string, days: number) => {
-    const post = POSTS.find((p) => p.id === id)!, before = G.pknots;
+    const post = POSTS.find((p) => p.id === id)!, before = bodies();
     for (let d = 1; d <= days; d++) { G.mins = d * 1440 + 600; post.foes.forEach((_, k) => postLoot(makePostFoe(post, k))); }
-    return (G.pknots - before) / days * 7;
+    return (bodies() - before) / days * 7;
   };
   for (const id of ['pitTop', 'pitMiddle', 'pitBottom', 'altar', 'yard']) {
     const post = POSTS.find((p) => p.id === id)!;

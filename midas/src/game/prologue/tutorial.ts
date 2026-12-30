@@ -61,9 +61,9 @@ export function findWay(from: { x: number; y: number }, g: Pos): number[] {
   return roadPath(from.x, from.y, g[0], g[1], outside ? (x, y) => y < OUTDOOR_H && pass(x, y) : pass) ?? [];
 }
 
-/** 지금 가야 할 칸. 다 왔으면 null */
+/** 지금 가야 할 칸. 다 왔으면 null. 이긴 뒤에는 가리키지 않는다. 품삯 받을 곳은 의뢰 목표가 알려 준다 (2026-12-30 사용자 결정) */
 function goal(): Pos | null {
-  if (!tutorialOn()) return null;
+  if (!tutorialOn() || G.questBoard?.taken?.won) return null;
   if (tutorialHunting()) return cutAway() === 0 ? null : cutFront();
   return signFront(QUEST_SIGN);
 }

@@ -27,7 +27,7 @@ import { H, I, W, pass, tile } from '../map/map';
 import { LAKE } from '../map/tiles';
 import { D8, cheb } from '../map/path';
 import { addDecal } from '../map/traces';
-import { dropCarriedCorpse, dropTwistedCorpse } from '../map/corpses';
+import { dropCarriedCorpse } from '../map/corpses';
 import { ITEM_NAMES } from '../player/inventory';
 import { grantHuntedForestCore, forestKingFell } from '../units/forestKing';
 import { restoreHuntKill } from '../prologue/restore';
@@ -66,6 +66,7 @@ import { aimAttack } from './combatInput';
 import { handleCapturedEnemies, isHumanEnemy } from './pacify';
 import { receive } from '../player/pickup';
 import { forestKingWon } from '../village/questBoard';
+import { takeSpoils } from '../village/bodySpoils';
 import { postLoot } from '../village/southwestPosts';
 import { seedDropOf } from '../rules/seedDrops';
 import { MAX_MATES, duelAllies, duelBeastAlly, duelOpen, duelPack, duelTarget, joinFieldDuel, startDuel } from './duel';
@@ -1178,7 +1179,7 @@ export function checkEnd(): boolean {
 }
 
 /**
- * 쓰러뜨린 적에게서 얻는 것 (돈·고기·가죽·핵)과, 그 적이 막던 길(곰·도적 위기)이 풀리는지.
+ * 쓰러뜨린 적에게서 얻는 것 (돈·고기·가죽·굳은 몸)과, 그 적이 막던 길(곰·도적 위기)이 풀리는지.
  * 지도 전투(endCombat)와 대열 전투(combat/duel.ts)가 함께 쓴다. 쓰러뜨린 적은 G.foes에서 이미 빠져 있어야 한다
  */
 export function claimKills(kills: readonly Foe[]): string[] {
@@ -1231,20 +1232,19 @@ export function claimKills(kills: readonly Foe[]): string[] {
         G.foes = G.foes.filter((o) => o.kind !== 'tentacle' || (!!r.anchor && !!o.anchor && Math.max(Math.abs(o.anchor[0] - r.anchor[0]), Math.abs(o.anchor[1] - r.anchor[1])) > 3));
       }
     } else if (r.forestKing) {
-      // 숲의 왕: 흔한 핵 대신 고유 물건 하나. 열흘 뒤 바위산에 다시 선다 (units/forestKing.ts)
+      // 숲의 왕: 굳은 몸 대신 고유 물건 하나. 열흘 뒤 바위산에 다시 선다 (units/forestKing.ts)
       grantHuntedForestCore();
       forestKingFell();
       forestKingWon();
       loot.push('숲의 왕의 핵');
       log('숲의 왕이 무너진다. 이끼 낀 갑옷 속에서 주먹만 한 핵이 굴러 나온다. 다른 핵보다 무겁고, 아직 따뜻하다.');
     } else {
-      G.pknots++;
-      loot.push(`${r.mat} 빛깔의 핵`);
+      const body = takeSpoils(r); // 굳은 몸. 마을 사람이었으면 가져갈지 고르는 창이 뜬다
+      if (body) loot.push(body);
       if (!r.origin && !r.nameless) G.twDeadDay = dayOf();
       if (r.origin) {
-        dropTwistedCorpse(r); // 갑옷째 몸이 그 자리에 남는다 (map/corpses.ts)
         for (const m of family(r.originHome!)) addBond(m, -40);
-        rumor(`${J(r.origin, '이', '가')} 결국 핵이 됐대. ${P.name}의 칼에.`);
+        rumor(`${J(r.origin, '이', '가')} 결국 뒤틀린 채 죽었대. ${P.name}의 칼에.`);
         noteRecent({ kind: 'twistedKilled', who: r.origin, byPlayer: true });
       }
     }

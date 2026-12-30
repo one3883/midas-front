@@ -183,7 +183,7 @@ export function foeOf(u: Unit, script?: DuelScript, i = 0, nth = 0): Profile {
   // 남서 구역의 적: 수치는 원작 적, 이름과 그림은 우리 자료 (map/southwestPosts.ts)
   const post = postSpec(u);
   if (post) {
-    const p = ROW_FOES[post.row];
+    const p = ROW_FOES[script?.postRows?.[post.row] ?? post.row];
     // 문을 지키는 보스와 졸개의 체력은 우리 자료가 정한다 (난이도 조절)
     return { ...p, name: post.name, art: post.art ?? p.art, tint: post.tint, hp: u.gate ? post.hp : p.hp, skills: renamed(p.skills, post.skills ?? {}), ...(post.brood ? { brood: post.brood } : {}) };
   }

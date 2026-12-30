@@ -1350,7 +1350,7 @@ function stepNpcTurn(n: Npc, h: number) {
         }
         if (n.home === P.home || seenC.home === P.home || awareOf(n.x, n.y, 'sight')) log(`${J(who(n), '이', '가')} 쓰러진 ${J(corpseName(seenC), '을', '를')} 보고 비명을 삼킨다.`);
       } else if (seenC.plan === 'collect') {
-        speech = isWatch ? '금 갑옷이다. 연방에 알렸으니 손대지 마라.' : '금 갑옷이야… 손대면 큰일 나.';
+        speech = isWatch ? '금 갑옷이다. 연방에 알렸으니 손대지 마라.' : '금 갑옷이야… 연방에서 가져간대.';
         n.wait = Math.max(n.wait, 2);
       } else if (canCallGuard) {
         speech = isClose

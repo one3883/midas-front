@@ -10,7 +10,7 @@ import { P } from '../src/game/player/player';
 import { endPrologue, startChapter6 } from '../src/game/prologue/ch6';
 import { scholarObjective, scholarOverhears, scholarTurn } from '../src/game/prologue/scholar';
 import { guideWay, startTutorial, tutorialOn } from '../src/game/prologue/tutorial';
-import { QUEST_SIGN, signNear } from '../src/game/rules/wayfinding';
+import { QUEST_SIGN, signFront, signNear } from '../src/game/rules/wayfinding';
 import { loadGame, saveGame } from '../src/game/save';
 import { dialogOpen } from '../src/game/ui/choice';
 import { objectiveJournal } from '../src/game/ui/objective';
@@ -121,12 +121,17 @@ scholarOverhears();
 assert.equal(G.scholarStage ?? 0, 0);
 assert.equal(scholarObjective(), null);
 
-// 이기고 돌아오면 다시 게시판을 가리키고, 품삯을 받으면 끝난다
+// 이기면 어디서든 화살표가 없고 의뢰 목표만 남는다. 게시판에서 품삯을 받으면 끝난다
 const mine = G.foes.filter((f) => f.post === 'shortcut');
 postFought(mine, true, mine);
 questWon('shortcut');
 assert.ok(!postManned(CUT) && tutorialOn() && boardPapers()[0].id === 'shortcut');
-walk(() => signNear(P) === QUEST_SIGN && !guideWay());
+assert.equal(guideWay(), null, '이긴 자리에서 화살표가 없다');
+assert.ok(questObjective()!.next.includes('품삯 20닢'), '돌아갈 곳은 의뢰 목표가 알려 준다');
+[P.x, P.y] = [P.x + 20, P.y + 5];
+assert.equal(guideWay(), null, '걸어 나와도 없다');
+[P.x, P.y] = signFront(QUEST_SIGN)!;
+assert.equal(guideWay(), null);
 const purse = G.money;
 assert.equal(collectPay(), 20);
 assert.equal(G.money, purse + 20);

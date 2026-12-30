@@ -188,7 +188,7 @@ function baseplan(n: Npc, h: number): Plan {
       return SLEEP;
     case '헌터':
       if (h >= 4 && h < 17) return { key: 'hunt', label: '서쪽 황무지를 뒤진다', zone: 'waste', wander: 1, duty: 1 };
-      if (h >= 17 && h < 20) return { key: 'eve', label: '장터에서 핵 값을 묻는다', zone: 'market', wander: 1 };
+      if (h >= 17 && h < 20) return { key: 'eve', label: '장터에서 굳은 몸 값을 묻는다', zone: 'market', wander: 1 };
       return SLEEP;
     case '보온석 관리인':
       if (h >= 7 && h < 17) return { key: 'depot', label: '겨울에 쓸 보온석에 볕을 먹인다', zone: 'depot', wander: 1 };

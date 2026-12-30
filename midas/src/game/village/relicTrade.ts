@@ -1,6 +1,7 @@
 // 유물이 마을을 도는 길 (2026-12-29 사용자 결정, docs/relic-economy-plan.md 2단계).
 //
 //   온몸  하루 동안 가공비를 구한다 → 못 구하면 영주가 산다 → 잡화점에 재료로 하루 → 대장장이가 가공해 진열
+//   뒤틀린 자의 몸  등급이 강함을 따르고(StoreRelic.body), 가공하면 꼭 같은 등급의 유물이 된다 (2026-12-30 사용자 결정)
 //   팔    가공비가 있으면 그 자리에서 가공, 없으면 영주에게 재료로 넘긴다
 //
 // 구하는 차례: 집 돈·식구 지갑 → 식구마다 이웃 한 집에 부탁 → 외곽 주민이 대신 내고 유물을 가진다 → 식구가 팔을 판다.
@@ -11,16 +12,17 @@ import { J } from '../core/korean';
 import { lot01 } from '../core/lot';
 import { G } from '../core/state';
 import { dayOf, hourOf } from '../core/time';
-import type { Building, FamilyRelic, Npc, StoreRelic } from '../core/types';
+import type { BodyGrade, Building, FamilyRelic, Npc, StoreRelic } from '../core/types';
 import { vaultRelics } from '../map/dungeonCrates';
 import { B, generalStore, houses, lordH } from '../map/map';
 import { P } from '../player/player';
 import { placeRelicQuietly } from '../player/relics';
 import { wornOutRelics } from '../player/relicUse';
 import { accepts, bodyRelicOf, COLD, FORM_NAME } from '../rules/familyRelics';
-import { familyDur, mended, relicAwake } from '../rules/relicWear';
+import { rawOrigin } from '../rules/relicOrigin';
+import { familyDur, MEND, mended, relicAwake } from '../rules/relicWear';
 import { GAME_RELICS, gameRelic, receiveGameRelic, SCYTHE, wearGameRelic } from '../rules/gameRelics';
-import { ARM, buyback, FINISHED, FIRST_SHELF, LEGEND_WHOLE, RARE_ARM, RELIC_WAIT, WHOLE } from '../rules/relicPrices';
+import { ARM, BODY_SELL, buyback, FINISHED, FIRST_SHELF, LEGEND_WHOLE, RARE_ARM, RELIC_WAIT, WHOLE } from '../rules/relicPrices';
 import { shownPlace } from '../rules/shownNames';
 import { isDowned, lostParts } from '../units/body';
 import { plainMat } from '../rules/materials';
@@ -39,7 +41,14 @@ import { isRoamer } from './venture';
 
 type Item = FamilyRelic | StoreRelic;
 const isBody = (r: Item): r is FamilyRelic => 'origin' in r;
-const costOf = (r: Item) => (isBody(r) ? WHOLE : ARM);
+/** 굳은 몸의 등급. 팔이면 undefined. 스스로 온몸을 바꾼 몸은 영웅이다(가공할 때 드물게 전설) */
+const bodyGrade = (r: Item): BodyGrade | undefined => (isBody(r) ? '영웅' : r.body);
+/** 굳은 팔, 그리고 팔과 똑같이 일반 유물이 되는 일반 등급의 굳은 몸. 가공비와 되살리는 힘이 팔과 같다 */
+const small = (r: Item) => (bodyGrade(r) ?? '일반') === '일반';
+const costOf = (r: Item) => (small(r) ? ARM : WHOLE);
+/** 아직 가공하지 않은 재료의 이름 (2026-12-30 사용자 결정: 온몸 재료 → 굳은 몸, 팔 재료 → 굳은 팔) */
+export const bodyName = (grade: BodyGrade) => `굳은 몸 (${grade})`;
+export const rawName = (r: Item) => { const grade = bodyGrade(r); return grade ? bodyName(grade) : '굳은 팔'; };
 const seedOf = (r: Item) => (isBody(r) ? r.origin.id : r.seed);
 export const itemKey = (r: Item) => (isBody(r) ? `body:${r.origin.id}` : r.key);
 /** 가공하고 재는 값. 시뮬 측정용 (scripts/village-sim.ts) */
@@ -80,8 +89,9 @@ function forge(r: Item) {
   const [a, d, taken] = [seedOf(r), dayOf(), idsInWorld()];
   // 이미 만들어 둔 유물(사무엘의 검, 옛 저장)은 종류만 정한다. 등급은 그대로다
   const made = isBody(r) && (r.state.kind === 'home' || r.state.kind === 'held');
-  const lucky = !made && lot01(a, d, 1721) < (isBody(r) ? LEGEND_WHOLE : RARE_ARM);
-  const [high, usual] = isBody(r) ? ['전설', '영웅'] : ['희귀', '일반'];
+  const fixed = isBody(r) ? undefined : r.body; // 뒤틀린 자의 몸은 등급이 이미 정해져 있다
+  const lucky = !made && !fixed && lot01(a, d, 1721) < (isBody(r) ? LEGEND_WHOLE : RARE_ARM);
+  const [high, usual] = fixed ? [fixed, fixed] : isBody(r) ? ['전설', '영웅'] : ['희귀', '일반'];
   // 한 등급이 모두 세상에 나왔을 때만 같은 것이 또 나온다
   r.relicId = (lucky ? pick(high, a, d, taken) : undefined) ?? pick(usual, a, d, taken) ?? pick(usual, a, d, new Set(P.relicBag)) ?? pick(usual, a, d, new Set())!;
   if (isBody(r)) r.grade = gameRelic(r.relicId)!.grade === '전설' ? '전설' : '영웅';
@@ -374,12 +384,12 @@ export function stepRelicTrade(d: number, t: number) {
 }
 
 // ───────── 잡화점 ─────────
-export interface Ware { key: string; item: Item; raw: boolean; grade: string; /** 없으면 팔지 않는다 */ price?: number }
+export interface Ware { key: string; item: Item; raw: boolean; grade: string; /** 재료일 때의 가공비 */ fee: number; /** 없으면 팔지 않는다 */ price?: number }
 /** 지금 잡화점에 놓인 유물과 재료 */
 export const wares = (): Ware[] => items().flatMap((item): Ware[] => {
   const { state } = item;
-  if (state.kind === 'shelf') return [{ key: itemKey(item), item, raw: false, grade: gradeOf(item), price: FINISHED[gradeOf(item)] }];
-  return state.kind === 'raw' && state.owner === undefined ? [{ key: itemKey(item), item, raw: true, grade: isBody(item) ? '영웅' : '일반', price: costOf(item).raw }] : [];
+  if (state.kind === 'shelf') return [{ key: itemKey(item), item, raw: false, grade: gradeOf(item), fee: 0, price: FINISHED[gradeOf(item)] }];
+  return state.kind === 'raw' && state.owner === undefined ? [{ key: itemKey(item), item, raw: true, grade: bodyGrade(item) ?? '일반', fee: costOf(item).craft, price: costOf(item).raw }] : [];
 });
 
 const RANK = ['일반', '희귀', '영웅'];
@@ -396,7 +406,7 @@ function tiredRelic(n: Npc): (() => void) | undefined {
   return id && (() => { n.relicDur![id] = mended(0, false); }) || undefined;
 }
 
-/** 외곽 주민이 저녁에 하나씩 산다. 힘이 다한 유물이 있으면 팔 재료를 사서 그것부터 되살린다. 제 집 이틀치 양식과 보온석 값은 남긴다. 재료는 가공비까지 있어야 산다 */
+/** 외곽 주민이 저녁에 하나씩 산다. 힘이 다한 유물이 있으면 굳은 팔을 사서 그것부터 되살린다. 제 집 이틀치 양식과 보온석 값은 남긴다. 재료는 가공비까지 있어야 산다 */
 export function shopForRelics(d: number) {
   if (shopShut(generalStore)) return;
   const folk = G.npcs.filter((n) => isRoamer(n) && canSocializeNow(n)).sort((a, b) => lot01(a.id, d, 1747) - lot01(b.id, d, 1747));
@@ -405,7 +415,7 @@ export function shopForRelics(d: number) {
     if (!houses.includes(n.home) || pantryMealsOf(n.home) <= dailyMealsOf(n.home) * 2) continue;
     const smith = smithNow(), cash = spareCash(n.home);
     const total = (w: Ware) => w.price! + (w.raw ? costOf(w.item).craft : 0);
-    const revive = smith && tiredRelic(n), arm = revive && wares().find((x) => x.raw && !isBody(x.item) && total(x) <= cash);
+    const revive = smith && tiredRelic(n), arm = revive && wares().find((x) => x.raw && small(x.item) && total(x) <= cash);
     if (revive && arm) {
       transferMoney(n.home, lordH, arm.price!);
       transferMoney(n.home, smith.home, ARM.craft, smith);
@@ -430,6 +440,31 @@ export function shopForRelics(d: number) {
 
 // ───────── 주인공 ─────────
 type Deal = { ok: boolean; msg: string };
+/** 주인공이 뒤틀린 자의 굳은 몸을 얻는다 (village/bodySpoils.ts) */
+export function gainBody(grade: BodyGrade, why?: StoreRelic['why']) {
+  let k = 0;
+  while (shelf().some((r) => r.key === `twisted:${G.mins}:${k}`)) k++;
+  shelf().push({ key: `twisted:${G.mins}:${k}`, seed: G.mins * 8 + k, body: grade, ...(why && { why }), state: { kind: 'raw', at: G.mins, owner: PLAYER_ID } });
+}
+/** 주인공이 가진 뒤틀린 자의 굳은 몸, 낮은 등급부터. 잡화점에서 산 식구의 몸은 들어가지 않는다: 싸게 사서 비싸게 되파는 길을 막는다 */
+const GRADES: readonly BodyGrade[] = ['일반', '희귀', '영웅', '전설'];
+const lootBodies = () => shelf().filter((r) => r.body && r.state.kind === 'raw' && r.state.owner === PLAYER_ID)
+  .sort((a, b) => GRADES.indexOf(a.body!) - GRADES.indexOf(b.body!));
+/** 상인에게 팔 수 있는 굳은 몸: 등급마다 몇 구, 한 구에 몇 닢 */
+export const sellableBodies = () => GRADES.flatMap((grade) => {
+  const n = lootBodies().filter((r) => r.body === grade).length, price = BODY_SELL[grade];
+  return n && price ? [{ grade, name: bodyName(grade), n, price }] : [];
+});
+/** 상인에게 판다. 상인이 마을 밖으로 실어 가므로 잡화점에 놓이지 않는다 */
+export function sellBodies(grade: BodyGrade, count: number): Deal {
+  const price = BODY_SELL[grade], sold = lootBodies().filter((r) => r.body === grade).slice(0, count);
+  if (!price || !sold.length) return { ok: false, msg: '팔 굳은 몸이 없다.' };
+  sold.forEach(consume);
+  G.money += price * sold.length;
+  return { ok: true, msg: `${bodyName(grade)} ${sold.length}구를 넘기고 ${price * sold.length}닢을 받았다.` };
+}
+/** 장인의 영감에 내놓을 굳은 몸. 가장 낮은 등급부터 쓴다. 없으면 undefined */
+export const spareBody = () => { const r = lootBodies()[0]; return r && { name: rawName(r), use: () => consume(r) }; };
 /** 온몸으로 만든 유물에 남은 관계가 주인공을 받아들이지 않는다 */
 const refuses = (r: Item) => isBody(r) && !accepts(r, PLAYER_ID);
 const poor = (price: number): Deal => ({ ok: false, msg: `돈이 모자란다 (${price}닢 필요).` });
@@ -457,7 +492,7 @@ export function buyWare(key: string): Deal {
 
 /** 주인공이 사 두고 아직 맡기지 않은 재료 */
 export const playerRaws = () => items().filter((r) => r.state.kind === 'raw' && r.state.owner === PLAYER_ID)
-  .map((r) => ({ key: itemKey(r), whole: isBody(r), fee: costOf(r).craft }));
+  .map((r) => ({ key: itemKey(r), whole: !!bodyGrade(r), name: rawName(r), fee: costOf(r).craft, fills: small(r) ? MEND.arm : MEND.whole, origin: rawOrigin(r) }));
 
 function paySmith(smith: Npc, fee: number) {
   G.money -= fee;
@@ -490,7 +525,7 @@ export function mendForPlayer(smith: Npc, relicId: string, key: string): Deal {
   if (G.money < fee) return poor(fee);
   paySmith(smith, fee);
   consume(r);
-  const now = mended(relic.dur, isBody(r)), body = bodyRelicOf(relicId);
+  const now = mended(relic.dur, !small(r)), body = bodyRelicOf(relicId);
   if (body) body.dur = now;
   else (P.relicDur ??= {})[relicId] = now;
   if (isBody(r)) {

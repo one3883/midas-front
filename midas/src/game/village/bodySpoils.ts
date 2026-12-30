@@ -1,0 +1,89 @@
+// 쓰러뜨린 뒤틀린 자에게서 얻는 굳은 몸 (2026-12-30 사용자 결정, docs/relic-economy-plan.md "굳은 몸의 등급").
+//
+//   이름 모를 뒤틀린 자   그 자리에서 바로 챙긴다
+//   마을 사람이었던 자     몸이 그 자리에 남고(map/corpses.ts), 가져갈지 두고 갈지 고른다. 가져가면 식구가 묻을 몸이 없다
+//
+//
+// 주민도 같은 몸을 얻는다(takeSpoilsAs). 이웃이었던 몸은 야망이 의리보다 큰 사람만 가져간다. 판 돈은 저녁에 집 돈이 된다.
+//
+// 고르기 전에는 몸이 땅에 놓여 있는 것으로 친다. 그래서 창이 떠 있는 채로 저장하고 나가도 몸은 두고 간 것이 될 뿐 사라지지 않는다.
+// 금·은 몸도 가져갈 수 있다. 두고 가면 전처럼 연방이 거둔다. 숲의 왕은 여기 오지 않는다(핵이 나온다).
+import { J } from '../core/korean';
+import { G } from '../core/state';
+import type { BodyGrade, Foe, Npc, RelicWhy } from '../core/types';
+import { dropTwistedCorpse, tellCollect } from '../map/corpses';
+import { pMonster } from '../player/player';
+import { BODY_SELL } from '../rules/relicPrices';
+import { choose } from '../ui/choice';
+import { log } from '../ui/log';
+import { postSpec } from '../units/postZones';
+import { bodyName, gainBody } from './relicTrade';
+import { rumor } from './rumor';
+
+/** 강함 순서. 대열 전투에서 서는 원작 단계(A~D)를 그대로 읽는다: 자리를 지키는 보통 적은 A, 마을과 던전의 뒤틀린 자는 B(rowDuel.ts TWISTED) */
+export function bodyGradeOf(f: Foe): BodyGrade {
+  if (f.bodyGrade) return f.bodyGrade;
+  const spec = postSpec(f);
+  if (!spec) return '희귀';
+  if (!spec.boss) return '일반';
+  return spec.row.endsWith('_D') ? '전설' : '영웅'; // D는 이터널 던전의 마지막 보스 하나뿐이다
+}
+
+/** 이 몸이 누구였나. 이름을 모르면 없다 */
+const whyOf = (f: Foe): RelicWhy | undefined => (f.origin
+  ? { name: f.origin, job: f.originJob ?? '', house: f.originHome?.name ?? '', day: Math.floor((f.born ?? G.mins) / 1440), hunger: 0, twisted: true }
+  : undefined);
+
+/** 뒤틀린 자의 몸을 챙긴다. 바로 챙긴 것의 이름을 돌려주고, 고르는 창을 띄웠으면 빈 글이다 */
+export function takeSpoils(f: Foe): string {
+  const grade = bodyGradeOf(f);
+  if (!f.origin) {
+    gainBody(grade);
+    return bodyName(grade);
+  }
+  const corpse = dropTwistedCorpse(f);
+  if (!corpse) return '';
+  if (pMonster()) { // 뒤틀린 손으로는 거두지 못한다 (map/corpses.ts corpseMenu와 같다)
+    tellCollect(corpse);
+    return '';
+  }
+  choose(`[임시] ${f.origin}의 ${bodyName(grade)}. 가져가면 식구가 묻을 몸이 없다`, [
+    {
+      label: '가져간다',
+      fn: () => {
+        if (!G.corpses.includes(corpse)) return;
+        G.corpses = G.corpses.filter((c) => c !== corpse);
+        gainBody(grade, whyOf(f));
+        log(`얻은 것: ${bodyName(grade)}.`);
+      },
+    },
+    { label: '두고 간다', fn: () => tellCollect(corpse) },
+  ], '나레이션');
+  return '';
+}
+
+/**
+ * 주민이 쓰러뜨린 뒤틀린 자의 몸. 가져갔으면 true.
+ * 이름 모를 몸은 누구나 가져간다. 이웃이었던 몸은 야망이 의리보다 큰 사람만 가져가고(familyDevotion.ts가 식구를 떠미는 사람을 고르는 식과 같다),
+ * 제 식구의 몸은 누구도 팔지 않는다. 두고 가면 식구나 경비병이 묻고, 금·은 몸은 연방이 거둔다.
+ */
+export function takeSpoilsAs(f: Foe, by: Npc): boolean {
+  const corpse = f.origin ? dropTwistedCorpse(f) : undefined;
+  if (corpse) {
+    if (by.home === f.originHome || by.tr.야망 <= by.tr.의리) {
+      tellCollect(corpse);
+      return false;
+    }
+    G.corpses = G.corpses.filter((c) => c !== corpse);
+    rumor(`[임시] ${f.origin}의 굳은 몸은 ${J(by.name, '이', '가')} 가져갔대. 식구가 묻을 몸도 없대`);
+  }
+  (by.bodies ??= []).push(bodyGradeOf(f));
+  return true;
+}
+
+/** 이 사람이 가져온 굳은 몸을 모두 판 값. 주인공이 상인에게 파는 값과 같다 (village/economy.ts settle) */
+export function cashBodies(n: Npc): number {
+  const got = (n.bodies ?? []).reduce((sum, grade) => sum + (BODY_SELL[grade] ?? 0), 0);
+  delete n.bodies;
+  return got;
+}

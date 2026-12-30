@@ -164,6 +164,8 @@ export interface RelicWhy {
   day: number;
   /** 팔이면 true, 없으면 온몸 */
   arm?: true;
+  /** 스스로 바꾼 몸이 아니라 뒤틀려서 굳은 몸이다. day는 뒤틀린 날 */
+  twisted?: true;
   hunger: number;
   /** 집 돈이 바닥이었을 때만 적는다 */
   money?: number;
@@ -228,11 +230,15 @@ export interface FamilyRelic {
 
 /** 영주 물건으로 잡화점에 놓였다. 재료(raw)를 산 사람이 있으면 owner(-1 = 주인공)이고 대장장이 손을 기다린다 */
 export type OnSale = { kind: 'raw'; at: number; owner?: number } | { kind: 'shelf'; at: number };
-/** 식구의 몸이 아닌 진열품: 팔, 처음부터 있던 유물, 주인을 잃은 유물 */
+/** 굳은 몸의 등급. 스스로 온몸을 바꾼 몸은 늘 영웅이고, 뒤틀린 자의 몸은 강함을 따른다 (2026-12-30 사용자 결정) */
+export type BodyGrade = '일반' | '희귀' | '영웅' | '전설';
+/** 식구의 몸이 아닌 진열품: 팔, 뒤틀린 자의 굳은 몸, 처음부터 있던 유물, 주인을 잃은 유물 */
 export interface StoreRelic {
   key: string;
   /** 종류를 고를 때 쓰는 번호 */
   seed: number;
+  /** 뒤틀린 자의 굳은 몸이면 그 등급. 없으면 팔이다 */
+  body?: BodyGrade;
   relicId?: string;
   /** 가공하면 G.relicOrigins로 옮긴다. 처음부터 있던 유물에는 없다 */
   why?: RelicWhy;
@@ -584,7 +590,8 @@ export interface Npc {
   x: number;
   y: number;
   body: Body;
-  knots: number; // 헌터가 모은 핵
+  knots: number; // 옛 저장에서 아직 집 돈이 되지 않은 핵. 이제는 늘지 않는다
+  bodies?: BodyGrade[]; // 쓰러뜨리고 가져온 뒤틀린 자의 굳은 몸. 21시에 팔려 집 돈이 된다 (village/bodySpoils.ts)
   met: boolean; // 플레이어가 이름을 아는지
   bond?: number; // 플레이어와의 인연 (-50 ~ 100)
   attitude?: Attitude; // 주인공 일행을 대하는 태도 (없으면 중립)
@@ -901,6 +908,8 @@ export interface Foe {
   nameless?: boolean;
   origin?: string; // 마을 사람이 뒤틀렸다면 그 이름
   originHome?: Building | null;
+  originJob?: string; // 뒤틀리기 전의 일 (옛 저장에는 없다)
+  bodyGrade?: BodyGrade; // 굳은 몸의 등급을 따로 정했을 때만 (village/bodySpoils.ts)
   born?: number;
   life?: LifeRecord;
   tr?: Traits; // 도적·적대 인물 6성향 (협상·항복 판정용)
@@ -987,7 +996,7 @@ export interface Corpse {
   job: string;
   cause: string; // "보온석 없는 겨울밤에" 같은 죽은 까닭
   at: number; // 죽은 시각 (G.mins)
-  kind: 'person' | 'twisted'; // twisted = 핵을 꺼낸 뒤틀린 자의 갑옷과 그 속의 몸
+  kind: 'person' | 'twisted'; // twisted = 죽은 뒤틀린 자의 갑옷과 그 속의 몸
   home: Building | null; // 식구가 사는 집 (치우러 올 사람)
   known: boolean; // 주인공이 이름을 아는 사람인지
   plan: 'bury' | 'burn' | 'guardBury' | 'collect' | 'none'; // 누가 어떻게 치울지 (bury = 식구가 묻는다, burn = 경비병이 태운다, guardBury = 성 안에서 연고 없이 죽은 뒤틀린 자를 경비병이 갑옷째 묻는다(갑옷은 타지 않는다), collect = 연방 관리가 실어 간다(귀금속 갑옷), none = 아무도 안 온다)

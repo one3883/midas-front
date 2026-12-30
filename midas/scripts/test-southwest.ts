@@ -1,4 +1,5 @@
 // 남서 지역(네 계절 땅): 지도 칸과 그림 자료, 돌문·경고판, 나무다리, 동굴, 떠도는 것이 사는 칸 (docs/southwest.md)
+import { PLAYER_ID } from '../src/game/units/thoughts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -477,7 +478,8 @@ G.foes = roaming;
     assert.ok(row.battle.foes.reduce((n, u) => n + u.profile.size, 0) <= 4);
     assert.ok(row.battle.foes.every((u) => u.profile.skills.every((s) => s.name)));
     // 이긴다
-    const cash = G.money, cores = G.pknots;
+    const bodies = () => (G.storeRelics ?? []).filter((r) => r.body && r.state.kind === 'raw' && r.state.owner === PLAYER_ID);
+    const cash = G.money, cores = bodies().length;
     for (const s of row.foes) row.battle.slain[s.unit.id] = 'hero0';
     row.battle.outcome = 'win';
     G.questBoard = { taken: { id: p.id, pay: 1, until: 999 } };
@@ -486,9 +488,10 @@ G.foes = roaming;
     assert.ok(G.questBoard.taken!.won, `${p.name} 이기면 맡은 의뢰가 끝난다`);
     G.questBoard = null;
     assert.equal(mine(p.id).length, 0, `${p.name} 비었다`);
-    // 보통 구역의 핵은 날마다 다시 나오는 만큼 드물다. 보스(확률 1)는 늘 나온다 (확률은 test-quest-party 17번)
-    const got = G.pknots - cores, sure = p.foes.filter((f) => f.loot.core === 1).length;
-    assert.ok(got >= sure && got <= p.foes.filter((f) => f.loot.core).length, `핵 ${got}`);
+    // 보통 구역의 굳은 몸은 날마다 다시 나오는 만큼 드물다. 보스(확률 1)는 늘 나온다 (확률은 test-quest-party 17번)
+    const got = bodies().length - cores, sure = p.foes.filter((f) => f.loot.core === 1).length;
+    assert.ok(got >= sure && got <= p.foes.filter((f) => f.loot.core).length, `굳은 몸 ${got}`);
+    assert.ok(bodies().slice(cores).every((r) => r.body === (p.foes.some((f) => f.boss) ? '영웅' : '일반')), '보통 적은 일반, 보스는 영웅');
     assert.ok(G.money - cash >= p.foes.reduce((n, f) => n + (f.loot.money?.[0] ?? 0), 0), '닢');
     assert.equal(G.swPosts!.won[p.id], Math.floor(G.mins / DAY));
     leave();

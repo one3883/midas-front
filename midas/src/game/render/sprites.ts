@@ -895,7 +895,7 @@ export function corpseImg(o: { id: number; name?: string; job: string; lookJob?:
   return null;
 }
 
-/** 핵을 꺼낸 뒤틀린 자의 몸: 재질 갑옷은 썩지 않고 빛만 바랜다 */
+/** 죽은 뒤틀린 자의 몸: 재질 갑옷은 썩지 않고 빛만 바랜다 */
 export function twistedCorpseImg(mat: string | undefined, col: RGB | undefined): HTMLCanvasElement {
   const key = `tw|${mat}`;
   const hit = corpseCache.get(key);

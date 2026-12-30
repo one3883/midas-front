@@ -11,6 +11,7 @@ import { log } from '../ui/log';
 import { heal, hurt } from '../units/body';
 import { EARTH } from '../units/people';
 import { addBond } from '../units/relations';
+import { gainBody } from '../village/relicTrade';
 import { stepWorld } from '../world';
 import { P, pMonster } from './player';
 
@@ -67,7 +68,7 @@ function monthDay() {
   }
   if (todo === '사냥') {
     if (chance(0.12)) {
-      G.pknots++;
+      gainBody('희귀');
       m.knots++;
     }
     if (chance(0.07) && !creatorOn()) {
@@ -96,7 +97,7 @@ function monthTick() {
           const m = G.monthRun;
           G.monthRun = null;
           P.full = 70;
-          log(`한 달이 지났다. 번 돈 ${m.earned}닢${m.knots ? `, 핵 ${m.knots}개` : ''}${m.met ? `, 새로 알게 된 사람 ${m.met}명` : ''}${m.hurt ? `, 다친 날 ${m.hurt}번` : ''}. 수련도 ${P.skill.toFixed(1)}.`);
+          log(`한 달이 지났다. 번 돈 ${m.earned}닢${m.knots ? `, 굳은 몸 ${m.knots}개` : ''}${m.met ? `, 새로 알게 된 사람 ${m.met}명` : ''}${m.hurt ? `, 다친 날 ${m.hurt}번` : ''}. 수련도 ${P.skill.toFixed(1)}.`);
           break;
         }
       }

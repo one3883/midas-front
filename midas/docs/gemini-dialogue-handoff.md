@@ -565,7 +565,7 @@
 | `crisis.bear.during` | 숲에 사나운 곰이 나와 사냥길이 막히고 고기·가죽이 귀하다 | **6** | `{player}` |
 | `crisis.bear.solved` / `solvedByPlayer` | 곰이 사라졌다 / 주인공이 곰을 잡았다 | 각 **4** | `{player}` |
 | `twistedSeen` | 마을 근처에 뒤틀린 자가 나타났다 | **6** | `{player}` |
-| `twistedKilled` | 누군가 뒤틀린 자를 잡아 핵을 꺼냈다. 그 뒤틀린 자가 마을 사람이었으면 `{who}`가 옛 이름이다 | **5** | `{who}` |
+| `twistedKilled` | 누군가 뒤틀린 자를 잡았다. 그 뒤틀린 자가 마을 사람이었으면 `{who}`가 옛 이름이다 | **5** | `{who}` |
 | `twistedKilledByPlayer` | 주인공이 잡았다. 고마움과 꺼림칙함이 섞인다 | **5** | `{player}` `{who}` |
 | `dogsNight` | 밤에 들개 떼가 마을에 들어왔다 | **5** | `{player}` |
 | `goldCorpse` | 귀금속 재질로 뒤틀려 죽은 사람의 갑옷 몸을 연방 관리가 수레로 실어 간다. 식구는 묻지도 못한다(규칙 60) | **5** | `{who}` |

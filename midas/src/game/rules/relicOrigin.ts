@@ -13,12 +13,12 @@ const crowd = (names: string[]) => (names.length > 3 ? `${names[0]} 등 식구 $
 
 /** 상점 설명 칸은 세 줄이라 중요한 것부터 짧게 적는다 */
 export function whyText(w: RelicWhy): string {
-  const out = [`${dayLabel(w.day)}, ${shownPlace(w.house)}의 ${w.job} ${J(w.name, '이', '가')} ${w.arm ? '제 왼팔을 바꿔 잘랐다.' : '온몸을 바꿨다.'}`];
+  const out = [`${dayLabel(w.day)}, ${w.house ? `${shownPlace(w.house)}의 ` : ''}${w.job ? `${w.job} ` : ''}${J(w.name, '이', '가')} ${w.twisted ? '뒤틀렸다.' : w.arm ? '제 왼팔을 바꿔 잘랐다.' : '온몸을 바꿨다.'}`];
   if (w.pressers?.length) out.push(`${crowd(w.pressers)} 떠밀었다.`);
   if (w.contract) out.push('철의 기사와 맺은 계약에 묶여 있었다.');
   if (w.after) out.push(`먼저 유물이 된 ${J(w.after, '을', '를')} 뒤따랐다.`);
   if (w.forFee) out.push('식구를 유물로 만들 돈이 모자랐다.');
-  if (!w.arm && out.length === 1) out.push('떠민 사람은 없었다. 2단계를 배울 길도 없었다.');
+  if (!w.arm && !w.twisted && out.length === 1) out.push('떠민 사람은 없었다. 2단계를 배울 길도 없었다.');
   if (w.hunger > 0) out.push('집은 굶고 있었다.');
   else if (w.money !== undefined) out.push(`집에 남은 돈은 ${w.money}닢이었다.`);
   if (w.sold === 'raw') out.push(`집은 ${w.arm ? ARM.sell : WHOLE.sell}닢에 영주에게 넘겼다.`);

@@ -7,13 +7,13 @@ import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Foe, Npc, Person } from '../core/types';
 import { addDecal, type DecalKind } from '../map/traces';
-import { dropTwistedCorpse } from '../map/corpses';
 import { forestKingFell } from '../units/forestKing';
 import { plainMat } from '../rules/materials';
 import { resolveSupplyCrisis } from '../rules/trade';
 import { seen } from '../render/screen';
 import { log } from '../ui/log';
 import { playSfx } from '../ui/sfx';
+import { takeSpoilsAs } from '../village/bodySpoils';
 import { noteRecent } from '../village/recent';
 import { rumor, rumorOf } from '../village/rumor';
 import { armDmg, hurt } from '../units/body';
@@ -158,16 +158,15 @@ export function killFoe(f: Foe, by: Npc, fieldRoll?: () => number) {
     return;
   }
   if (!f.origin && !f.nameless) G.twDeadDay = dayOf();
-  // 마을 사람이었던 것은 갑옷째 몸이 남는다 (map/corpses.ts). 이름 모를 것은 껍데기만 하루 남는다
-  if (f.origin) dropTwistedCorpse(f);
-  else addDecal(f.x, f.y, 'shell', 1440);
-  by.knots++;
-  const text = `${J(who(by), '이', '가')} 뒤틀린 자를 쓰러뜨리고 ${f.mat} 빛깔의 핵을 꺼냈다는 소식이 돈다.`;
+  // 굳은 몸은 쓰러뜨린 사람 몫이다. 이웃이었던 몸은 두고 가기도 한다 (village/bodySpoils.ts). 이름 모를 것은 껍데기만 하루 남는다
+  const took = takeSpoilsAs(f, by);
+  if (!f.origin) addDecal(f.x, f.y, 'shell', 1440);
+  const text = `${J(who(by), '이', '가')} 뒤틀린 자를 ${took ? `쓰러뜨리고 ${f.mat} 빛깔의 굳은 몸을 가져갔다는` : '쓰러뜨렸다는'} 소식이 돈다.`;
   if (!fieldRoll || awareOf(f.x, f.y, 'sight')) log(text);
   else rumor(text);
   // 마을 사람이었던 뒤틀린 자: 그 식구들이 기억한다
   if (f.origin) {
-    rumor(`${J(f.origin, '이', '가')} 결국 핵이 됐대. 그 집 식구들은 문을 닫아걸었어.`);
+    rumor(`${J(f.origin, '이', '가')} 결국 뒤틀린 채 죽었대. 그 집 식구들은 문을 닫아걸었어.`);
     noteRecent({ kind: 'twistedKilled', who: f.origin, byPlayer: false });
   }
 }

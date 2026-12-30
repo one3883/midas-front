@@ -20,6 +20,8 @@
 
 ## 남은 문장
 
+- `village/bodySpoils.ts`의 소문: 이웃이었던 뒤틀린 자({name})의 굳은 몸을 쓰러뜨린 주민({who})이 가져가 식구가 묻을 몸이 없다.
+- (낱말만 바꾼 문장, 어색하면 다시 쓰기) 핵을 굳은 몸으로 바꾼 것: `data/dialogue/lines.json`의 상인 1·헌터 4, `data/dialogue/village.json twistedKilled` 2, `player/actions.ts` 헌터의 동행 대사, `village/lifeStories.ts` 헌터, `data/codex/relics.json` 헌터의 도끼, `player/transform.ts` 헌터에게 죽은 끝. 두고 간 금 몸 곁의 말(`map/corpses.ts pickUpCorpse`, `units/npcAI.ts`)도 고쳤다.
 - `player/bodySale.ts`와 `ui/storePanel.ts`의 잡화점 신체 탭, 가격·비공개 거래 설명, 거래 불가 사유, 영구 손실 확인과 구매 결과. 확인 뒤 주인공이 스스로 해당 부위를 금으로 바꿔 잘라 파는 장면이다. 거래를 소문으로 내지 않는다. `${part}`와 `${BODY_SALE_PRICE}`는 부위와 금액에 맞춘다.
 - `player/limbs.ts`의 나무 팔 이름·쓰임·설명·내구도 0 문장. 도구를 쥐는 팔이다.
 
@@ -409,3 +411,4 @@
 - 길잡이의 서민 동창 (2026-12-30) `prologue/schoolmate.ts meet`: 토벌을 맡은 주인공에게 거는 말 셋(알은체 / 돈을 벌어 장비를 맞추고 서민에서 벗어나고 싶다 / 함께 가자며 앞장선다). 남녀와 이름이 판마다 다르다. 5단계에서 이 사람이 뒤틀리므로 정이 가게
 - 길잡이의 2대4 싸움 (2026-12-30) `combat/rowDuel.ts scriptEnding`: 뒤틀린 동창에게 맞고 쓰러진 끝 카드의 제목과 한 문장. "이젠 싫어…"는 사용자가 정한 말이라 고치지 않는다
 - 샤를로트의 합류 (2026-12-30) `prologue/schoolmate.ts schoolmateFight`: 끼어드는 묘사와 "일어나라, 함께 싸우자"는 말. `battle-dd/view.ts`: 버튼 둘(함께 싸운다 / 다시 일어선다). `combat/rowDuel.ts scriptEnding`: 져서 다시 일어서는 카드
+- 굳은 몸 고르기 (2026-12-30) `village/bodySpoils.ts takeSpoils`: 마을 사람이었던 뒤틀린 자를 쓰러뜨린 뒤, 몸을 가져갈지 두고 갈지 묻는 나레이션 한 문장. 가져가면 식구가 묻을 몸이 없다. 빈칸: 이름, 굳은 몸의 등급. 버튼 말 [가져간다]·[두고 간다]는 정해져 있다

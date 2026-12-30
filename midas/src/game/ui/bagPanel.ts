@@ -23,6 +23,7 @@ import { family } from '../units/people';
 import { addBond } from '../units/relations';
 import { addStock, ensureHouseFields } from '../village/farmEconomy';
 import { GOODS } from '../village/goods';
+import { playerRaws, sellableBodies } from '../village/relicTrade';
 import { FISH_MAP, OLD_BOOT_ID, RODS } from '../village/fishing';
 import { refusedWhy, sellPrice } from '../rules/trade';
 import { RECIPES, craft, craftRows } from '../rules/recipes';
@@ -37,6 +38,7 @@ import { endingOpen } from './endings';
 import { log } from './log';
 import { placePortraitOverlay } from './portrait';
 import { relicArtImage } from './relicArt';
+import { rawIcon } from './storePanel';
 import { playSfx } from './sfx';
 import { DIM, GOLD, INK, clip, clipRect, text, textWidth, wrap } from './text';
 import { button } from './widgets';
@@ -103,6 +105,10 @@ const RELIC_DESC: Record<string, string> = {
 
 const ENDLESS_CAN_DESC = '마개를 한 번 뽑은 뒤로 맑은 물이 그치지 않는 물뿌리개. 우물에 들르지 않고 밭에 물을 준다. 팔에 드는 기력은 여느 물뿌리개와 같다.';
 
+const rawsNamed = (id: string) => playerRaws().filter((r) => `raw:${r.name}` === id);
+/** 칸 밖 소지품의 그림 */
+const outsideIcon = (id: string) => (id.startsWith('raw:') ? rawIcon(!!rawsNamed(id)[0]?.whole) : id);
+
 const seedCrop = (id: string) => CROP_IDS.map((c) => CROPS[c]).find((c) => c.seedItem === id);
 
 export function describeItem(id: string): string {
@@ -111,6 +117,8 @@ export function describeItem(id: string): string {
     const l = ownedLimbs()[Number(id.slice(5))];
     return l ? `${LIMBS[l.id as LimbId].desc} ${durLabel(l)}${l.on ? ` · ${l.on}에 끼움` : ''}.` : '';
   }
+  // 대장간에 맡길 굳은 팔·굳은 몸: 'raw:<이름>'. 같은 이름끼리 한 칸이다
+  if (id.startsWith('raw:')) return ['대장장이에게 맡기면 유물이 되거나, 닳은 유물을 되살린다.', ...rawsNamed(id).map((r) => r.origin)].join(' ');
   if (id === 'endlessCan' || (id === 'wateringCan' && P.endlessCan)) return `희귀 유물. ${ENDLESS_CAN_DESC}`;
   const supply = LIMB_SUPPLIES.find((s) => s.item === id);
   if (supply) return supply.desc;
@@ -143,7 +151,7 @@ export function describeItem(id: string): string {
   if (id === 'potionBowl') return '대장장이가 두드려 만든 약 달일 쇠그릇. 떠돌이 학자에게 가져간다.';
   if (id === 'mindPotion') return '떠돌이 학자가 숲의 왕의 핵을 갈아 넣어 달인 약. 흐린 초록 물이 한 병. 뒤틀린 것 속에 남은 사람 마음을 키운다고 한다. [먹을 것]에서 오른팔에게 먹인다.';
   if (id === 'bakedCookie') return '작물을 빻아 반죽해 납작하게 구운 과자. 오른팔이 처음 한 말이 이것이었다. [먹을 것]에서 오른팔에게 먹인다.';
-  if (id === 'knot') return '뒤틀린 자에게서 꺼낸 증표. 현상금은 핵을 보고 치른다.';
+  if (id === 'knot') return '예전에 뒤틀린 자에게서 꺼낸 증표. 장터 상인이 산다.';
   if (id === 'hair') return '재질로 바꾼 머리카락. 다시 자란다.';
   if (id === 'matPart') return `마을 사람 손끝에서 떼어 온 재질 조각(${(P.matParts ?? []).join(', ') || '특수'}). 충동에 빠진 장인에게 건넬 수 있다.`;
   if (id === 'bow') return '숲 사냥꾼이 쓰는 붉은 느릅나무 활. 지니고 있으면 전투에서 [활 쏘기](사거리 4)를 쓸 수 있다.';
@@ -230,6 +238,7 @@ function storeAtHome(it: Entry) {
 function entries(): Entry[] {
   const e: Entry[] = [{ id: 'money', name: '닢', n: G.money, desc: '' }, { id: 'dagger', name: '단검', n: 1, desc: '' }];
   if (G.pknots) e.push({ id: 'knot', name: '핵', n: G.pknots, desc: '' });
+  for (const name of new Set(playerRaws().map((r) => r.name))) e.push({ id: `raw:${name}`, name, n: rawsNamed(`raw:${name}`).length, desc: '' });
   for (const id of Object.keys(RELICS)) {
     const n = RELICS[id].count();
     if (n > 0) e.push({ id, name: RELICS[id].name, n, desc: '' });
@@ -333,7 +342,7 @@ export function drawBag(close: () => void, onTab?: (tab: GrimTab) => void) {
     text(slotKey(k), sx + 2, hy + 1, 7, INK, '#000000');
   }
 
-  // 칸 밖 소지품: 단검·핵·끼우지 않은 유물·바꾼 머리카락·의수 (가방 칸을 쓰지 않는다). 오른쪽에 세 줄로 놓는다. 유물만 끌어서 아이템 줄에 끼운다
+  // 칸 밖 소지품: 단검·핵·굳은 몸·끼우지 않은 유물·바꾼 머리카락·의수 (가방 칸을 쓰지 않는다). 오른쪽에 세 줄로 놓는다. 유물만 끌어서 아이템 줄에 끼운다
   const outside = list.filter((e) => e.id !== 'money' && !P.inv.some((st) => st.id === e.id) && !(RELICS[e.id] && equipped(e.id)));
   const ox0 = gx + HOTBAR_SLOTS * (S + GAP) + 6;
   const outCols = Math.max(0, Math.floor((x + W - 12 - ox0 + 2) / 18));
@@ -342,7 +351,8 @@ export function drawBag(close: () => void, onTab?: (tab: GrimTab) => void) {
     const ox = ox0 + (i % outCols) * 18;
     const oy = rowY[Math.floor(i / outCols)] + 2;
     nine('grimSlot', ox, oy, 16, 16);
-    if (hasItemIcon(e.id)) drawItemIcon(e.id, ox + 4, oy + 4);
+    const icon = outsideIcon(e.id);
+    if (hasItemIcon(icon)) drawItemIcon(icon, ox + 4, oy + 4);
     else text(e.name.slice(0, 1), ox + 4, oy + 3, 7, INK);
     if (e.n !== 1) {
       const c = e.n > 99 ? '99+' : String(e.n);
@@ -394,8 +404,8 @@ export function drawBag(close: () => void, onTab?: (tab: GrimTab) => void) {
   const dy = gy + visRows * (S + GAP) + 5;
   const it = list.find((e) => e.id === picked);
   if (it) {
-    const p = it.id === 'money' ? null : sellPrice(it.id);
-    const sale = it.id === 'money' ? '' : p !== null ? ` · 잡화점에 넘기면 하나에 ${p}닢` : ` · ${refusedWhy(it.id) === '값을 쳐줄 수 없는 물건이다' ? '가게에 팔 수 없다' : refusedWhy(it.id)}`;
+    const p = it.id === 'money' ? null : sellableBodies().find((b) => `raw:${b.name}` === it.id)?.price ?? sellPrice(it.id);
+    const sale = it.id === 'money' ? '' : p !== null ? ` · ${it.id.startsWith('raw:') ? '장터 상인에게' : '잡화점에'} 넘기면 하나에 ${p}닢` : ` · ${refusedWhy(it.id) === '값을 쳐줄 수 없는 물건이다' ? '가게에 팔 수 없다' : refusedWhy(it.id)}`;
     const head = clip(`${it.name} ×${it.n}${sale}`, 9, W - 24);
     clipRect(x + 8, dy - 1, W - 16, Math.max(0, y + H - 24 - dy), () => {
       text(head, x + 12, dy, 9, GOLD);

@@ -1,9 +1,12 @@
 // 유물이 도는 값 (2026-12-29 사용자 결정, docs/relic-economy-plan.md 2단계). 계산만 한다
+import type { BodyGrade } from '../core/types';
 import type { GameRelic } from './gameRelics';
 
 /** 재료마다: 집이 받는 값, 대장장이 가공비, 잡화점에 재료로 놓인 하루 동안의 값 */
 export const ARM = { sell: 10, craft: 5, raw: 15 } as const;
 export const WHOLE = { sell: 40, craft: 30, raw: 60 } as const;
+/** 뒤틀린 자의 굳은 몸을 상인에게 넘기고 받는 값 (2026-12-30 사용자 결정). 전설은 팔지 않는다 */
+export const BODY_SELL: Readonly<Partial<Record<BodyGrade, number>>> = { 일반: 40, 희귀: 75, 영웅: 175 };
 /** 다 만든 유물 값. 전설은 팔지 않으므로 없다 */
 export const FINISHED: Readonly<Partial<Record<GameRelic['grade'], number>>> = { 일반: 45, 희귀: 150, 영웅: 350 };
 /** 만든 집에서 영주가 사들이는 값: 완성 값의 절반 */

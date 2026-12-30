@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { humanAttack, foeAttack } from '../src/game/combat/fieldCombat';
+import { humanAttack, foeAttack, killFoe } from '../src/game/combat/fieldCombat';
 import { endFieldBattle, fieldEngage, foeFieldBattle, npcFieldBattle, stepFieldBattles } from '../src/game/combat/fieldRow';
 import { duelFighter, duelOpen } from '../src/game/combat/duel';
 import { bodyRatio, setRowView } from '../src/game/combat/rowDuel';
@@ -7,7 +7,7 @@ import { eventRandom, seedEvents } from '../src/game/core/random';
 import { G } from '../src/game/core/state';
 import type { Foe, Npc } from '../src/game/core/types';
 import { initVillage } from '../src/game/initVillage';
-import { guardH, pass, indoor } from '../src/game/map/map';
+import { guardH, houses, pass, indoor } from '../src/game/map/map';
 import { clearLine } from '../src/game/map/path';
 import { playerAttack } from '../src/game/player/actions';
 import { P } from '../src/game/player/player';
@@ -21,6 +21,8 @@ import { stepNpc } from '../src/game/units/npcAI';
 import { mk } from '../src/game/units/people';
 import { TWISTED_BODY } from '../src/game/units/twistedBody';
 import { stepWorld } from '../src/game/world';
+import { cashBodies } from '../src/game/village/bodySpoils';
+import { settle } from '../src/game/village/economy';
 
 const saveKey = 'midas-deungjan-v16';
 const storage = new Map<string, string>();
@@ -223,7 +225,7 @@ function nextRound() {
 function fightSnapshot() {
   return JSON.stringify([
     G.fieldBattles,
-    G.npcs.map((n) => [n.id, n.body, n.knots, n.injuredUntil]),
+    G.npcs.map((n) => [n.id, n.body, n.bodies, n.injuredUntil]),
     G.foes.filter((f) => f.kind === 'tw' || f.kind === 'bandit').map((f) => [f.hp, f.fleeing, f.fieldBattleKey]),
   ]);
 }
@@ -281,18 +283,52 @@ for (const kind of ['tw', 'bandit'] as const) {
   assert.equal(G.fieldBattles, undefined);
 }
 
-// 한 점 남은 적이 쓰러지면 핵을 한 번만 준다.
-{
+// 한 점 남은 적이 쓰러지면 몸을 한 번만 셈한다. 이웃이었던 몸은 야망이 의리보다 큰 사람만 가져가고, 제 식구 몸은 두고 간다.
+for (const [greedy, kin, mat] of [[true, false, '철'], [false, false, '금'], [true, true, '철'], [true, false, '금']] as const) {
   const { crew: [knight], foes: [foe] } = fixture(['기사'], 'tw', 414);
   foe.hp = 1;
   foe.origin = '릴리';
-  foe.originHome = knight.home;
+  foe.originHome = kin ? knight.home : houses.find((h) => h !== knight.home)!;
+  foe.mat = mat;
+  Object.assign(knight.tr, { 야망: greedy ? 80 : 20, 의리: 50 });
+  const took = greedy && !kin;
   fieldEngage(knight, foe);
   for (let i = 0; i < 12 && G.fieldBattles?.length; i++) nextRound();
   assert.ok(!G.foes.includes(foe));
-  assert.equal(knight.knots, 1);
-  assert.ok(G.corpses.some((c) => c.kind === 'twisted' && c.name === foe.origin));
-  assert.ok(G.rumorFeed.some((r) => r.t.includes('핵이 됐대')));
+  assert.equal(knight.knots, 0, '핵은 더 나오지 않는다');
+  assert.deepEqual(knight.bodies, took ? ['희귀'] : undefined);
+  assert.equal(G.corpses.filter((c) => c.kind === 'twisted' && c.name === foe.origin).length, took ? 0 : 1);
+  const told = (part: string) => G.rumorFeed.some((r) => r.t.includes(part));
+  assert.ok(told('릴리가 결국 뒤틀린 채 죽었대'));
+  assert.equal(told('묻을 몸도 없대'), took);
+  assert.equal(told('내일 아침 관리가 온다나'), mat === '금' && !took, '가져간 금 몸에는 관리가 오지 않는다');
+  assert.ok(!G.rumorFeed.some((r) => /핵/.test(r.t)));
+}
+
+// 이름 모를 몸은 누구나 가져간다. 저녁에 등급 값으로 집 돈이 되고, 옛 저장에 남은 핵은 전처럼 150닢이다.
+{
+  const { crew: [guard], foes: [foe] } = fixture(['경비병'], 'tw', 416);
+  Object.assign(guard.tr, { 야망: 0, 의리: 100 });
+  killFoe(foe, guard);
+  assert.deepEqual(guard.bodies, ['희귀']);
+  saveGame();
+  loadGame();
+  const n = G.npcs.find((o) => o.id === guard.id)!;
+  assert.deepEqual(n.bodies, ['희귀'], '팔기 전의 몸은 저장에 남는다');
+  assert.equal(cashBodies(n), 75);
+  assert.equal(cashBodies(n), 0, '한 번만 판다');
+  const evening = (o: Partial<Npc>) => {
+    delete n.bodies;
+    n.knots = 0;
+    n.home.money = 1000;
+    n.home.stonePaidDay = undefined;
+    Object.assign(n, o);
+    settle();
+    return n.home.money;
+  };
+  const plain = evening({});
+  assert.equal(evening({ bodies: ['일반', '희귀', '영웅', '전설'] }) - plain, 40 + 75 + 175);
+  assert.equal(evening({ knots: 1 }) - plain, 150);
 }
 {
   const { crew: [captain], foes: [foe] } = fixture(['경비대장'], 'bandit', 415);

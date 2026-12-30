@@ -1,3 +1,4 @@
+import { PLAYER_ID } from '../src/game/units/thoughts';
 import assert from 'node:assert/strict';
 import { setTimeout as wait } from 'node:timers/promises';
 import { act, actor, autoAct, drain, resumeBattle, type Outcome } from '../src/game/battle-dd/engine';
@@ -292,28 +293,27 @@ assert.equal(joinBy('watch'), byCard);
   finish('fled');
 }
 
-// 먼저 끝난 적의 핵은 주민에게 이미 들어갔다. 남은 적의 핵만 주인공이 받는다.
+// 먼저 끝난 적은 주민 몫이다. 남은 적의 굳은 몸만 주인공이 받는다.
 {
   const { crew: [n], foes: [first, second], fight } = fixture(['경비병'], 2);
   first.origin = '시험 대상';
-  first.originHome = n.home;
+  first.originHome = n.home; // 제 집 식구였다: 이긴 주민은 몸을 두고 간다
   const [dead] = fight.engine.foes;
   dead.hp = 0;
   dead.corpse = 2;
   fight.engine.slain[dead.id] = fight.engine.heroes[0].id;
   nextRound();
   assert.ok(!G.foes.includes(first) && G.foes.includes(second));
-  assert.equal(n.knots, 1);
+  assert.equal(n.bodies, undefined);
   const bodies = G.corpses.filter((c) => c.name === first.origin).length;
   assert.equal(bodies, 1);
   joinFight(second);
   assert.deepEqual(opened.foes.map((s) => s.ref), [second]);
   const [remaining] = opened.foes;
   opened.battle.slain[remaining.unit.id] = opened.hero.id;
-  const knots = G.pknots;
   finish('win', 1);
-  assert.equal(n.knots, 1);
-  assert.equal(G.pknots, knots + 1);
+  assert.equal(n.bodies, undefined);
+  assert.equal((G.storeRelics ?? []).filter((r) => r.body && r.state.kind === 'raw' && r.state.owner === PLAYER_ID).length, 1, '내가 쓰러뜨린 것만 굳은 몸으로 얻는다');
   assert.equal(G.corpses.filter((c) => c.name === first.origin).length, bodies);
   assert.ok(!G.foes.includes(second));
 }

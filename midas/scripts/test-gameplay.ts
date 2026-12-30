@@ -58,7 +58,7 @@ import { selectionSpeechLine } from '../src/game/ui/recordPanel';
 import { calmFrameIndices, layersOf } from '../src/game/render/sprites';
 import { OUTDOOR_H, TRUNK_IDS, indoor, outsideOf, structBid, workFloors } from '../src/game/map/map';
 import { act, buyLock, buyLockpick, canStep as playerCanStep, move, talk } from '../src/game/player/actions';
-import { PLAYER_CARRIER, burialSpotForP, burnCarriedCorpse, buryCarriedCorpse, carriedCorpse, corpseAt, corpseTurn, dropCarriedCorpse, dropCorpse, dropTwistedCorpse, nearCrematorium, pickUpCorpse, reportCorpse, syncCarriedCorpse } from '../src/game/map/corpses';
+import { PLAYER_CARRIER, burialSpotForP, burnCarriedCorpse, buryCarriedCorpse, carriedCorpse, corpseAt, corpseMenu, corpseTurn, dropCarriedCorpse, dropCorpse, dropTwistedCorpse, nearCrematorium, pickUpCorpse, reportCorpse, syncCarriedCorpse } from '../src/game/map/corpses';
 import { BARE, decals, farmSoil, graves, graveSpot, TILLED, WATERED } from '../src/game/map/traces';
 import { F_ALCHEMY, F_BAR_COUNTER, F_BARREL, F_BED, F_BIGBED, F_BOOKSHELF, F_CHAIR, F_CHEST, F_COT, F_DESK, F_FORGE, F_KITCHEN_STOVE, F_LOOM, F_SACK, F_SOFA, F_TABLE, F_WARDROBE, furn, isSolidFurniture } from '../src/game/map/furniture';
 import { CROP_IDS, CROPS, WHEAT_ID } from '../src/game/map/crops';
@@ -227,6 +227,7 @@ import { hourOf } from '../src/game/core/time';
 import { MEMORY_MINS, isThreatFoe, senseOf, sensePeopleFor, senseThreatsFor, senseTurn, threatLine } from '../src/game/units/perception';
 import { fill, J } from '../src/game/core/korean';
 import { isPrivateWith, knownSecretLines, layerState, playBetrayScene, revealNextLayer } from '../src/game/village/innerLayers';
+import { playerRaws } from '../src/game/village/relicTrade';
 import { choose, dialogKey, dialogOpen, drawDialog, frontArt, frontChoiceLabels, frontSpeakerName, frontText, lastChoiceLabels, pickLastChoice, say } from '../src/game/ui/choice';
 import { storyArtUrl } from '../src/game/ui/storyArt';
 import { OPENING, openingOpen } from '../src/game/ui/opening';
@@ -10704,10 +10705,10 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   G.foes = [wild];
   startCombat([wild], '발견');
   assert.ok(!CB && duelOpen() && lastRow().foes[0].ref === wild);
-  const knots = G.pknots;
+  const knots = G.pknots, bodies = playerRaws().length;
   endRow('win');
-  assert.ok(!duelOpen() && !G.foes.includes(wild));
-  assert.equal(G.pknots, knots + 1);
+  assert.ok(!duelOpen() && !G.foes.includes(wild) && !dialogOpen(), '이름 모를 자의 몸은 묻지 않고 챙긴다');
+  assert.deepEqual([G.pknots, playerRaws().length, playerRaws().at(-1)!.name], [knots, bodies + 1, '굳은 몸 (희귀)']);
   assert.equal(G.twDeadDay, dayOf());
 
   const resident = G.npcs[0];
@@ -10715,11 +10716,20 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   const gold = makeTw({ mat: '금', origin: '시험 가족', originHome: resident.home });
   G.foes = [gold];
   fightRow(gold, 'win');
-  assert.equal(G.pknots, knots + 2);
+  assert.deepEqual(frontChoiceLabels(), ['가져간다', '두고 간다']);
+  assert.ok(!rumors.some((r) => r.t.includes('시험 가족의 몸은 금 갑옷째')), '고르기 전에는 관리가 온다는 말이 없다');
+  dialogKey('2');
+  assert.ok(rumors.some((r) => r.t.includes('시험 가족의 몸은 금 갑옷째')), '두고 가면 관리가 온다는 말이 돈다');
+  assert.ok(!dialogOpen() && playerRaws().length === bodies + 1, '두고 가면 얻지 않는다');
   const corpse = G.corpses.find((c) => c.name === gold.origin);
   assert.equal(corpse?.kind, 'twisted');
   assert.equal(corpse?.plan, 'collect', '금 갑옷 시신은 연방이 거둔다');
   assert.equal(corpse?.claimAt, (dayOf() + 1) * 1440 + 8 * 60);
+  corpseMenu(corpse!, () => {});
+  assert.deepEqual(frontChoiceLabels(), ['물러선다'], '두고 간 금 몸은 다시 가져가지 못한다');
+  dialogKey('1');
+  assert.ok(!pickUpCorpse(corpse!) && !dialogOpen());
+  assert.ok(!logLines.some((l) => l.t.includes('절도')), '금 몸을 만져도 도둑으로 몰리지 않는다');
   assert.equal(resident.bond, Math.max(-50, bond - 40));
   assert.ok(rumors.some((r) => r.t.includes('시험 가족')));
 
@@ -10751,7 +10761,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   fightRow(live, 'win', { each: [[live, 'subdued']] });
   assert.equal(live.hp, 1);
   assert.equal(live.sleep, 0, '지도 전투처럼 제압으로 수면을 걸지 않는다');
-  assert.ok(G.foes.includes(live) && G.pknots === knots + 2 && G.corpses.length === corpses);
+  assert.ok(G.foes.includes(live) && playerRaws().length === bodies + 1 && G.corpses.length === corpses);
   G.foes = keep.foes;
   Object.assign(P, { inv: keep.inv, x: keep.x, y: keep.y });
 }
@@ -12532,7 +12542,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.equal(tw.origin, mate.name);
   assert.equal(G.claraStage, 3, '동료는 끝난다');
   for (let i = 0; i < 20 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
-  assert.deepEqual(frontChoiceLabels(), ['집에 숨긴다', '죽이고 핵을 얻는다 (전투)', `“${mate.name}.” 이름을 부른다`, '아직 정하지 못한다']);
+  assert.deepEqual(frontChoiceLabels(), ['집에 숨긴다', '죽이고 굳은 몸을 얻는다 (전투)', `“${mate.name}.” 이름을 부른다`, '아직 정하지 못한다']);
   dialogKey('1');
   drainDialog();
   assert.equal(G.cmStage, 2, '집에 숨겼다');
@@ -14606,9 +14616,12 @@ console.log('TEST SUITE PASSED:', {
   for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Enter');
   assert.ok(!CB && duelOpen() && (lastRow().foes[0].ref as Foe).origin === mate.name, '뒤틀린 반 친구와 대열 전투가 시작된다');
   assert.equal(G.cmStage, 3);
-  const knots = G.pknots;
+  const bodies = playerRaws().length;
   endRow('win');
-  assert.ok(G.pknots === knots + 1 && !G.foes.some((f) => f.classmate), '쓰러뜨리면 핵을 얻는다');
+  assert.deepEqual(frontChoiceLabels(), ['가져간다', '두고 간다']);
+  dialogKey('1');
+  assert.ok(playerRaws().length === bodies + 1 && !G.foes.some((f) => f.classmate), '쓰러뜨리면 굳은 몸을 얻는다');
+  assert.ok(!G.corpses.some((c) => c.name === mate.name), '가져가면 묻을 몸이 없다');
 }
 
 // ───────── 회관의 비밀 벽과 던전 (village/hallDungeon.ts, map/dungeonPlan.ts) ─────────

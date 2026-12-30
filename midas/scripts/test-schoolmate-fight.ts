@@ -1,6 +1,7 @@
 // 길잡이의 2대4 싸움 (prologue/schoolmate.ts schoolmateFight, battle-dd/engine.ts breakDown):
 // 도적은 동창만 노리고, 동창은 체력이 다하면 뒤틀려 도적을 모두 죽이고 주인공을 눕힌다. 잘 싸워도 마지막 도적이 쓰러지기 직전에 꼭 뒤틀린다.
 // RATE=1(잘 두는 손)이나 RATE=random(되는 기술을 아무거나 고르는 손)을 주면 여러 씨앗으로 판이 어떻게 끝나는지 센다
+import { playerRaws } from '../src/game/village/relicTrade';
 import assert from 'node:assert/strict';
 import { act, actor, autoAct, canRetry, retry, skillsOf, targetsOf, whyNot, type Battle } from '../src/game/battle-dd/engine';
 import { startCombat } from '../src/game/combat/combat';
@@ -17,7 +18,7 @@ import { startChapter6 } from '../src/game/prologue/ch6';
 import { classmateFriend } from '../src/game/prologue/classmate';
 import { schoolmate, schoolmateFight } from '../src/game/prologue/schoolmate';
 import { startTutorial } from '../src/game/prologue/tutorial';
-import { dialogKey, dialogOpen } from '../src/game/ui/choice';
+import { dialogKey, dialogOpen, frontChoiceLabels } from '../src/game/ui/choice';
 import { collectPay, takeQuest } from '../src/game/village/questBoard';
 import { morningGossipFor } from '../src/game/village/rumor';
 import { makePostFoe } from '../src/game/village/southwestPosts';
@@ -79,7 +80,8 @@ const pass = (b: Battle) => { act(b, { kind: 'pass' }); };
 if (process.env.RATE) {
   const n = 400, seeds = [412, 7, 42, 99, 5, 61];
   const tally: Record<string, number> = {}, who: string[] = [];
-  let won = 0, all = 0, tries = 0;
+  let won = 0, all = 0, tries = 0, forced = 0;
+  const when: Record<number, number> = {}, left: Record<number, number> = {};
   for (const s of seeds) {
     const { mate, foes } = ready(s), mins = G.mins;
     let w = 0;
@@ -90,6 +92,9 @@ if (process.env.RATE) {
       const b = ROW.battle, play = process.env.RATE === 'random' ? anySkill : autoAct;
       for (let k = 0; k < 400 && !b.outcome; k++) play(b);
       assert.ok(b.save, '꼭 뒤틀리고 샤를로트가 온다');
+      const fell = b.events.find((e) => e.t === 'plead')!, foesLeft = fell.snap.foes.filter((u) => !u.corpse).length;
+      if (fell.snap.heroes.find((u) => u.id === 'hero1')!.hp > 0) forced++; // 맞아서가 아니라 마지막 도적 앞에서 무너졌다
+      when[fell.snap.round] = (when[fell.snap.round] ?? 0) + 1; left[foesLeft] = (left[foesLeft] ?? 0) + 1;
       let again = 0;
       while (retry(b) && again < 60) { again++; for (let k = 0; k < 400 && !b.outcome; k++) play(b); }
       const end = b.outcome !== 'win' ? '예순 번 져도 못 이김' : again ? `다시 ${again > 9 ? '열 번 넘게' : again > 2 ? '3~9번' : `${again}번`} 만에 이김` : '한 번에 이김';
@@ -100,7 +105,7 @@ if (process.env.RATE) {
     }
     who.push(`${mate.name}(${mate.job}) ${((w / n) * 100).toFixed(1)}%`);
   }
-  console.log(`판 ${all}: 마지막 싸움을 한 번에 이긴 비율 ${((won / all) * 100).toFixed(1)}%, 평균 ${(tries / all).toFixed(1)}번`, tally, who.join(', '));
+  console.log(`판 ${all}: 마지막 싸움을 한 번에 이긴 비율 ${((won / all) * 100).toFixed(1)}%, 평균 ${(tries / all).toFixed(1)}번. 대본으로 무너진 판 ${forced}, 무너진 라운드`, when, '남은 도적', left, tally, who.join(', '));
   process.exit(0);
 }
 
@@ -115,6 +120,7 @@ for (const seed of [412, 7, 42]) {
   assert.deepEqual(b.heroes.map((u) => u.id), ['hero1', 'hero0'], '동창이 1열, 주인공이 2열이고 다른 동료는 끼지 않는다');
   assert.equal(ROW.mates[0].ref, mate);
   assert.equal(b.foes.length, 4);
+  assert.deepEqual(b.foes.map((u) => u.profile.key).sort(), ['brigand_cutthroat_B', 'brigand_cutthroat_B', 'brigand_fusilier_C', 'brigand_fusilier_C'], '길잡이의 도적은 여느 날보다 세다');
   assert.equal(b.talk, null, '협상은 없다');
   assert.equal(b.surprised, null);
   if (actor(b)) assert.equal(act(b, { kind: 'retreat' }), false, '도망은 없다');
@@ -157,14 +163,18 @@ for (const seed of [412, 7, 42]) {
   assert.ok(!retry(b), '이긴 판은 되돌리지 않는다');
 
   assert.notEqual(classmateFriend()!.home, mate.home, '샤를로트네 식구는 동창으로 뽑지 않는다');
-  const friend = classmateFriend()!, core = G.pknots, bond = friend.bond ?? 0;
+  const friend = classmateFriend()!, core = G.pknots, raws = playerRaws().length, bond = friend.bond ?? 0;
   done();
   assert.ok(!duelOpen() && !G.dead && !G.paused);
   assert.ok(!G.npcs.includes(mate), '동창은 이제 사람이 아니다');
   assert.ok(!foes.some((f) => G.foes.includes(f)), '도적은 모두 죽었다');
   assert.ok(!G.foes.some((f) => f.origin === mate.name), '뒤틀린 동창도 죽었다');
   assert.equal(G.corpses.filter((c) => c.name === mate.name).length, 1, '몸은 하나 남는다');
-  assert.equal(G.pknots, core + 1, '핵은 하나다');
+  assert.deepEqual(frontChoiceLabels(), ['가져간다', '두고 간다']);
+  dialogKey('1');
+  assert.deepEqual([G.pknots, playerRaws().length, playerRaws().at(-1)!.name], [core, raws + 1, '굳은 몸 (일반)'], '핵 대신 가장 낮은 등급의 굳은 몸 하나');
+  assert.ok(playerRaws().at(-1)!.origin.includes(`${mate.job} ${mate.name}`), '누구였는지 남는다');
+  assert.equal(G.corpses.filter((c) => c.name === mate.name).length, 0, '가져가면 묻을 몸이 없다');
   assert.equal(G.chronicle!.filter((e) => e.kind === 'twist' && e.roles?.actor === mate.id).length, 1, '연대기에 한 번 남는다');
   assert.equal(morningGossipFor(friend)?.chronicle?.kind === 'twist', false, '함께 본 일을 소문처럼 꺼내지 않는다');
   assert.ok(G.npcs.includes(friend) && friend.met && (friend.bond ?? 0) >= bond + 5 && friend.body.몸통.hp > 0, '샤를로트는 살아 있다');
@@ -227,6 +237,7 @@ for (const one of [true, false]) {
   delete P.tutorialMate;
   startCombat([foes[0]], '발견');
   assert.equal(ROW.battle.script, null, '동창이 없으면 여느 싸움이다');
+  assert.ok(ROW.battle.foes.every((u) => u.profile.key.endsWith('_A')), '여느 날의 도적은 그대로다');
   assert.ok(G.npcs.includes(mate));
 }
 console.log('길잡이의 2대4 싸움 통과');

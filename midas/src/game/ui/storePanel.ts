@@ -3,7 +3,6 @@
 
 import { J } from '../core/korean';
 import { gameRelic, noteRelic } from '../rules/gameRelics';
-import { ARM, WHOLE } from '../rules/relicPrices';
 import { G } from '../core/state';
 import { dayOf, seasonOf } from '../core/time';
 import type { Npc } from '../core/types';
@@ -41,7 +40,7 @@ import { receive } from '../player/pickup';
 import { FOREST_KING_CORE } from '../units/forestKing';
 import { buyPartyCores } from '../village/questCore';
 import { FORM_NAME } from '../rules/familyRelics';
-import { buyWare, ownsWare, wares } from '../village/relicTrade';
+import { buyWare, ownsWare, rawName, wares } from '../village/relicTrade';
 import { originOf, rawOrigin } from '../rules/relicOrigin';
 
 const PARCH_TITLE = '#5c1e0c';
@@ -309,12 +308,12 @@ export const rawIcon = (whole: boolean) => (whole ? 'rawWhole' : 'rawArm');
 function makeRelicEntries(): ShopEntry[] {
   return wares().map((w): ShopEntry => {
     const r = w.raw ? undefined : gameRelic(w.item.relicId!)!;
-    const whole = 'origin' in w.item, owned = ownsWare(w), { price } = w;
+    const whole = 'origin' in w.item || !!w.item.body, owned = ownsWare(w), { price } = w;
     return {
-      key: `relic:${w.key}`, icon: r?.id ?? rawIcon(whole), name: r?.name ?? (whole ? '온몸 재료' : '팔 재료'), price: price ?? null,
+      key: `relic:${w.key}`, icon: r?.id ?? rawIcon(whole), name: r?.name ?? rawName(w.item), price: price ?? null,
       desc: (r ? [r.lines.filter((l) => !l.idle).map((l) => l.text).join(' · '), originOf(r.id)]
         : [rawOrigin(w.item), '대장장이에게 맡기면 유물이 되거나, 닳은 유물을 되살린다. 하루가 지나면 영주가 가져간다.']).filter(Boolean).join('\n'),
-      meta: r ? ('origin' in w.item ? `${w.grade} · ${FORM_NAME[w.item.form]}` : w.grade) : `재료 · 가공비 ${whole ? WHOLE.craft : ARM.craft}닢`,
+      meta: r ? ('origin' in w.item ? `${w.grade} · ${FORM_NAME[w.item.form]}` : w.grade) : `재료 · 가공비 ${w.fee}닢`,
       badge: price === undefined ? '팔지 않음' : owned ? '보유' : undefined,
       countLabel: price === undefined ? '-' : `${price}`,
       maxQty: price !== undefined && !owned && G.money >= price ? 1 : 0,

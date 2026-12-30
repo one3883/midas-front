@@ -7,7 +7,7 @@ import type { Foe } from '../core/types';
 import type { FlowerKind, FiberKind, HerbKind, OreKind } from './map';
 
 type Spot = readonly [x: number, y: number];
-/** 쓰러뜨리면 나오는 것. core = 성한 핵 하나가 나올 확률(나머지는 부서져 못 쓴다), money = 닢 [적게, 많게] */
+/** 쓰러뜨리면 나오는 것. core = 성한 굳은 몸 하나가 나올 확률(나머지는 부서져 못 쓴다), money = 닢 [적게, 많게] */
 export interface PostLoot { money?: Spot; core?: number; items?: readonly (readonly [id: string, n: number])[] }
 export interface PostFoe {
   at: Spot; kind: Foe['kind']; name: string; row: string; desc: string;

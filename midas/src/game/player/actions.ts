@@ -91,7 +91,7 @@ import { type Delivery, carriedDowned, doctorOnDuty, dropCarriedDowned, inClinic
 import { PLAYER_DOWNED_FEE } from '../village/tradeEconomy';
 import { canChipIn, chipIn, dueTurnedDown, settleDue, wantLine } from '../village/wants';
 import { thankGiver } from '../village/traces';
-import { payFeeAsPlayer, unpaidBody } from '../village/relicTrade';
+import { payFeeAsPlayer, spareBody, unpaidBody } from '../village/relicTrade';
 import { WHOLE } from '../rules/relicPrices';
 import { LIFE_PRICE, DOWNED_DAYS, INJURY_FEE, canSponsorInjury, canSponsorWarmth, sponsorWarmth, treatInjury } from '../village/economy';
 import { BAG_FIRST, BAG_FULL_MSG, countItem, hasRoom, ITEM_NAMES } from './inventory';
@@ -721,7 +721,7 @@ export function talk() {
     const rareName = activeMood.rareId ? `${ITEM_NAMES[activeMood.rareId] ?? activeMood.rareId}(${outerZoneOfMat(activeMood.rareId)?.zone ?? '바깥'}) 1개` : '';
     const trophyName = (activeMood.trophyId === 'hide' ? `가죽 ${activeMood.trophyQty}장` : `고기 ${activeMood.trophyQty}덩이`) + (rareName ? ` 또는 ${rareName}` : '');
     const haveRare = activeMood.rareId ? countItem(P.inv, activeMood.rareId) : 0;
-    const specialName = activeMood.specialType === 'knot' ? '뒤틀림 핵 1개' : `${activeMood.specialMat} 재질 조각 1개`;
+    const specialName = activeMood.specialType === 'knot' ? '굳은 몸 1구' : `${activeMood.specialMat} 재질 조각 1개`;
     if (activeMood.phase === 'crafting') {
       const remHrs = Math.max(1, Math.ceil(((activeMood.craftUntil ?? G.mins) - G.mins) / 60));
       choose(`문 틈 사이로 ${activeMood.specialMat} 빛이 새어 나온다. ${moodArtisan.name}: “지금 막 [${activeMood.relicName}]을(를) 깎고 있어! 조금만 기다려! (약 ${remHrs}시간 남음)”`, [{ label: '지켜본다', fn: () => {} }], moodArtisan);
@@ -730,14 +730,14 @@ export function talk() {
     const needParts: string[] = [];
     if (!activeMood.trophyDone) needParts.push(`${trophyName}(보유 ${countItem(P.inv, activeMood.trophyId)}${activeMood.rareId ? ` · ${haveRare}` : ''})`);
     if (!activeMood.specialDone) {
-      const haveSpecial = activeMood.specialType === 'knot' ? G.pknots : (P.matParts ?? []).filter((m) => m === activeMood.specialMat).length;
+      const haveSpecial = activeMood.specialType === 'knot' ? (G.pknots ? `핵 ${G.pknots}` : spareBody()?.name ?? 0) : (P.matParts ?? []).filter((m) => m === activeMood.specialMat).length;
       needParts.push(`${specialName}(보유 ${haveSpecial})`);
     }
     const remHrs = Math.max(1, Math.ceil((activeMood.deadline - G.mins) / 60));
     const canDeliverTrophy = !activeMood.trophyDone && (countItem(P.inv, activeMood.trophyId) >= activeMood.trophyQty || haveRare > 0);
     const canDeliverSpecial =
       !activeMood.specialDone &&
-      (activeMood.specialType === 'knot' ? G.pknots > 0 : (P.matParts ?? []).includes(activeMood.specialMat));
+      (activeMood.specialType === 'knot' ? G.pknots > 0 || !!spareBody() : (P.matParts ?? []).includes(activeMood.specialMat));
     choose(
       `“머릿속에 형상이 떠올랐어… [${activeMood.relicName}]을(를) 빚으려면 ${needParts.join('과 ')}이(가) 꼭 필요해! (남은 시간 약 ${remHrs}시간)”`,
       [
@@ -1083,7 +1083,7 @@ function talkByRole(n: Npc, wantedTradeRefusal: (npc: Npc) => boolean) {
   if (n.job === '헌터' && n.key === 'hunt' && !pMonster() && !n.joinAsked) {
     n.joinAsked = true;
     n.met = true;
-    choose(`“황무지에 따라올 거면 네 목은 네가 챙겨. 핵은 꺼낸 놈 몸이고.”`, [
+    choose(`“황무지에 따라올 거면 네 목은 네가 챙겨. 굳은 몸은 잡은 놈 몫이고.”`, [
       {
         label: '사냥에 따라간다',
         fn: () => {

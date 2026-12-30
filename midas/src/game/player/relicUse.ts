@@ -33,7 +33,7 @@ export function spendRelic(id: string, uses = 1) {
   const body = bodyRelicOf(id);
   if (body ? wearFamily(body, uses) : wearRelic(P, id, uses)) log(asleepLine(id));
 }
-export const asleepLine = (id: string) => `${J(nameOf(id), '은', '는')} 힘이 다해 잠잠하다. 대장장이에게 신체 재료를 맡기면 되살아난다.`;
+export const asleepLine = (id: string) => `${J(nameOf(id), '은', '는')} 힘이 다해 잠잠하다. 대장장이에게 굳은 팔이나 굳은 몸을 맡기면 되살아난다.`;
 
 export const relicReady = (owner: Owner, id: string, day = dayOf()) => owner.relicUseDay?.[id] !== day && relicAwake(owner, id);
 

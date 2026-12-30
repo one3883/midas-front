@@ -87,6 +87,8 @@ export interface DuelScript {
    * twist는 판이 끝난 뒤 세계에서 그 사람을 뒤틀리게 한다
    */
   mateBreaks?: { say: string; twist: (n: Npc) => Foe; helper?: { npc: Npc; say: string[] } };
+  /** 구역의 적이 이 싸움에서만 빌릴 다른 단계의 수치 (battle-dd/monsters.ts의 열쇠끼리 잇는다). 이름과 그림은 그대로다 */
+  postRows?: Record<string, string>;
   /** acted: 주인공이 한 번이라도 직접 행동을 골랐다. felled: 적을 모두 쓰러뜨려 이겼다 (버티기만 했으면 false) */
   onEnd?: (res: CombatResult, acted: boolean, felled: boolean) => void;
 }

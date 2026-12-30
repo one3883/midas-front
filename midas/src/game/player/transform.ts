@@ -170,7 +170,7 @@ function lettingGo() {
   const hunters = G.npcs.filter((n) => n.job === '헌터' || n.job === '경비병').length;
   log('이성이 꺼진다. 그 뒤의 일은 기억나지 않는다.');
   if (hunters && chance(Math.max(0.1, 0.5 - fb / 150))) {
-    die('뒤틀린 채 마을을 헤매다 헌터의 칼이 핵을 찾아 들어왔다.');
+    die('뒤틀린 채 마을을 헤매다 헌터의 칼에 쓰러져 굳은 몸으로 남았다.');
     return;
   }
   const hid = fam.length > 0 && fb >= 25;

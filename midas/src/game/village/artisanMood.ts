@@ -4,7 +4,7 @@
 //
 // 4단계 흐름:
 //   1) 매일 09:00 발동 판정 (야망 ≥ 65 또는 트라우마 ≥ 35, 10~14일 쿨다운)
-//   2) 공방(대장간/직물점) 내부에 들어가 문을 지킨 채 사냥 전리품 + MIDAS 특수 재료(핵 또는 재질 조각) 요구 (48시간 제한)
+//   2) 공방(대장간/직물점) 내부에 들어가 문을 지킨 채 사냥 전리품 + MIDAS 특수 재료(뒤틀린 자의 굳은 몸 또는 재질 조각) 요구 (48시간 제한)
 //   3) 재료 납품 후 6시간 crafting 동안 공방 주변으로 재료 재질 고유 형광빛(glowers) 간헐 발산 → 완료 시 유물 탄생
 //   4) 기한 내 실패 시 슬퍼하며 하던 일로 돌아간다 (2026-12-29. 옛 저장의 반쯤 뒤틀린 장인은 먹이·사흘 이슬로 아직 구할 수 있다)
 
@@ -25,6 +25,7 @@ import { MAT_COLOR, addTrauma, family } from '../units/people';
 import { addBond } from '../units/relations';
 import { rememberAlone } from '../units/thoughts';
 import { addChronicle, chainOf, findPersonalCause } from './chronicle';
+import { spareBody } from './relicTrade';
 import { rumor } from './rumor';
 import { OUTER_ZONES, outerZoneOfMat } from './outerZones';
 import { ITEM_NAMES } from '../player/inventory';
@@ -121,7 +122,7 @@ export function startArtisanMood(
   artisan.key = 'mood';
   artisan.label = `${relicId === 'excalibur' ? '성검' : '비상의 옷'} 구상에 사로잡혀 작업장을 지킨다`;
 
-  const reqText = `${trophyId === 'hide' ? '가죽 2장' : '고기 2덩이'}(또는 ${outerZoneOfMat(rareId)?.zone ?? '바깥'}의 ${ITEM_NAMES[rareId] ?? rareId} 1개)과 ${specialType === 'knot' ? '뒤틀림 핵 1개' : `${specialMat} 재질 조각`}`;
+  const reqText = `${trophyId === 'hide' ? '가죽 2장' : '고기 2덩이'}(또는 ${outerZoneOfMat(rareId)?.zone ?? '바깥'}의 ${ITEM_NAMES[rareId] ?? rareId} 1개)과 ${specialType === 'knot' ? '굳은 몸 1구' : `${specialMat} 재질 조각`}`;
   if (artisan.home === P.home || awareOf(...workB.door, 'sight')) {
     log(`${workB.name} 안으로 ${J(artisan.name, '이', '가')} 틀어박혔다. 영감에 사로잡혀 ${reqText}을(를) 찾고 있다.`);
   }
@@ -149,10 +150,13 @@ export function submitMoodMaterials(artisan: Npc): { submitted: string[]; starte
   }
 
   if (!mood.specialDone) {
-    if (mood.specialType === 'knot' && G.pknots > 0) {
-      G.pknots -= 1;
+    const body = mood.specialType === 'knot' && !G.pknots ? spareBody() : undefined;
+    if (mood.specialType === 'knot' && (G.pknots > 0 || body)) {
+      // 예전에 모아 둔 핵이 있으면 그것부터 쓴다
+      if (body) body.use();
+      else G.pknots -= 1;
       mood.specialDone = true;
-      submitted.push('뒤틀림 핵 1개');
+      submitted.push(body ? body.name : '뒤틀림 핵 1개');
     } else if (mood.specialType === 'matPart') {
       const idx = (P.matParts ?? []).indexOf(mood.specialMat);
       if (idx >= 0) {

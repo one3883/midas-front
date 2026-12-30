@@ -17,6 +17,7 @@ import { MAT_COLOR } from '../units/people';
 import { postFoeStep } from '../units/postFoes';
 import { postById, postSpec } from '../units/postZones';
 import { TUTORIAL_POST, tutorialHunting, tutorialOn } from '../prologue/tutorial';
+import { takeSpoils } from './bodySpoils';
 import { fieldTrips } from './fieldTrips';
 
 /** 저장에 남는 것. near = 지금 곁이라 살펴본 자리, won = 자리마다 마지막으로 이긴 날 */
@@ -133,7 +134,7 @@ export function postFought(foes: readonly Foe[], won: boolean, calm: readonly Fo
 export function postLoot(f: Foe): string {
   const loot = postSpec(f)?.loot, got: string[] = [];
   if (!loot) return '';
-  if (loot.core && hash01(dayOf(), f.slot ?? 0, postById(f.post)!.rect[1] + 77) < loot.core) { G.pknots++; got.push(`${f.mat} 빛깔의 핵`); }
+  if (loot.core && hash01(dayOf(), f.slot ?? 0, postById(f.post)!.rect[1] + 77) < loot.core) got.push(takeSpoils(f));
   if (loot.money) {
     const n = loot.money[0] + Math.floor(hash01(dayOf(), f.slot ?? 0, postById(f.post)!.rect[0]) * (loot.money[1] - loot.money[0] + 1));
     G.money += n;

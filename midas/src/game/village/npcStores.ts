@@ -14,7 +14,7 @@ import { deliverGoodToHouse, directDeliveryPrice, refreshVillageShortages, sellP
 import { describeItem } from '../ui/bagPanel';
 import { openCatalogStore, rawIcon, type ShopEntry } from '../ui/storePanel';
 import { ARM, CARAVAN_PRICE } from '../rules/relicPrices';
-import { forgeForPlayer, mendForPlayer, playerRaws } from './relicTrade';
+import { forgeForPlayer, mendForPlayer, playerRaws, sellableBodies, sellBodies } from './relicTrade';
 import { wornOutRelics } from '../player/relicUse';
 import { MEND, RELIC_MAX } from '../rules/relicWear';
 import { SELLABLE } from '../units/people';
@@ -458,6 +458,24 @@ function makeMerchantSellEntries(n: Npc, isCaravan: boolean): ShopEntry[] {
         G.money += pay;
         return { ok: true, msg: `${J(n.name, '이', '가')} 핵 ${amt}개를 감정하고 ${pay}닢을 치렀다.` };
       },
+    });
+  }
+
+  for (const b of sellableBodies()) {
+    entries.push({
+      key: `sell:body:${b.grade}`,
+      icon: 'rawWhole',
+      name: b.name,
+      unit: '구',
+      price: b.price,
+      desc: describeItem(`raw:${b.name}`),
+      meta: `보유 ${b.n}구`,
+      countLabel: `×${b.n}`,
+      maxQty: b.n,
+      bulkStep: 5,
+      bulkLabel: '전부',
+      actionLabel: '팔기',
+      onTrade: (q) => sellBodies(b.grade, q),
     });
   }
 
@@ -909,8 +927,8 @@ export function openBakeryInnStore(n: Npc, initialTab: 'buy' | 'deliver' = 'buy'
 
 /** 대장장이·재봉사 공방 거래 아이콘 상점 */
 /** 잡화점에서 산 재료를 유물로 만든다 (village/relicTrade.ts) */
-const forgeEntries = (smith: Npc): ShopEntry[] => playerRaws().map(({ key, whole, fee }) => ({
-  key: `forge:${key}`, icon: rawIcon(whole), name: whole ? '온몸 재료' : '팔 재료', price: fee,
+const forgeEntries = (smith: Npc): ShopEntry[] => playerRaws().map(({ key, whole, name, fee }) => ({
+  key: `forge:${key}`, icon: rawIcon(whole), name, price: fee,
   desc: '가공비를 치르면 그 자리에서 유물로 만든다. 무엇이 나올지는 만들어 봐야 안다.',
   countLabel: `${fee}`, maxQty: G.money >= fee ? 1 : 0, actionLabel: '맡기기',
   disabledReason: G.money < fee ? `돈이 모자란다 (${fee}닢 필요)` : undefined,
@@ -919,13 +937,13 @@ const forgeEntries = (smith: Npc): ShopEntry[] => playerRaws().map(({ key, whole
 /** 닳은 유물마다, 가진 재료의 종류마다 한 줄. 재료가 없어도 줄은 보여 무엇이 필요한지 알린다 */
 export const mendEntries = (smith: Npc): ShopEntry[] => {
   const raws = playerRaws();
-  const kinds = [false, true].flatMap((whole) => raws.find((r) => r.whole === whole) ?? []);
+  const kinds = raws.filter((r, i) => raws.findIndex((x) => x.name === r.name) === i);
   return wornOutRelics().flatMap(({ id, name, dur }) => (kinds.length ? kinds : [undefined]).map((raw): ShopEntry => {
-    const fee = raw?.fee ?? ARM.craft, why = !raw ? '신체 재료가 없다' : G.money < fee ? `돈이 모자란다 (${fee}닢 필요)` : undefined;
+    const fee = raw?.fee ?? ARM.craft, why = !raw ? '굳은 팔이나 굳은 몸이 없다' : G.money < fee ? `돈이 모자란다 (${fee}닢 필요)` : undefined;
     return {
       key: `mend:${id}:${raw?.key ?? ''}`, icon: id, name, price: fee,
-      desc: `신체 재료를 녹여 넣어 되살린다. 팔 재료는 내구도를 ${MEND.arm} 채우고, 온몸 재료는 가득 채운다. 재료는 없어진다. 잡화점에서 판다.`,
-      meta: `내구도 ${dur}/${RELIC_MAX}${raw ? ` · ${raw.whole ? '온몸' : '팔'} 재료 사용` : ''}`,
+      desc: `굳은 팔이나 굳은 몸을 녹여 넣어 되살린다. 굳은 팔과 일반 등급의 굳은 몸은 내구도를 ${MEND.arm} 채우고, 나머지는 가득 채운다. 재료는 없어진다. 잡화점에서 판다.`,
+      meta: `내구도 ${dur}/${RELIC_MAX}${raw ? ` · ${raw.name} 사용` : ''}`,
       countLabel: `${dur}`, maxQty: why ? 0 : 1, actionLabel: '되살리기', disabledReason: why,
       onTrade: () => (raw ? mendForPlayer(smith, id, raw.key) : { ok: false, msg: why! }),
     };

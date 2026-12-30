@@ -1,4 +1,5 @@
 // 이터널 던전: 층과 문, 받침대, 네 보스, 계절이 바뀔 때, 저장 (docs/southwest.md)
+import { PLAYER_ID } from '../src/game/units/thoughts';
 import assert from 'node:assert/strict';
 import { G } from '../src/game/core/state';
 import { initVillage } from '../src/game/initVillage';
@@ -137,8 +138,9 @@ const meet = (boss: EternalBoss) => {
   for (let k = 0; k < 40 && !duel; k++) { G.tick++; for (const f of foes) if (!duel) postFoeStep(f); if (!duel) checkDiscovery(); }
   return duel as RowDuel | undefined;
 };
+const bodies = () => (G.storeRelics ?? []).filter((r) => r.body && r.state.kind === 'raw' && r.state.owner === PLAYER_ID).map((r) => r.body);
 const win = (boss: EternalBoss) => {
-  const row = meet(boss)!, p = post(boss), money = G.money, cores = G.pknots;
+  const row = meet(boss)!, p = post(boss), money = G.money, had = bodies().length;
   assert.ok(row, `${p.name} 싸움이 난다`);
   assert.deepEqual(row.foes.map((s) => (s.ref as (typeof G.foes)[number]).name), p.foes.map((f) => f.name), '앞줄부터 자료 차례대로 선다');
   assert.ok(row.battle.foes.reduce((n, u) => n + u.profile.size, 0) <= 4 && row.battle.foes.every((u) => u.profile.skills.every((s) => s.name)));
@@ -148,7 +150,7 @@ const win = (boss: EternalBoss) => {
   row.battle.outcome = 'win';
   done();
   assert.equal(troop(boss).length, 0);
-  assert.equal(G.pknots, cores + p.foes.filter((f) => f.loot.core).length);
+  assert.deepEqual(bodies().slice(had), p.foes.filter((f) => f.loot.core).map((f) => (!f.boss ? '일반' : boss === 'final' ? '전설' : '영웅')), '강함 순서대로 굳은 몸이 나온다');
   assert.ok(G.money - money >= p.foes.reduce((n, f) => n + (f.loot.money?.[0] ?? 0), 0));
 };
 
