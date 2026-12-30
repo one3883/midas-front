@@ -7,7 +7,7 @@
 //   - 숨어 지냄: 도망자여도 기력·잠·끼니·농사가 돈다 (hiding). 식구 밥상은 없다. 거둔 작물을 먹는다
 //   - 오른팔 먹이기: 작물 하나로 굶주림이 내려간다. 날마다 먹이면 욕구 단계가 오른다 (생존 → 안전 → 소속 → 존중)
 //       굶주림은 자정마다 오르고, 많이 오르면 밤마다 살을 갉아먹는다 (armDay). 이건 어느 장에서든 오른팔이 있으면 돈다
-//   - 부모: 시야에 들어가면 관계에 따라 한마디 한다. 대답은 못 한다
+//   - 부모: 먼저 말을 걸지 않는다. 주인공이 말을 걸면 관계에 따라 한마디 한다. 대답은 못 한다
 //   - 마을 사람: 말 걸기 시 평소처럼 대화 가능 (부모와 감시꾼만 별도 반응)
 //   - 감시꾼: 철의 기사 쪽 헌터가 가끔 밤에 와서 멀리서 지켜본다. 곁에 붙으면 싸움이 된다
 
@@ -35,7 +35,6 @@ import { STAMINA_PER_MEAL } from '../rules/stamina';
 import { render } from '../render/render';
 import { choose, say } from '../ui/choice';
 import { log } from '../ui/log';
-import { canSee } from '../units/awareness';
 import { sidestep } from '../units/npcAI';
 import { family, removeNpc } from '../units/people';
 import { initNpcPlans } from '../units/schedule';
@@ -346,19 +345,9 @@ function raidPantry(arm: NonNullable<typeof P.arm>) {
   log(`자는 사이 오른팔이 곳간을 뒤졌다. ${CROPS[id].name} 한 ${J(CROPS[id].unit, '이', '가')} 없다. 손끝에 흙이 묻어 있다.`);
 }
 
-/** 숨어 지내는 동안 매 턴: 부모의 한마디, 길을 비키는 마을 사람 */
+/** 숨어 지내는 동안 매 턴: 길을 비키는 마을 사람. 부모는 마주쳐도 먼저 말을 걸지 않는다 (hidingTalk에서 대답만 한다) */
 export function hidingTurn() {
   if (P.story !== 'ch6' || CB || G.paused || P.gone) return;
-  const today = dayOf();
-
-  // 부모: 시야에 들어가면 하루 한 번 한마디. 대답은 못 한다 (잠자는 중엔 건너뛴다)
-  if (!G.sleeping) for (const pa of parents()) {
-    if (pa.saidDay === today || cheb(pa, P) > 6 || !canSee(pa, P)) continue;
-    pa.saidDay = today;
-    say(pa, parentLine(pa));
-    log('대답할 수 없다. 그냥 스쳐 지나간다.');
-    return;
-  }
 
   // 마을 사람: 가까이 오면 눈을 피하고 비켜선다
   for (const n of G.npcs) {
@@ -373,7 +362,7 @@ export function hidingTurn() {
 }
 
 /**
- * 부모의 한마디: 원망 또는 변명, 가끔은 소문.
+ * 말을 걸었을 때 부모의 한마디: 원망 또는 변명, 가끔은 소문.
  * 도끼를 든 그날 밤 뒤라 인연이 높아도 "돌아와라"처럼 갑자기 다정해지지 않는다
  */
 function parentLine(pa: Npc): string {

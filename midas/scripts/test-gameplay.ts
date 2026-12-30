@@ -14490,12 +14490,44 @@ function crisis(n: { thoughts?: Thought[] }) {
   [w.x, w.y] = [P.x + 1, P.y];
   for (let k = 0; k < 40; k++) {
     hidingTurn();
-    while (dialogOpen()) dialogKey('Enter'); // 부모의 한마디
-    G.paused = false;
   }
   assert.ok(!G.npcs.includes(w) && !G.npcs.some((n) => n.watch) && !duelOpen(), '감시꾼이 오지 않는다');
   P.story = keep.story;
   G.mins = keep.mins;
+}
+
+// 따로 사는 부모는 먼저 말을 걸지 않는다: 숨어 지내는 동안 바로 앞에 서도 창이 뜨지 않고, 원한이 있어도 찾아와 따지지 않는다. 말을 걸면 대답은 한다 (2026-12-30 사용자 결정)
+{
+  const keep = { story: P.story, sleeping: G.sleeping, mins: G.mins, x: P.x, y: P.y, wanted: P.wantedLevel, gone: P.gone };
+  P.story = 'ch6';
+  P.gone = false;
+  P.wantedLevel = 0;
+  G.sleeping = false;
+  while (dialogOpen()) dialogKey('Enter');
+  G.paused = false;
+  G.mins = dayOf() * 1440 + 12 * 60; // 따지러 다니는 것은 낮뿐이다
+  const pa = mkNpc('농부', parentsH, 400, { met: true, bond: 40, mat: '흙', life: structuredClone(G.npcs.find((n) => n.life && n.job === '농부')!.life) });
+  [P.x, P.y] = parentsH.door; // 부모님 집 문 앞 길
+  P.y += 1;
+  [pa.x, pa.y] = [P.x + 1, P.y];
+  pa.facing = [Math.sign(P.x - pa.x), Math.sign(P.y - pa.y)];
+  assert.ok(P.home !== parentsH && cheb(pa, P) <= 6, '부모가 주인공 바로 곁에 있다');
+  hidingTurn();
+  assert.equal(dialogOpen(), false, '마주쳐도 부모가 먼저 말을 걸지 않는다');
+  pa.confront = { targetId: -1, why: 'revenge', hops: 0, until: G.mins + 60 };
+  assert.equal(stepConfront(pa, () => {}), false, '부모는 원한이 있어도 찾아와 따지지 않는다');
+  assert.equal(pa.confront, undefined);
+  const otherHome = houses.find((h) => h !== P.home && h !== parentsH)!;
+  pa.home = otherHome; // 같은 자리의 보통 이웃이라면 따진다
+  pa.confront = { targetId: -1, why: 'revenge', hops: 0, until: G.mins + 60 };
+  assert.equal(stepConfront(pa, () => {}), true, '다른 주민은 전처럼 찾아와 따진다');
+  pa.home = parentsH;
+  assert.equal(hidingTalk(pa), true);
+  assert.equal(dialogOpen(), true, '주인공이 말을 걸면 대답한다');
+  while (dialogOpen()) dialogKey('Enter');
+  G.paused = false;
+  G.npcs.splice(G.npcs.indexOf(pa), 1);
+  [P.story, G.sleeping, G.mins, P.x, P.y, P.wantedLevel, P.gone] = [keep.story, keep.sleeping, keep.mins, keep.x, keep.y, keep.wanted, keep.gone];
 }
 
 console.log('TEST SUITE PASSED:', {

@@ -673,7 +673,6 @@ export interface Npc {
   chaseP?: boolean; // 주인공을 뒤쫓는다 (아버지)
   bribed?: boolean; // 금 손가락 하나에 마음이 바뀐 경비병 (한 번만)
   // 프롤로그 6장 (prologue/ch6.ts)
-  saidDay?: number; // 숨어 지내는 주인공에게 마지막으로 한마디 한 날 (부모)
   watch?: boolean; // 멀리서 주인공을 지켜보는 감시꾼 (철의 기사 쪽 헌터)
   plannedClassmate?: boolean; // 6장: 동료가 되었다가 뒤틀리는 클라라의 반 친구 (prologue/classmate.ts)
   companionOff?: number; // 6장 동료에게 '오늘은 집에 가 있어'라고 한 날

@@ -12,7 +12,7 @@ import { lot01 } from '../core/lot';
 import { G } from '../core/state';
 import { dayOf, hourOf } from '../core/time';
 import type { Confront, Npc, ThoughtKind, VillageSecret } from '../core/types';
-import { B, I, OUTDOOR_H, W, bidA, innH, insideTownWalls, pass } from '../map/map';
+import { B, I, OUTDOOR_H, W, bidA, innH, insideTownWalls, parentsH, pass } from '../map/map';
 import { bfs, cheb } from '../map/path';
 import { P, pMonster } from '../player/player';
 import { log } from '../ui/log';
@@ -960,9 +960,9 @@ export function stepRevenge(d = dayOf()): number {
   return acted;
 }
 
-/** 주인공을 앙갚음 상대로 삼을 수 있나: 마을에서 사람 모습으로 살고(자유 시작·6장·본편), 중범죄 수배로 이미 쫓기는 중이 아니다 */
+/** 주인공을 앙갚음 상대로 삼을 수 있나: 마을에서 사람 모습으로 살고(자유 시작·6장·본편), 중범죄 수배로 이미 쫓기는 중이 아니다. 따로 사는 부모는 먼저 찾아와 말을 걸지 않으므로 뺀다 */
 function canTargetPlayer(n: Npc): boolean {
-  return !P.gone && !pMonster() && (P.story === 'free' || P.story === 'ch6' || P.story === 'main') && n.home !== P.home && (P.wantedLevel ?? 0) < 2;
+  return !P.gone && !pMonster() && (P.story === 'free' || P.story === 'ch6' || P.story === 'main') && n.home !== P.home && n.home !== parentsH && (P.wantedLevel ?? 0) < 2;
 }
 
 function rememberPlayer(n: Npc, kind: ThoughtKind, day: number, causeId?: number) {
