@@ -110,7 +110,35 @@ for (const pinned of [false, true]) {
 // 우리 편이 못 박혀도 똑같이 자리를 못 옮긴다
 { const { b, me } = fight(char, four(), 1); assert.ok(moveTargets(b, me).length); me.pinned = 1; assert.equal(moveTargets(b, me).length, 0); }
 
-// 세계: 성 안에서는 오른팔을 감추고, 성 밖이거나 뒤틀린 자가 끼면 걷는다. 쓴 만큼 굶주린다
+// 공유 배부름은 그 판에서 두 번째 개방에도 적용되고 분사로는 줄지 않는다.
+for (const full of [5, 10, 11]) {
+  const { b, me } = fight(mika, four());
+  const wake = me.skills.find((s) => s.id === 'wake')!;
+  me.full = full;
+  next(b);
+  if (full === 5) {
+    assert.match(whyNot(b, me, wake)!, /배부름/);
+    assert.equal(act(b, { kind: 'skill', skill: 'wake', target: me.id }), false);
+    assert.equal(me.full, 5);
+    continue;
+  }
+  use(b, 'wake', me.id);
+  use(b, 'smash', b.foes[0].id);
+  assert.equal(me.full, full - 5);
+  next(b);
+  use(b, 'sleep', me.id);
+  act(b, { kind: 'pass' });
+  next(b);
+  if (full === 10) {
+    assert.match(whyNot(b, me, wake)!, /배부름/);
+    assert.equal(act(b, { kind: 'skill', skill: 'wake', target: me.id }), false);
+  } else {
+    use(b, 'wake', me.id);
+    assert.equal(me.full, 1);
+  }
+}
+
+// 세계: 성 안에서는 오른팔을 감추고, 성 밖이거나 뒤틀린 자가 끼면 걷는다.
 initVillage();
 const mk = (kind: Foe['kind'], mat?: string) => ({ kind, name: '적', x: 0, y: 0, hp: 12, max: 12, armor: 0, dmg: 3, hit: 0.5, sleep: 0, aggr: true, sight: 9, desc: '', facing: [0, 1], ...(mat && { mat, color: [90, 90, 90] }) }) as Foe;
 P.arm = { name: '클라라', hunger: 0 };
@@ -124,16 +152,15 @@ assert.equal(makeRowDuel(mk('bandit'), [], [], null, {}).hero.profile.key, 'mika
 assert.equal(key(mk('dog')), 'mika');
 {
   const row = makeRowDuel(mk('dog'), [], [], null);
+  const full = P.full;
   Object.assign(row.hero.used, { wake: 1, smash: 2, back: 1 });
   applyRow(row);
-  assert.equal(P.arm.hunger, 36, '분사 한 번에 12');
+  assert.equal(P.full, full - 5, '개방만 5를 쓰고 분사는 쓰지 않는다');
 }
-// 굶주린 오른팔은 찰 수 있는 기력을 깎고, 먹이면 돌아온다
-P.arm.hunger = 90;
+// 배고픈 오른팔도 기력 상한을 깎지 않는다.
+P.full = 10;
 P.stamina = 50;
 gainStamina(999, '');
-assert.deepEqual([staminaCap(P), P.stamina], [70, 70]);
-P.arm.hunger = 0;
-assert.equal(staminaCap(P), P.maxStamina);
+assert.deepEqual([staminaCap(P), P.stamina], [P.maxStamina, P.maxStamina]);
 assert.ok(G.npcs.length);
 console.log('오른팔과 머리카락 기술 통과');

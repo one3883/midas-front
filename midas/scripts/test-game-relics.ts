@@ -114,8 +114,12 @@ assert.deepEqual(P.wornRelics, [health.id, '']);
 useItems();
 assert.equal(G.pdew, 1);
 assert.ok(relicBookEntries().some((r) => !r.known));
+const relicCountBeforeTestMode = P.relicBag!.length;
 enterTestMode();
-assert.ok(relicBookEntries().every((r) => r.known));
+assert.ok(P.relicBag!.length > relicCountBeforeTestMode, '시험용 유물을 지급한다');
+assert.equal(P.wornRelics?.filter(Boolean).length, 2);
+assert.equal(G.familyRelics.filter((r) => r.origin.id <= -200 && r.state.kind === 'held').length, 4);
+assert.ok(relicBookEntries().every((r) => r.known), '테스트 모드의 도감 보기 기능은 유지된다');
 
 // Older v16 saves never gain inventory, equipment, discovery or daily-use fields from the current session.
 const old = JSON.parse(storage.get('midas-deungjan-v16')!);

@@ -40,7 +40,7 @@ import { recordCombatEncounter } from '../village/lifeStories';
 import { awareOf, samePlayerSpace } from '../village/awareness';
 import { combatClock } from '../world';
 import { type FoeId, type FoeProfile } from '../battle/foes';
-import { armAfterCombat, armHidden } from './rightArm';
+import { armHidden } from './rightArm';
 import { outingFell, outingFought } from './outing';
 import { unitAt } from './grid';
 import { banditSurrendered, handleCapturedEnemies, mysteryCombatHook, twistedFed, wildlifeFed, wildlifeScared } from './pacify';
@@ -329,6 +329,10 @@ function afterDuel(over: Outcome | null, ticks: number, foeName: string, mates: 
   // 싸우는 동안 흐른 시간: 지도 전투처럼 2분씩 세계 시계를 돌린다
   for (let i = 0; i < ticks; i++) combatClock();
   G.paused = false;
+  if (G.dead) {
+    render();
+    return;
+  }
   if (over === 'lose') {
     playSfx('hurt');
     outingFell(); // 외출 중이었으면 주운 것을 잃는다 (집으로 옮기기 전에)
@@ -339,7 +343,6 @@ function afterDuel(over: Outcome | null, ticks: number, foeName: string, mates: 
   }
   outingFought(foes, over === 'fled');
   render();
-  armAfterCombat(); // 오른팔이 허기로 꿈틀댄다 (지도 전투와 같다)
   // 힘 조절·이슬·비누·고무줄로 쓰러뜨린 도적·마을 사람: 지도 전투의 생포와 같은 처분 창. 무리면 한 창에 함께
   const captured = ends.flatMap((e, i) => {
     const f = foes[i];

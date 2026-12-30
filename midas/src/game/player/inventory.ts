@@ -290,7 +290,7 @@ export function startingInventory() {
     { id: 'wateringCan', n: 1 },
     { id: 'sickle', n: 1 },
     { id: 'seed', n: 4 },
-    // 도끼와 쇠 곡괭이는 사지 않고 처음부터 가진다. 다시 살 곳이 없으므로 가게도 받지 않는다 (rules/trade.ts REFUSED)
+    // 옛 장과 가방 데이터가 없는 옛 저장의 기본 도구. 새 6장은 빈 가방으로 시작한다.
     { id: 'axe', n: 1 },
     { id: 'pickaxe', n: 1 },
   ];

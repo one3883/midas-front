@@ -16,7 +16,7 @@ import { finishTurn } from './core/turn';
 import { dateStr, dayOf, hourOf } from './core/time';
 import { legacyThoughts } from './units/thoughts';
 import type { Building, Corpse, Foe, Npc, PendingGrave, Traits } from './core/types';
-import { abandonedFields, B, crematoriumSpot, fishHouse, guardH, lodgeH, pass, resetDynamicBuildings, VISIT, tile, wizardH } from './map/map';
+import { abandonedFields, homePlotDebris, B, crematoriumSpot, fishHouse, guardH, lodgeH, pass, resetDynamicBuildings, VISIT, tile, wizardH } from './map/map';
 import { resetDynamicFurniture } from './map/furniture';
 import { moveSavedRooms, roomRects } from './map/roomMoves';
 import { clearBarnLots } from './player/placeables';
@@ -123,6 +123,7 @@ export function saveGame() {
     st.questParty = true; // 토벌대 네 사람이 있는 판
     st.crop = [...crop];
     st.clearedFields = [...abandonedFields.keys()].filter((i) => tile[i] === HOME_FIELD);
+    st.clearedHomePlot = [...homePlotDebris.keys()].filter((i) => tile[i] === HOME_FIELD);
     st.farmSoil = [...farmSoil];
     st.plantKind = [...plantKind];
     st.plantStage = [...plantStage];
@@ -372,6 +373,8 @@ export function loadGame() {
   graves.clear();
   const cleared = new Set<number>(st.clearedFields ?? []);
   for (const [i, kind] of abandonedFields) tile[i] = cleared.has(i) ? HOME_FIELD : kind;
+  const clearedHomePlot = new Set<number>(st.clearedHomePlot ?? homePlotDebris.keys());
+  for (const [i, kind] of homePlotDebris) tile[i] = clearedHomePlot.has(i) ? HOME_FIELD : kind;
   for (const [i, nm] of st.graves as [number, string][]) {
     graves.set(i, nm);
     tile[i] = GRAVE;
@@ -655,6 +658,12 @@ export function loadGame() {
   P.dinnerDay ??= -1;
   P.fullBandLogged ??= undefined;
   P.arm ??= null; // 오른팔이 생기기 전에 저장한 판
+  if (P.arm) Reflect.deleteProperty(P.arm, 'hungrySeen'); // 잠시 쓰던 학자 조건
+  if (P.arm?.hunger !== undefined) {
+    P.full = Math.max(10, Math.min(P.full, 100 - P.arm.hunger));
+    delete P.arm.hunger;
+    P.hunger = 0;
+  }
   P.murders ??= 0;
   P.hiddenMurders ??= 0;
   P.bounty ??= 0;

@@ -61,7 +61,6 @@ import { burst, clearCombatEffects, impact, startSwing } from './effects';
 import { type Attack, defaultMelee } from './attacks';
 import { unitAt, walkable } from './grid';
 import { equipRelic } from '../player/relics';
-import { armAfterCombat, armTurnStart } from './rightArm';
 import { aimAttack } from './combatInput';
 import { handleCapturedEnemies, isHumanEnemy } from './pacify';
 import { receive } from '../player/pickup';
@@ -568,6 +567,12 @@ function nextTurn() {
     }
     CB.round++;
     combatClock(); // 전투 중에도 시간은 흐른다: 1라운드 = 세계의 한 걸음(2분)
+    if (G.dead) {
+      CB = null;
+      G.paused = false;
+      render();
+      return;
+    }
     blog(`— 라운드 ${CB.round} —`);
   }
   const f = CB.order[CB.idx];
@@ -614,7 +619,6 @@ function nextTurn() {
     blog('손이 떨려 아무것도 하지 못한다. (흔들림)');
     return endTurn(500);
   }
-  if (f.isP) armTurnStart(); // 굶주린 오른팔이 몸통을 갉아먹는다
   if (f.limbCool) for (const k of SHOT_LIMBS) if (f.limbCool[k]) f.limbCool[k]!--; // 팔 의수 장전
   // 모아 둔 변환: 이번 차례에 끝난다
   if (f.charge) {
@@ -1327,7 +1331,6 @@ export function endCombat(res: CombatResult) {
   if (P.stress < 100) P.affl = null;
   render();
   // 대본 전투: 끝난 결과를 다음 장면으로 넘긴다
-  armAfterCombat(); // 오른팔이 허기로 꿈틀댄다 (진 판은 위에서 이미 끝났다)
   if (captured.length > 0) handleCapturedEnemies(captured);
   B0.script?.onEnd?.(res);
 }

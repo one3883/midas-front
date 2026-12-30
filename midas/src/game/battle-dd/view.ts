@@ -3,7 +3,7 @@
 import { backdropUrl } from '../battle/backdrops';
 import { attackUrl, facesLeft, hitUrl, idleUrl, isBeast, sceneUrl, skillUrls, tintOf, usesPose } from './art';
 import {
-  act, actor, afterFight, canEat, canFlee, critChance, damageRange, drain, eat, hitChance, isGentle, moveTargets, newTrip, ranksIn, skillsOf, startFight, stat, targetsOf, unitOf, whyNot,
+  act, actor, afterFight, canEat, canFlee, critChance, damageRange, drain, eat, hitChance, isGentle, moveTargets, newTrip, ranksIn, skillFullIssue, skillsOf, startFight, stat, targetsOf, unitOf, whyNot,
   type BagItem, type Battle, type BattleEvent, type Offer, type Pick, type Snap, type Trip, type Unit,
 } from './engine';
 import { icon, skillIcon, type Icon } from './icons';
@@ -361,7 +361,14 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     const me = u ?? (shown ? null : b.heroes.find((x) => x.id === playerId) ?? b.heroes[0]);
     if (me) left(me, !!u);
     if (ask) desc.textContent = '한 사람을 내놓아야 한다. 누구를 내줄지 누른다';
-    else if (u) desc.innerHTML = choice?.kind === 'move' ? '바꿀 자리의 동료를 누른다' : choice?.kind === 'skill' ? `<b>${T(choice.s.name)}</b>${describe(u, choice.s, valid)}` : choice ? offerText(choice, valid) : '쓸 기술이 없다. 자리를 옮기거나 차례를 넘긴다';
+    else if (u) {
+      const entry = choice?.kind === 'move' ? '바꿀 자리의 동료를 누른다'
+        : choice?.kind === 'skill' ? `<b>${T(choice.s.name)}</b>${describe(u, choice.s, valid)}`
+        : choice ? offerText(choice, valid) : '쓸 기술이 없다. 자리를 옮기거나 차례를 넘긴다';
+      const wake = skillsOf(u).find((s) => s.id === 'wake');
+      const fullIssue = wake && skillFullIssue(u, wake);
+      desc.innerHTML = fullIssue ? `<b>${T(fullIssue)}</b>${entry}` : entry;
+    }
     right();
   }
   /** 구경할 때의 아래 창. 누른 사람, 없으면 차례인 사람을 보인다 */

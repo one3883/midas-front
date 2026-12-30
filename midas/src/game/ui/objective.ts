@@ -5,6 +5,7 @@ import { G } from '../core/state';
 import { JDAY, SEASONS, dayOf } from '../core/time';
 import { FALLEN_HOUSE } from '../rules/shownNames';
 import { artisanShortages } from '../player/gathering';
+import { ARM_LOW_FULL } from '../player/limbLoss';
 import { fullBand } from '../player/hunger';
 import { P, pMonster } from '../player/player';
 import { debtCreditor } from '../player/debt';
@@ -153,7 +154,7 @@ function combatInstruction(): string {
 
 export function hungryArm() {
   if (G.dead || P.gone || P.nameless || (P.story !== 'ch6' && P.story !== 'main')) return null;
-  return P.arm && P.arm.hunger >= 60 ? P.arm : null;
+  return P.arm && P.full <= ARM_LOW_FULL ? P.arm : null;
 }
 
 function sideGoals(): JournalGoal[] {
@@ -165,9 +166,9 @@ function sideGoals(): JournalGoal[] {
   const arm = hungryArm();
   if (arm) {
     goals.push({
-      id: 'arm', title: '오른팔에게 먹이 주기', urgent: true,
-      next: `오른팔의 ${arm.name}에게 먹을 것을 준다.`,
-      detail: '메뉴에서 [먹을 것]을 열고 건넬 음식을 고른다.',
+      id: 'arm', title: '[임시] 먹을 것 구하기', urgent: true,
+      next: '[임시] 오른팔과 나눌 끼니가 필요하다',
+      detail: '[임시] 메뉴에서 [먹을 것]을 열고 함께 먹을 음식을 고른다',
     });
   }
   if (P.nameless || (P.pilgrim && pMonster())) return goals;

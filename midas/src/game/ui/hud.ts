@@ -906,7 +906,7 @@ function drawCombatBar() {
   };
   const hint = cb.pending
     ? `${cb.pending.n} · 빨간 칸이 맞는다 · ${aimHint[aimKind(cb.pending)]} · [확인]으로 쓴다`
-    : `이동 ${cb.movesLeft}칸 남음 · 파란 칸을 눌러 걷기, 적을 눌러 겨냥${P.arm ? ` · 오른팔 굶주림 ${P.arm.hunger}` : ''}`;
+    : `이동 ${cb.movesLeft}칸 남음 · 파란 칸을 눌러 걷기, 적을 눌러 겨냥${P.arm ? ` · 배부름 ${Math.ceil(P.full)}` : ''}`;
   pillText(hint, left + 1, BASE_H - BTN_H - 2 - (row + 1) * (BTN_H + 2) + 6, 7, INK);
 }
 

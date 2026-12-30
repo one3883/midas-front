@@ -49,6 +49,7 @@ export interface Unit {
   mind: Mind | null;
   /** 오른팔이 깨어 있다 */
   awake: boolean;
+  full?: number; // 마을 주인공이 이 싸움에서 쓸 수 있는 배부름
   /** 시체로 남은 라운드. 0이면 산 몸 */
   corpse: number;
   used: Record<string, number>;
@@ -603,10 +604,15 @@ export function targetsOf(b: Battle, u: Unit, s: Skill): Unit[] {
   // 숨은 사람은 콕 집어 노릴 수 없다
   return s.sees || (s.all && list.some((x) => !x.hide)) ? list : list.filter((x) => !x.hide);
 }
+export const skillFullIssue = (u: Unit, s: Skill) =>
+  s.fullCost && u.full !== undefined && u.full <= s.fullCost ? '[임시] 배부름이 모자라 오른팔을 깨울 수 없다' : null;
+
 /** 못 쓰는 까닭. 쓸 수 있으면 null */
 export function whyNot(b: Battle, u: Unit, s: Skill): string | null {
   if (!ranksIn(lineOf(b, u.side), u).some((r) => s.launch.includes(r))) return '이 칸에서는 못 쓴다';
   if (s.limit && (u.used[s.id] ?? 0) >= s.limit) return '이번 싸움에서는 더 쓸 수 없다';
+  const fullIssue = skillFullIssue(u, s);
+  if (fullIssue) return fullIssue;
   if (s.free && u.freed) return '이번 차례에는 더 쓸 수 없다';
   if (s.id === HEIRLOOM && heirloomSpent(u)) return '유물이 잠잠하다';
   if (!targetsOf(b, u, s).length) return '닿는 상대가 없다';
@@ -882,6 +888,7 @@ function runSkill(b: Battle, u: Unit, s: Skill, target: Unit, pool = targetsOf(b
     for (const t of list) heirloomScare(t, u);
   }
   u.used[s.id] = (u.used[s.id] ?? 0) + 1;
+  if (s.fullCost && u.full !== undefined) u.full -= s.fullCost;
   if (s.rung) emit(b, { t: 'say', id: u.id, text: '칼등에서 쉰 숨소리가 난다' });
   // 때린 장면을 먼저 보이고, 그 결과로 생긴 일(문턱·긴장·죽음)을 뒤에 잇는다
   b.hold = [];

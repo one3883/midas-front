@@ -107,7 +107,7 @@ import { buyGoodFromVillage, raiseDowned } from '../src/game/village/tradeEconom
 import { refusesPlayerTrade, shopShut, shutNote } from '../src/game/village/shopClosure';
 import { isOpenAt as shopOpenAt, lockedShopDoor as shopDoorLocked, shopOf as shopOfB } from '../src/game/rules/shops';
 import { rememberPlayerFight, rememberPlayerTheft } from '../src/game/village/playerGrudge';
-import { FRIEND_ARM_HUNGRY, armWorkExtra, armWorkMul, armWorkWhy, legStepMul, missingArms, missingLegs } from '../src/game/player/limbLoss';
+import { ARM_LOW_FULL, armWorkExtra, armWorkMul, armWorkWhy, legStepMul, missingArms, missingLegs } from '../src/game/player/limbLoss';
 import { WORK_COST, handCost, hungerCostMul } from '../src/game/rules/stamina';
 import { buyPickedLimb, closeLimbShop, limbShopOpen, limbShopPicked, limbShopStep, openLimbShop } from '../src/game/ui/limbShop';
 import { openCombatTalkMenu, negotiateBond, negotiateBribeFood, negotiateBribeSilver, negotiateSurrender, scareWildlife, surrenderChance, throwFoodAtWildlife } from '../src/game/combat/pacify';
@@ -170,7 +170,7 @@ import { WELL as WELL_TILE, FIELD as FIELD_TILE, HOME_FIELD as HOME_FIELD_TILE }
 import assetCfg from '../assets.json';
 import { innSeatChoices, innSeats, isSeated, seatAt } from '../src/game/units/seats';
 import { retarget } from '../src/game/units/schedule';
-import { armDay, endPrologue, feedPotion, foodMenu, hiddenLifeTurn, hidingTalk, hidingTurn, startChapter6 } from '../src/game/prologue/ch6';
+import { endPrologue, feedPotion, foodMenu, hiddenLifeTurn, hidingTalk, hidingTurn, startChapter6 } from '../src/game/prologue/ch6';
 import { classmateFriend, classmateTalk, classmateTurn, companionOptions, KNOCK_AT, planClassmate } from '../src/game/prologue/classmate';
 import { AMBUSH_BODY, AMBUSH_ROUNDS } from '../src/game/prologue/ambush';
 import { canInvite, MATE_BOND, MATE_MAX, matesNow, mateOptions, mateTurn } from '../src/game/village/classmateCompanion';
@@ -485,7 +485,12 @@ assert.equal(innH.money, innBeforeReckless + 5, '여관 금고에 매출이 들�
 saveGame();
 loadGame();
 startChapter6();
-assert.ok(P.story === 'ch6' && bagLines(P).length >= 3);
+assert.ok(P.story === 'ch6');
+assert.deepEqual([P.full, G.money, bagLines(P).length], [30, 0, 0], '새 6장은 배부름 30, 빈손으로 시작한다');
+// 이어지는 농사·도구 통합 시험은 연장을 구해 집 앞 잔해를 이미 걷은 상황에서 시작한다.
+const { homePlotDebris: starterPlot } = await import('../src/game/map/map');
+for (const i of starterPlot.keys()) tile[i] = HOME_FIELD;
+P.inv = padHotbar(startingInventory());
 
 // 8-0. 오프닝 (ui/opening.ts): 그림이 다 있고, 화면 말 규칙을 지키고, 끝나면 버려진 집 이야기를 되풀이하지 않는다
 {
@@ -4536,12 +4541,13 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(JSON.stringify(journal).includes('기둥'), false, '[목표] 안내 문구에 기둥이라는 단어가 노출되지 않아야 함');
 
   P.story = 'ch6';
-  P.arm = { name: '친구', hunger: 59 };
+  P.arm = { name: '친구' };
+  P.full = ARM_LOW_FULL + 1;
   const ch6Main = objectiveJournal().main;
   assert.equal(ch6Main.title, '친구를 사람으로 되돌리기', '화면 5장의 메인 목표는 친구 되돌리기');
   assert.ok(!JSON.stringify(objectiveJournal()).includes('스무 살'), '나이를 채우며 버티라는 목표는 없다');
   assert.ok(!objectiveJournal().side.some((goal) => goal.id === 'arm'));
-  P.arm.hunger = 60;
+  P.full = ARM_LOW_FULL;
   assert.deepEqual(objectiveJournal().main, ch6Main, '오른팔이 배고파도 다음 이야기 행동을 유지한다');
   assert.equal(objectiveJournal().side[0].id, 'arm');
   assert.equal(objectiveJournal().side[0].urgent, true);
@@ -5550,9 +5556,10 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   reset();
   // 오른팔 친구: 잘린 오른팔 자리에 묶였다. 배부르면 팔 노릇, 굶주리면(60 이상) 잃은 팔
   P.body['오른팔'].hp = 0;
-  P.arm = { name: '친구', hunger: 10 };
+  P.arm = { name: '친구' };
+  P.full = ARM_LOW_FULL + 1;
   assert.equal(missingArms(P), 0, '배부른 친구 팔은 팔로 친다');
-  P.arm.hunger = FRIEND_ARM_HUNGRY;
+  P.full = ARM_LOW_FULL;
   assert.equal(missingArms(P), 1, '굶주린 친구 팔은 잃은 팔로 친다');
   assert.ok(armWorkWhy(P, '물 주기')?.includes('굶주려 말을 듣지 않는다'), '친구가 굶주린 이유를 알려야 함');
   reset();
@@ -7621,7 +7628,7 @@ function holdTool(id: string) {
   G.paused = keep.paused; G.dead = keep.dead;
 }
 
-// 7장 전반: 약을 먹기 전 오른팔은 작물로 굶주림이 40 아래로 안 내려가고, 밤마다 살을 갉고, 잠든 사이 곳간을 뒤진다
+// 6장: 약 전에도 작물로 공유 배부름을 채운다. 잠든 동안에도 같은 속도로 줄어든다.
 {
   const keep = { story: P.story, arm: P.arm, x: P.x, y: P.y, gone: P.gone, form: P.form, paused: G.paused, torso: P.body.몸통.hp };
   const home = P.home;
@@ -7631,49 +7638,39 @@ function holdTool(id: string) {
   P.form = 'human';
   G.paused = false;
   for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Escape');
-  P.arm = { name: FRIEND_NAME, hunger: 70, stage: 1, fed: 0 };
+  const full0 = P.full, minutes0 = P.fullMinutes, sleeping0 = G.sleeping;
+  P.arm = { name: FRIEND_NAME, stage: 1, fed: 0 };
+  P.full = 30;
   addItem(P.inv, 'basinRadish', 2);
-  foodMenu();
-  const feedIdx = frontChoiceLabels().findIndex((l) => l.includes('오른팔에 먹인다'));
-  assert.ok(feedIdx >= 0, '[먹을 것]에 오른팔에 먹이기가 있다');
-  dialogKey(String(feedIdx + 1));
-  for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Escape');
-  assert.equal(P.arm.hunger, 40, '약 전에는 작물로 굶주림이 40 아래로 안 내려간다');
-  assert.equal(P.arm.stage, 1, '프롤로그에서는 먹인 날 수로 단계가 오르지 않는다');
-  foodMenu();
-  const again = frontChoiceLabels().findIndex((l) => l.includes('오른팔에 먹인다'));
-  dialogKey(String(again + 1)); // 바닥에 닿아 막힌 단추: 눌러도 아무 일 없다
-  assert.equal(P.arm.hunger, 40, '바닥에 닿으면 더 먹일 수 없다');
-  dialogKey(String(frontChoiceLabels().indexOf('그만둔다') + 1));
-  for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Escape');
-  P.body.몸통.hp = P.body.몸통.max;
-  armDay(21 * 60 + 30);
-  assert.equal(P.body.몸통.hp, P.body.몸통.max - 1, '작물만 먹은 오른팔은 밤에 살을 갉는다');
-  assert.equal(P.arm.bites, 1, '살을 갉은 횟수를 센다 (연구자를 만나는 조건)');
-  // 잠든 사이 곳간 뒤지기: 제 집에서 자는 동안에만
+  for (let n = 1; n <= 2; n++) {
+    foodMenu();
+    const labels = frontChoiceLabels();
+    const eatIdx = labels.findIndex((l) => l.includes('분지무') && l.includes('먹는다'));
+    assert.ok(eatIdx >= 0 && !labels.some((l) => l.includes('오른팔에 먹인다')), '작물에는 먹기만 있다');
+    dialogKey(String(eatIdx + 1));
+    assert.equal(P.full, Math.min(100, 30 + n * CROPS.basinRadish.foodMeals * 10));
+    assert.equal(P.arm.fed, 1, '같은 날 두 번 먹어도 하루만 센다');
+    assert.equal(P.arm.stage, 1, '프롤로그의 욕구 단계는 약과 과자 이야기에서 오른다');
+  }
   home.pantry = { basinRadish: 3 };
-  P.arm.hunger = 65;
-  armDay(3 * 60);
-  assert.equal(home.pantry.basinRadish, 3, '깨어 있으면 곳간을 뒤지지 않는다');
-  const bed = home.beds?.[1] ?? home.floors[0];
-  [P.x, P.y] = bed;
-  startSleepRun(() => false, () => {});
-  armDay(3 * 60);
-  startSleepRun(() => true, () => {});
-  sleepRunTick();
-  assert.equal(home.pantry.basinRadish, 2, '잠든 사이 오른팔이 곳간 작물 하나를 먹는다');
-  assert.equal(P.arm.hunger, 40, '곳간을 뒤져도 바닥 아래로는 안 내려간다');
-  P.arm.potion = true;
-  P.arm.hunger = 50;
-  P.body.몸통.hp = P.body.몸통.max;
-  armDay(21 * 60 + 30);
-  assert.equal(P.body.몸통.hp, P.body.몸통.max, '약을 먹은 뒤에는 60 아래면 살을 갉지 않는다');
+  P.full = 11;
+  P.fullMinutes = 0;
+  G.sleeping = true;
+  for (let n = 0; n < 71; n++) tickFull();
+  assert.equal(P.full, 11);
+  assert.ok(G.sleeping);
+  tickFull();
+  assert.equal(P.full, 10);
+  assert.equal(G.sleeping, false, '10에 닿으면 잠에서 깬다');
+  assert.equal(P.body.몸통.hp, keep.torso, '밤에도 살을 갉지 않는다');
+  assert.equal(home.pantry.basinRadish, 3, '자는 사이 곳간을 뒤지지 않는다');
+  P.full = full0; P.fullMinutes = minutes0; G.sleeping = sleeping0;
   home.pantry = pantryKeep;
   P.story = keep.story; P.arm = keep.arm; P.x = keep.x; P.y = keep.y; P.gone = keep.gone; P.form = keep.form;
   G.paused = keep.paused; P.body.몸통.hp = keep.torso;
 }
 
-// 7장: 살을 갉힌 밤이 쌓이면 성 밖에서 떠돌이 학자를 만난다. 학자는 영주 빈집을 사서 "떠돌이 학자의 집"에 든다
+// 7장: 오른팔과 하룻밤을 지내면 성 밖에서 떠돌이 학자를 만난다. 학자는 영주 빈집을 사서 "떠돌이 학자의 집"에 든다
 {
   const keep = { story: P.story, arm: P.arm, x: P.x, y: P.y, gone: P.gone, form: P.form, paused: G.paused };
   const lordMoney = lordH.money;
@@ -7684,7 +7681,11 @@ function holdTool(id: string) {
   P.form = 'human';
   G.paused = false;
   for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Escape');
-  P.arm = { name: FRIEND_NAME, hunger: 40, stage: 1, fed: 0, bites: 0 };
+  const full0 = P.full, mins0 = G.mins;
+  const firstDay = JDAY + 1;
+  G.mins = firstDay * 1440 + 8 * 60;
+  P.full = 100;
+  P.arm = { name: FRIEND_NAME, stage: 1, fed: 0, hidingSinceDay: firstDay };
   // 성 밖 바깥 칸
   let spot: [number, number] | null = null;
   for (let y = 5; y < 235 && !spot; y += 3) for (let x = 5; x < W - 5 && !spot; x += 3) {
@@ -7694,11 +7695,15 @@ function holdTool(id: string) {
   [P.x, P.y] = spot!;
   G.scholarStage = 0;
   scholarTurn(8 * 60);
-  assert.equal(G.scholarStage, 0, '살을 갉힌 밤이 없으면 나타나지 않는다');
-  P.arm.bites = 1;
+  assert.equal(G.scholarStage, 0, '첫날에는 아직 나타나지 않는다');
+  assert.equal(scholarObjective(), null);
+  G.mins += 1440;
+  delete P.arm.hidingSinceDay;
+  assert.ok(scholarObjective()?.includes('성 밖'), '새 필드와 옛 물린 기록이 없는 저장에서도 날짜로 판정한다');
+  P.arm.hidingSinceDay = firstDay;
   scholarTurn(20 * 60);
   assert.equal(G.scholarStage, 0, '밤에는 나타나지 않는다');
-  assert.ok(scholarObjective()?.includes('성 밖'), '갉힌 밤이 쌓이면 [목표]가 성 밖으로 이끈다');
+  assert.ok(scholarObjective()?.includes('성 밖'), '배부름이 높아도 하룻밤 뒤 [목표]가 성 밖으로 이끈다');
   scholarTurn(8 * 60);
   assert.equal(G.scholarStage, 1, '성 밖 낮에 학자가 나타난다');
   const sc = scholarOf()!;
@@ -7743,7 +7748,7 @@ function holdTool(id: string) {
   G.scholarId = -1;
   G.rumorFeed = G.rumorFeed.filter((r) => !r.t.includes('떠돌이 학자'));
   P.story = keep.story; P.arm = keep.arm; P.x = keep.x; P.y = keep.y; P.gone = keep.gone; P.form = keep.form;
-  G.paused = keep.paused;
+  G.paused = keep.paused; G.mins = mins0; P.full = full0;
 }
 
 // 7장 끝 → 8장: 숲의 왕의 핵을 학자에게 건네면 약 한 병을 받고, [먹을 것]에서 먹이면 "가…자…"를 말하며 안전 단계가 된다
@@ -7829,7 +7834,7 @@ function holdTool(id: string) {
   assert.equal(countItem(P.inv, COOKIE), COOKIE_BATCH, '작물 둘로 과자 셋');
   assert.equal(countItem(P.inv, CROP_IDS[0]), 0, '작물 둘을 썼다');
   foodMenu();
-  pickLabel('구운 과자를 오른팔에게');
+  pickLabel('구운 과자를 먹는다');
   assert.equal(P.arm.cookies, 1, '첫 과자');
   assert.equal(P.arm.stage, 3, '첫 과자에 소속 단계');
   assert.equal(G.scholarStage, 4, '이름을 불렀다');
@@ -7892,7 +7897,7 @@ function holdTool(id: string) {
   assert.ok(objectiveJournal().main.next.includes('약 재료'), '입단 뒤에도 메인 [목표]는 친구 되돌리기를 가리킨다');
   assert.ok(objectiveJournal().side.some((g) => g.id === 'heist' && g.next.includes('마을 회관')), '회관 털기는 서브 [목표]');
   P.story = 'main';
-  P.arm.hunger = 0;
+  P.full = 100;
   // 본편 메인 목표는 클라라 되돌리기이고, 십자회 첫 명령은 서브 목표로 남는다 (docs/clara-restore.md)
   assert.ok(objectiveJournal().side.some((g) => g.id === 'heist' && g.next.includes('십자회 명령')), '본편 서브 [목표]에 십자회 첫 명령');
   // ── 클라라 되돌리기 1단계: 학자에게 계절 주문을 받고, 모은 재료를 바친다 (prologue/restore.ts)
@@ -15719,15 +15724,17 @@ console.log('TEST SUITE PASSED:', {
   while (dialogOpen()) dialogKey(frontChoiceLabels().length ? '1' : 'Enter');
   closePanel();
   const can = P.inv.map((st) => ({ ...st }));
-  const keep = { x: P.x, y: P.y, facing: P.facing, hand: P.hand, stamina: P.stamina, canWater: P.canWater, money: G.money, weather: G.weather, arm: P.arm, form: P.form, gone: P.gone, jailedUntil: P.jailedUntil };
+  const keep = { x: P.x, y: P.y, facing: P.facing, hand: P.hand, stamina: P.stamina, full: P.full, canWater: P.canWater, money: G.money, weather: G.weather, arm: P.arm, form: P.form, gone: P.gone, jailedUntil: P.jailedUntil };
   const world = { paused: G.paused, dead: G.dead, monthRun: G.monthRun };
   Object.assign(G, { paused: false, dead: false, monthRun: null, weather: '맑음' });
-  Object.assign(P, { form: 'human', gone: false, jailedUntil: 0, arm: null });
+  Object.assign(P, { form: 'human', gone: false, jailedUntil: 0, arm: null, full: 100 });
   P.inv = [{ id: 'wateringCan', n: 1 }];
   P.hand = 0;
   const [hx, hy] = homePlot;
   const cell = I(hx, hy);
+  const tileWas = tile[cell];
   const soilWas = farmSoil[cell];
+  tile[cell] = HOME_FIELD; // 이미 잔해를 걷은 고랑에서 물뿌리개를 시험한다
   P.x = hx;
   P.y = hy - 1;
   P.facing = [0, 1];
@@ -15782,6 +15789,7 @@ console.log('TEST SUITE PASSED:', {
   assert.ok(describeItem('wateringCan').startsWith('희귀 유물'));
   assert.ok(existsSync('art/relics/endlessCan.webp'), '유물 그림 파일이 있어야 함');
 
+  tile[cell] = tileWas;
   farmSoil[cell] = soilWas;
   Object.assign(G, world, { money: keep.money, weather: keep.weather });
   Object.assign(P, keep, { inv: can });
@@ -16961,6 +16969,155 @@ assert.deepEqual([2, 3, 4, 6, 8].map(denseFor), [2, 3, 2, 2, 2], '보통 창에�
   [P.x, P.y] = [187, 116];
   assert.equal(summonedBolt(0), null, '안에 사람이 있으면 멈춘다');
   initVillage();
+}
+
+// 새 6장과 v16 저장의 배부름·고랑, 대장간에서 돈이 오가는 경로.
+{
+  const { homePlotDebris } = await import('../src/game/map/map');
+  const { buySmithTool } = await import('../src/game/village/npcStores');
+  const { famish } = await import('../src/game/player/hunger');
+  const { spendStamina, drainStamina } = await import('../src/game/player/stamina');
+  const { playerNeeds } = await import('../src/game/player/needs');
+  initVillage();
+  startChapter6();
+  const smith = G.npcs.find((n) => n.job === '대장장이')!;
+  assert.deepEqual(P.inv.filter((s) => s.id), []);
+  assert.deepEqual([P.full, G.money, P.home.pantry, P.home.seeds], [30, 0, {}, {}]);
+  assert.equal(homePlotDebris.size, 12);
+  for (const [i, kind] of homePlotDebris) assert.equal(tile[i], kind);
+  for (const [h, t] of [[6, 360], [18, 1080]]) playerNeeds(h, dayOf(), t);
+  assert.equal(P.full, 30, '집에 있어도 끼니를 받지 않는다');
+  assert.ok(spendStamina(5, '손일'));
+  drainStamina(5);
+  assert.equal(P.full, 30, '기력을 써도 배부름은 줄지 않는다');
+  for (let n = 0; n < 718; n++) tickFull();
+  assert.deepEqual([P.full, P.fullMinutes], [20, 0], '하루마다 배부름 10만 준다');
+  famish(50);
+  assert.equal(P.full, 1, '유물의 갈증은 1에서 멈춘다');
+
+  assert.equal(buySmithTool(smith, 'hoe').ok, false);
+  G.money = 35;
+  const vault = smith.home.money;
+  P.toolUpgrade = { tool: 'hoe', tier: 1, readyDay: dayOf() + 1 };
+  assert.equal(buySmithTool(smith, 'hoe').ok, false, '맡긴 도구 중복 구매 차단');
+  P.toolUpgrade = undefined;
+  const chest = P.home.chest;
+  P.home.chest = { money: 0, items: { hoe: 1 } };
+  assert.equal(buySmithTool(smith, 'hoe').ok, false, '서랍에 넣은 도구도 중복 구매 차단');
+  P.home.chest = chest;
+  for (const [id, price] of [['sickle', 5], ['hoe', 5], ['wateringCan', 5], ['axe', 10], ['pickaxe', 10]] as const) {
+    const before = G.money;
+    assert.equal(buySmithTool(smith, id).ok, true);
+    assert.equal(G.money, before - price);
+    assert.equal(countItem(P.inv, id), 1);
+    assert.equal(buySmithTool(smith, id).ok, false, '보유 도구 중복 구매 차단');
+  }
+  assert.deepEqual([G.money, smith.home.money], [0, vault + 35]);
+
+  G.paused = false;
+  tickFull();
+  const [first] = homePlotDebris.keys();
+  tile[first] = HOME_FIELD;
+  saveGame();
+  const key = 'midas-deungjan-v16';
+  const saved = JSON.parse(localStorage.getItem(key)!);
+  loadGame();
+  assert.equal(P.full, 1, '새 저장은 10으로 올리지 않는다');
+  assert.equal(P.fullMinutes, 2);
+  assert.equal(tile[first], HOME_FIELD);
+  for (const [i, kind] of homePlotDebris) if (i !== first) assert.equal(tile[i], kind);
+  assert.equal(countItem(P.inv, 'hoe'), 1);
+
+  delete saved.clearedHomePlot;
+  delete saved.P.fullMinutes;
+  saved.P.full = 80;
+  saved.P.arm.hunger = 92;
+  localStorage.setItem(key, JSON.stringify(saved));
+  loadGame();
+  assert.equal(P.full, 10, '구형 값 중 더 배고픈 쪽을 읽고 최소 10을 남긴다');
+  assert.equal(P.arm?.hunger, undefined);
+  assert.equal(countItem(P.inv, 'hoe'), 1);
+  for (const i of homePlotDebris.keys()) assert.equal(tile[i], HOME_FIELD, '구형 저장의 고랑은 보존한다');
+  saved.P.full = 22;
+  saved.P.arm.hunger = 70;
+  localStorage.setItem(key, JSON.stringify(saved));
+  loadGame();
+  assert.equal(P.full, 22, '옛 주인공 쪽이 더 배고팠으면 그 값을 쓴다');
+  const creator = P.creator;
+  P.creator = undefined;
+  P.full = 1;
+  P.fullMinutes = 142;
+  tickFull();
+  assert.equal(P.full, 0);
+  assert.ok(G.dead, '0에 닿으면 오른팔에게 먹혀 죽는다');
+  G.dead = false;
+  P.creator = creator;
+  loadGame();
+}
+
+// 잠은 아침까지 살아남을 수 있는지 먼저 보고, 허기로 나눠 자도 복구량은 한 밤치다.
+{
+  const { sleep } = await import('../src/game/player/stamina');
+  const keep = { x: P.x, y: P.y, full: P.full, stamina: P.stamina, fullMinutes: P.fullMinutes, sleepRest: P.sleepRest, arm: P.arm, story: P.story };
+  const world = { mins: G.mins, dead: G.dead, paused: G.paused, sleeping: G.sleeping };
+  const date = (JDAY + 1) * 1440;
+  const bedAt = date + 18 * 60;
+  const dawn = date + 1440 + 6 * 60;
+  const place = (at: number, full: number, elapsed: number) => {
+    Object.assign(G, { mins: at, dead: false, paused: false, sleeping: false });
+    Object.assign(P, { full, fullMinutes: elapsed, stamina: 25, sleepRest: undefined, arm: { name: FRIEND_NAME }, story: 'ch6' });
+    [P.x, P.y] = P.home.beds?.[1] ?? P.home.floors[0];
+  };
+  const stopAt = (at: number) => {
+    G.mins = at;
+    sleepRunTick();
+    assert.equal(sleepRunning(), false);
+  };
+  for (const full of [4, 5]) {
+    place(bedAt, full, 0);
+    sleep();
+    assert.equal(sleepRunning(), false, '아침까지 떨어질 양 이하라면 잠들지 못한다');
+    assert.match(logLines.at(-1)!.t, /배부름이 부족/);
+  }
+  place(bedAt, 6, 0);
+  sleep();
+  assert.ok(sleepRunning(), '한 점이 남는 경계는 잘 수 있다');
+  stopAt(dawn);
+
+  const afterMidnight = date + 1440 + 4 * 60;
+  place(afterMidnight, 1, 24);
+  sleep();
+  assert.equal(sleepRunning(), false, '새벽 수면도 누적 분 때문에 아침에 0이 되면 막는다');
+  place(afterMidnight, 1, 22);
+  sleep();
+  assert.ok(sleepRunning(), '새벽에는 당일 6시까지만 계산한다');
+  stopAt(dawn);
+  assert.equal(P.stamina, 50, '온전히 자면 새벽과 허기 불이익을 그대로 받는다');
+
+  place(bedAt, 11, 0);
+  for (let n = 1; n <= 2; n++) {
+    P.full = 11;
+    sleep();
+    assert.ok(sleepRunning());
+    G.mins = bedAt + 144 * n;
+    P.fullMinutes = 142;
+    tickFull();
+    stopAt(G.mins);
+    assert.equal(P.stamina, 25 + 10 * n, '각각 잔 만큼만 기력이 찬다');
+  }
+  P.full = 100;
+  sleep();
+  stopAt(dawn);
+  assert.equal(P.stamina, 75, '다시 자도 첫 잠을 끝까지 잤을 때보다 더 차지 않는다');
+  assert.equal(P.sleepRest, undefined);
+
+  place(bedAt, 11, 0);
+  sleep();
+  G.paused = true;
+  stopAt(bedAt + 144);
+  assert.equal(P.stamina, 25, '적이나 대화로 잠이 끊기면 기력 회복이 없다');
+  Object.assign(P, keep);
+  Object.assign(G, world);
 }
 
 // 되돌린 화면 표시: 새 그림을 입혀도 지도 위 모서리·체력바·날짜 창은 옛 그림을 쓴다 (ui/assets.ts oldArt)

@@ -7,7 +7,7 @@ import { dayOf, seasonOf } from '../core/time';
 import type { Building, LivestockKind, Npc } from '../core/types';
 import { CROPS, CROP_IDS, inSeason, wheat } from '../map/crops';
 import { generalStore, houses, innH } from '../map/map';
-import { BAG_FIRST, ITEM_NAMES, countItem, removeItem } from '../player/inventory';
+import { BAG_FIRST, ITEM_NAMES, countItem, hasRoom, removeItem } from '../player/inventory';
 import { P } from '../player/player';
 import { equipRelic } from '../player/relics';
 import { deliverGoodToHouse, directDeliveryPrice, refreshVillageShortages, sellPrice, sellPriceTag, VILLAGE_CORE_PRICE } from '../rules/trade';
@@ -932,6 +932,43 @@ export const mendEntries = (smith: Npc): ShopEntry[] => {
   }));
 };
 
+const TOOL_PRICES = { sickle: 5, hoe: 5, wateringCan: 5, axe: 10, pickaxe: 10 } as const;
+type SmithTool = keyof typeof TOOL_PRICES;
+
+const ownsTool = (id: SmithTool) =>
+  countItem(P.inv, id) > 0 || P.toolUpgrade?.tool === id
+  || (P.home.chest?.items[id] ?? 0) > 0 || (P.home.hidden?.items[id] ?? 0) > 0
+  || G.placedChests.some((box) => (box.items[id] ?? 0) > 0);
+
+function toolPurchaseIssue(id: SmithTool): string | undefined {
+  if (ownsTool(id)) return '[임시] 이미 가지고 있거나 강화를 맡긴 도구';
+  if (G.money < TOOL_PRICES[id]) return `돈이 모자란다 (${TOOL_PRICES[id]}닢 필요)`;
+  if (!hasRoom(P.inv, id)) return '[임시] 도구를 넣을 칸이 필요하다';
+}
+
+export function buySmithTool(smith: Npc, id: SmithTool) {
+  const issue = toolPurchaseIssue(id);
+  if (issue) return { ok: false, msg: issue };
+  if (!receive(id)) return { ok: false, msg: '[임시] 도구를 넣을 칸이 필요하다' };
+  const cost = TOOL_PRICES[id];
+  G.money -= cost;
+  smith.home.money += cost;
+  smith.home.dailyEarned = (smith.home.dailyEarned ?? 0) + cost;
+  return { ok: true, msg: `[임시] ${ITEM_NAMES[id]} 구매 · ${cost}닢` };
+}
+
+function smithToolEntries(smith: Npc): ShopEntry[] {
+  return (Object.keys(TOOL_PRICES) as SmithTool[]).map((id) => {
+    const price = TOOL_PRICES[id];
+    const issue = toolPurchaseIssue(id);
+    return {
+      key: `smith:tool:${id}`, icon: id, name: ITEM_NAMES[id], price, desc: describeItem(id),
+      countLabel: String(price), maxQty: issue ? 0 : 1, actionLabel: '사기', disabledReason: issue,
+      onTrade: () => buySmithTool(smith, id),
+    };
+  });
+}
+
 export function openArtisanStore(n: Npc) {
   const isSmith = n.job === '대장장이';
   const wants = isSmith ? (['hide', 'tool'] as const) : (['hide', 'wool'] as const);
@@ -1058,6 +1095,7 @@ export function openArtisanStore(n: Npc) {
   const tabs = isSmith
     ? [
         { id: 'buy', label: '무기·자물쇠', build: buildSmithGear },
+        { id: 'tools', label: '[임시] 도구', build: () => smithToolEntries(n) },
         { id: 'deliver', label: '재료 납품', build: buildDeliver },
         ...(playerRaws().length || wornOutRelics().length ? [{ id: 'forge', label: '유물 가공', build: () => [...forgeEntries(n), ...mendEntries(n)] }] : []),
       ]

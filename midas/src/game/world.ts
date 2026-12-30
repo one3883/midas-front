@@ -19,6 +19,7 @@ import { cheb } from './map/path';
 import { growFarmOvernight, endGrowingSeason } from './rules/cropGrowth';
 import { announceHour } from './ui/timeNotices';
 import { decals, digGrave } from './map/traces';
+import { tickFull } from './player/hunger';
 import { playerNeeds } from './player/needs';
 import { P, pname } from './player/player';
 import { creatorOn, creatorStockFurniture } from './player/creatorMode';
@@ -106,6 +107,7 @@ export function combatClock() {
     stepArtisanMoodTick();
   });
   for (let i = glowers.length - 1; i >= 0; i--) if (G.mins >= glowers[i].until) glowers.splice(i, 1);
+  if (P.arm) tickFull();
 }
 
 /** 주인공의 행동 한 번으로 도는 턴 (step). 남은 걸음을 몰아 걷지 않는다 (rules/movement.ts dropWalking) */
@@ -210,6 +212,7 @@ function* worldTurn(): Generator<void, void> {
   stepRoadsideWorldEffects();
   stepMysteryProximity();
   playerNeeds(h, d, t);
+  if (G.dead) return;
   hiddenLifeTurn(d, t);
   stepFirstSteps(); // 첫걸음 목표 사다리: 마친 단계를 넘기고 보상 (prologue/firstSteps.ts)
   hallDungeonTurn(); // 회관 던전: 들어오면 적을 풀고, 회관을 나서면 벽을 닫는다 (village/hallDungeon.ts)

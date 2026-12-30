@@ -2,8 +2,7 @@
 //
 // 처음 만남 (2026-12-17 사용자 결정): 클라라를 찾던 반 친구가 주인공을 찾아와 동료가 되는 그 자리에서,
 // 곁을 지나던 학자가 둘의 이야기를 옆에서 듣고 말을 건다 (prologue/classmate.ts join → scholarOverhears).
-// 예전 길(옛 저장용으로 남김): 오른팔이 작물로는 허기를 못 채워 주인공의 살을 갉기 시작하고(ch6.ts armDay, P.arm.bites),
-// 갉힌 밤이 SCHOLAR_AFTER_BITES번 쌓이면 먹을 것을 찾아 성 밖을 다니는 주인공 앞에 나타난다.
+// 오른팔과 하룻밤을 지내면 성 밖 낮에 나타난다. 옛 저장의 밤은 숨기 시작한 날짜나 물린 기록으로 읽는다.
 // 스스로 "뒤틀린 것을 들여다보는 학자"라 한다. 팔을 보고도 물러서지 않는다.
 // 숲의 왕의 핵을 가져오면 사람 마음을 키우는 약(세계관 62번)을 달여 주겠다고 한다.
 //
@@ -20,7 +19,7 @@
 
 import { J } from '../core/korean';
 import { G } from '../core/state';
-import { dayOf } from '../core/time';
+import { dayOf, JDAY } from '../core/time';
 import type { Building, Npc } from '../core/types';
 import { CB } from '../combat/combat';
 import { epass, houses, indoor, inWalls, lodgeH, lordH } from '../map/map';
@@ -41,7 +40,7 @@ import { rumor } from '../village/rumor';
 import { companionNow } from './classmate';
 import { restoreTalk } from './restore';
 
-/** 살을 갉힌 밤이 이만큼 쌓이면 학자를 만난다 */
+/** 오른팔과 함께 보낸 밤이 이만큼 되면 학자를 만난다 */
 export const SCHOLAR_AFTER_BITES = 1; // 2026-12-17 3번에서 당겼다
 export const SCHOLAR_NAME = '떠돌이 학자';
 export const SCHOLAR_HOUSE = '떠돌이 학자의 집';
@@ -56,6 +55,13 @@ const SCHOLAR_LOW = 30;
 const SCHOLAR_KEEP = 60;
 /** 입단을 권하러 와서 하루 중 몇 시까지 찾다가 돌아가나 */
 const INVITE_GIVE_UP = 20 * 60;
+
+/** 옛 6장은 심판 다음 날 시작했다. 이미 물린 기록이 있는 저장은 첫 만남을 계속 열어 둔다. */
+function scholarNightPassed(): boolean {
+  const arm = P.arm;
+  return !!arm && ((arm.bites ?? 0) >= SCHOLAR_AFTER_BITES
+    || dayOf() - (arm.hidingSinceDay ?? JDAY + 1) >= SCHOLAR_AFTER_BITES);
+}
 
 export const scholarOf = (): Npc | undefined => G.npcs.find((n) => n.scholar);
 
@@ -144,11 +150,10 @@ export function scholarUpkeep() {
 
 /** 매 턴 (prologue/ch6.ts hiddenLifeTurn) */
 export function scholarTurn(t: number) {
-  if (P.story !== 'ch6' || CB || G.paused || P.gone || !P.arm) return;
+  if ((P.story !== 'ch6' && P.story !== 'main') || CB || G.paused || P.gone || !P.arm) return;
   const st = G.scholarStage ?? 0;
   if (st === 0) {
-    // 먹을 것을 찾아 성 밖을 다니는 낮에 나타난다
-    if ((P.arm.bites ?? 0) < SCHOLAR_AFTER_BITES || t < 7 * 60 || t >= 17 * 60) return;
+    if (!scholarNightPassed() || t < 7 * 60 || t >= 17 * 60) return;
     if (indoor(P.x, P.y) || inWalls(P.x, P.y) || pMonster()) return;
     const at = spawnSpot();
     if (!at) return;
@@ -360,8 +365,7 @@ function meet(n: Npc, overheard = false) {
   } else say(n, '“그 팔. 소매로 가려도 냄새는 못 가린다.”');
   say('나레이션', '보통 사람이면 소리를 지르고 경비를 불렀을 것이다. 이 사람은 한 걸음도 물러서지 않는다. 오히려 몸을 숙여 들여다본다.');
   say(n, '“놀라지 마라. 나는 뒤틀린 것을 들여다보는 사람이다. 학자라고 해 두지.”');
-  if (overheard) say(n, '“곧 곡식으로는 허기가 가시지 않을 거다. 사람 고기를 바라게 된다. 그대로 두면 네 어깨부터 다 먹는다.”');
-  else say(n, '“곡식을 먹여도 허기가 가시지 않지? 사람 고기를 바라는 거다. 그대로 두면 네 어깨부터 다 먹는다.”');
+  say(n, '[임시] 오른팔과 나누는 배부름이 바닥나면 위험하다는 학자의 말');
   say(n, '“그 힘을 독으로 누르는 약은 없다. 대신 그 안에 티끌만큼 남은 사람 마음을 키우는 약은 있다. 그러면 스스로 사람을 해치지 못한다.”');
   say(n, '“재료가 하나 모자라. 남서 구릉, 서쪽 길 바로 위에 따로 솟은 작은 바위산 위에 뒤틀린 자 하나가 산다. 다들 숲의 왕이라 부르지. 그것의 핵을 가져와라. 약을 달여 주마.”');
   choose(`${J(n.name, '이', '가')} 대답을 기다린다. 오른팔의 ${J(kid, '이', '가')} 그 사람 쪽으로 머리를 들고 있다.`, [
@@ -392,7 +396,6 @@ function meet(n: Npc, overheard = false) {
 export function scholarObjective(): string | null {
   if ((P.story !== 'ch6' && P.story !== 'main') || !P.arm) return null;
   const st = G.scholarStage ?? 0;
-  if (P.story === 'main' && st < 2) return null; // 학자는 프롤로그에서만 먼저 나타난다 (scholarTurn)
   const fed = P.arm.cookies ?? 0;
   if (st >= 8 && (P.arm.stage ?? 1) >= 4) return `해가 바뀌면 ${SCHOLAR_HOUSE}에 가서 약 재료를 묻는다`;
   if (st === 7) return '떠돌이 학자가 너를 찾아온다';
@@ -407,6 +410,6 @@ export function scholarObjective(): string | null {
   if (st === 3 && !P.arm.potion && countItem(P.inv, MIND_POTION) > 0) return '사람 마음을 키우는 약을 오른팔에게 먹여라 ([먹을 것])';
   if (st === 2 && countItem(P.inv, FOREST_KING_CORE) > 0) return `숲의 왕의 핵을 ${SCHOLAR_HOUSE}으로 가져가라`;
   if (st === 2) return '숲의 왕의 핵을 떠돌이 학자에게 가져가라 (남서 구릉, 서쪽 길 위 작은 바위산)';
-  if (st === 0 && (P.arm.bites ?? 0) >= SCHOLAR_AFTER_BITES) return '곡식으로는 오른팔의 허기가 안 찬다. 먹을 것을 찾아 성 밖을 돌아본다';
+  if (st === 0 && scholarNightPassed()) return '[임시] 낮에 성 밖에서 오른팔을 살펴줄 학자 찾기';
   return null;
 }

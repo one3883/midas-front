@@ -27,7 +27,7 @@ export const creatorOn = () => P.creator === true;
 /** 오프닝 뒤 [테스트]로 시작한 판인가 */
 export const testOn = () => P.tester === true;
 
-/** 5장을 연 바로 뒤에 켠다 (main.ts). 첫날 도적이 기다리지 않으면 반 친구가 혼자 걸어서 찾아온다 (prologue/classmate.ts visitTurn) */
+/** 5장을 연 바로 뒤에 켠다 (main.ts). 시험용 유물을 갖추고 출입과 도감을 연다 */
 export function enterTestMode() {
   if (P.tester) return;
   P.tester = true;

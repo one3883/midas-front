@@ -17,7 +17,7 @@ import '../battle-dd/battle-dd.css';
 import { battleSnapshot, joinWorldBattle, mkUnit, newBattle, resumeBattle, type BagItem, type Battle, type Offer, type Script, type Talk, type Unit as Fighter } from '../battle-dd/engine';
 import { capOf, forgeOf, fullTier, grown, type Tier } from '../battle-dd/growth';
 import { FOES as ROW_FOES } from '../battle-dd/monsters';
-import { HEROES, LONG, type Profile, type Skill } from '../battle-dd/roster';
+import { ARM_WAKE_COST, HEROES, LONG, type Profile, type Skill } from '../battle-dd/roster';
 import { mountBattle, type Kit } from '../battle-dd/view';
 import { FOES, twistedFoe, type FoeId, type FoeProfile } from '../battle/foes';
 import { twistedArtKey } from '../battle/twistedArt';
@@ -49,15 +49,12 @@ import { withCraft } from './materialSkills';
 import { armHidden } from './rightArm';
 import { wearHeld, withFamilyRelic, withPlayerRelic } from './familyArms';
 import { battleRelicGear, battleRelicSkills, SCYTHE } from '../rules/gameRelics';
-import { DINNER, famish } from '../player/hunger';
+import { DINNER, famish, warnArmFull } from '../player/hunger';
 import { rungOf, spared } from './firstLadder';
 import { playerRelicStrikes } from './attacks';
 import { postById, postSpec } from '../units/postZones';
 import { syncPostFoeState } from '../village/southwestPosts';
 import { baitInBag, isNamedTwisted, negotiateFoodName, negotiateFoodsInBag } from './pacify';
-
-/** 묶인 친구의 오른팔: 분사 기술을 쓸 때마다 굶주림이 이만큼 오르고, 이만큼이면 움직이지 않는다 */
-const ARM = { perUse: 12, stop: 100 };
 
 // ───────── 세계 사람 → 직업 ─────────
 
@@ -268,7 +265,7 @@ function playerForRow(foes: Unit[], script?: DuelScript) {
   const bare = !!script?.bareHands;
   const friendArm = !!P.arm && !bare;
   // 대본 싸움은 보는 눈과 상관없이 정해진 대로 싸운다
-  const armUp = !!P.arm && !bare && P.arm.hunger < ARM.stop && (!!script || !armHidden(foes));
+  const armUp = !!P.arm && !bare && (!!script || !armHidden(foes));
   const [job, weapon] = WEAPON[(!bare && equippedIn(P, 'weapon')) || ''] ?? ['scout', 0];
   const armor = bare ? 0 : Math.min(4, armorBonus(P).armor);
   const level = bare ? 0 : Math.max(levelFor(Math.max(weapon, armor)), P.stage >= 3 ? 3 : P.stage >= 2 ? 1 : 0);
@@ -283,6 +280,7 @@ function playerForRow(foes: Unit[], script?: DuelScript) {
   const unit = (rank: number, id: number, stress: number) => {
     const extra = bare ? [] : [...mine.skills.filter((s) => s.id === HEIRLOOM), ...battleRelicSkills(P), ...legacyRelicSkills()];
     const u = mkUnit(profile, 'hero', id, [...pickSkills(profile, rank), ...extra]);
+    if (armUp) u.full = P.full;
     u.hp = Math.max(1, Math.round(u.max * from));
     u.stress = stress;
     // 제작자 모드의 기존 몸 보호와 피해 규칙
@@ -555,8 +553,13 @@ export function applyRow(row: RowDuel) {
   P.stamina = Math.max(0, P.stamina - Math.round((MAX_STAMINA * 2 * rowRounds(row)) / 100));
   // 유물이 채운 기력은 싸움에 든 기력을 뺀 뒤에 찬다. 낫이 피를 마셨으면 저녁 한 끼만큼 배고프다
   if (row.hero.vigor) gainStamina(row.hero.vigor, '');
+  const wakes = row.hero.used.wake ?? 0;
+  if (P.arm && wakes) {
+    const before = P.full;
+    P.full -= wakes * ARM_WAKE_COST;
+    warnArmFull(before);
+  }
   if (row.hero.drank) famish(DINNER);
-  if (P.arm) P.arm.hunger = Math.min(100, P.arm.hunger + ARM.perUse * row.hero.skills.reduce((n, s) => n + (s.jet ? row.hero.used[s.id] ?? 0 : 0), 0));
 
   // 동료: 숨이 끊어졌으면 세계에서도 죽는다. 살았으면 다친 몸으로 일과에 돌아간다
   const alive: Npc[] = [];

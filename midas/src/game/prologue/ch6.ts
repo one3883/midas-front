@@ -5,8 +5,7 @@
 //
 // 이 장에서 돌아가는 것 (P.story === 'ch6', 본편 'main'에서도 계속)
 //   - 숨어 지냄: 도망자여도 기력·잠·끼니·농사가 돈다 (hiding). 식구 밥상은 없다. 거둔 작물을 먹는다
-//   - 오른팔 먹이기: 작물 하나로 굶주림이 내려간다. 날마다 먹이면 욕구 단계가 오른다 (생존 → 안전 → 소속 → 존중)
-//       굶주림은 자정마다 오르고, 많이 오르면 밤마다 살을 갉아먹는다 (armDay). 이건 어느 장에서든 오른팔이 있으면 돈다
+//   - 오른팔과 배부름을 공유한다. 먹은 날 수로 욕구 단계가 오른다 (생존 → 안전 → 소속 → 존중)
 //   - 부모: 먼저 말을 걸지 않는다. 주인공이 말을 걸면 관계에 따라 한마디 한다. 대답은 못 한다
 //   - 마을 사람: 말 걸기 시 평소처럼 대화 가능 (부모와 감시꾼만 별도 반응)
 //   - 감시꾼: 철의 기사 쪽 헌터가 가끔 밤에 와서 멀리서 지켜본다. 곁에 붙으면 싸움이 된다
@@ -21,16 +20,13 @@ import { unitAt } from '../combat/grid';
 import { outingBlocksEating } from '../combat/outing';
 import { bindFriend } from '../combat/rightArm';
 import { CROP_IDS, CROPS, clearPlant } from '../map/crops';
-import { B, I, bidA, epass, homePlot, houses, offset, parentsH, tile } from '../map/map';
+import { B, epass, homePlotDebris, houses, parentsH, tile } from '../map/map';
 import { cheb } from '../map/path';
-import { HOME_FIELD } from '../map/tiles';
 import { BARE, farmSoil, fieldOwner } from '../map/traces';
-import { clearRelicSlots, countItem, removeItem, startingInventory } from '../player/inventory';
+import { countItem, padHotbar, removeItem } from '../player/inventory';
 import { P } from '../player/player';
-import { FULL_PER_MEAL, TOO_FULL, eat } from '../player/hunger';
-import { sleepRunning } from '../player/sleepRun';
+import { FULL_PER_MEAL, TOO_FULL, eat, warnArmFull } from '../player/hunger';
 import { gainStamina } from '../player/stamina';
-import { staminaCap } from '../player/limbLoss';
 import { STAMINA_PER_MEAL } from '../rules/stamina';
 import { render } from '../render/render';
 import { choose, say } from '../ui/choice';
@@ -41,11 +37,10 @@ import { initNpcPlans } from '../units/schedule';
 import { settleClassmates, startMorningAfter } from '../village/judgment';
 import { rumor } from '../village/rumor';
 import { skipChapter3 } from './ch3';
-import { GOLD_RES, friendOf, inPrologue, setupPrologue } from './ch4';
+import { GOLD_RES, friendOf, setupPrologue } from './ch4';
 import { MIND_POTION, scholarTurn } from './scholar';
 import { cookieOptions } from './cookie';
 import { classmateTurn, planClassmate } from './classmate';
-import { receive } from '../player/pickup';
 import { startCropGoal } from './cropGoal';
 
 /** 숨어 지내는 중인가 (6장, 그리고 본편에서도 도망자로 계속 숨어 산다) */
@@ -104,10 +99,8 @@ export function startHiding(afterOpening = false) {
   initNpcPlans(hourOf());
   const bed = home.beds?.[1] ?? home.floors[0];
   [P.x, P.y] = bed;
-  // 집 구석에 지난해 거두다 만 분지무 몇 뿌리 (첫 며칠을 버틸 먹을 것)
-  for (let i = 0; i < 4; i++) receive('basinRadish');
-  if (countItem(P.inv, 'seed') < 4) for (let i = countItem(P.inv, 'seed'); i < 4; i++) receive('seed');
   if (P.arm) {
+    P.arm.hidingSinceDay ??= dayOf();
     P.arm.stage ??= 1;
     P.arm.fed ??= 0;
   }
@@ -115,7 +108,7 @@ export function startHiding(afterOpening = false) {
     say('나레이션', '새벽, 성 안 남동쪽 우리 집. 문이 열려 있다. 부엌의 솥도, 곳간의 자루도 비었다.');
     say('나레이션', '부모님은 그날 밤 뒤로 집을 비우고 성 안 서쪽 끝 작은 집으로 옮겨 갔다고 한다. 팔에 뒤틀린 것을 단 자식과 한 지붕 아래 있을 수 없다고.');
   }
-  // 오프닝이 이미 다 말했으므로 여기서는 말없이 바로 움직이게 한다 (2026-12-26 사용자 결정). 할 일은 목표 장부가 알려 준다
+  // 이 단계에서는 기존 농사 목표를 장부에 남긴다.
   startCropGoal(); // 목표 장부에 '작물 4개 기르기'가 생긴다 (prologue/cropGoal.ts)
   rumor('학교 선생 집 벽이 무너졌대. 금 나온 그 애가 거기서 달아났다나. 팔에 뭘 달고 다닌대.');
   planClassmate(); // 클라라의 반 친구를 정해 둔다. 첫날 도적·반 친구·학자 장면은 열지 않는다 (prologue/classmate.ts, 2026-12-30)
@@ -147,37 +140,32 @@ export function startChapter6() {
     f.follow = false;
     removeNpc(f);
   }
-  bindFriend(friendName, 0);
+  bindFriend(friendName);
 
   startMorningAfter();
 
-  for (const slot of startingInventory()) {
-    if (P.toolUpgrade?.tool === slot.id) continue; // 대장장이에게 맡긴 연장은 가진 것이다
-    const cur = countItem(P.inv, slot.id);
-    if (cur < slot.n) receive(slot.id, slot.n - cur);
-  }
+  P.inv = padHotbar([]);
+  P.startTools = true; // 옛 저장 보충용 도구를 불러올 때 지급하지 않는다
+  G.money = 0;
   P.hand = 0;
-  clearRelicSlots(P.inv);
   P.canWater = 0;
   P.stamina = P.maxStamina;
-  P.full = 80; // 심판 다음 날 아침: 배부름도 새로 시작한다
+  P.full = 30;
+  P.fullMinutes = 0;
   P.hunger = 0;
   P.ateDay = -1;
   P.stress = 0;
 
-  // 집 앞 밭 12칸을 초기 농사 가능 상태로 보장
-  for (let y = 0; y < 3; y++) {
-    for (let x = 0; x < 4; x++) {
-      const i = I(...offset(homePlot, x, y));
-      tile[i] = HOME_FIELD;
-      farmSoil[i] = BARE;
-      clearPlant(i);
-    }
+  for (const [i, kind] of homePlotDebris) {
+    tile[i] = kind;
+    farmSoil[i] = BARE;
+    clearPlant(i);
   }
 
   initNpcPlans(hourOf());
 
   startHiding(true);
+  warnArmFull(Infinity);
   render();
 }
 
@@ -207,12 +195,6 @@ export function foodMenu() {
       label: `${c.name} 한 ${J(c.unit, '을', '를')} 먹는다 (${n})${P.ateDay === today ? ' — 오늘은 먹었다' : ''}`,
       fn: () => eatCrop(id),
     });
-    if (P.arm)
-      opts.push({
-        label: `${c.name} 한 ${J(c.unit, '을', '를')} 오른팔에 먹인다 (굶주림 ${P.arm.hunger})`,
-        disabled: P.arm.hunger <= armFloor(),
-        fn: () => feedArm(id),
-      });
   }
   opts.unshift(...cookieOptions());
   if (P.arm && !P.arm.potion && countItem(P.inv, MIND_POTION) > 0)
@@ -222,7 +204,7 @@ export function foodMenu() {
     return;
   }
   opts.push({ label: '그만둔다', fn: () => {} });
-  const armLine = P.arm ? ` 오른팔의 ${P.arm.name}: 굶주림 ${P.arm.hunger}, ${STAGE_NAME[(P.arm.stage ?? 1) - 1]} 단계.` : '';
+  const armLine = P.arm ? ` 오른팔의 ${P.arm.name}: ${STAGE_NAME[(P.arm.stage ?? 1) - 1]} 단계.` : '';
   choose(`무엇을 먹을까?${armLine}`, opts, '나레이션');
 }
 
@@ -238,48 +220,7 @@ function eatCrop(id: string) {
 
 /** 욕구 단계 이름 (세계관 3장: 생존 → 안전 → 소속 → 존중. 5단계 자아실현은 아직 정하지 않았다. 옛 이름으로는 사람으로 돌아오지 않는다) */
 const STAGE_NAME = ['생존', '안전', '소속', '존중'];
-/** 다음 단계로 오르는 데 필요한 먹인 날 수 (2단계, 3단계, 4단계) */
-const STAGE_AT = [0, 5, 15, 35];
-
-/**
- * 약(8장)을 먹기 전 오른팔은 사람 고기를 바란다. 곡식·채소로는 굶주림이 이 아래로 내려가지 않고,
- * 이만큼만 굶주려도 밤마다 살을 갉는다 (prologue.md 7장)
- */
-const CROP_FLOOR = 40;
-/** 약을 먹은 뒤: 이만큼 굶주리면 살을 갉는다 */
-const BITE_AT = 60;
-/** 아직 약을 먹지 않았나 (작물로는 허기가 다 안 찬다) */
-export const armCraving = () => !!P.arm && !P.arm.potion;
-/** 작물로 내릴 수 있는 굶주림의 바닥 */
-export const armFloor = () => (armCraving() ? CROP_FLOOR : 0);
-/** 이만큼 굶주리면 밤에 살을 갉거나 곳간을 뒤진다 */
-const biteAt = () => (armCraving() ? CROP_FLOOR : BITE_AT);
-
-function feedArm(id: string) {
-  if (P.arm && takeCrop(id)) feedArmCrop(id);
-}
-
-/** 이미 꺼낸 작물 하나를 오른팔에 먹인다 (가방에서 꺼낸 것, 또는 외출 도시락 combat/outing.ts) */
-export function feedArmCrop(id: string) {
-  const arm = P.arm;
-  if (!arm) return;
-  arm.hunger = Math.max(armFloor(), arm.hunger - 50);
-  const today = dayOf();
-  log(`${J(CROPS[id].name, '을', '를')} 오른팔에 내민다. 점토 틈이 벌어지며 통째로 삼킨다. (굶주림 ${arm.hunger})`);
-  if (armCraving() && arm.hunger <= CROP_FLOOR)
-    log('그래도 허기가 가시지 않는다. 오른팔이 내 어깨에 코를 박고 냄새를 맡는다. 곡식으로는 안 된다.');
-  if (arm.fedDay === today) return; // 먹인 날 수는 하루에 한 번만 센다
-  arm.fedDay = today;
-  arm.fed = (arm.fed ?? 0) + 1;
-  if (inPrologue()) return; // 프롤로그에서는 단계가 이야기 사건(약·구운 과자)으로만 오른다 (prologue.md 6~10장)
-  const stage = arm.stage ?? 1;
-  if (stage < 4 && arm.fed >= STAGE_AT[stage]) {
-    arm.stage = stage + 1;
-    stageUp(arm.stage, arm.name);
-  }
-}
-
-/** 학자의 약을 먹인다 (프롤로그 8장): 떨림이 멎고 처음으로 말을 한다. 안전 단계, 굶주림 바닥이 없어진다 */
+/** 학자의 약을 먹인다 (프롤로그 8장): 떨림이 멎고 처음으로 말을 한다. 안전 단계 */
 export function feedPotion() {
   const arm = P.arm;
   if (!arm || arm.potion || !removeItem(P.inv, MIND_POTION, 1)) return;
@@ -293,57 +234,11 @@ export function feedPotion() {
   log('오른팔이 “가…자…”라고 말했다. 처음 하는 말이다.');
 }
 
-function stageUp(stage: number, name: string) {
-  if (stage === 2)
-    say('나레이션', `오른팔이 집 구석을 자꾸 더듬는다. 거적 밑에 흙을 긁어모아 둔다. ${J(name, '이', '가')} 이 집을 제 자리로 여기기 시작했다. (안전 단계)`);
-  if (stage === 3)
-    say('나레이션', '먹을 것을 내밀자 오른팔이 손등을 한 번 툭 친다. 먹을 것을 주는 사람을 알아본다. 시키는 대로 움직이는 일도 늘었다. (소속 단계: 지시가 덜 엇나간다)');
-  if (stage === 4) {
-    say('오른팔', '“……배. 고파. 너. 누구.”');
-    say('나레이션', `${J(name, '이', '가')} 말을 한다. 사람만큼 생각한다. 그러나 자기가 누구였는지는 모른다. (존중 단계: 무시당하면 성낸다)`);
-  }
-}
-
 /** 오른팔이 말을 얼마나 안 듣나에 곱하는 값 (combat/rightArm.ts disobeyChance). 소속부터 덜 엇나간다 */
 export const armObey = () => {
   const s = P.arm?.stage ?? 1;
   return s >= 4 ? 0.25 : s >= 3 ? 0.5 : 1;
 };
-
-// ───────── 하루 (world.ts가 세계 턴마다) ─────────
-
-/** 오른팔의 굶주림: 자정마다 오르고, 많이 오르면 밤마다 살을 갉아먹는다 (오른팔이 있으면 어느 장에서든) */
-export function armDay(t: number) {
-  const arm = P.arm;
-  if (!arm || P.gone) return;
-  if (t === 0) arm.hunger = Math.min(100, arm.hunger + 25);
-  if (t === 3 * 60) raidPantry(arm);
-  if (t === 21 * 60 + 30 && arm.hunger >= biteAt() && (arm.stage ?? 1) < 4) {
-    const torso = P.body['몸통'];
-    torso.hp = Math.max(1, torso.hp - 1); // 굶주림만으로는 죽지 않는다 (rightArm.ts와 같다)
-    P.stamina = Math.min(P.stamina, staminaCap(P));
-    arm.bites = (arm.bites ?? 0) + 1;
-    log(armCraving() && arm.hunger < BITE_AT
-      ? `곡식으로는 채워지지 않는 허기다. 오른팔의 ${J(arm.name, '이', '가')} 어깨 살을 조금씩 갉는다. 몸통 체력 -1.`
-      : `오른팔의 ${J(arm.name, '이', '가')} 허기로 살을 파고든다. 몸통 체력 -1. 먹여야 한다.`);
-  }
-}
-
-/**
- * 주인공이 제 집에서 잠든 사이, 굶주린 오른팔이 곳간을 뒤져 작물 하나를 먹어 치운다 (prologue.md 7장).
- * 오른팔은 주인공 몸에 붙어 있으니 집 밖에서 자거나 깨어 있을 때는 하지 못한다. 말을 하게 된 뒤(존중 단계)로는 준 것만 먹는다
- */
-function raidPantry(arm: NonNullable<typeof P.arm>) {
-  if (!sleepRunning() || !P.home || bidA[I(P.x, P.y)] !== B.indexOf(P.home)) return;
-  if ((arm.stage ?? 1) >= 4 || arm.hunger < biteAt()) return;
-  const pantry = P.home.pantry ?? {};
-  const id = CROP_IDS.find((c) => (pantry[c] ?? 0) > 0);
-  if (!id) return;
-  pantry[id]--;
-  if (pantry[id] <= 0) delete pantry[id];
-  arm.hunger = Math.max(armFloor(), arm.hunger - 50);
-  log(`자는 사이 오른팔이 곳간을 뒤졌다. ${CROPS[id].name} 한 ${J(CROPS[id].unit, '이', '가')} 없다. 손끝에 흙이 묻어 있다.`);
-}
 
 /** 숨어 지내는 동안 매 턴: 길을 비키는 마을 사람. 부모는 마주쳐도 먼저 말을 걸지 않는다 (hidingTalk에서 대답만 한다) */
 export function hidingTurn() {
@@ -395,7 +290,6 @@ export function endPrologue() {
 }
 
 export function hiddenLifeTurn(day: number, minute: number) {
-  armDay(minute);
   hidingTurn();
   classmateTurn(day, minute);
   scholarTurn(minute);

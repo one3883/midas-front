@@ -3,7 +3,8 @@ import { LORD_START_MONEY } from './rules/relicPrices';
 import './map/map';
 import './map/traces';
 import './map/furniture';
-import { lordH, resetDynamicBuildings } from './map/map';
+import { homePlotDebris, lordH, resetDynamicBuildings, tile } from './map/map';
+import { HOME_FIELD } from './map/tiles';
 import { resetDynamicFurniture } from './map/furniture';
 import { hourOf } from './core/time';
 import { initPlayer } from './player/player';
@@ -33,6 +34,7 @@ export function initVillage() {
   G.pendingGraves = [];
   G.nextId = 1;
   resetDynamicBuildings();
+  for (const i of homePlotDebris.keys()) tile[i] = HOME_FIELD;
   resetDynamicFurniture();
   G.constructions = [];
   G.homeOrder = null;

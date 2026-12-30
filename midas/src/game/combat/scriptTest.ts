@@ -5,7 +5,7 @@
 //   __midas.testScript('kill')     사내 둘과 끝까지 (보통 전투와 같지만 아무도 끼어들지 않음)
 //   __midas.testScript('charge')   불 손톱 사내(서툰 변환: 한 차례 전부터 빛남) + 보통 사내, 5라운드 버티기
 //   __midas.testScript('arm')      오른팔(분사 돌진·내려찍기) + 사내 넷, 6라운드 버티기. 오른팔을 잃고 친구를 묶는다
-//   __midas.testScript('hungry')   위와 같지만 굶주림 70에서 시작 (차례마다 몸통 -1, 말을 더 안 듣는다)
+//   __midas.testScript('hungry')   위와 같지만 공유 배부름을 최대 30으로 두고 시작한다
 //
 // 프롤로그 장면을 만들 때도 이 모양 그대로 쓴다: 적을 지도에 세우고 → startCombat(적, '대본', 규칙)
 
@@ -53,7 +53,7 @@ function fireNail(x: number, y: number): Foe {
 
 export function testScript(kind: 'survive' | 'reach' | 'kill' | 'charge' | 'arm' | 'hungry' = 'survive') {
   const armMode = kind === 'arm' || kind === 'hungry';
-  if (armMode) bindFriend('친구', kind === 'hungry' ? 70 : 0);
+  if (armMode) bindFriend('친구', kind === 'hungry' ? 30 : undefined);
   const foes: Foe[] = [];
   for (let i = 0; i < (armMode ? 4 : 2); i++) {
     const s = freeNear(armMode ? 5 : 3);

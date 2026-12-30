@@ -5,7 +5,7 @@
 // - 먹이기: [먹을 것] → 구운 과자를 오른팔에게. 첫 과자에 "미…카"(주인공 이름)를 부르고 소속 단계가 된다.
 //   그 뒤로 학자에게 알리면 이튿날 원리를 듣는다 (prologue/scholar.ts, G.scholarStage 4 → 5 → 6).
 // - 먹인 수는 P.arm.cookies. 학자에게 원리를 들은 뒤(G.scholarStage 6 이상) 모두 RESPECT_COOKIES개를 먹이면
-//   존중 단계(10장): 간단한 대화를 하고, 살을 갉지도 곳간을 뒤지지도 않는다(ch6.ts armDay). 우연을 쓰지 않는다.
+//   존중 단계(10장): 간단한 대화를 한다. 우연을 쓰지 않는다.
 // - 존중 단계부터 [먹을 것]에 "오른팔과 이야기한다"가 붙는다(대사는 hash01로 고른다).
 import { J } from '../core/korean';
 import { hash01 } from '../core/random';
@@ -13,6 +13,7 @@ import { G } from '../core/state';
 import type { ChoiceOption } from '../core/types';
 import { CROP_IDS } from '../map/crops';
 import { B, I, bakeryH, bidA, indoor } from '../map/map';
+import { eat } from '../player/hunger';
 import { addStoryItem, countItem, removeItem } from '../player/inventory';
 import { P } from '../player/player';
 import { spendStamina } from '../player/stamina';
@@ -44,7 +45,7 @@ export function cookieOptions(): ChoiceOption[] {
   const opts: ChoiceOption[] = [];
   const n = countItem(P.inv, COOKIE);
   if ((P.arm.stage ?? 1) >= 4) opts.push({ label: '오른팔과 이야기한다', fn: armChat });
-  if (n > 0) opts.push({ label: `구운 과자를 오른팔에게 먹인다 (${n})`, fn: feedCookie });
+  if (n > 0) opts.push({ label: `[임시] 구운 과자를 먹는다 (${n})`, fn: feedCookie });
   if (bakePlace()) {
     const c = cropTotal();
     opts.push({ label: `작물 ${COOKIE_CROPS}개로 과자를 굽는다 (가진 작물 ${c})`, disabled: c < COOKIE_CROPS, fn: bakeCookie });
@@ -68,14 +69,14 @@ export function bakeCookie() {
 export function feedCookie() {
   const arm = P.arm;
   if (!arm?.potion || !removeItem(P.inv, COOKIE, 1)) return;
-  arm.hunger = Math.max(0, arm.hunger - 60);
+  eat(60, '', true);
   arm.cookies = (arm.cookies ?? 0) + 1;
   if (arm.cookies >= RESPECT_COOKIES && (arm.stage ?? 1) === 3 && (G.scholarStage ?? 0) >= 6) {
     respect();
     return;
   }
   if (arm.cookies > 1) {
-    log(`오른팔이 과자를 받아 천천히 부숴 먹는다. 부스러기까지 핥는다. (굶주림 ${arm.hunger})`);
+    log(`오른팔이 과자를 받아 천천히 부숴 먹는다. 부스러기까지 핥는다.`);
     return;
   }
   arm.stage = Math.max(arm.stage ?? 1, 3);
@@ -96,8 +97,8 @@ function respect() {
   say('나레이션', '더듬지만 말이 이어진다. 묻고, 기다리고, 대답한다. 사람만큼 생각한다.');
   say('오른팔', '“나. 누구야?”');
   say('나레이션', `${J(arm.name, '이라고', '라고')} 말해 준다. 오른팔은 그 이름을 몇 번 따라 하다 고개를 젓는다. 모르는 이름이라고.`);
-  say('나레이션', '이제 내 살을 갉지 않는다. 곳간도 뒤지지 않는다. 내가 주는 것만 먹는다. (존중 단계: 무시당하면 성낸다)');
-  log('오른팔과 간단한 말을 주고받게 되었다. 이제 살을 갉지도, 곳간을 뒤지지도 않는다.');
+  say('나레이션', '[임시] 과자를 나눠 먹은 오른팔과 짧게 대화할 수 있게 됐다 (존중 단계)');
+  log('[임시] 오른팔과 간단한 말을 주고받게 되었다');
 }
 
 const CHAT: [string, string?][] = [
@@ -105,7 +106,7 @@ const CHAT: [string, string?][] = [
   ['“과자. 내일도?”'],
   ['“밖. 추워. 여기. 좋아.”'],
   ['“나. 누구였어?”', '대답하지 못한다. 이름을 알려 줘도 돌아오지 않는다는 걸 둘 다 안다.'],
-  ['“{p}. 어깨. 아파? ……미안.”', '갉은 자리를 기억하는 모양이다.'],
+  ['[임시] {p}에게 어깨가 아픈지 묻는 오른팔의 말', '[임시] 오른팔이 주인공의 몸 상태를 살핀다'],
   ['“잠. 같이.”', '오른팔이 내 가슴께에 몸을 붙이고 조용해진다.'],
 ];
 

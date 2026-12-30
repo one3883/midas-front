@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { setTimeout as wait } from 'node:timers/promises';
 import { act, actor, autoAct, drain, resumeBattle, type Outcome } from '../src/game/battle-dd/engine';
 import { HEIRLOOM } from '../src/game/battle-dd/heirloom';
 import { defaultMelee } from '../src/game/combat/attacks';
@@ -13,7 +14,8 @@ import { beginTurn } from '../src/game/core/turn';
 import type { FamilyRelic, Foe } from '../src/game/core/types';
 import { initVillage } from '../src/game/initVillage';
 import { guardH, indoor, insideTownWalls, pass } from '../src/game/map/map';
-import { attackCommand, move, playerAttack } from '../src/game/player/actions';
+import { attackCommand, canStep, move, playerAttack } from '../src/game/player/actions';
+import { PLAYER_STEP_MS } from '../src/game/rules/movement';
 import { cheb } from '../src/game/map/path';
 import { P } from '../src/game/player/player';
 import { MAX_STAMINA } from '../src/game/player/stamina';
@@ -481,6 +483,8 @@ for (const make of [makeBadger, makeSquirrel]) for (const form of ['human', 'twi
   small.provoked = false;
   const { x, y } = P;
   [small.x, small.y] = [x + 1, y];
+  if (!canStep()) await wait(PLAYER_STEP_MS); // 앞 사례의 걸음 박자가 끝난 뒤 길 막힘을 확인한다
+  assert.ok(canStep());
   move(1, 0);
   calm('부딪혀도 싸움이 열리지 않는다');
   assert.deepEqual([P.x, P.y], [x + 1, y], '길을 막지 않고 지나간다');

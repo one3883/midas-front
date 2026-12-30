@@ -32,7 +32,7 @@ export const STORE_SUPPLIES: SupplyWare[] = [
 
 export const isFreshSeed = (w: SeedWare, season: Season) => inSeason(w.crop, season);
 
-/** 가게가 받지 않는 물건과 그 까닭. 농사 도구는 다시 살 곳이 없어 받지 않는다 */
+/** 가게가 받지 않는 물건과 그 까닭. 농사 도구는 받지 않는다 */
 const REFUSED: Record<string, string> = {
   hoe: '농사 도구는 받지 않는다',
   wateringCan: '농사 도구는 받지 않는다',

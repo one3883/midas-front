@@ -48,6 +48,8 @@ export interface Fx {
   /** 빗나가도 일어난다 */
   always?: boolean;
 }
+export const ARM_WAKE_COST = 5;
+
 export interface Skill {
   /** 본게임 아이템 칸으로만 꺼낸다 */
   item?: string;
@@ -82,6 +84,7 @@ export interface Skill {
   vsKind?: { kind: Kind; dmg: number };
   /** 오른팔이 깨어 있을 때만 / 잠들어 있을 때만 */
   mode?: 'calm' | 'awake';
+  fullCost?: number; // 마을 주인공만 세계 배부름을 들고 온다
   /** 오른팔의 분사를 쓴다. 두 차례 잇달아 쓰면 점토 외피가 갈라진다 (engine.ts crack) */
   jet?: true;
   /** 멀리서 치는 공격 (없으면 붙어서 치는 공격). 장신구가 가린다 */
@@ -370,7 +373,7 @@ export const HEROES: Profile[] = [
     aid('protect', '나 좀 지켜 줘', '1234', undefined, [it({ dodge: 4, prot: 10 }), mark(), { to: 'it', do: 'guarded', turns: 2 }], { notSelf: true, limit: 3 }),
   ]),
   hero('mika', 'abomination', '미카', 'mika', 26, 7.5, 7, [6, 11], 2, [1, 2], res(40, 60, 30, 40, 20, 20), { buff: { dmg: 20 }, turns: 3 }, [
-    self('wake', '오른팔 깨우기', '1234', [{ to: 'me', do: 'mode', n: 1 }, { to: 'mates', do: 'stress', n: 8 }, me({ spd: 1, blightRes: 20 }, 4), me({ dmg: 10 }), healMe(5)], { mode: 'calm', free: true, limit: 2 }),
+    self('wake', '오른팔 깨우기', '1234', [{ to: 'me', do: 'mode', n: 1 }, { to: 'mates', do: 'stress', n: 8 }, me({ spd: 1, blightRes: 20 }, 4), me({ dmg: 10 }), healMe(5)], { mode: 'calm', free: true, limit: 2, fullCost: ARM_WAKE_COST }),
     self('sleep', '오른팔 재우기', '1234', [{ to: 'me', do: 'mode', n: 0 }, { to: 'mates', do: 'calm', n: 2 }, me({ spd: -4 })], { mode: 'awake', free: true, limit: 2 }),
     hit('bind', '점토로 옭아매기', '23', '123', 95, -60, 1, [stun(90)], { mode: 'calm' }),
     hit('spew', '점토 뿜기', '23', '23', 95, -90, 2, [blight(2), it({ blightRes: -20 })], { all: true, mode: 'calm' }),

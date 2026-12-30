@@ -6,7 +6,7 @@
 //         움직이는 다리 의수를 낀 다리는 잃은 다리로 치지 않는다 (내구도 0이거나 부서지면 다시 불이익)
 //         전투 이동 칸은 combat.ts가 다리 수만큼 줄인다 (moveMax = 4 - 다리 수)
 //   오른팔 친구(combat/rightArm.ts): 잘린 오른팔 자리에 묶인 뒤틀린 친구는 배부르면 팔 노릇을 한다.
-//       굶주림이 FRIEND_ARM_HUNGRY 이상이면 말을 듣지 않아 잃은 팔로 친다
+//       공유 배부름이 ARM_LOW_FULL 이하면 말을 듣지 않아 잃은 팔로 친다
 //
 // 이 파일은 개수와 배수만 센다. 실제로 시간을 더 흘리는 일(act·step)은 부르는 쪽이 한다
 // (세계 시계 world.ts를 여기서 부르면 world → 마을 → 여기 → world로 import가 돌기 때문이다).
@@ -18,8 +18,7 @@ import { legSlow, lostParts } from '../units/body';
 import { log } from '../ui/log';
 import { workingLegs, wornOn, working } from './limbs';
 
-/** 오른팔 친구가 이만큼 굶주리면 말을 듣지 않는다 (rightArm.ts에서 몸통을 갉아먹기 시작하는 값과 같다) */
-export const FRIEND_ARM_HUNGRY = 60;
+export const ARM_LOW_FULL = 10;
 
 /** 못 쓰는 팔 수에 따른 손일 시간 배수 [멀쩡, 한 팔, 두 팔] */
 export const ARM_WORK_MUL = [1, 3, 5] as const;
@@ -27,10 +26,10 @@ export const ARM_WORK_MUL = [1, 3, 5] as const;
 export const LEG_STEP_MUL = [1, 2, 3] as const;
 
 /** 오른팔 친구가 굶주려 말을 안 듣는 중인가 */
-export const friendArmHungry = (a: Player) => !!a.arm && a.arm.hunger >= FRIEND_ARM_HUNGRY;
+export const friendArmHungry = (a: Player) => !!a.arm && a.full <= ARM_LOW_FULL;
 
-/** 지금 찰 수 있는 기력. 오른팔이 허기로 제 주인을 갉는 동안(FRIEND_ARM_HUNGRY부터) 더 굶주린 만큼 줄고, 먹이면 돌아온다 */
-export const staminaCap = (a: Player) => Math.max(1, a.maxStamina - Math.max(0, (a.arm?.hunger ?? 0) - FRIEND_ARM_HUNGRY));
+/** 지금 찰 수 있는 기력 */
+export const staminaCap = (a: Player) => a.maxStamina;
 
 /** 잃은 팔 자리에 움직이는 쇠갈고리 팔을 끼웠다 (괭이·낫 같은 자루를 걸어 쥔다) */
 const hookHolds = (a: Player, arm: '왼팔' | '오른팔') => {

@@ -15,7 +15,7 @@ import { render } from '../render/render';
 import { log } from '../ui/log';
 import { handCost, trySpendStamina } from '../rules/stamina';
 import { sleepRunning, startSleepRun } from './sleepRun';
-import { FULL_PER_STAMINA, syncFullBandLog } from './hunger';
+import { armFullLoss, FULL_PER_STAMINA, syncFullBandLog } from './hunger';
 import { staminaCap } from './limbLoss';
 import { P, pMonster } from './player';
 import { hiding } from '../prologue/ch6';
@@ -41,7 +41,7 @@ export function spendStamina(n: number, what: string): boolean {
 export function drainStamina(n: number) {
   const cost = handCost(P, n);
   P.stamina = Math.max(0, P.stamina - cost);
-  P.full = Math.max(0, P.full - cost * FULL_PER_STAMINA);
+  if (!P.arm) P.full = Math.max(0, P.full - cost * FULL_PER_STAMINA);
   syncFullBandLog();
 }
 
@@ -61,29 +61,32 @@ export function canSleep(): boolean {
   return atHome() && (h >= 18 || h < 12 || P.stamina <= 20);
 }
 
+/** 자정 뒤 새벽에는 당일 아침, 그 밖에는 이튿날 아침까지 잔다. */
+const morningAt = () => (dayOf() + (hourOf() < 6 ? 0 : 1)) * 1440 + 6 * 60;
+
 /**
  * 아침 6시까지 시간을 흘린다. 중간에 싸움이 붙거나 죽으면 멈춘다.
  * 한 프레임에 다 돌리면 화면이 몇 초 얼어서, 여러 프레임에 나눠 돌린다(player/sleepRun.ts).
- * done(무사히 아침을 맞았는지)은 밤이 다 지나간 뒤에 불린다
+ * done(아침을 맞았는지, 허기로 깼는지)은 잠이 끊기거나 아침에 닿으면 불린다
  */
-export function sleepUntilMorning(done: (ok: boolean) => void) {
+export function sleepUntilMorning(done: (ok: boolean, hungry: boolean) => void) {
   G.sleeping = true;
-  const start = dayOf();
-  const wakeDay = hourOf() < 6 ? start : start + 1;
+  const wakeAt = morningAt();
   startSleepRun(
-    () => dayOf() >= wakeDay && hourOf() >= 6,
+    () => !G.sleeping || G.mins >= wakeAt,
     (ok) => {
+      const morning = G.mins >= wakeAt;
+      const hungry = ok && !G.sleeping && !morning;
       G.sleeping = false;
-      done(ok && !G.dead && !G.paused);
+      done(ok && morning, hungry);
     },
   );
 }
 
 /** 깼을 때 기력이 얼마나 차는지. 늦게 잘수록, 배가 고팠을수록, 겨울에 보온석이 없을수록 덜 찬다 */
-function restAmount(bedHour: number, bedFull: number): { amt: number; why: string[] } {
+function restAmount(bedHour: number, bedFull: number, wakeDay: number): { amt: number; why: string[] } {
   let amt = staminaCap(P);
   const why: string[] = [];
-  if (amt < P.maxStamina) why.push('[임시] 오른팔이 굶주렸다');
   if (bedHour >= 0 && bedHour < 6) {
     amt -= 25;
     why.push('늦게 잤다');
@@ -92,7 +95,7 @@ function restAmount(bedHour: number, bedFull: number): { amt: number; why: strin
     amt -= 25;
     why.push('배가 고팠다');
   }
-  if (seasonOf(dayOf()) === '겨울' && P.home.noStone) {
+  if (seasonOf(wakeDay) === '겨울' && P.home.noStone) {
     amt -= 25;
     why.push('보온석 없이 추웠다');
   }
@@ -106,21 +109,43 @@ export function sleep() {
     log(P.carryDowned !== undefined ? '사람을 업은 채로 잠들 수 없다. 먼저 내려놓자.' : '시신을 든 채로 잠들 수 없다. 먼저 내려놓자.');
     return;
   }
+  const start = G.mins;
+  const wakeAt = morningAt();
+  const duration = wakeAt - start;
+  // 시계가 홀수 분에서 시작한 저장도 2분 턴을 끝까지 돌고 깬다.
+  if (P.arm && P.full <= armFullLoss(Math.ceil(duration / 2) * 2)) {
+    log('[임시] 아침까지 버틸 배부름이 부족해 잠들 수 없다');
+    return;
+  }
   const bedHour = hourOf();
   const bedFull = P.full;
+  const bedStamina = P.stamina;
+  const savedRest = P.sleepRest?.wakeAt === wakeAt ? P.sleepRest : undefined;
+  P.sleepRest = savedRest;
   const bd = P.home.beds?.[1] ?? P.home.floors[0];
   P.x = bd[0];
   P.y = bd[1];
   log('잠자리에 든다.');
-  sleepUntilMorning((ok) => {
-    if (!ok) {
+  sleepUntilMorning((ok, hungry) => {
+    if (!ok && !hungry) {
       if (!G.dead) log('잠결에 무언가 다가왔다. 눈을 떴다.');
       render();
       return;
     }
-    const { amt, why } = restAmount(bedHour, bedFull);
-    P.stamina = Math.max(P.stamina, amt);
-    log(why.length ? `아침이다. ${why.join(', ')}. 기력이 다 차지 않았다.` : '아침이다. 개운하다.');
+    const { amt, why } = restAmount(bedHour, bedFull, Math.floor(wakeAt / 1440));
+    if (hungry || savedRest) {
+      const rest = savedRest ?? { wakeAt, duration, slept: 0, target: amt, needed: Math.max(0, amt - bedStamina), why };
+      const recoveryAt = (slept: number) => Math.floor(rest.needed * slept / rest.duration);
+      const before = recoveryAt(rest.slept);
+      rest.slept = Math.min(rest.duration, rest.slept + G.mins - start);
+      gainStamina(Math.max(0, Math.min(rest.target - P.stamina, recoveryAt(rest.slept) - before)), '');
+      P.sleepRest = hungry ? rest : undefined;
+    } else P.stamina = Math.max(P.stamina, amt);
+    if (hungry) log('[임시] 허기에 깼다. 잠든 만큼 기력을 되찾았다');
+    else {
+      const reasons = savedRest?.why ?? why;
+      log(reasons.length ? `아침이다. ${reasons.join(', ')}. 기력이 다 차지 않았다.` : '아침이다. 개운하다.');
+    }
     render();
   });
 }

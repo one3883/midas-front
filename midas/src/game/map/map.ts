@@ -738,7 +738,13 @@ function nearestPlot(origin: Pos, width: number, height: number, terrain: number
   return best;
 }
 export const homePlot = nearestPlot(houses[5].door, 4, 3, FIELD);
-for (let y = 0; y < 3; y++) for (let x = 0; x < 4; x++) tile[I(...offset(homePlot, x, y))] = HOME_FIELD;
+/** 새 6장에서는 이 고랑도 잔해에 덮인다. 옛 저장과 관전은 원래 고랑 배치에서 시작한다. */
+export const homePlotDebris = new Map<number, number>();
+for (let y = 0; y < 3; y++) for (let x = 0; x < 4; x++) {
+  const i = I(...offset(homePlot, x, y));
+  tile[i] = HOME_FIELD;
+  homePlotDebris.set(i, [FIELD_ROCK, FIELD_WEEDS, FIELD_STUMP][vari[i] % 3]);
+}
 export const homeWell = offset(place('집 앞 우물'), 0, -1);
 tile[I(...homeWell)] = WELL;
 /** 마을 우물: 성 안 남서쪽 마을 밭 곁. 농부들과 주인공이 여기서도 물을 긷는다 (지도의 type 'well' 오브젝트 바로 위 칸) */

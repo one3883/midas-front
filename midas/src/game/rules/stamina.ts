@@ -53,7 +53,7 @@ export function trySpendStamina(actor: Player, n: number, what: string) {
     return { ok: false, message: '' };
   }
   actor.stamina -= cost;
-  actor.full = Math.max(0, actor.full - cost * FULL_PER_STAMINA);
+  if (!actor.arm) actor.full = Math.max(0, actor.full - cost * FULL_PER_STAMINA);
   if (actor.stamina <= 20 && actor.stamina + cost > 20) return { ok: true, message: '팔다리가 무겁다. 기력이 얼마 남지 않았다.' };
   return { ok: true, message: '' };
 }

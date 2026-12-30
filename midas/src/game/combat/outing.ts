@@ -21,10 +21,9 @@ import { CROPS, CROP_IDS } from '../map/crops';
 import { W, epass, indoor, insideTownWalls } from '../map/map';
 import { D8, bfs, cheb } from '../map/path';
 import { PLAN_GATEWAY } from '../map/townPlan';
-import { FULL_PER_MEAL, eat } from '../player/hunger';
+import { FULL_PER_MEAL, TOO_FULL, eat } from '../player/hunger';
 import { addStoryItem, countItem, removeItem } from '../player/inventory';
 import { P, pMonster } from '../player/player';
-import { armFloor, feedArmCrop } from '../prologue/ch6';
 import { choose, dialogOpen } from '../ui/choice';
 import { log } from '../ui/log';
 import { face, type Unit } from '../units/awareness';
@@ -256,16 +255,16 @@ export function openFork() {
         openFork();
       },
     });
-  give('도시락을 내가 먹는다', !hurtNow(P), (id) => {
+  give('도시락을 내가 먹는다', !hurtNow(P) && P.full >= TOO_FULL, (id) => {
+    const hurt = hurtNow(P);
     healByLunch(P);
-    eat(CROPS[id].foodMeals * FULL_PER_MEAL, '길가에 앉아 도시락을 먹었다. 아픈 데가 조금 가라앉는다.');
+    eat(CROPS[id].foodMeals * FULL_PER_MEAL, hurt ? '길가에 앉아 도시락을 먹었다. 아픈 데가 조금 가라앉는다.' : '[임시] 도시락을 먹었다');
   });
   for (const n of matesHere())
     give(`도시락을 ${n.name}에게 준다`, !hurtNow(n), () => {
       healByLunch(n);
       log(`${J(n.name, '이', '가')} 도시락을 받아 말없이 먹는다. 낯빛이 조금 돌아온다.`);
     });
-  if (P.arm) give(`도시락을 오른팔의 ${P.arm.name}에게 준다 (굶주림 ${P.arm.hunger})`, P.arm.hunger <= armFloor(), feedArmCrop);
   opts.push(
     {
       label: `더 간다 (${OUTING_SPOTS[o.spot].name})`,

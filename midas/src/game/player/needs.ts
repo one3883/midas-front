@@ -97,7 +97,7 @@ export function playerNeeds(h: number, d: number, t: number) {
     eat(40, '무리가 먹이를 나눠준다. 말없이.');
   }
   // 21:30 하루 끼니 결산: 배부름이 0인 채 밤을 맞으면 굶은 날이 쌓인다
-  if (t === 21 * 60 + 30) {
+  if (!P.arm && t === 21 * 60 + 30) {
     if (P.full <= 0) {
       P.hunger++;
       if (P.hunger >= 3) {
@@ -113,6 +113,7 @@ export function playerNeeds(h: number, d: number, t: number) {
 
   // 하루 안의 폭염·혹한은 없다 (계절과 날씨: core/time.ts). 배부름과 기력: player/hunger.ts · stamina.ts
   tickFull();
+  if (G.dead) return;
   tickStamina(h, t);
 
   // 학교 (심판 전): 수업 시간에 학교에 있으면 수련도가 오르고, 없으면 교사가 찾으러 온다
