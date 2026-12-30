@@ -1,7 +1,7 @@
 // 길찾기 규칙: 팻말 글에 쓰는 방향·거리 계산과 지도 이름.
 // 화면과 대화는 village/wayfinding.ts가 맡는다. 여기서는 위치를 받아 결과만 돌려준다.
 //
-// 메뉴 [지도]는 주인공 위치를 찍고, 갈림길 팻말·광장 안내판은 어느 길로 갈지를 알려 준다.
+// 메뉴 [지도]는 주인공 위치를 찍고, 갈림길 팻말은 어느 길로 갈지를 알려 준다.
 
 import type { Pos } from '../core/types';
 import { B, H, I, W, pass } from '../map/map';
@@ -78,14 +78,14 @@ export function mapPlaceLabel(
 
 // ───────── 팻말 ─────────
 
-/** 길 팻말·광장 안내판·가게 영업시간 팻말(hours, 이름 "<가게> 영업시간")·말 우리 팻말(stable)·여관 의뢰 게시판(quest). (x, y)는 그림의 왼쪽 아래 칸이고 크기를 안 적으면 2×2칸이다 */
-export type SignKind = 'sign' | 'board' | 'hours' | 'stable' | 'quest';
+/** 길 팻말·가게 영업시간 팻말(hours, 이름 "<가게> 영업시간")·말 우리 팻말(stable)·여관 의뢰 게시판(quest). (x, y)는 그림의 왼쪽 아래 칸이고 크기를 안 적으면 2×2칸이다 */
+export type SignKind = 'sign' | 'hours' | 'stable' | 'quest';
 export interface Signpost { name: string; kind: SignKind; x: number; y: number; w?: number; h?: number }
 /** 중앙 여관 문 맞은편 벽의 의뢰 게시판. 그림 자리는 roomPlan.ts '중앙 여관'의 wall 'quest' */
 const [innX, innY] = NEW_ROOMS['중앙 여관'].at, [, questX] = NEW_ROOMS['중앙 여관'].wall.find(([n]) => n === 'quest')!;
 export const QUEST_SIGN: Signpost = { name: '의뢰 게시판', kind: 'quest', x: innX + questX, y: innY + 1, w: 3, h: 3 };
 export const SIGNPOSTS: Signpost[] = places
-  .filter((p) => ['sign', 'board', 'hours', 'stable'].includes(p.type ?? ''))
+  .filter((p) => ['sign', 'hours', 'stable'].includes(p.type ?? ''))
   .map((p) => { const [x, y] = place(p.name); return { name: p.name, kind: p.type as SignKind, x, y } as Signpost; }).concat(QUEST_SIGN);
 const cellsOf = ({ x, y, w = 2, h = 2 }: Signpost): Pos[] => Array.from({ length: w * h }, (_, i) => [x + (i % w), y - Math.floor(i / w)]);
 /** 그 칸에 서 있는 팻말 */

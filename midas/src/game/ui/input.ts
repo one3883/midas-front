@@ -433,7 +433,7 @@ function tapMap(bx: number, by: number) {
     else walkTo(() => [cp.x, cp.y], () => cheb(cp, P) <= 1, () => { P.facing = [cp.x - P.x, cp.y - P.y]; if (G.corpses.includes(cp)) corpseMenu(cp, act); });
     return;
   }
-  // 길 팻말·광장 안내판을 누르면 앞으로 걸어가 읽는다 (village/wayfinding.ts)
+  // 길 팻말을 누르면 앞으로 걸어가 읽는다 (village/wayfinding.ts)
   const sign = signAt(x, y);
   const front = sign && signFront(sign);
   if (sign && front) {

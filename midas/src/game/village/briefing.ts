@@ -1,5 +1,5 @@
 // 마을 정세 요약 도우미:
-// 광장 안내판(village/wayfinding.ts), 중앙 여관 주인 브리핑(player/actions.ts),
+// 중앙 여관 주인 브리핑(player/actions.ts),
 // 시작 직후 소식 방문자(village/events.ts)가 함께 쓴다.
 
 import { G } from '../core/state';
@@ -116,12 +116,9 @@ export function recentRumors(limit = 2, speaker?: Pick<Npc, 'home'>): RumorSelec
   return out.slice(0, limit);
 }
 
-/** 광장 안내판 · 중앙 여관 주인 브리핑 전문 */
-export function villageBriefingText(source: 'board' | 'inn', speaker?: Pick<Npc, 'home'>): string {
-  const intro =
-    source === 'board'
-      ? '광장 안내판에 붙은 마을 소식과 잡화점 시세표다.'
-      : '“요즘 마을 돌아가는 일? 손님들 오가며 들은 대로 한눈에 짚어 줄게.”';
+/** 중앙 여관 주인 브리핑 전문. speaker = 말하는 사람 (제 집 소문은 뺀다) */
+export function villageBriefingText(speaker?: Pick<Npc, 'home'>): string {
+  const intro = '“요즘 마을 돌아가는 일? 손님들 오가며 들은 대로 한눈에 짚어 줄게.”';
   const crisisLine = G.crisis
     ? `[진행 중인 위기] ${crisisLabel(G.crisis.kind)} — ${G.crisis.reason}`
     : '[진행 중인 위기] 지금은 마을을 막아선 큰 공급 위기가 없다.';

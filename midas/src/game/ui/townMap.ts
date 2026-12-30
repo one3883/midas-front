@@ -1,6 +1,6 @@
 // 메뉴 [지도]: 손으로 그린 마을 지도. 주인공이 선 자리에 붉은 점("지금 여기")을 찍는다.
 // 보기가 둘이다: [엠버리]는 성 안만 크게 잘라 모든 건물과 자리 이름을 적고(rules/townLabels.ts), [등잔주]는 성 밖까지 다 보여 준다.
-// 그림은 scripts/build-paper-map.mjs가 tmx에서 만든다. 광장 안내판에서 열면 안내판 자리에 점을 찍는다(village/wayfinding.ts).
+// 그림은 scripts/build-paper-map.mjs가 tmx에서 만든다.
 import { FALLEN_HOUSE } from '../rules/shownNames';
 import paperUrl from '../../../../등잔주-Tiled/등잔주-광장마을-지도.png?url';
 import type { Pos } from '../core/types';
@@ -53,7 +53,7 @@ interface Label { el: HTMLElement; spots: [number, number][]; edge: boolean; gap
 const TOWN_VIEW = { x: 66, y: 46, w: 144, h: 144 };
 type View = 'town' | 'region';
 
-export function openTownMap(opts: { here?: Pos } = {}) {
+export function openTownMap() {
   playSfx('panel_open');
   const panel = document.createElement('dialog');
   panel.addEventListener('close', () => { playSfx('panel_open'); panel.remove(); });
@@ -65,9 +65,9 @@ export function openTownMap(opts: { here?: Pos } = {}) {
   const close = document.createElement('button');
   close.textContent = '닫기';
   close.onclick = () => panel.close();
-  // 지금 여기: 안내판에서 열면 안내판 자리, 워프 실내에 있으면 바깥 건물 문 자리, 아니면 주인공이 선 칸. 관전 모드면 카메라 한가운데
+  // 지금 여기: 워프 실내에 있으면 바깥 건물 문 자리, 아니면 주인공이 선 칸. 관전 모드면 카메라 한가운데
   const pOut = viewSpot();
-  const here: Pos = opts.here ? [opts.here[0] + 1, opts.here[1]] : [pOut[0] + 0.5, pOut[1] + 0.5];
+  const here: Pos = [pOut[0] + 0.5, pOut[1] + 0.5];
   const sheet = document.createElement('div');
   sheet.className = 'sheet';
   const tabs = document.createElement('nav');

@@ -251,8 +251,7 @@ import { judge, judgeKid, warKid, WAR } from '../src/game/village/judgment';
 import { ABROAD_DAYS, ABROAD_RELICS, abroadPlan, comingOfAgeTurn, decideAdultPath, heirParent, leaveMins, riverDoor } from '../src/game/village/comingOfAge';
 import { caravan, makeFugitive } from '../src/game/village/visitors';
 import { recentChronicleEntries, villageBriefingText } from '../src/game/village/briefing';
-import { readSign } from '../src/game/village/wayfinding';
-import { SIGNPOSTS } from '../src/game/rules/wayfinding';
+import { signAt } from '../src/game/rules/wayfinding';
 import { ensureMysteryState, inspectPillarMenu, mysteryEvents, mysteryObjective, mysteryOptions, stepMysteryProximity } from '../src/game/village/mystery';
 import { canRefute, refuteRumor, rumorTruthOptions, traceRumorStep } from '../src/game/village/rumorTruth';
 
@@ -4505,7 +4504,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.ok(gl?.includes(rc.text), '연대기의 최근 큰일이 뒷말로 돌아야 함: ' + gl);
 }
 
-// 49. 목표 장부 · 시작 직후 소식 방문자 · 광장 안내판 & 중앙 여관 브리핑 · 구 세이브 호환
+// 49. 목표 장부 · 시작 직후 소식 방문자 · 중앙 여관 브리핑 · 구 세이브 호환
 {
   initVillage();
   G.paused = false;
@@ -4665,20 +4664,16 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(G.introVisitorDone, true, '본편 2일 차 08:30에도 방문 이벤트가 작동해야 함');
   for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey('Escape');
 
-  // (3) 광장 안내판 & 중앙 여관 주인 브리핑
+  // (3) 중앙 여관 주인 브리핑
   rumor('장터에서 내일 밀을 들여온다는 소문이 돈다.');
   const briefingRumor = G.rumorFeed.at(-1)!;
-  const brBoard = villageBriefingText('board');
+  const brBoard = villageBriefingText();
   assert.ok(brBoard.includes('고기(급구 ×2)') && brBoard.includes('곰 출몰 위기') && brBoard.includes('장터 앞에서 둘이'), '브리핑에 품귀·위기·최근 연대기가 모두 포함되어야 함');
   assert.ok(brBoard.includes('굶는 집 1가구') && brBoard.includes('보온석 부족 1가구'), '공개 브리핑에는 재난 가구 수가 보여야 함');
   assert.ok(brBoard.includes(briefingRumor.t));
-  const boardSign = SIGNPOSTS.find((s) => s.kind === 'board')!;
-  assert.ok(boardSign, '광장 안내판 좌표가 존재해야 함');
-  readSign(boardSign);
-  assert.equal(dialogOpen(), true);
-  dialogKey('2'); // [요즘 마을 돌아가는 일을 묻는다]
-  assert.equal(dialogOpen(), true, '광장 안내판에서 마을 브리핑 대화창이 열려야 함');
-  for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey('Escape');
+  // 광장 안내판은 없앴다 (2026-12-30): 그 자리는 지나갈 수 있고 읽을 것도 없다
+  assert.ok(!places.some((p) => p.name === '광장 안내판'));
+  for (const [x, y] of [[137, 130], [138, 130], [137, 131], [138, 131]]) assert.ok(pass(x, y) && !signAt(x, y), `안내판 자리 ${x},${y}`);
 
   const innOwner = G.npcs.find((n) => n.job === '여관 주인')!;
   G.mysteryEnd = 'silent'; // 기둥 사건 추궁 대신 여관 주인 상점·브리핑 메뉴가 열리도록 마무리 상태
@@ -6068,10 +6063,10 @@ function awaitWaitForMoveReset() {
   const boardFeed = G.rumorFeed.at(-1)!;
   assert.equal(rumorForNpc({ ...speaker, id: -20 })?.feed, boardFeed, '전역 소문과 같은 문장의 피드를 연결한다');
   const oldFeedCount = countRumors();
-  assert.ok(villageBriefingText('board').includes(boardFeed.t));
+  assert.ok(villageBriefingText().includes(boardFeed.t));
   assert.deepEqual(boardFeed.playerHeard, { day: dayOf() });
   assert.equal(logLines.at(-1)?.t, `소문 · 마을 소식: ${boardFeed.t}`);
-  villageBriefingText('inn');
+  villageBriefingText();
   assert.equal(countRumors(), oldFeedCount + 1);
 
   G.rumorFeed = [];
@@ -6401,7 +6396,7 @@ function awaitWaitForMoveReset() {
   assert.equal(last(), beforeSneak, '화면 밖 동요를 바로 목격한 것처럼 적지 않는다');
   const nightRumor = G.rumorFeed.at(-1)!;
   assert.ok(!nightRumor.t.includes(culprit.name) && !nightRumor.heardBy.includes(culprit.id));
-  assert.ok(villageBriefingText('board').includes(nightRumor.t), '동요 단서는 안내판으로도 들을 수 있다');
+  assert.ok(villageBriefingText().includes(nightRumor.t), '동요 단서는 브리핑으로도 들을 수 있다');
   assert.ok(mysteryObjective()?.includes('용의자 집 근처를 살펴라'));
   const unseenMystery = structuredClone(G.mystery!);
   Object.assign(G.mystery!, initialMystery);
@@ -8716,8 +8711,8 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   const neighbor = G.npcs.find((n) => n.home !== kinSpeaker.home)!;
   assert.equal(rumorForNpc(kinSpeaker), null, '식구는 자기 집 사망 소문을 고르지 않는다');
   assert.equal(rumorForNpc(neighbor)?.feed, deathFeed, '다른 집은 사망 소문을 전할 수 있다');
-  assert.ok(!villageBriefingText('inn', kinSpeaker).includes(deathRumor.t), '여관 브리핑에서도 화자의 집 소문을 뺀다');
-  assert.ok(villageBriefingText('board').includes(deathRumor.t), '공개 안내판에는 소문이 나온다');
+  assert.ok(!villageBriefingText(kinSpeaker).includes(deathRumor.t), '여관 브리핑에서도 화자의 집 소문을 뺀다');
+  assert.ok(villageBriefingText().includes(deathRumor.t), '남이 들려주면 소문이 나온다');
 
   for (let i = 0; i < 48; i++) {
     emitWitnessedRumor({ x: 0, y: 0, topic: 'other', t: `멀리서 난 마을 소식 ${i}` });
@@ -11865,7 +11860,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.equal(briefed[0], missed, '모르는 일을 최근 아는 일보다 먼저 짚는다');
   assert.ok(!briefed.includes(ownNews), '말하는 사람 제 집 일은 꺼내지 않는다');
   assert.equal(briefed.length, 3, '모자라면 아는 일로 채운다');
-  assert.ok(villageBriefingText('inn', listener).includes('57c 놓친 일'));
+  assert.ok(villageBriefingText(listener).includes('57c 놓친 일'));
   assert.equal(missed.playerHeard?.day, dayOf(), '브리핑으로 읽은 일은 들은 일이 된다');
   assert.equal(ownNews.playerHeard, undefined);
 }

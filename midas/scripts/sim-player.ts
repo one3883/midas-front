@@ -175,7 +175,7 @@ export function stepVirtualPlayer() {
   if (spot.building && here === spot.building) {
     if (spot.building === innH && briefedDay !== dayOf()) {
       briefedDay = dayOf();
-      villageBriefingText('inn', G.npcs.find((n) => n.home === innH));
+      villageBriefingText(G.npcs.find((n) => n.home === innH));
       virtualPlayerStats.briefings++;
     }
     if (spot.building === innH) askSomeone(1);

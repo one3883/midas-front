@@ -280,7 +280,7 @@ export function maybeIntroVisitor(d: number, t: number) {
   } else {
     topic = '“해 질 무렵이면 광장 장터나 중앙 여관에 사람들이 모여 소식을 나누곤 해. 내려온 마법사의 빈집 얘기며 장터 물가며 들을 게 많아.”';
   }
-  const guide = '“밭일 끝나면 집에만 있지 말고 광장 안내판이나 중앙 여관 쪽에도 들러 봐. 마을 돌아가는 일을 한눈에 들을 수 있을 거야.”';
+  const guide = '“밭일 끝나면 집에만 있지 말고 광장이나 중앙 여관 쪽에도 들러 봐. 마을 돌아가는 일을 한눈에 들을 수 있을 거야.”';
   visitor.speech = { kind: 'event', text: '밭일 끝나면 광장이나 여관에도 들러 봐.', until: G.mins + 40 };
   log(`${J(who(visitor), '이', '가')} 다가와 마을 소식을 건네며 광장과 여관에 들러 보라 일러주었다.`);
   say(visitor, `${topic}\n${guide}`);

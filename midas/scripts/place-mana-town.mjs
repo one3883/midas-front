@@ -40,7 +40,7 @@ const objects = src.match(GROUP)[2].split(/\r?\n/).filter((l) => l.includes('<ob
   return { line, id: +id, name, type, x: Math.floor(+x / 8), y: Math.floor(+y / 8) };
 });
 const WILD_NODES = new Set(['loggingTree', 'oreNode', 'herbNode', 'flowerNode', 'berryNode', 'fiberNode', 'bigTree', 'bigTreeBase']);
-const OURS = new Set([...PLAN_MARKS.filter(([, t]) => t !== 'sign' && t !== 'lake').map(([, t]) => t), 'hours', 'boulder', 'grassNode', 'berryNode', ...PLAN_RECTS.map(([, t]) => t)]);
+const OURS = new Set([...PLAN_MARKS.filter(([, t]) => t !== 'sign' && t !== 'lake').map(([, t]) => t), 'board', 'hours', 'boulder', 'grassNode', 'berryNode', ...PLAN_RECTS.map(([, t]) => t)]);
 const planted = new Set(PLAN_NODES.flatMap(([t, n, at]) => at.map(([x, y]) => `${t}:${n}:${x},${y}`)));
 const doorNames = new Set([...PLAN_HOUSES.map((h) => h.name), ...OTHER_DOORS.map(([n]) => n)]);
 const rectOf = (o) => { const [, w, h] = o.line.match(/width="([0-9.]+)" height="([0-9.]+)"/); return { w: +w, h: +h }; };
@@ -137,7 +137,7 @@ for (const [n, t, at] of PLAN_MARKS) dot(n, t, at);
 for (const [n, t, r] of PLAN_RECTS) box(n, t, r);
 for (const [n, at] of PLAN_HOURS) dot(`${n} 영업시간`, 'hours', at);
 // 두 칸 너비 팻말과 우물은 소품으로 막는다. 우물은 표식 바로 위 칸이다 (map.ts villageWells)
-for (const [x, y] of [...PLAN_HOURS.map(([, at]) => at), ...PLAN_MARKS.filter(([, t]) => t === 'board' || t === 'stable').map(([, , at]) => at)]) put([x, y - 1, 2, 2], PROP);
+for (const [x, y] of [...PLAN_HOURS.map(([, at]) => at), ...PLAN_MARKS.filter(([, t]) => t === 'stable').map(([, , at]) => at)]) put([x, y - 1, 2, 2], PROP);
 for (const [, t, [x, y]] of PLAN_MARKS) { if (t === 'well') put([x, y - 1, 1, 1], PROP); if (t === 'sign') put([x, y, 2, 1], PROP); }
 const wrong = [];
 // 소품·울타리·텃밭 (map/townProps.ts)

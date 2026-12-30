@@ -25,7 +25,7 @@ const SPOTS: readonly TownLabel[] = [
   { text: '남문', at: [137.5, 179], tone: 'house', size: 'big' },
   { text: PLAN_LIBRARY.name, at: [123.5, 80.6], tone: 'house' },
   { text: '심판 무대', at: [127, 120.4], tone: 'house' }, { text: '장터', at: [147.3, 114.5], tone: 'house' },
-  { text: '분수', at: [137.9, 125.5], tone: 'house', size: 'small' }, { text: '게시판', at: [138.4, 132.5], tone: 'house', size: 'small' },
+  { text: '분수', at: [137.9, 125.5], tone: 'house', size: 'small' },
   { text: '여관 말 우리', at: [118.5, 115.3], tone: 'spot', size: 'small' },
   { text: '언덕 위 동네', at: [124, 77.6], tone: 'spot' }, { text: '학교 닭장', at: [101.2, 77.6], tone: 'spot', size: 'small' },
   { text: '전망 자리', at: [125, 95.6], tone: 'spot', size: 'small' }, { text: '추모 자리', at: [147.9, 80.3], tone: 'spot', size: 'small' },

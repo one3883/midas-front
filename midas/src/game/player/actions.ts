@@ -769,7 +769,7 @@ export function talk() {
     for (let dy = -1; dy <= 1 && !machine; dy++) for (let dx = -1; dx <= 1 && !machine; dx++) machine = placedMachineAt(I(P.x + dx, P.y + dy));
     if (cp) corpseMenu(cp, act);
     else if (nearCrematorium()) log('연고 없는 시신을 태우는 소각로다. 시신을 들고 오면 여기서 태울 수 있다.');
-    else if (sign) readSign(sign); // 길 팻말·광장 안내판 (village/wayfinding.ts)
+    else if (sign) readSign(sign); // 길 팻말 (village/wayfinding.ts)
     else if (storageNear) openAnyStorageMenu(storageNear);
     else if (placed) openPlacedChestMenu(P, placed);
     else if (machine) openMachineMenu(P, machine);
@@ -878,7 +878,7 @@ function talkByRole(n: Npc, wantedTradeRefusal: (npc: Npc) => boolean) {
         ? [
             {
               label: '요즘 마을 돌아가는 일을 묻는다',
-              fn: () => say(n, villageBriefingText('inn', n)),
+              fn: () => say(n, villageBriefingText(n)),
             },
             ...(P.horse || pMonster() ? [] : [{ label: '말을 사고 싶다', fn: () => choose('“우리에 있는 놈 중에 골라 봐. 사람 무는 놈은 없어. 밖에 세워 둬도 새벽이면 집 앞에 와 있을 거야.”', [...horseOffers(n), { label: '그만둔다', fn: () => {} }], n) }]),
           ]

@@ -536,7 +536,7 @@ const roomPic = (r: ManaRoom, sun: boolean) => once(`room|${r.name}|${sun}${r.pl
     stamp(g, 'in|logs', r.plan.hearth + 1, top + 1);
   }
   for (const [n, x, y] of r.plan.wall ?? []) {
-    if (n === 'quest') { stamp(g, 'board|notice', x, y - 1 + UP, [0, 0.875, 3, 2]); continue; } // 의뢰 게시판: 광장 안내판 그림에서 지붕과 다리를 뺀 판
+    if (n === 'quest') { stamp(g, 'board|notice', x, y - 1 + UP, [0, 0.875, 3, 2]); continue; } // 의뢰 게시판: 지붕 달린 안내판 그림에서 지붕과 다리를 뺀 판
     const name = n === 'door' ? `in|door|${r.pack}` : `in|${n}`; stamp(g, name, x, y + 1 + UP - ATLAS[name][3]);
   }
   for (const { x, y, right } of stairsOf(r)) {
@@ -803,11 +803,11 @@ export function drawMana(stage: Brush, camX: number, camY: number, cols: number,
     stage.setDepth(0.1 + f.y * 0.001);
     prop(f.name === 'shrub' ? piece(`shrub|${season}`) : piece(f.name), f.x, f.y);
   }
-  for (const [x, y, kind] of BOARDS) {
+  for (const [x, y] of BOARDS) {
     if (!sees(x, y - 3, 3, 5)) continue;
     stage.setDepth(0.1 + (y + 1) * 0.001);
     // 영업시간 팻말은 기둥 한 줄을 빼 낮춘다 (그대로면 뒤의 가게 앞면을 가린다)
-    prop(kind === 'notice' ? piece('board|notice') : once('board|low', 3, 3, (g) => { stamp(g, 'board|hours', 0, 0, [0, 0, 3, 2]); stamp(g, 'board|hours', 0, 2, [0, 3, 3, 1]); }), x + 0.5, y + 1);
+    prop(once('board|low', 3, 3, (g) => { stamp(g, 'board|hours', 0, 0, [0, 0, 3, 2]); stamp(g, 'board|hours', 0, 2, [0, 3, 3, 1]); }), x + 0.5, y + 1);
   }
   if (sees(FOUNTAIN.x, FOUNTAIN.y - 1, FOUNTAIN.w, 5)) {
     // 겨울에는 물줄기가 멎는다
