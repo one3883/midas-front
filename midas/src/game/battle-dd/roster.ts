@@ -185,6 +185,8 @@ export interface Profile {
   foe?: FoeRules;
   /** 그림의 색을 돌리는 각도. 없으면 적 이름표의 값 */
   tint?: number;
+  /** 불러내는 부하의 이름·그림·기술 이름. 수치는 원작 부하 그대로다 (남서 보스: rowDuel.ts foeOf) */
+  brood?: { name: string; art: string; tint: number; skills: Record<string, string> };
   /** 무기와 갑옷의 단계 (1부터). growth.ts forgeOf */
   forge?: [weapon: number, armor: number];
   /** 한 라운드에 움직이는 횟수. 없으면 적의 규칙(foe.turns)이나 1 */

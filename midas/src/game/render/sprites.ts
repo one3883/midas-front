@@ -8,6 +8,8 @@
 import { outOfSight } from '../map/cellars';
 import { CB } from '../combat/combat';
 import type { Body, CarryBundle, Foe, Item, Npc, PlacedMachine, Player, RGB } from '../core/types';
+import knightUrl from '../../../art/bosses/obsidian-knight-bow-idle.png';
+import { BOSS_LOOKS, bossFrame, bossOf, type BossLook, type BossName } from './bossArt';
 import { BEAST_LOOKS, BEAST_ROW, beastDyed, beastFrame, beastTone, drawBeast, foeBeast, type BeastLook, type BeastName } from './manaBeast';
 import { darkCreatureTone, twistedSheetName } from '../battle/foeArt';
 import { PLACEABLES } from '../player/placeables';
@@ -412,6 +414,8 @@ export interface Anim {
   doll?: Doll;
   /** 16점 짐승·뒤틀린 자 (render/manaBeast.ts). idle이 그 한 마리의 시트다 */
   beast?: BeastLook;
+  /** 새로 그린 큰 보스 (render/bossArt.ts). 위 줄은 왼쪽, 아래 줄은 오른쪽을 본다 */
+  boss?: BossLook;
 }
 
 const FR = 32;
@@ -494,6 +498,12 @@ export function drawUnit(a: Anim, X: number, Y: number, S: number, row: number, 
     const swing: Pose | undefined = action && { act: 'guard', dir: action.row & 1 ? 2 : 3, phase: action.progress };
     drawDoll(stage, a.doll, X, Y, S, swing ?? pose ?? { act: moving ? 'walk' : 'idle', dir }, now, seed, sunk);
     if (action?.weapon) drawWeapon('Front');
+    return;
+  }
+  if (a.boss) {
+    const { size, cx, foot, frames } = a.boss, p = S / 16, right = dir === 3;
+    const bx = X + S / 2 - (right ? size - cx : cx) * p, by = Y + S - (foot + 1) * p;
+    stage.image(a.idle, Math.round(bx), Math.round(by), size * p, size * p, (right ? frames - 1 - bossFrame(a.boss, now, still) : bossFrame(a.boss, now, still)) * size, right ? size : 0, size, size);
     return;
   }
   if (a.beast) {
@@ -903,7 +913,7 @@ export function twistedCorpseImg(mat: string | undefined, col: RGB | undefined):
 
 // ───────── 적 ─────────
 /** 적 그림에 필요한 정보 */
-type FoeLook = Pick<Foe, 'kind' | 'sleep'> & { mat?: string; color?: RGB };
+type FoeLook = Pick<Foe, 'kind' | 'sleep'> & Partial<Pick<Foe, 'post' | 'slot'>> & { mat?: string; color?: RGB };
 
 const foeCache: Record<string, Anim> = {};
 
@@ -943,8 +953,29 @@ function seedBeast(name: BeastName, col: RGB | undefined, k: number): Anim {
 const herdCache: Partial<Record<BeastName, Anim>> = {};
 export const livestockSprite = (kind: 'cow' | 'sheep' | 'chicken' | 'egg'): Anim => (herdCache[kind] ??= seedBeast(kind, undefined, 1));
 
+const BOSS_URLS: Record<BossName, string> = { obsidianKnight: knightUrl };
+const bossImages: Partial<Record<BossName, HTMLImageElement>> = {};
+/** 새로 그린 보스. 그림을 다 받기 전에는 null이라 옛 그림이 잠깐 선다 */
+function bossSprite(name: BossName): Anim | null {
+  const look = BOSS_LOOKS[name], { size, frames } = look, w = size * frames;
+  const im = (bossImages[name] ??= Object.assign(new Image(), { src: BOSS_URLS[name] }));
+  if (!im.complete || !im.naturalWidth) return null;
+  const [c, g] = canvas(w, size * 2);
+  g.drawImage(im, 0, 0);
+  g.setTransform(-1, 0, 0, 1, w, size); // 오른쪽을 보는 줄: 시트를 통째로 뒤집어 장면 차례도 거꾸로다
+  g.drawImage(im, 0, 0);
+  const [icon, ig] = canvas(12, 12), [fx, fy, side] = look.face;
+  ig.drawImage(im, fx, fy, side, side, 0, 0, 12, 12);
+  return { idle: c, walk: c, idleN: frames, walkN: frames, foot: look.foot, top: look.top, cx: look.cx, icon, calm: [0], boss: look };
+}
+
 /** 적 그림. 잠들면 어둡게 (그리는 쪽에서 움직임도 멈춘다) */
 export function foeSprite(f: FoeLook): Anim | null {
+  const boss = manaOn ? bossOf(f) : null;
+  if (boss) {
+    const a = (foeCache[boss] ??= bossSprite(boss)!);
+    if (a) return a;
+  }
   const key = f.kind + (f.mat || '') + (f.sleep ? 'z' : '');
   if (foeCache[key]) return foeCache[key];
   const k = f.sleep ? 0.6 : 1;

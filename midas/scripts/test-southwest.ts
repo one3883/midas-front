@@ -1,6 +1,7 @@
 // 남서 지역(네 계절 땅): 지도 칸과 그림 자료, 돌문·경고판, 나무다리, 동굴, 떠도는 것이 사는 칸 (docs/southwest.md)
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { rockPainter } from './southwest-rocks.mjs';
 import type { PartName } from '../src/game/core/types';
 import { CAVE_RECTS, caveFront, caveRoomAt, pitAt } from '../src/game/map/caves';
@@ -25,14 +26,16 @@ import { spawnWildlife, swBearDen, updateFoe } from '../src/game/units/foes';
 import { FOREST_KING_ANCHOR } from '../src/game/units/forestKing';
 import { attitudeOf, checkDiscovery } from '../src/game/units/awareness';
 import { duelPack, duelTarget } from '../src/game/combat/duel';
-import { setRowView, type RowDuel } from '../src/game/combat/rowDuel';
-import { LOOKS } from '../src/game/battle-dd/monsters';
+import { foeOf, heroOf, setRowView, type RowDuel } from '../src/game/combat/rowDuel';
+import { FOES as ROW_FOES, LOOKS } from '../src/game/battle-dd/monsters';
+import { autoAct, mkUnit, newBattle } from '../src/game/battle-dd/engine';
 import { ITEM_NAMES } from '../src/game/player/inventory';
 import { POSTS, POST_FIBERS, POST_FLOWERS, POST_HERBS, POST_ORES } from '../src/game/map/southwestPosts';
 import { postFoeStep } from '../src/game/units/postFoes';
 import { postCells, postRoused, postSpec } from '../src/game/units/postZones';
-import { postManned, southwestPostsTurn, watchFoes } from '../src/game/village/southwestPosts';
+import { makePostFoe, postManned, southwestPostsTurn, watchFoes } from '../src/game/village/southwestPosts';
 import { gateHeld, southwestHint, southwestThingAt, southwestTurn, touchSouthwest } from '../src/game/village/southwest';
+import { BOSS_LOOKS, bossFrame, bossOf, bossReach } from '../src/game/render/bossArt';
 
 const rows = readFileSync('scripts/southwest-cells.txt', 'utf8').replace(/\r/g, '').split('\n').filter((r) => r.length);
 const SOUTH_GATE = [137, 190] as const;
@@ -541,4 +544,41 @@ G.foes = roaming;
   if (!G.npcs.length) G.npcs = crowd;
 }
 
+// ── 크레이터 보스: 겉모습만 활 기사이고 수치는 원작 그대로다 ──
+{
+  const crater = POSTS.find((p) => p.id === 'crater')!, spec = crater.foes[0], base = ROW_FOES.shambler_A;
+  const p = foeOf(makePostFoe(crater, 0));
+  assert.deepEqual([p.name, spec.mat, p.art, p.hp], ['흑요석 활 기사', '흑요석', 'twisted/obsidian-knight', 140]);
+  const plain = (x: typeof p) => JSON.stringify({ ...x, name: 0, art: 0, tint: 0, hp: 0, brood: 0, skills: x.skills.map((s) => ({ ...s, name: 0 })) });
+  assert.equal(plain(p), plain(base), '수치와 기술 효과는 그대로다');
+  assert.ok(p.skills.every((s, i) => s.name !== base.skills[i].name), '기술 이름은 모두 바꿨다');
+  // 같은 시드로 원래 모습과 나란히 싸우면 결과가 같고, 불러낸 것은 문어 다리가 아니라 흑요석이다
+  const play = (foe: typeof p) => {
+    const b = newBattle(7, ['scout', 'scout', 'scout', 'scout'].map((k, i) => mkUnit(heroOf(k, 0, k, undefined), 'hero', i)), [foe], { light: 100 });
+    const kids: string[] = [];
+    for (let n = 0; n < 400 && !b.outcome; n++) { autoAct(b); for (const u of b.foes) if (u.profile.base === 'shambler_tentacle' && !u.corpse) kids.push(`${u.profile.name}/${u.profile.art}`); }
+    return { kids: new Set(kids), end: JSON.stringify([b.outcome, b.round, b.rng, b.heroes.map((u) => u.hp), b.foes.map((u) => u.hp)]) };
+  };
+  const now = play(p), was = play({ ...base, hp: 140 });
+  assert.deepEqual([...now.kids], ['돋아난 흑요석/twisted/obsidian-shard']);
+  assert.equal(now.end, was.end, '싸움의 흐름은 같다');
+}
+
+// ── 새로 그린 보스 그림 (render/bossArt.ts) ──
+{
+  assert.equal(bossOf({ post: 'crater', slot: 0 }), 'obsidianKnight', '크레이터 보스는 활 기사 그림이다');
+  for (const f of [{ post: 'rocks', slot: 3 }, { post: 'rocks', slot: 0 }, { post: 'altar', slot: 0 }, {}]) assert.equal(bossOf(f), null, '다른 적은 전 그림 그대로다');
+  // 테스트는 임시 폴더에서 돌아 꾸러미를 못 찾는다. 이 폴더를 기준으로 부른다
+  const { PNG } = createRequire(`${process.cwd()}/package.json`)('pngjs');
+  const look = BOSS_LOOKS.obsidianKnight, sheet = PNG.sync.read(readFileSync('art/bosses/obsidian-knight-bow-idle.png'));
+  assert.deepEqual([sheet.width, sheet.height], [look.size * look.frames, look.size]);
+  for (let k = 0; k < look.frames; k++) { // 네 장면 모두 발끝이 같은 줄이고 머리가 잘리지 않는다
+    const rows = Array.from({ length: look.size }, (_, y) => y).filter((y) => Array.from({ length: look.size }, (_, x) => sheet.data[(y * sheet.width + k * look.size + x) * 4 + 3]).some((v) => v > 0));
+    assert.equal(rows.at(-1), look.foot, `${k + 1}번째 장면 발끝`);
+    assert.ok(rows[0] >= look.top - 1 && rows[0] > 0, `${k + 1}번째 장면 머리 ${rows[0]}`);
+  }
+  assert.deepEqual([0, 250, 500, 750, 1000].map((t) => bossFrame(look, t, false)), [0, 1, 2, 3, 0]);
+  assert.equal(bossFrame(look, 500, true), 0, '멈춘 그림');
+  assert.deepEqual(bossReach(look), { side: 8, up: 12 });
+}
 console.log('남서 지역 테스트 통과');

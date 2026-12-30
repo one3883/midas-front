@@ -393,3 +393,4 @@
 - 직접 만든 주민과 장인의 영감 (2026-12-29):
   - 죽는 대신 크게 다침 `units/people.ts badlyHurt`: `[임시] ○○ ○○이 곰에게 당해 크게 다쳤다.`
   - 전설 유물을 못 빚음 `village/artisanMood.ts failArtisanMood`(기록·소문), 기분 `units/mood.ts`, 대사 `units/dialogue.ts`, 까닭 조각 `data/dialogue/moods.json`의 `failed`(형식이 정해진 짧은 조각이라 `[임시]` 없이 넣었다. `빚고 싶던 물건을 끝내 못 빚은 일`)
+- 크레이터 보스 흑요석 활 기사 (2026-12-30) `map/southwestPosts.ts`: 여는 말과 설명 두 문장. 이 표에는 `[임시]`를 못 쓰게 테스트가 막아서 표시 없이 넣었다. 짧은 이름: 기술 `조각 흩뿌리며 다가오기`·`물러나며 화살 셋 쏘기`·`활시위 울리기`·`솟아 찌르기`, 부하 `돋아난 흑요석`

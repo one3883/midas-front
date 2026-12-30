@@ -186,7 +186,7 @@ export function foeOf(u: Unit, script?: DuelScript, i = 0, nth = 0): Profile {
   if (post) {
     const p = ROW_FOES[post.row];
     // 문을 지키는 보스와 졸개의 체력은 우리 자료가 정한다 (난이도 조절)
-    return { ...p, name: post.name, art: post.art ?? p.art, tint: post.tint, hp: u.gate ? post.hp : p.hp, skills: renamed(p.skills, post.skills ?? {}) };
+    return { ...p, name: post.name, art: post.art ?? p.art, tint: post.tint, hp: u.gate ? post.hp : p.hp, skills: renamed(p.skills, post.skills ?? {}), ...(post.brood ? { brood: post.brood } : {}) };
   }
   const info = foeInfo(u)!;
   if (info.id === 'bandit') {

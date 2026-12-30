@@ -61,19 +61,11 @@
 2D RPG boss enemy sprite, colossal monster, a gigantic ancient tortoise with a whole autumn tree growing out of its cracked mossy shell, thick roots grip the shell plates and hang down the sides, dense crown of burnt orange leaves above, heavy wrinkled dark green legs like tree trunks, broad blunt head stretched forward and low, wide mouth with uneven worn teeth, small round staring eyes, slightly wrong and unsettling, a real animal and not a statue, main color mossy green shell, burnt orange leaves, standing guard in a still idle pose, one single creature, full body, nothing cropped, wide empty margin, three-quarter side profile facing left, heavy black ink lineart, cross-hatching shadows, muted dark fantasy anime illustration, isolated on a pure solid white background, no ground, no glow --no pixel art, cute, chibi, cartoon, text, cast shadow, second character, rider, glowing eyes, glowing body, nudity, frame, human face, person --ar 1:1 --raw --sref https://s.mj.run/_szD6LsqEug --v 9
 ```
 
-# 도트를 먼저 정한 두 보스 · 대기 2장
+# 도트를 먼저 정한 보스 · 대기 1장
 
 편집 칸에 적힌 파일(`midas/art/bosses/`)을 먼저 끌어 넣고 상자를 붙인다. 우리 파일이라 아직 인터넷 주소가 없어 이것만 손으로 넣는다. 스타일 칸은 비워 둔다.
 
-## 7. 대검 기사 → 받은 이름 앞에 `obsidian-knight-`
-
-남서 크레이터 · 편집 칸: `obsidian-knight-ref.png`
-
-```text
-Redraw the creature in the image as a detailed hand-drawn ink illustration, no longer pixel art. Keep the same character design: four-legged horse lower body of dark indigo black obsidian, human upper body, long straight ash white hair, pale calm sleeping face with closed eyes, the whole right arm is one single giant straight greatsword blade of obsidian with no hand and no handle, slanting down with the tip near the ground, normal left arm hanging down, jagged obsidian shoulder spikes, faceted knight armor pattern on chest and belly, one torn crimson cape over the horse back. Change only this: tall natural adult proportions with a small head instead of the big chibi head, long powerful horse legs with heavy hooves, armor and body are one piece of cracked volcanic glass with sharp pale violet edge highlights, the obsidian grows straight out of the skin of the neck, looks about 20, body turned to face left in three-quarter side profile, colossal, elegant and grotesque at the same time. 2D RPG boss enemy sprite, one single creature, full body, nothing cropped, wide empty margin, three-quarter side profile facing left, heavy black ink lineart, cross-hatching shadows, muted dark fantasy anime illustration, isolated on a pure solid white background, no ground, no glow --no pixel art, cute, chibi, cartoon, text, cast shadow, second character, rider, glowing eyes, glowing body, nudity, frame, mosaic, blocky pixels, big head --ar 1:1 --raw --sref https://s.mj.run/_szD6LsqEug --v 8.2
-```
-
-## 8. 청동 종지기 → 받은 이름 앞에 `bronze-bell-`
+## 7. 청동 종지기 → 받은 이름 앞에 `bronze-bell-`
 
 이터널 던전 가운데층(제안) · 편집 칸: `bronze-bell-ref.png`
 

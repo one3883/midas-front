@@ -803,7 +803,7 @@ function apply(b: Battle, u: Unit, t: Unit, f: Fx, h: Hit, crit = false, foe = u
       break;
     case 'charm': charm(b, u, t, turns, note); break;
     case 'cage': cage(b, u, t, n === 1, note); break;
-    case 'summon': summon(b, f); break;
+    case 'summon': summon(b, u, f); break;
   }
 }
 /** 시체를 걷어 내서라도 자리를 낸다. 산 적으로 꽉 찼으면 false */
@@ -840,7 +840,10 @@ const callable = (b: Battle, who: readonly Called[]) => {
   const room = RULES.ranks - sizeOf(alive);
   return who.filter(([k, , limit]) => FOES[k].size <= room && (!limit || alive.filter((x) => x.profile.base === FOES[k].base).length < limit));
 };
-function summon(b: Battle, f: Fx) {
+/** 불러낸 이가 제 부하의 겉모습을 정해 두었으면 이름과 그림만 갈아입힌다 */
+const dressed = (p: Profile, brood: Profile['brood']): Profile => (brood
+  ? { ...p, name: brood.name, art: brood.art, tint: brood.tint, skills: p.skills.map((s) => ({ ...s, name: brood.skills[s.id] ?? s.name })) } : p);
+function summon(b: Battle, by: Unit, f: Fx) {
   for (let i = 0; i < (f.n ?? 1); i++) {
     const list = callable(b, f.who!);
     if (!list.length) return;
@@ -849,7 +852,7 @@ function summon(b: Battle, f: Fx) {
     const body = f.swap ? b.foes.findIndex((x) => x.corpse && x.profile.size >= p.size) : -1;
     if (body >= 0) removeUnit(b, b.foes[body]);
     if (!makeRoom(b, p.size)) return;
-    const u = enlist(b, p, body >= 0 ? body : ranks && ranks !== '4' ? Number(ranks[0]) - 1 : b.foes.length);
+    const u = enlist(b, dressed(p, by.profile.brood), body >= 0 ? body : ranks && ranks !== '4' ? Number(ranks[0]) - 1 : b.foes.length);
     if (f.roll) addInitiative(b, [u]);
   }
 }

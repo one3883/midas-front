@@ -10,6 +10,7 @@ import { G } from '../core/state';
 import { isDowned } from '../units/body';
 import { dayOf, daylight, hourOf, isWet, seasonOf } from '../core/time';
 import { hash01 } from '../core/random';
+import { bossReach } from './bossArt';
 import { brawlPose } from './brawl';
 import type { CarryBundle, FarmAnimal, Foe, Npc } from '../core/types';
 import { caveRoomAt } from '../map/caves';
@@ -902,7 +903,8 @@ export function render() {
       continue;
     }
     const { u, a, still, bubble } = item;
-    if (!vis(u.x, u.y)) continue;
+    const reach = a?.boss && bossReach(a.boss); // 큰 보스는 발이 화면 밖이어도 몸이 보인다
+    if (reach ? u.x < camX - reach.side || u.x > camX + cols + reach.side || u.y < camY - 1 || u.y > camY + rows + reach.up : !vis(u.x, u.y)) continue;
     const room = bidA[I(u.x, u.y)];
     if (room >= 0 && room !== inside && tile[I(u.x,u.y)] !== DOOR) continue;
     const pose = poseOf(u as never, now);
@@ -944,7 +946,10 @@ export function render() {
     const carryY = Math.round(Y + S * (pose.row < 2 ? 0.46 : 0.32) + bob - 4 * z);
     const overhead = !!act && (act.act === 'carry' || act.act === 'hold'); // 새 그림은 짐을 머리 위로 든다
     stage.setDepth(ud - 0.00002);
-    if (look && !act?.shift && !a.beast && tile[I(u.x, u.y)] !== LAKE) stage.footShade(X + shove - z, Y + S - 3 * z, 10 * z, 4 * z);
+    if (a.boss) {
+      const [w, h] = a.boss.shade.map((v) => (v / 16) * S);
+      stage.footShade(X + (S - w) / 2, Y + S - h * 0.8, w, h);
+    } else if (look && !act?.shift && !a.beast && tile[I(u.x, u.y)] !== LAKE) stage.footShade(X + shove - z, Y + S - 3 * z, 10 * z, 4 * z);
     stage.tint = actorTint(I(u.x, u.y));
     if (carry && pose.row >= 2 && !overhead) stage.image(carry, carryX, carryY, 8 * z, 8 * z);
     if (carryBodyImg && !a.doll && pose.row >= 2) stage.image(carryBodyImg, Math.round(X + S / 2 - 8 * z), Math.round(Y - 8 * z + bob), 16 * z, 16 * z);

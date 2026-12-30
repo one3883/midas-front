@@ -13,6 +13,8 @@ export interface PostFoe {
   at: Spot; kind: Foe['kind']; name: string; row: string; desc: string;
   /** 대열 전투 그림과 색 돌리기. 없으면 원작 자료에 입혀 둔 그림(battle-dd/bestiary.ts) */
   art?: string; tint?: number; skills?: Record<string, string>;
+  /** 싸우다 불러내는 부하의 이름과 그림 (battle-dd/roster.ts Profile.brood) */
+  brood?: { name: string; art: string; tint: number; skills: Record<string, string> };
   /** hp: 문을 지키는 자리(gate)의 적은 대열 전투의 체력도 이 값이다. 나머지는 원작 수치로 싸운다 */
   mat?: string; hp: number; boss?: true; loot: PostLoot;
 }
@@ -97,9 +99,12 @@ export const POSTS: readonly Post[] = [
     ],
   },
   {
-    id: 'crater', name: '크레이터', gate: 'crater', rect: [13, 227, 46, 236], days: 10, backdrop: 'quarry', open: '한낮인데도 구덩이 바닥이 어둡다. 고여 있던 것이 등에서 다리를 하나씩 뽑아낸다.',
+    id: 'crater', name: '크레이터', gate: 'crater', rect: [13, 227, 46, 236], days: 10, backdrop: 'quarry', open: '구덩이 바닥에서 말발굽 소리가 멎는다. 흑요석 활이 천천히 이쪽으로 돌아온다.',
     foes: [
-      { at: [29, 232], kind: 'tw', mat: '기름', name: '구덩이에 고인 것', row: 'shambler_A', art: 'kraken', tint: 280, hp: 140, boss: true, desc: '기름 갑옷이 구덩이 바닥에 고이도록 자란 뒤틀린 자. 등에서 다리가 끊임없이 돋고, 가까이 가면 불빛이 꺼진다.', loot: { core: 1, money: [160, 200], items: [['ingotIron', 5], ['ingotCopper', 5]] } },
+      { at: [29, 232], kind: 'tw', mat: '흑요석', name: '흑요석 활 기사', row: 'shambler_A', art: 'twisted/obsidian-knight', tint: 0,
+        skills: { shamble_fwd: '조각 흩뿌리며 다가오기', shamble_back: '물러나며 화살 셋 쏘기', shambler_howl: '활시위 울리기' },
+        brood: { name: '돋아난 흑요석', art: 'twisted/obsidian-shard', tint: 0, skills: { tentacle_slap: '솟아 찌르기' } },
+        hp: 140, boss: true, desc: '말의 몸으로 자란 흑요석 갑옷 위에 사람 얼굴만 남은 뒤틀린 자. 활로 굳은 오른팔에 늘 화살 셋을 메기고 있다.', loot: { core: 1, money: [160, 200], items: [['ingotIron', 5], ['ingotCopper', 5]] } },
     ],
   },
 ];

@@ -22,11 +22,8 @@ const BOSSES = [
     body: 'a gigantic ancient tortoise with a whole autumn tree growing out of its cracked mossy shell, thick roots grip the shell plates and hang down the sides, dense crown of burnt orange leaves above, heavy wrinkled dark green legs like tree trunks, broad blunt head stretched forward and low, wide mouth with uneven worn teeth, small round staring eyes, slightly wrong and unsettling, a real animal and not a statue' },
 ];
 
-// 필드 도트를 먼저 정한 두 보스. 도트를 편집 칸에 넣고 같은 사람을 전투 화풍으로 다시 그린다 (주소가 없는 우리 파일이라 손으로 넣는다)
+// 필드 도트를 먼저 정한 보스. 흑요석 기사는 전투 그림까지 뽑아서 뺐다. 도트를 편집 칸에 넣고 같은 사람을 전투 화풍으로 다시 그린다 (주소가 없는 우리 파일이라 손으로 넣는다)
 const REDRAW = [
-  { file: 'obsidian-knight', name: '대검 기사', seat: '남서 크레이터', ref: 'obsidian-knight-ref.png', ar: '1:1',
-    keep: 'four-legged horse lower body of dark indigo black obsidian, human upper body, long straight ash white hair, pale calm sleeping face with closed eyes, the whole right arm is one single giant straight greatsword blade of obsidian with no hand and no handle, slanting down with the tip near the ground, normal left arm hanging down, jagged obsidian shoulder spikes, faceted knight armor pattern on chest and belly, one torn crimson cape over the horse back',
-    change: 'long powerful horse legs with heavy hooves, armor and body are one piece of cracked volcanic glass with sharp pale violet edge highlights, the obsidian grows straight out of the skin of the neck' },
   { file: 'bronze-bell', name: '청동 종지기', seat: '이터널 던전 가운데층(제안)', ref: 'bronze-bell-ref.png', ar: '1:1',
     keep: 'four arched bronze wings, two large ones spread wide and two smaller ones folded down beside the hips, long flat bronze blades hanging in a row from every wing like wind chimes, teal green patina on the wings, long dark brown hair, pale calm face with half closed eyes and slightly open mouth, small bronze bell hanging on the chest, bell-shaped bronze skirt plate above long hanging bronze strips, hovering with pointed metal feet hanging down',
     change: 'very narrow waist, long thin arms with oversized bony bronze claw hands, the wings are bare curved bronze bones with torn patina scraps, the bronze plates are one closed grown shell without doll joints' },
@@ -59,7 +56,7 @@ ${b.seat} · ${facts(b)}
 ${box(b)}
 \`\`\`
 `).join('\n')}
-# 도트를 먼저 정한 두 보스 · 대기 ${REDRAW.length}장
+# 도트를 먼저 정한 보스 · 대기 ${REDRAW.length}장
 
 편집 칸에 적힌 파일(\`midas/art/bosses/\`)을 먼저 끌어 넣고 상자를 붙인다. 우리 파일이라 아직 인터넷 주소가 없어 이것만 손으로 넣는다. 스타일 칸은 비워 둔다.
 
