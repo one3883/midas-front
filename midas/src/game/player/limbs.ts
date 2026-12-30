@@ -26,7 +26,7 @@ import { countItem, removeItem } from './inventory';
 import { P } from './player';
 import { receive } from './pickup';
 
-export type LimbId = 'ironLeg' | 'springLeg' | 'woodLeg' | 'hookArm' | 'shieldArm' | 'crossbowArm' | 'cannonArm';
+export type LimbId = 'ironLeg' | 'springLeg' | 'woodLeg' | 'woodArm' | 'hookArm' | 'shieldArm' | 'crossbowArm' | 'cannonArm';
 export type LimbSlot = 'leg' | 'arm';
 
 export interface Limb {
@@ -41,6 +41,7 @@ export interface Limb {
 }
 
 export const LIMB_MAX_DUR = 100;
+export const WOOD_LEG_PRICE = 120;
 
 export const LIMBS: Record<LimbId, Limb> = {
   ironLeg: {
@@ -54,9 +55,14 @@ export const LIMBS: Record<LimbId, Limb> = {
     desc: '무릎 속에 감은 용수철이 걸음을 밀어 준다. 빨라지는 만큼 기력이 조금 더 빠진다. 쓸수록 용수철이 닳는다.',
   },
   woodLeg: {
-    id: 'woodLeg', name: '나무 의족', slot: 'leg', price: 120,
+    id: 'woodLeg', name: '나무 의족', slot: 'leg', price: WOOD_LEG_PRICE,
     use: '잃은 다리 대신 딛고 걷는다',
     desc: '단단한 나무를 깎아 가죽끈으로 묶은 의족이다. 재주는 없다. 걷는 데는 이걸로 족하다.',
+  },
+  woodArm: {
+    id: 'woodArm', name: '[임시] 나무 팔', slot: 'arm', price: 120,
+    use: '[임시] 자루를 쥐어 손일을 할 수 있다',
+    desc: '[임시] 나무로 만든 팔. 도구를 쥘 수 있다',
   },
   hookArm: {
     id: 'hookArm', name: '쇠갈고리 팔', slot: 'arm', price: 1000,
@@ -186,6 +192,7 @@ const WORN_OUT: Record<LimbId, string> = {
   ironLeg: '쇠받침이 닳아 덜컹거린다. 다리가 다시 무겁다.',
   springLeg: '용수철이 닳아 걸음을 붙잡는다.',
   woodLeg: '나무 의족이 닳아 갈라졌다. 더는 몸을 싣지 못한다.',
+  woodArm: '[임시] 나무 팔이 닳아 도구를 쥘 수 없다',
   hookArm: '갈고리 관절이 닳아 자루를 걸지 못한다.',
   shieldArm: '쇠판 이음새가 닳아 덜렁거린다.',
   crossbowArm: '시위 감개가 닳아 당겨지지 않는다.',

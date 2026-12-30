@@ -107,7 +107,7 @@ import { buyGoodFromVillage, raiseDowned } from '../src/game/village/tradeEconom
 import { refusesPlayerTrade, shopShut, shutNote } from '../src/game/village/shopClosure';
 import { isOpenAt as shopOpenAt, lockedShopDoor as shopDoorLocked, shopOf as shopOfB } from '../src/game/rules/shops';
 import { rememberPlayerFight, rememberPlayerTheft } from '../src/game/village/playerGrudge';
-import { ARM_LOW_FULL, armWorkExtra, armWorkMul, armWorkWhy, legStepMul, missingArms, missingLegs } from '../src/game/player/limbLoss';
+import { ARM_LOW_FULL, armWorkExtra, armWorkMul, armWorkWhy, leftArmAttackMul, legStepMul, missingArms, missingLegs } from '../src/game/player/limbLoss';
 import { WORK_COST, handCost, hungerCostMul } from '../src/game/rules/stamina';
 import { buyPickedLimb, closeLimbShop, limbShopOpen, limbShopPicked, limbShopStep, openLimbShop } from '../src/game/ui/limbShop';
 import { openCombatTalkMenu, negotiateBond, negotiateBribeFood, negotiateBribeSilver, negotiateSurrender, scareWildlife, surrenderChance, throwFoodAtWildlife } from '../src/game/combat/pacify';
@@ -5564,9 +5564,9 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.ok(armWorkWhy(P, '물 주기')?.includes('굶주려 말을 듣지 않는다'), '친구가 굶주린 이유를 알려야 함');
   reset();
   P.body['왼다리'].hp = 0;
-  assert.equal(legStepMul(P), 2, '한 다리면 걸음 2배');
+  assert.equal(legStepMul(P), 1.2, '한 다리면 걸음 1.2배');
   P.body['오른다리'].hp = 0;
-  assert.equal(legStepMul(P), 3, '두 다리면 걸음 3배');
+  assert.equal(legStepMul(P), 1.4, '두 다리면 걸음 1.4배');
   for (const k of ['몸통', '머리', '왼팔', '오른팔', '왼다리', '오른다리'] as const) P.body[k] = prevBody[k];
   P.body.trans = prevBody.trans;
   P.arm = prevArm;
@@ -8230,9 +8230,10 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   equipGear(P, 'longsword');
   P.body.왼팔.hp = 0;
   assert.ok(names().includes('롱소드 베기'), '한손 무기는 한 팔로도 쓴다');
-  // 팔 감점은 단검처럼 무기 피해에도 들어간다 (한 팔을 잃으면 −1)
+  // 왼팔 손실은 무기 기본 피해를 깎지 않고 타격에서 배율을 한 번 적용한다.
   const sword = attacksOf(pF()).find((a) => a.n === '롱소드 베기')!;
-  assert.deepEqual(sword.dmg, [GEAR.longsword.attacks![0].dmg[0] - 1, GEAR.longsword.attacks![0].dmg[1] - 1], '한 팔을 잃으면 롱소드 피해도 1 줄어야 함');
+  assert.deepEqual(sword.dmg, GEAR.longsword.attacks![0].dmg);
+  assert.equal(leftArmAttackMul(P), 0.7);
   assert.deepEqual(weaponAttacks(P, 1, -20)![0].dmg, [1, 2], '감점이 커도 피해는 최소 1~2');
   P.body = JSON.parse(JSON.stringify(keep.body));
 
@@ -15215,7 +15216,7 @@ console.log('TEST SUITE PASSED:', {
   assert.ok(sawWoodLeg, '의수상점 진열대에서 나무 의족을 판다');
   P.limbs = [];
   P.body.왼다리.hp = 0;
-  assert.equal(legStepMul(P), 2, '다리 하나를 잃으면 걸음이 느려진다');
+  assert.equal(legStepMul(P), 1.2, '다리 하나를 잃으면 걸음이 느려진다');
   const wLeg = gainLimb('woodLeg');
   assert.equal(wearLimb(wLeg, '왼다리'), null, '잃은 다리에 나무 의족 장착');
   assert.equal(legStepMul(P), 1, '나무 의족을 끼면 이동 느려짐이 사라진다');

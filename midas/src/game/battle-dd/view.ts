@@ -408,7 +408,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
   }
   function stats(u: Unit): string {
     const p = u.profile;
-    const dmg = 1 + stat(u, 'dmg') / 100;
+    const dmg = (1 + stat(u, 'dmg') / 100) * (u.attackMul ?? 1);
     const crit = stat(u, 'crit');
     // 제 몸의 값보다 오르면 금빛, 내리면 붉게
     const row = (name: string, text: string | number, diff: number) => `<p class="${diff > 0 ? 'up' : diff < 0 ? 'down' : ''}"><span>${name}</span><b>${text}</b></p>`;

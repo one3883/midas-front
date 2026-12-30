@@ -32,6 +32,7 @@ import { ITEM_NAMES } from '../player/inventory';
 import { grantHuntedForestCore, forestKingFell } from '../units/forestKing';
 import { restoreHuntKill } from '../prologue/restore';
 import { P, pMonster, pname } from '../player/player';
+import { leftArmAttackMul } from '../player/limbLoss';
 import { creatorAttackMul, creatorOn } from '../player/creatorMode';
 import { resolveSupplyCrisis } from '../rules/trade';
 import { transformChance, twistPlayer } from '../player/transform';
@@ -755,6 +756,7 @@ export function hit(c: Fighter, atk: Attack, t: Fighter) {
   let d = Math.round(rint(atk.dmg[0], atk.dmg[1]) * (1 + (rung ?? 0) / 100)) * (c.isP ? creatorAttackMul() : 1);
   const crit = !sleeping && chance(0.06);
   if (c.isP && P.affl === '결의') d += 2;
+  if (c.isP) d = Math.round(d * leftArmAttackMul(P));
   if (crit) d = Math.ceil(d * 1.5);
   if (sleeping) {
     d *= 2; // 잠든 몸에 두 배
@@ -1051,7 +1053,8 @@ function resolveCut(c: Fighter, atk: Attack, t: Fighter) {
     if (r.attacks) r.attacks = r.attacks.filter((a) => a.n !== charged.n);
     if (charged.finisher) r.finisher = undefined;
   }
-  const blocked = applyDmg(t, rint(atk.dmg[0], atk.dmg[1]) * (c.isP ? creatorAttackMul() : 1), c);
+  const d = rint(atk.dmg[0], atk.dmg[1]);
+  const blocked = applyDmg(t, c.isP ? Math.round(d * creatorAttackMul() * leftArmAttackMul(P)) : d, c);
   impact(c.ref, t.ref, blocked ? 'block' : 'hit');
   if (t.dead || !t.isFoe) return;
   if (chance(0.2)) twistFoe(t);

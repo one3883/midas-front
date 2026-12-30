@@ -49,6 +49,7 @@ export interface Unit {
   mind: Mind | null;
   /** 오른팔이 깨어 있다 */
   awake: boolean;
+  attackMul?: number; // 세계에서 들어온 전투원의 현재 공격력 배수
   full?: number; // 마을 주인공이 이 싸움에서 쓸 수 있는 배부름
   /** 시체로 남은 라운드. 0이면 산 몸 */
   corpse: number;
@@ -638,7 +639,8 @@ export function damageRange(u: Unit, t: Unit, s: Skill): [number, number] {
   const up = s.dmg + stat(u, 'dmg', s, t) + (s.vs && has(t, s.vs.on) ? s.vs.dmg : t.wet > 0 ? shockOf(s) : 0) + (s.also && has(t, s.also.on) ? s.also.dmg : 0) + (s.vsKind && !t.corpse && t.profile.kinds.includes(s.vsKind.kind) ? s.vsKind.dmg : 0) + (s.rung && !t.corpse ? t.profile.rung ?? 0 : 0)
     + (t.mark > 0 ? stat(u, 'dmgMarked') : 0) + (has(t, 'bleed') ? stat(u, 'dmgBleeding') : 0) + (u.guard ? stat(u, 'dmgGuarded') : 0);
   const k = Math.max(0, 1 + up / 100) * (1 + stat(t, 'dmgTaken') / 100) * (s.pierce ? 1 : 1 - clamp(stat(t, 'prot', undefined, u), 0, 80) / 100);
-  return [Math.round(lo * k), Math.round(hi * k)];
+  const mul = k * (u.attackMul ?? 1);
+  return [Math.round(lo * mul), Math.round(hi * mul)];
 }
 function strike(b: Battle, u: Unit, t: Unit, s: Skill, struck?: readonly Unit[]): Hit {
   const h: Hit = { id: t.id, notes: [] };

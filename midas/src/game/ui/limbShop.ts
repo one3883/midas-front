@@ -35,11 +35,12 @@ const DIM = '#9c8c74';
 
 /** 진열대 한 칸 */
 type Ware = { kind: 'limb'; id: LimbId } | { kind: 'supply'; s: LimbSupply } | { kind: 'repair' };
-const WARES: Ware[] = [
+let catalog: Ware[] | undefined;
+const wares = (): Ware[] => (catalog ??= [
   ...LIMB_IDS.map((id): Ware => ({ kind: 'limb', id })),
   ...LIMB_SUPPLIES.map((s): Ware => ({ kind: 'supply', s })),
   { kind: 'repair' },
-];
+]);
 /** 테스트·그림용 열쇠: 의수 id, 소모품 item, 'repair' */
 const wareKey = (w: Ware) => (w.kind === 'limb' ? w.id : w.kind === 'supply' ? w.s.item : 'repair');
 
@@ -74,11 +75,12 @@ export function closeLimbShop() {
 }
 
 /** 테스트용: 지금 보고 있는 칸의 열쇠 (의수 id, 소모품 item, 'repair') */
-export const limbShopPicked = (): string => wareKey(WARES[shop.idx]);
+export const limbShopPicked = (): string => wareKey(wares()[shop.idx]);
 
 /** 진열대에서 옆 칸으로 넘긴다(d = -1 왼쪽, +1 오른쪽). 넘기면 '정말 산다' 확인과 말을 지운다. */
 export function limbShopStep(d: number) {
-  shop.idx = (shop.idx + WARES.length + d) % WARES.length;
+  const count = wares().length;
+  shop.idx = (shop.idx + count + d) % count;
   shop.confirm = false;
   shop.msg = '';
 }
@@ -92,7 +94,7 @@ function pay(price: number) {
 
 /** 보고 있는 칸을 산다(수리면 고친다). 확인 단계 없이: 의수 버튼은 두 번 눌러야 여기로 온다 */
 export function buyPickedLimb(): { ok: boolean; msg: string } {
-  const w = WARES[shop.idx];
+  const w = wares()[shop.idx];
   const keeper = shop.keeper?.name ?? '의수 장인';
   if (w.kind === 'repair') {
     const l = firstBroken();
@@ -420,12 +422,12 @@ export function drawLimbShop() {
   ctx.strokeStyle = GOLD;
   ctx.strokeRect(X + 2.5, Y + 2.5, W - 5, H - 5);
 
-  const w = WARES[shop.idx];
+  const w = wares()[shop.idx];
   const info = wareInfo(w);
-  text(`의수상점 진열대   ${shop.idx + 1} / ${WARES.length}`, X + 7, Y + 6, 7, DIM);
+  text(`의수상점 진열대   ${shop.idx + 1} / ${wares().length}`, X + 7, Y + 6, 7, DIM);
 
   // 왼쪽: 받침 위의 그림 (정수배로 최대한 크게)
-  const art = wareArt(wareKey(w));
+  const art = wareArt(w.kind === 'limb' && w.id === 'woodArm' ? 'hookArm' : wareKey(w)); // 기존 팔 그림을 빌린다
   const by = Y + H - 24, footY = by - 12;
   const scale = Math.max(1, Math.min(Math.floor((artW - 8) / art.width), Math.floor((footY - Y - 20) / art.height)));
   const aw = art.width * scale, ah = art.height * scale;

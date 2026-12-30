@@ -8,6 +8,7 @@ import { countItem } from '../player/inventory';
 import { GEAR, weaponAttacks } from '../rules/weapons';
 import { canSwingLadder } from './firstLadder';
 import { IRON_KNIGHT } from '../units/dialogue';
+import { friendArmHungry } from '../player/limbLoss';
 import { armDmg, lostParts } from '../units/body';
 import { equipped } from '../player/relics';
 import { baitInBag, isHumanEnemy, isNamedTwistedEnemy, isWildlifeEnemy } from './pacify';
@@ -200,8 +201,10 @@ function playerAttacks(): Attack[] {
       { n: '돌 던지기', range: 3, dmg: [1, 3], acc: 75, motion: 'throw' },
     ];
   }
-  const arms = freeArms();
-  const ad = armDmg(P.body);
+  const claraHolds = P.arm && P.body.오른팔.hp <= 0 && !friendArmHungry(P);
+  const arms = freeArms() || Number(!!claraHolds);
+  // 잃은 왼팔은 실제 타격에서 한 번만 배율을 적용한다 (combat.ts).
+  const ad = armDmg(P.body) + Number(P.body.왼팔.hp <= 0);
   const s: Attack[] = [];
   // 든 무기 하나 (rules/weapons.ts, [내 정보] 장비 칸). 비었거나 양손 무기에 한 팔이면 단검, 팔이 없으면 물어뜯기
   const weapon = weaponAttacks(P, arms, ad);

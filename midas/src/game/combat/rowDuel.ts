@@ -22,6 +22,7 @@ import { mountBattle, type Kit } from '../battle-dd/view';
 import { FOES, twistedFoe, type FoeId, type FoeProfile } from '../battle/foes';
 import { twistedArtKey } from '../battle/twistedArt';
 import { indoor } from '../map/map';
+import { leftArmAttackMul } from '../player/limbLoss';
 import { creatorAttackMul, creatorOn } from '../player/creatorMode';
 import { ITEM_NAMES, countItem, removeItem } from '../player/inventory';
 import { P, pname } from '../player/player';
@@ -280,6 +281,8 @@ function playerForRow(foes: Unit[], script?: DuelScript) {
   const unit = (rank: number, id: number, stress: number) => {
     const extra = bare ? [] : [...mine.skills.filter((s) => s.id === HEIRLOOM), ...battleRelicSkills(P), ...legacyRelicSkills()];
     const u = mkUnit(profile, 'hero', id, [...pickSkills(profile, rank), ...extra]);
+    const actor = P;
+    Object.defineProperty(u, 'attackMul', { enumerable: true, get: () => leftArmAttackMul(actor) });
     if (armUp) u.full = P.full;
     u.hp = Math.max(1, Math.round(u.max * from));
     u.stress = stress;

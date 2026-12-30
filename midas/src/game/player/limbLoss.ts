@@ -1,8 +1,8 @@
 // 팔다리를 잃었을 때의 불이익.
 //
 //   팔: 잃었거나 굳힌(1단계 변환, 규칙 5) 팔은 일에 못 쓴다. 손일이 오래 걸린다
-//       한 팔 3배, 두 팔 5배 (ARM_WORK_MUL). 잃은 팔에 낀 움직이는 쇠갈고리 팔은 자루를 걸어 쥐므로 못 쓰는 팔로 치지 않는다
-//   다리: 잃었거나 굳힌 다리. 마을에서 한 칸 걷는 시간이 한 다리 2배, 두 다리 3배 (LEG_STEP_MUL).
+//       한 팔 3배, 두 팔 5배 (ARM_WORK_MUL). 잃은 팔에 낀 움직이는 쇠갈고리 팔과 나무 팔은 자루를 쥘 수 있으므로 못 쓰는 팔로 치지 않는다
+//   다리: 잃었거나 굳힌 다리. 마을에서 한 칸 걷는 시간이 한 다리 1.2배, 두 다리 1.4배 (LEG_STEP_MUL).
 //         움직이는 다리 의수를 낀 다리는 잃은 다리로 치지 않는다 (내구도 0이거나 부서지면 다시 불이익)
 //         전투 이동 칸은 combat.ts가 다리 수만큼 줄인다 (moveMax = 4 - 다리 수)
 //   오른팔 친구(combat/rightArm.ts): 잘린 오른팔 자리에 묶인 뒤틀린 친구는 배부르면 팔 노릇을 한다.
@@ -23,7 +23,10 @@ export const ARM_LOW_FULL = 10;
 /** 못 쓰는 팔 수에 따른 손일 시간 배수 [멀쩡, 한 팔, 두 팔] */
 export const ARM_WORK_MUL = [1, 3, 5] as const;
 /** 못 쓰는 다리 수에 따른 한 칸 걷는 시간 배수 [멀쩡, 한 다리, 두 다리] */
-export const LEG_STEP_MUL = [1, 2, 3] as const;
+export const LEG_STEP_MUL = [1, 1.2, 1.4] as const;
+
+/** 잃은 왼팔 자리에 작동하는 의수가 없으면 주인공의 공격 피해가 줄어든다. */
+export const leftArmAttackMul = (a: Player) => a.body.왼팔.hp <= 0 && !working(wornOn('왼팔', a)) ? 0.7 : 1;
 
 /** 오른팔 친구가 굶주려 말을 안 듣는 중인가 */
 export const friendArmHungry = (a: Player) => !!a.arm && a.full <= ARM_LOW_FULL;
@@ -31,10 +34,10 @@ export const friendArmHungry = (a: Player) => !!a.arm && a.full <= ARM_LOW_FULL;
 /** 지금 찰 수 있는 기력 */
 export const staminaCap = (a: Player) => a.maxStamina;
 
-/** 잃은 팔 자리에 움직이는 쇠갈고리 팔을 끼웠다 (괭이·낫 같은 자루를 걸어 쥔다) */
-const hookHolds = (a: Player, arm: '왼팔' | '오른팔') => {
+/** 잃은 팔 자리에 끼운 의수가 괭이·낫 같은 자루를 쥘 수 있다. */
+const toolGrip = (a: Player, arm: '왼팔' | '오른팔') => {
   const l = wornOn(arm, a);
-  return !!l && l.id === 'hookArm' && working(l);
+  return working(l) && (l.id === 'hookArm' || l.id === 'woodArm');
 };
 
 /** 일에 못 쓰는 팔 수 (0~2) */
@@ -43,7 +46,7 @@ export function missingArms(a: Player): number {
   let n = 0;
   for (const arm of ['왼팔', '오른팔'] as const) {
     if (a.body.trans[arm]) n++; // 굳힌 팔은 기능을 잃었다
-    else if (lost.includes(arm) && !(arm === '오른팔' && a.arm && !friendArmHungry(a)) && !hookHolds(a, arm)) n++; // 배부른 친구·쇠갈고리 팔은 팔 노릇을 한다
+    else if (lost.includes(arm) && !(arm === '오른팔' && a.arm && !friendArmHungry(a)) && !toolGrip(a, arm)) n++; // 배부른 친구와 도구를 쥐는 의수는 팔 노릇을 한다
   }
   return n;
 }

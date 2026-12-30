@@ -14,13 +14,13 @@ import { clinicBed } from '../village/downedHelp';
 import { addHouseLog } from '../village/farmEconomy';
 import { say } from '../ui/choice';
 import { log } from '../ui/log';
-import { LEG_PARTS, LIMBS, gainLimb, wornOn, type LimbId } from './limbs';
+import { LEG_PARTS, LIMBS, WOOD_LEG_PRICE, gainLimb, wornOn, type LimbId } from './limbs';
 import { P } from './player';
 import { sleepUntilMorning } from './stamina';
 
 /** 쓰러진 뒤 잃은 다리에 달아 주는 기본 의족과 그 값 (상수 하나로 바꾼다) */
 export const RESCUE_LEG_LIMB: LimbId = 'woodLeg';
-export const RESCUE_LEG_PRICE = LIMBS[RESCUE_LEG_LIMB].price;
+export { WOOD_LEG_PRICE as RESCUE_LEG_PRICE };
 
 /** 의수상점 주인 (의수 장인) */
 export const prostheticMaker = (): Npc | undefined => G.npcs.find((n) => n.job === '의수 장인');
@@ -121,7 +121,7 @@ export function wakeInClinic(foeName: string, rescuerName?: string, onWake?: (re
           const limb = gainLimb(RESCUE_LEG_LIMB);
           limb.on = pt;
           fittedLegs.push(pt);
-          debtAdded += RESCUE_LEG_PRICE;
+          debtAdded += WOOD_LEG_PRICE;
         }
       }
       if (debtAdded > 0) addDebt(prostheticMaker()?.id ?? -1, debtAdded, '의족 값');

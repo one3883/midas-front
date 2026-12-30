@@ -347,7 +347,7 @@ function stepMs(dx: number, dy: number) {
   // 말을 타면 말의 다리로 간다. 못 쓰는 다리도 바닥난 기력도 걸음을 늦추지 않는다
   if (riding()) return PLAYER_STEP_MS * creatorStepMul() * RIDE_STEP * (dx !== 0 && dy !== 0 ? Math.SQRT2 : 1) * (pavedAt(P.x, P.y) ? PAVED_STEP : 1);
   noteLegSlow(P); // 다리 불이익이 있으면 하루 한 번 이유를 띄운다
-  const legMul = legStepMul(P) * (springLegs().length ? SPRING_STEP_MUL : 1); // 못 쓰는 다리: 한 다리 2배, 두 다리 3배. 용수철 다리는 조금 빠르다
+  const legMul = legStepMul(P) * (springLegs().length ? SPRING_STEP_MUL : 1); // 주인공의 다리 불이익과 용수철 다리 배수를 함께 계산한다
   const tired = exhausted() ? 1.5 : 1; // 기력이 바닥나면 걸음도 무겁다
   const diag = dx !== 0 && dy !== 0 ? Math.SQRT2 : 1;
   const cloakBoost = P.skyCloak && equipped('skyCloak') ? 0.85 : 1;

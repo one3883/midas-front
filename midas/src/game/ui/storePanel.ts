@@ -12,6 +12,7 @@ import { generalStore } from '../map/map';
 import { BAG_FULL_MSG, ITEM_NAMES, bagUsed, BAG_SLOTS, countItem, hasRoom } from '../player/inventory';
 import { RELICS } from '../player/relics';
 import { P } from '../player/player';
+import { BODY_SALE_PARTS, BODY_SALE_PRICE, bodySaleIssue, bodySaleOffered, sellBodyPart } from '../player/bodySale';
 import {
   STORE_SEEDS,
   STORE_SUPPLIES,
@@ -29,7 +30,7 @@ import { addBond } from '../units/relations';
 import { BASE_H, BASE_W, ctx } from '../render/screen';
 import { corners, nine, sprite } from './assets';
 import { describeItem } from './bagPanel';
-import { drawShopTalk, shopArea } from './choice';
+import { choose, drawShopTalk, shopArea } from './choice';
 import { addHit } from './hits';
 import { drawItemIcon, hasItemIcon } from './itemIcons';
 import { log } from './log';
@@ -325,12 +326,13 @@ function makeRelicEntries(): ShopEntry[] {
 }
 
 /** 계산대 앞에서 잡화점 진열대를 연다 */
-export function openStore(n: Npc, greeting: string) {
+export function openStore(n: Npc, greeting: string, initialTab?: string) {
   openCatalogStore({
     title: '잡화점 장부',
     keeper: n,
     greeting,
-    vaultLabel: () => `금고 ${generalStore.money}닢`,
+    vaultLabel: () => (store.tab === 'body' ? '' : `금고 ${generalStore.money}닢`), // 신체 값은 가게 돈이 아니다 (player/bodySale.ts)
+    initialTab,
     tabs: [
       { id: 'buy', label: '사기', build: () => makeGeneralBuyEntries(1, false) },
       { id: 'relic', label: '유물', build: makeRelicEntries },
@@ -357,6 +359,35 @@ export function openStore(n: Npc, greeting: string) {
           };
         },
       },
+      ...(bodySaleOffered(n) ? [{
+        id: 'body',
+        label: '[임시] 신체',
+        build: (): ShopEntry[] => BODY_SALE_PARTS.map((part) => {
+          const issue = bodySaleIssue(n, part);
+          return {
+            key: `body:${part}`, name: part, icon: 'rawArm', price: BODY_SALE_PRICE,
+            desc: '[임시] 직접 금으로 굳혀 떼어 낸 부위를 몰래 판다',
+            maxQty: issue ? 0 : 1, disabledReason: issue, actionLabel: '팔기',
+            onTrade: () => {
+              const blocked = bodySaleIssue(n, part);
+              if (blocked) return { ok: false, msg: blocked };
+              const reopen = () => openStore(n, greeting, 'body');
+              closeStore();
+              choose(`[임시] ${J(part, '을', '를')} ${BODY_SALE_PRICE}닢에 팔면 영영 잃는다. 팔겠는가?`, [
+                { label: '[임시] 팔기로 한다', fn: () => {
+                  const failure = sellBodyPart(n, part);
+                  reopen();
+                  store.msg = failure ?? `[임시] ${J(part, '을', '를')} 금으로 바꿔 팔았다. ${BODY_SALE_PRICE}닢을 받았다`;
+                  log(store.msg);
+                  if (!failure) playSfx('coin');
+                } },
+                { label: '그만둔다', fn: reopen },
+              ], n);
+              return { ok: false, msg: '' };
+            },
+          };
+        }),
+      }] : []),
     ],
   });
 }
@@ -405,7 +436,8 @@ export function drawStore() {
   nine('classicPanel', x, y, W, H);
 
   const purse = textWidth(`${G.money}닢`, 9) + 20;
-  const vault = cfg.vaultLabel ? ` (${cfg.vaultLabel()})` : '';
+  const label = cfg.vaultLabel?.();
+  const vault = label ? ` (${label})` : '';
   text(clip(`${cfg.title}${vault}`, 9, W - 30 - purse), x + 13, y + 5, 9, PARCH_TITLE);
   money(x + W - 14, y + 5, G.money);
 
