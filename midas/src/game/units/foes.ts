@@ -24,7 +24,7 @@ import { log } from '../ui/log';
 import { emitWitnessedRumor, rumor } from '../village/rumor';
 import { awareOf } from '../village/awareness';
 import { face, sightOf } from './awareness';
-import { scentless, WILDLIFE_KINDS } from './unnoticed';
+import { scentless, smallGame, WILDLIFE_KINDS } from './unnoticed';
 import { MAT_COLOR } from './people';
 import { postFoeStep } from './postFoes';
 import { attachBanditLife, attachWildTwistedLife } from '../village/lifeStories';
@@ -493,6 +493,7 @@ function pickFoeTarget(f: Foe): ChasePlan | null {
     if (t.isPlayer && pMonster() && f.kind === 'tw') continue; // 뒤틀린 자끼리는 건드리지 않는다
     if (outlaw && inTown(t)) continue; // 성 안 사람은 노리지 않는다
     if (t.isPlayer && scentless(f)) continue; // 냄새 지우는 향
+    if (t.isPlayer && aggressive && smallGame(f)) continue; // 성난 오소리·다람쥐도 주인공은 쫓지 않는다
     const key = personKey(t);
     const trackingThis = f.targetKey === key && tracking;
     if (t.isPlayer && f.kind === 'bear' && f.den && !f.provoked) {

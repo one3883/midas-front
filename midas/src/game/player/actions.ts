@@ -41,7 +41,7 @@ import { log } from '../ui/log';
 import { playSfx } from '../ui/sfx';
 import { stepSound } from './footstep';
 import { lightWick, wickReady } from './fieldRelics';
-import { hushed } from '../units/unnoticed';
+import { hushed, smallGame } from '../units/unnoticed';
 import { RIDE_STEP, carryRider, horseOffers, riding } from '../village/horses';
 import { LINES, talkLine } from '../units/dialogue';
 import { family, who } from '../units/people';
@@ -198,7 +198,7 @@ export function move(dx: number, dy: number) {
       return;
     }
   }
-  if (f && !f.follow) {
+  if (f && !f.follow && !smallGame(f)) { // 오소리·다람쥐는 곁을 지나쳐 걷는다
     if (f.classmate && f.settled && !pMonster()) {
       talk();
       return;
@@ -213,7 +213,7 @@ export function move(dx: number, dy: number) {
   const isDirectStepOk = (tx: number, ty: number) =>
     !ch3Blocks(tx, ty) &&
     canStepCell(P.x, P.y, tx, ty, (cx, cy) => (pass(cx, cy) || swimTo(cx, cy)) && tile[I(cx, cy)] !== RIVER) &&
-    !G.foes.some((foe) => !foe.follow && foe.x === tx && foe.y === ty);
+    !G.foes.some((foe) => !foe.follow && !smallGame(foe) && foe.x === tx && foe.y === ty);
   const t = tile[I(nx, ny)];
   if (warpThrough || plank || fall) {
     // 짝 문 칸이나 다리 발판으로 바로 넘어간다 (벽 검사 없음)
@@ -1685,7 +1685,7 @@ export function throwDew() {
     log('사흘 이슬이 없다. 희귀 유물이라 무역주 상단이 올 때나 살 수 있다.');
     return;
   }
-  const f = G.foes.filter((f) => !f.follow && !f.nameless && !dormant(f) && !partyFights(f) && cheb(f, P) <= 2).sort((a, b) => cheb(a, P) - cheb(b, P))[0];
+  const f = G.foes.filter((f) => !f.follow && !f.nameless && !smallGame(f) && !dormant(f) && !partyFights(f) && cheb(f, P) <= 2).sort((a, b) => cheb(a, P) - cheb(b, P))[0];
   if (!f) {
     log('이슬을 뿌릴 상대가 가까이 없다. 두 칸 안이어야 한다.');
     return;
@@ -1723,9 +1723,9 @@ export function playerAttack(u: Unit) {
 export function attackCommand() {
   if (CB || G.dead || G.paused || G.monthRun || P.gone) return;
   const near = (u: Unit) => cheb(u, P) <= 1;
-  const sel = G.sel && near(G.sel) ? G.sel : null;
-  const facedFoe = facingUnit(G.foes.filter((f) => !f.hidden && !f.follow && !(f.nameless && pMonster())));
-  const target = sel ?? facedFoe ?? G.foes.find((f) => near(f) && !f.follow && !(f.nameless && pMonster()));
+  const sel = G.sel && near(G.sel) && !smallGame(G.sel) ? G.sel : null;
+  const facedFoe = facingUnit(G.foes.filter((f) => !smallGame(f) && !f.hidden && !f.follow && !(f.nameless && pMonster())));
+  const target = sel ?? facedFoe ?? G.foes.find((f) => near(f) && !smallGame(f) && !f.follow && !(f.nameless && pMonster()));
   if (!target) {
     log('곁에 때릴 상대가 없다. 마을 사람을 때리려면 먼저 지도에서 그 사람을 누른다.');
     return;

@@ -10492,7 +10492,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   const bears = [bear, bear2, makeBear(P.x + 3, P.y), makeBear(P.x + 4, P.y), makeBear(P.x + 5, P.y)];
   assert.deepEqual(duelPack(bear, { enemies: bears }), bears.slice(1, 4), '다섯이면 앞의 넷만 선다');
   assert.deepEqual(duelPack(bear, { enemies: [bear, makeSquirrel(P.x + 2, P.y), bear2] }), [bear2], '그림이 없는 다람쥐는 빠진다');
-  assert.equal(duelTarget([makeSquirrel(P.x + 1, P.y)]), null, '다람쥐는 아직 지도 전투');
+  assert.equal(duelTarget([makeSquirrel(P.x + 1, P.y)]), null, '다람쥐는 대열 전투로 넘기지 않는다');
   assert.deepEqual(duelAllies({ allies: G.npcs.slice(0, 4) }), G.npcs.slice(0, 3), '우리 편이 넷이면 앞의 셋만 선다');
   assert.deepEqual(duelAllies({ allies: [makeBear(P.x + 3, P.y), G.npcs[0]] }), [G.npcs[0]], '따라오는 짐승은 지도에서 기다린다');
   {

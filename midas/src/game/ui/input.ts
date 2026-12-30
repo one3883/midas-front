@@ -40,6 +40,7 @@ import { knightOf } from '../prologue/ch4';
 import { transformMenu } from '../player/transform';
 import { familyAtHome, inFamilyHouse, familyLine, type FamilyMember } from '../village/plazaFamily';
 import { BASE_W, cam, enterFullscreen, fingerDots, resize, smallDots, toggleZoom } from '../render/screen';
+import { smallGame } from '../units/unnoticed';
 import { type Unit, isFoeUnit } from '../units/awareness';
 import { npcAt } from '../units/occupancy';
 import { horseAction, horseLabel } from '../village/horses';
@@ -304,7 +305,7 @@ export function talkButton() {
 /** 공격: 고른 상대가 멀면 곁으로 걸어가서 */
 export function attackButton() {
   const u = G.sel;
-  if (u && cheb(u, P) > 1) walkNextTo(u, attackCommand);
+  if (u && !smallGame(u) && cheb(u, P) > 1) walkNextTo(u, attackCommand);
   else attackCommand();
 }
 

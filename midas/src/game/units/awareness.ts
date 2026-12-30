@@ -1,7 +1,7 @@
 // 태도와 시야: 누가 주인공 일행을 적으로 보는지, 지금 보고 있는지.
 //
 // 태도 4가지
-//   적대: 보이면 바로 덤빈다 (→ 전투 '발견')
+//   적대: 보이면 덤빈다 (→ 전투 '발견'). 떠도는 적은 쫓아와 옆 칸에 닿아야 싸움이 열린다 (roams)
 //   경계: 지켜보지만 먼저 덤비지 않는다. 건드리면 싸운다
 //   중립: 신경 쓰지 않는다
 //   우호: 같은 편. 전투가 나면 근처에 있으면 함께 싸운다
@@ -13,7 +13,7 @@ import { G } from '../core/state';
 import { hourOf } from '../core/time';
 import type { Attitude, Foe, Npc, Player } from '../core/types';
 import { I, tile } from '../map/map';
-import { clearLine } from '../map/path';
+import { cheb, clearLine } from '../map/path';
 import { LAKE } from '../map/tiles';
 import { P, pMonster } from '../player/player';
 import { startCombat } from '../combat/combat';
@@ -21,7 +21,7 @@ import { FIGHTERS } from './people';
 import { partyFights } from './questFight';
 import { foeFieldBattle } from '../combat/fieldRow';
 import { postRoused } from './postZones';
-import { scentless } from './unnoticed';
+import { scentless, smallGame } from './unnoticed';
 
 /** 지도 위의 유닛 (플레이어 말고) */
 export type Unit = Npc | Foe;
@@ -118,14 +118,20 @@ export function canSee(viewer: Unit, t: { x: number; y: number }): boolean {
 /** 주인공 일행: 플레이어 + 따라오는 것들 */
 export const partyMembers = () => [P, ...G.foes.filter((f) => f.follow)];
 
-/** 매 턴: 적대 유닛이 주인공 일행을 보면 전투가 시작된다 (이유: 발견) */
+/**
+ * 떠도는 적인가: 보자마자 싸움을 열지 않고 쫓아온다 (units/foes.ts updateFoe, 물속은 lakeLife.ts). 화면 밖에서 싸움이 걸리지 않게 한다 (2026-12-30 사용자 결정).
+ * 숲의 왕, 구역을 지키는 적(남서·이터널 던전), 회관 던전의 적은 제자리를 지키므로 전처럼 보면 바로 연다
+ */
+const roams = (u: Unit) => isFoeUnit(u) && !u.forestKing && !u.post && u.dungeon === undefined;
+
+/** 매 턴과 걸음마다: 적대 유닛이 주인공 일행을 보면 전투가 시작된다 (이유: 발견). 떠도는 적은 옆 칸에 닿아야 한다 */
 export function checkDiscovery() {
   if (G.paused || G.dead || P.gone || P.onDeck) return; // 골짜기 위 다리에 있으면 서로 닿지 않는다
   const party = partyMembers();
   for (const u of allUnits()) {
-    if (attitudeOf(u) !== '적대') continue;
+    if (attitudeOf(u) !== '적대' || smallGame(u)) continue;
     if (isFoeUnit(u) && (u.fleeing || u.outing || (u.roadGuard && !u.roadPrompted) || (u.post && !postRoused(u)) || partyFights(u) || foeFieldBattle(u))) continue;
-    if (party.some((m) => canSee(u, m))) {
+    if (party.some((m) => (!roams(u) || cheb(u, m) <= 1) && canSee(u, m))) {
       startCombat([u], '발견');
       return;
     }

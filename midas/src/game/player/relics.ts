@@ -17,6 +17,7 @@ import { cheb } from '../map/path';
 import { choose } from '../ui/choice';
 import { log } from '../ui/log';
 import { playSfx } from '../ui/sfx';
+import { smallGame } from '../units/unnoticed';
 import { type Unit, attitudeOf, isFoeUnit } from '../units/awareness';
 import { who } from '../units/people';
 import { playerAttack, throwDew } from './actions';
@@ -152,7 +153,7 @@ export function fireHeldRelic() {
  * 내 차례가 먼저 오면 그 유물 공격을 골라 둔 채로 시작한다 (대상을 누르면 바로 쏜다).
  */
 function aim(atkName: string, range: number, line: string, barred?: (u: Unit) => boolean) {
-  const inRange = (u: Unit) => cheb(u, P) <= range;
+  const inRange = (u: Unit) => cheb(u, P) <= range && !smallGame(u);
   const sel = G.sel && inRange(G.sel) ? G.sel : null;
   const target = sel ?? G.foes.filter((f) => inRange(f) && !f.follow && !(f.nameless && pMonster())).sort((a, b) => cheb(a, P) - cheb(b, P))[0];
   if (target && barred?.(target)) return log(`${isFoeUnit(target) ? target.name : who(target)}에게는 이 칼을 들 수 없다.`);

@@ -6,6 +6,7 @@
 //   - 쏜 바로 다음 제 차례는 장전(포신 식히기)이라 다시 쏘지 못한다 (SHOT_COOL)
 //   - 화포는 소리가 커서 둘레 12칸 안의 적이 깨어 이쪽을 노린다 (난수를 부르지 않는다)
 
+import { smallGame } from '../units/unnoticed';
 import { G } from '../core/state';
 import type { OwnedLimb } from '../core/types';
 import { cheb } from '../map/path';
@@ -53,11 +54,11 @@ export function spendShots(kind: ShotLimb, n = 1) {
   if (l) wearDown(l, LIMB_SHOTS[kind].wear * n);
 }
 
-/** 화포 소리: 둘레의 적(물속 생물·따라오는 짐승 빼고)이 깨어 이쪽을 노린다 */
+/** 화포 소리: 둘레의 적(물속 생물·따라오는 짐승·오소리와 다람쥐 빼고)이 깨어 이쪽을 노린다 */
 export function cannonNoise() {
   let woke = 0;
   for (const f of G.foes) {
-    if (f.hp <= 0 || f.aquatic || f.follow || cheb(f, P) > CANNON_HEARD) continue;
+    if (f.hp <= 0 || f.aquatic || f.follow || smallGame(f) || cheb(f, P) > CANNON_HEARD) continue;
     if (f.sleep) f.sleep = 0;
     f.provoked = true;
     woke++;

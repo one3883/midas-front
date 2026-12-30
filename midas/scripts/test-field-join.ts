@@ -13,7 +13,8 @@ import { beginTurn } from '../src/game/core/turn';
 import type { FamilyRelic, Foe } from '../src/game/core/types';
 import { initVillage } from '../src/game/initVillage';
 import { guardH, indoor, insideTownWalls, pass } from '../src/game/map/map';
-import { playerAttack } from '../src/game/player/actions';
+import { attackCommand, move, playerAttack } from '../src/game/player/actions';
+import { cheb } from '../src/game/map/path';
 import { P } from '../src/game/player/player';
 import { MAX_STAMINA } from '../src/game/player/stamina';
 import { cam } from '../src/game/render/screen';
@@ -23,7 +24,8 @@ import { canJoinFight, closeFightWatch, fightWatchOpen, joinFight, openFightWatc
 import { logLines } from '../src/game/ui/log';
 import { panel } from '../src/game/ui/panels';
 import { lostParts } from '../src/game/units/body';
-import { makeBadger, makeBear, makeSquirrel } from '../src/game/units/foes';
+import { attitudeOf, canSee, checkDiscovery } from '../src/game/units/awareness';
+import { makeBadger, makeBear, makeMoose, makeSquirrel, updateFoe } from '../src/game/units/foes';
 import { mk } from '../src/game/units/people';
 import { TWISTED_BODY } from '../src/game/units/twistedBody';
 
@@ -438,14 +440,12 @@ for (const feed of [true, false]) {
 }
 
 // 대열로 옮기지 않은 길도 실제 지도 전투의 공격과 종료를 사용한다.
-for (const kind of ['bear', 'bandit', 'tw', 'badger', 'squirrel'] as const) {
+for (const kind of ['bear', 'bandit', 'tw'] as const) {
   const { foes: [spot] } = fixture([], 1, false);
   const foe = kind === 'bear' ? makeBear(spot.x, spot.y, [-1, 0])
-    : kind === 'badger' ? makeBadger(spot.x, spot.y, [-1, 0])
-    : kind === 'squirrel' ? makeSquirrel(spot.x, spot.y, [-1, 0])
     : { ...spot, kind };
   G.foes = [foe];
-  P.form = kind === 'badger' || kind === 'squirrel' ? 'human' : 'twisted';
+  P.form = 'twisted';
   Object.assign(P, { x: foe.x - 1, y: foe.y });
   foe.hp = 1;
   startCombat([foe], '선제공격');
@@ -458,6 +458,65 @@ for (const kind of ['bear', 'bandit', 'tw', 'badger', 'squirrel'] as const) {
   assert.ok(checkEnd(), kind);
   assert.equal(CB, null);
   assert.ok(!G.foes.includes(foe), kind);
+}
+
+// 오소리·다람쥐는 주인공과 싸움이 걸리지 않는다 (2026-12-30 사용자 결정). 사람 몸이든 뒤틀린 몸이든 같다
+for (const make of [makeBadger, makeSquirrel]) for (const form of ['human', 'twisted'] as const) {
+  const { foes: [spot] } = fixture([], 1, false);
+  const small = make(spot.x, spot.y, [-1, 0]);
+  G.foes = [small];
+  Object.assign(P, { x: small.x - 1, y: small.y, form });
+  const calm = (why: string) => assert.ok(!CB && !duelOpen() && !G.paused && small.hp === small.max, `${small.name}: ${why}`);
+  startCombat([small], '발견');
+  playerAttack(small);
+  G.sel = small;
+  attackCommand();
+  calm('먼저 때려도 싸움이 열리지 않는다');
+  G.sel = null;
+  small.provoked = true; // 옛 저장에서 이미 성난 짐승
+  checkDiscovery();
+  updateFoe(small, 0);
+  calm('성나 있어도 주인공에게 덤비지 않는다');
+  assert.notEqual(small.targetKey, 'P');
+  small.provoked = false;
+  const { x, y } = P;
+  [small.x, small.y] = [x + 1, y];
+  move(1, 0);
+  calm('부딪혀도 싸움이 열리지 않는다');
+  assert.deepEqual([P.x, P.y], [x + 1, y], '길을 막지 않고 지나간다');
+  // 곁의 큰사슴과 싸워도 끼어들지 않는다
+  const moose = makeMoose(P.x + 1, P.y, [-1, 0]);
+  G.foes = [moose, small];
+  assert.deepEqual(combatSides([moose]).enemies, [moose]);
+}
+
+// 떠도는 적은 보자마자 싸움을 열지 않고, 쫓아와 옆 칸에 닿아야 연다 (2026-12-30 사용자 결정). 제자리를 지키는 적은 전처럼 보면 연다
+{
+  const stage = (over: Partial<Foe> = {}) => {
+    fixture([], 1, false);
+    const bear = Object.assign(makeBear(P.x, P.y - 6, [0, 1]), over);
+    G.foes = [bear];
+    G.sel = null;
+    G.mins = 1440 + 12 * 60; // 낮: 곰은 여덟 칸을 본다
+    assert.ok(canSee(bear, P) && attitudeOf(bear) === '적대', '여섯 칸 앞에서 이미 주인공을 보고 있다');
+    checkDiscovery();
+    return bear;
+  };
+  const bear = stage();
+  assert.ok(!duelOpen(), '보기만 해서는 싸움이 열리지 않는다');
+  const gaps = [cheb(bear, P)];
+  for (let k = 1; k < 30 && !duelOpen(); k++) {
+    updateFoe(bear, k);
+    checkDiscovery();
+    gaps.push(cheb(bear, P));
+  }
+  assert.ok(duelOpen(), '쫓아와 닿으면 싸움이 열린다');
+  assert.equal(gaps.at(-1), 1);
+  assert.ok(gaps.every((d, i) => !i || d <= gaps[i - 1]), `한 칸씩 다가온다 ${gaps}`);
+  finish('win');
+  stage({ dungeon: 0 });
+  assert.ok(duelOpen(), '회관 던전의 적은 전처럼 보면 연다');
+  finish('win');
 }
 
 console.log('마을 대열 합류 확인');

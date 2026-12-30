@@ -43,6 +43,7 @@ import { stopObserve } from '../ui/observe';
 import { noteRecent } from '../village/recent';
 import { rumor, rumorOf } from '../village/rumor';
 import { recordCombatEncounter } from '../village/lifeStories';
+import { smallGame } from '../units/unnoticed';
 import { type Unit, allUnits, attitudeOf, canSee, face, factionOf, isFoeUnit, partyMembers } from '../units/awareness';
 import { hurt, legSlow, lostParts } from '../units/body';
 import { LIMBS, breakLimbAt, holdingIronLeg, limbTargets, springMoveBonus, wearDown, type LimbId } from '../player/limbs';
@@ -299,7 +300,7 @@ export function combatSides(participants: Unit[], script?: ScriptOpts) {
   const villageFight = factions.has('village'); // 마을 사람과 싸우면 마을 경비가 끼어든다
   for (const u of byDist) {
     if (enemies.length >= MAX_ENEMY) break;
-    if (enemies.includes(u) || !canFight(u) || !factions.has(factionOf(u))) continue;
+    if (enemies.includes(u) || smallGame(u) || !canFight(u) || !factions.has(factionOf(u))) continue;
     if (!near(u, participants)) continue;
     const a = attitudeOf(u);
     if (a === '우호') continue;
@@ -375,6 +376,7 @@ function beginGratitude(allies: Unit[], gratitude: Map<Npc, Thought>): (() => vo
  */
 export function startCombat(participants: Unit[], reason: CombatReason, script?: ScriptOpts) {
   const first = participants[0];
+  if (first && !script && smallGame(first)) return; // 오소리·다람쥐는 주인공과 싸우지 않는다
   const field = !script && reason === '선제공격' && participants.length === 1 && isFoeUnit(first) ? foeFieldBattle(first) : undefined;
   if (field && joinFieldDuel(field)) return;
   finishTurn(); // 나눠 돌던 턴을 끝내고 자리를 잡는다 (core/turn.ts)
@@ -383,7 +385,7 @@ export function startCombat(participants: Unit[], reason: CombatReason, script?:
   for (const u of participants) endFieldBattle(fieldOf(u));
   const { enemies, allies, gratitude } = combatSides(participants, script);
   for (const u of [...enemies, ...allies]) endFieldBattle(fieldOf(u));
-  // 대열 전투로 넘기는 싸움 (오소리·다람쥐와 대본, 주인공이 뒤틀린 몸일 때를 뺀 모두): 지도 칸 전투 대신 대열 전투 화면을 연다 (combat/duel.ts)
+  // 대열 전투로 넘기는 싸움 (대본과 주인공이 뒤틀린 몸일 때를 뺀 모두): 지도 칸 전투 대신 대열 전투 화면을 연다 (combat/duel.ts)
   const duelFoe = script ? null : duelTarget(participants);
   if (duelFoe) {
     // 우리 편 사람은 셋까지 2~4번 칸에 선다 (docs/combat.md 8장 결정 4)
