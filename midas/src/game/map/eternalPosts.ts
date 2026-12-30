@@ -1,5 +1,5 @@
 // 이터널 던전의 네 보스 (순수 자료). 싸움과 움직임은 남서 구역의 적과 같은 틀을 쓴다 (map/southwestPosts.ts Post).
-// 나타나고 사라지는 때, 받침대와 문은 village/eternal.ts. 네 보스의 종류는 Claude가 고른 임시값이다 (docs/southwest.md).
+// 나타나고 사라지는 때, 받침대와 문은 village/eternal.ts. 위층은 사용자가 고른 그림이고 나머지 셋의 종류는 Claude가 고른 임시값이다 (docs/southwest.md).
 import { ETERNAL_RECTS } from './eternal';
 import type { EternalBoss } from './eternalPlan';
 import type { Post, PostFoe } from './southwestPosts';
@@ -20,11 +20,11 @@ const base = { days: 30, gate: ETERNAL_GATE } as const;
 
 export const ETERNAL_POSTS: readonly EternalPost[] = [
   {
-    ...base, id: 'eternalUpper', boss: 'upper', name: '이터널 던전 위층', rect: zone(upper, 44, 40, 63, 49), backdrop: 'prison', open: '무늬가 새겨진 바닥 한가운데에서 마른 손가락이 올라간다. 벽에 기대 있던 둘이 앞으로 걸어 나온다.',
+    ...base, id: 'eternalUpper', boss: 'upper', name: '이터널 던전 위층', rect: zone(upper, 44, 40, 63, 49), backdrop: 'prison', open: '무늬가 새겨진 바닥 한가운데에서 바늘처럼 긴 유리 손가락이 들린다. 벽에 기대 있던 둘이 앞으로 걸어 나온다.',
     foes: [
       near('upper', -1, 1, { kind: 'tw', mat: '강철', name: '굳은 문지기', row: 'skeleton_militia_A', art: 'twisted/steel', tint: 0, hp: 10, desc: '칼팔을 늘어뜨린 채 벽에 기대 있다. 누가 부르기 전에는 움직이지 않는다.', loot: {} }),
       near('upper', 1, 1, { kind: 'tw', mat: '쇠', name: '굳은 방패지기', row: 'skeleton_defender_A', art: 'twisted/steel', tint: 40, hp: 15, desc: '방패로 굳은 팔이 무거워 한쪽 어깨가 내려앉았다.', loot: { items: [['oreIron', 2]] } }),
-      near('upper', 0, 0, { kind: 'tw', mat: '뼈', name: '손가락으로 부르는 자', row: 'necromancer_A', hp: 200, boss: true, desc: '뼈로 덮인 손가락이 팔보다 길다. 까딱일 때마다 바닥에 누워 있던 것이 하나씩 일어난다.', loot: { core: 1, money: [70, 90], items: [['ingotIron', 3]] } }),
+      near('upper', 0, 0, { kind: 'tw', mat: '유리', name: '손가락으로 부르는 자', row: 'necromancer_A', art: 'twisted/glass-fingers', tint: 0, skills: { unholy_smite: '앞줄 꿰뚫기', unholy_judgement: '뒷줄 꿰뚫기', unholy_curse: '손끝으로 바닥 두드리기' }, hp: 200, boss: true, desc: '손가락이 키보다 길게 자라 거미처럼 딛고 선 뒤틀린 자. 유리 손끝으로 바닥을 두드릴 때마다 누워 있던 것이 하나씩 일어난다.', loot: { core: 1, money: [70, 90], items: [['ingotIron', 3]] } }),
     ],
   },
   {

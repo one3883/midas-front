@@ -8,7 +8,10 @@
 import { outOfSight } from '../map/cellars';
 import { CB } from '../combat/combat';
 import type { Body, CarryBundle, Foe, Item, Npc, PlacedMachine, Player, RGB } from '../core/types';
+import boneUrl from '../../../art/bosses/bone-hunter-idle.png';
+import glassUrl from '../../../art/bosses/glass-fingers-idle.png';
 import knightUrl from '../../../art/bosses/obsidian-knight-bow-idle.png';
+import ochreUrl from '../../../art/bosses/ochre-mason-idle.png';
 import { BOSS_LOOKS, bossFrame, bossOf, type BossLook, type BossName } from './bossArt';
 import { BEAST_LOOKS, BEAST_ROW, beastDyed, beastFrame, beastTone, drawBeast, foeBeast, type BeastLook, type BeastName } from './manaBeast';
 import { darkCreatureTone, twistedSheetName } from '../battle/foeArt';
@@ -953,7 +956,7 @@ function seedBeast(name: BeastName, col: RGB | undefined, k: number): Anim {
 const herdCache: Partial<Record<BeastName, Anim>> = {};
 export const livestockSprite = (kind: 'cow' | 'sheep' | 'chicken' | 'egg'): Anim => (herdCache[kind] ??= seedBeast(kind, undefined, 1));
 
-const BOSS_URLS: Record<BossName, string> = { obsidianKnight: knightUrl };
+const BOSS_URLS: Record<BossName, string> = { obsidianKnight: knightUrl, boneHunter: boneUrl, ochreMason: ochreUrl, glassFingers: glassUrl };
 const bossImages: Partial<Record<BossName, HTMLImageElement>> = {};
 /** 새로 그린 보스. 그림을 다 받기 전에는 null이라 옛 그림이 잠깐 선다 */
 function bossSprite(name: BossName): Anim | null {

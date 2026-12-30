@@ -30,6 +30,7 @@ import { foeOf, heroOf, setRowView, type RowDuel } from '../src/game/combat/rowD
 import { FOES as ROW_FOES, LOOKS } from '../src/game/battle-dd/monsters';
 import { autoAct, mkUnit, newBattle } from '../src/game/battle-dd/engine';
 import { ITEM_NAMES } from '../src/game/player/inventory';
+import { ETERNAL_POSTS } from '../src/game/map/eternalPosts';
 import { POSTS, POST_FIBERS, POST_FLOWERS, POST_HERBS, POST_ORES } from '../src/game/map/southwestPosts';
 import { postFoeStep } from '../src/game/units/postFoes';
 import { postCells, postRoused, postSpec } from '../src/game/units/postZones';
@@ -526,7 +527,7 @@ G.foes = roaming;
   southwestPostsTurn();
   assert.ok(gateHeld(gate) && mine('ochre').every((f) => attitudeOf(f) === '적대'));
   const lead = duelTarget(mine('ochre'))!, pack = duelPack(lead, { enemies: [...mine('crater'), ...mine('ochre')] });
-  assert.deepEqual(pack.map((f) => f.name), ['새끼 곰'], '다른 자리의 적은 끼지 않는다');
+  assert.deepEqual(pack.map((f) => f.name), ['진흙 잡부'], '다른 자리의 적은 끼지 않는다');
   for (let k = 0; k < 10 && !duel; k++) checkDiscovery();
   const row = duel as unknown as RowDuel;
   assert.ok(row, '황토 바위밭의 싸움');
@@ -577,21 +578,34 @@ G.foes = roaming;
   assert.equal(now.end, was.end, '싸움의 흐름은 같다');
 }
 
+// ── 새 그림을 입은 세 보스: 이름·그림·기술 이름만 바뀌고 수치는 원작 그대로다 (체력은 자리표의 값) ──
+for (const [post, slot, row, art, hp] of [[POSTS.find((p) => p.id === 'rocks')!, 3, 'prophet_A', 'bone-hunter', 105], [POSTS.find((p) => p.id === 'ochre')!, 0, 'swine_prince_A', 'ochre-mason', 185], [ETERNAL_POSTS.find((p) => p.id === 'eternalUpper')!, 2, 'necromancer_A', 'glass-fingers', 200]] as const) {
+  const p = foeOf(makePostFoe(post, slot)), base = ROW_FOES[row];
+  assert.deepEqual([p.art, p.hp, post.foes[slot].kind], [`twisted/${art}`, hp, 'tw']);
+  const plain = (x: typeof p) => JSON.stringify({ ...x, name: 0, art: 0, tint: 0, hp: 0, skills: x.skills.map((s) => ({ ...s, name: 0 })) });
+  assert.equal(plain(p), plain(base), `${p.name} 수치`);
+  assert.ok(p.skills.every((s, i) => s.name !== base.skills[i].name), `${p.name} 기술 이름`);
+}
+
 // ── 새로 그린 보스 그림 (render/bossArt.ts) ──
 {
   assert.equal(bossOf({ post: 'crater', slot: 0 }), 'obsidianKnight', '크레이터 보스는 활 기사 그림이다');
-  for (const f of [{ post: 'rocks', slot: 3 }, { post: 'rocks', slot: 0 }, { post: 'altar', slot: 0 }, {}]) assert.equal(bossOf(f), null, '다른 적은 전 그림 그대로다');
+  assert.deepEqual([bossOf({ post: 'rocks', slot: 3 }), bossOf({ post: 'ochre', slot: 0 }), bossOf({ post: 'eternalUpper', slot: 2 })], ['boneHunter', 'ochreMason', 'glassFingers']);
+  for (const f of [{ post: 'ochre', slot: 1 }, { post: 'eternalUpper', slot: 0 }, { post: 'eternalFinal', slot: 0 }, { post: 'rocks', slot: 0 }, { post: 'altar', slot: 0 }, {}]) assert.equal(bossOf(f), null, '다른 적은 전 그림 그대로다');
   // 테스트는 임시 폴더에서 돌아 꾸러미를 못 찾는다. 이 폴더를 기준으로 부른다
   const { PNG } = createRequire(`${process.cwd()}/package.json`)('pngjs');
-  const look = BOSS_LOOKS.obsidianKnight, sheet = PNG.sync.read(readFileSync('art/bosses/obsidian-knight-bow-idle.png'));
+  const look = BOSS_LOOKS.obsidianKnight;
+  for (const [name, file] of [['obsidianKnight', 'obsidian-knight-bow'], ['boneHunter', 'bone-hunter'], ['ochreMason', 'ochre-mason'], ['glassFingers', 'glass-fingers']] as const) {
+    const look = BOSS_LOOKS[name], sheet = PNG.sync.read(readFileSync(`art/bosses/${file}-idle.png`));
   assert.deepEqual([sheet.width, sheet.height], [look.size * look.frames, look.size]);
   for (let k = 0; k < look.frames; k++) { // 네 장면 모두 발끝이 같은 줄이고 머리가 잘리지 않는다
     const rows = Array.from({ length: look.size }, (_, y) => y).filter((y) => Array.from({ length: look.size }, (_, x) => sheet.data[(y * sheet.width + k * look.size + x) * 4 + 3]).some((v) => v > 0));
-    assert.equal(rows.at(-1), look.foot, `${k + 1}번째 장면 발끝`);
-    assert.ok(rows[0] >= look.top - 1 && rows[0] > 0, `${k + 1}번째 장면 머리 ${rows[0]}`);
+    assert.equal(rows.at(-1), look.foot, `${name} ${k + 1}번째 장면 발끝`);
+    assert.ok(rows[0] >= look.top - 1 && rows[0] > 0, `${name} ${k + 1}번째 장면 머리 ${rows[0]}`);
+  }
   }
   assert.deepEqual([0, 250, 500, 750, 1000].map((t) => bossFrame(look, t, false)), [0, 1, 2, 3, 0]);
   assert.equal(bossFrame(look, 500, true), 0, '멈춘 그림');
-  assert.deepEqual(bossReach(look), { side: 8, up: 12 });
+  assert.deepEqual(bossReach(look), { side: 5, up: 8 });
 }
 console.log('남서 지역 테스트 통과');

@@ -84,18 +84,22 @@ export const POSTS: readonly Post[] = [
     ],
   },
   {
-    id: 'rocks', name: '바위 무더기', gate: 'rocks', rect: [50, 194, 66, 201], days: 10, backdrop: 'plateau', open: '바위 사이에서 낮게 외는 소리가 난다. 머리 위 벼랑에서 잔돌이 구르기 시작한다.',
+    id: 'rocks', name: '바위 무더기', gate: 'rocks', rect: [50, 194, 66, 201], days: 10, backdrop: 'plateau', open: '바위 뒤에서 뼈 비늘이 갈리는 소리가 난다. 바위인 줄 알았던 똬리가 풀리고, 손 하나가 멈추라는 듯 올라간다.',
     foes: [
       ...([['낮은 빈 갑옷', 'pew_small_A', [58, 199], 25], ['빈 갑옷', 'pew_medium_A', [60, 199], 40], ['높은 빈 갑옷', 'pew_large_A', [59, 198], 55]] as const).map(([name, row, at, hp]): PostFoe => (
         { at, kind: 'tw', mat: '화강암', name, row, hp, desc: '속이 빈 돌갑옷. 어깨에 이끼가 앉도록 바위 앞에 줄을 맞춰 서 있었다.', loot: { items: [['stone', 6]] } })),
-      { at: [59, 196], kind: 'tw', mat: '석회석', name: '무너짐을 부르는 자', row: 'prophet_A', art: 'twisted/basalt', tint: 0, hp: 105, boss: true, desc: '벼랑을 올려다보며 같은 말을 되풀이하는 뒤틀린 자. 손가락으로 가리킨 자리에 바위가 떨어진다.', loot: { core: 1, money: [60, 80], items: [['ingotIron', 3]] } },
+      { at: [59, 196], kind: 'tw', mat: '뼈', name: '뼈 사냥꾼', row: 'prophet_A', art: 'twisted/bone-hunter', tint: 0,
+        skills: { prophet_mark: '손 들어 사냥감 고르기', prophet_attack: '뼈칼 내리꽂기', eye_on_you: '투구 밑으로 노려보기', fulminate: '비늘 갈아 울리기' },
+        hp: 105, boss: true, desc: '등뼈가 뱀처럼 자라 바위를 감고 있는 뒤틀린 자. 뼈칼이 된 팔을 펼쳐 든 채, 빈손으로 바닥의 발자국을 더듬는다.', loot: { core: 1, money: [60, 80], items: [['ingotIron', 3]] } },
     ],
   },
   {
-    id: 'ochre', name: '황토 바위밭', gate: 'ochre', rect: [66, 215, 89, 229], days: 10, backdrop: 'hills', open: '황토 언덕인 줄 알았던 것이 숨을 쉰다. 새끼가 먼저 울고, 어미가 일어선다.',
+    id: 'ochre', name: '황토 바위밭', gate: 'ochre', rect: [66, 215, 89, 229], days: 10, backdrop: 'hills', open: '황토 언덕인 줄 알았던 것이 숨을 쉰다. 벽돌 박힌 어깨가 들리고, 그 밑에서 사람 얼굴이 이쪽을 본다.',
     foes: [
-      { at: [76, 220], kind: 'bear', name: '황토 어미곰', row: 'swine_prince_A', art: 'bear', tint: 0, hp: 185, boss: true, skills: { obliterate_marked_one: '새끼가 가리킨 놈 뭉개기', obliterate_marked_two: '새끼가 가리킨 앞줄 뭉개기' }, desc: '황토를 겹겹이 뒤집어써 바위처럼 보이는 곰. 새끼가 우는 쪽부터 친다. 새끼를 잃으면 아무도 가리지 않는다.', loot: { money: [80, 110], items: [['meat', 6], ['hide', 5], ['ingotCopper', 4]] } },
-      { at: [78, 221], kind: 'bear', name: '새끼 곰', row: 'swine_piglet_A', art: 'bear', tint: 20, hp: 17, desc: '어미 뒤에서 떨어지지 않는다. 울음소리가 귀를 찢는다.', loot: { items: [['hide', 1]] } },
+      { at: [76, 220], kind: 'tw', mat: '황토', name: '황토 석공', row: 'swine_prince_A', art: 'twisted/ochre-mason', tint: 0,
+        skills: { obliterate_marked_one: '가리킨 놈 주먹으로 찍기', obliterate_marked_two: '가리킨 앞줄 주먹으로 찍기', obliterate_enraged: '두 주먹으로 다 내려치기', obliterate_blind: '아무 데나 내려치기' },
+        hp: 185, boss: true, desc: '성벽을 쌓던 두 팔이 집채만 하게 자란 뒤틀린 자. 돌을 하나씩 집어 벽처럼 쌓는다. 곁의 잡부가 가리키는 쪽부터 친다. 잡부가 쓰러지면 아무도 가리지 않는다.', loot: { core: 1, money: [80, 110], items: [['stone', 10], ['ingotCopper', 4]] } },
+      { at: [78, 221], kind: 'tw', mat: '진흙', name: '진흙 잡부', row: 'swine_piglet_A', art: 'twisted/clay', tint: 0, skills: { squeal: '다 같이 듣는 고함', wilbur_mark_1: '한 놈 가리키기', wilbur_mark_2: '앞줄 가리키기', squeal_single: '귀에 대고 고함치기' }, hp: 17, desc: '석공 곁을 떠나지 않는 뒤틀린 자. 돌 놓을 자리를 가리키던 손으로 사람을 가리킨다.', loot: { items: [['stone', 2]] } },
     ],
   },
   {

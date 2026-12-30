@@ -1,4 +1,5 @@
 // 새로 그린 필드 보스의 자리표 (순수 자료). 그림은 우리 것(art/bosses/)이라 Mana Seed 묶음과 따로 읽는다. 그리기는 sprites.ts drawUnit.
+import { ETERNAL_POSTS } from '../map/eternalPosts';
 import { POSTS } from '../map/southwestPosts';
 import type { Foe } from '../core/types';
 
@@ -10,14 +11,18 @@ export interface BossLook {
   shade: readonly [number, number]; // 발밑 그늘의 너비와 높이
 }
 export const BOSS_LOOKS = {
-  obsidianKnight: { size: 192, frames: 4, ms: 250, cx: 120, foot: 182, top: 3, face: [74, 11, 48], shade: [96, 18] },
+  // 네 시트 모두 scripts/build-boss-dot.mjs가 만든다. 크기는 넷이 같다 (2026-12-30 사용자 결정)
+  obsidianKnight: { size: 128, frames: 4, ms: 250, cx: 80, foot: 121, top: 3, face: [49, 8, 32], shade: [64, 12] },
+  boneHunter: { size: 128, frames: 4, ms: 250, cx: 54, foot: 127, top: 2, face: [40, 20, 30], shade: [100, 20] },
+  ochreMason: { size: 128, frames: 4, ms: 300, cx: 64, foot: 124, top: 2, face: [20, 32, 28], shade: [106, 16] },
+  glassFingers: { size: 128, frames: 4, ms: 250, cx: 62, foot: 124, top: 6, face: [48, 7, 30], shade: [104, 16] },
 } as const satisfies Record<string, BossLook>;
 export type BossName = keyof typeof BOSS_LOOKS;
 
 /** 구역마다 새 그림으로 서는 보스 */
-const AT_POST: Partial<Record<string, BossName>> = { crater: 'obsidianKnight' };
+const AT_POST: Partial<Record<string, BossName>> = { crater: 'obsidianKnight', rocks: 'boneHunter', ochre: 'ochreMason', eternalUpper: 'glassFingers' };
 export const bossOf = (f: Partial<Pick<Foe, 'post' | 'slot'>>): BossName | null =>
-  (f.post && POSTS.find((p) => p.id === f.post)?.foes[f.slot ?? 0]?.boss && AT_POST[f.post]) || null;
+  (f.post && [...POSTS, ...ETERNAL_POSTS].find((p) => p.id === f.post)?.foes[f.slot ?? 0]?.boss && AT_POST[f.post]) || null;
 
 export const bossFrame = ({ frames, ms }: BossLook, now: number, still: boolean) => (still ? 0 : Math.floor(now / ms) % frames);
 /** 서 있는 칸에서 몸이 뻗는 칸 수 (왼쪽·오른쪽은 뒤집힐 수 있어 큰 쪽, 위). 발이 화면 밖이어도 몸이 보이면 그린다 */
