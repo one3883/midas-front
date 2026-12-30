@@ -171,7 +171,7 @@ import assetCfg from '../assets.json';
 import { innSeatChoices, innSeats, isSeated, seatAt } from '../src/game/units/seats';
 import { retarget } from '../src/game/units/schedule';
 import { armDay, endPrologue, feedPotion, foodMenu, hiddenLifeTurn, hidingTalk, hidingTurn, startChapter6 } from '../src/game/prologue/ch6';
-import { classmateFriend, classmateTalk, classmateTurn, companionOptions, KNOCK_AT } from '../src/game/prologue/classmate';
+import { classmateFriend, classmateTalk, classmateTurn, companionOptions, KNOCK_AT, planClassmate } from '../src/game/prologue/classmate';
 import { AMBUSH_BODY, AMBUSH_ROUNDS } from '../src/game/prologue/ambush';
 import { canInvite, MATE_BOND, MATE_MAX, matesNow, mateOptions, mateTurn } from '../src/game/village/classmateCompanion';
 import { receive } from '../src/game/player/pickup';
@@ -12356,11 +12356,51 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
     initVillage();
     G.foes = [];
     startChapter6();
-    assert.equal(P.ch6Ambush, 'due', '5장을 시작하면 첫날 도적이 기다린다');
-    P.ch6Ambush = 'done'; // 도적 장면은 아래 66번에서 따로 본다
     for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey('Enter');
     assert.equal(dialogOpen(), false);
+    // 새 게임은 반 친구 사건을 열지 않는다. 남겨 둔 대본을 보려고 여기서 직접 연다 (도적 장면은 88번에서 따로 본다)
+    G.claraStage = 0;
+    G.claraDay = dayOf();
   };
+
+  // 첫날 집 밖에 나서도 도적·반 친구·학자가 나오지 않는다 (2026-12-30 사용자 결정)
+  {
+    resetCh6Test();
+    G.claraStage = 0;
+    G.claraDay = -1;
+    planClassmate();
+    const kid = classmateFriend()!;
+    assert.ok(P.ch6Ambush !== 'due' && G.claraStage === 3 && kid);
+    [P.x, P.y] = outdoorSpotNear(P.home.door[0], P.home.door[1]);
+    const d0 = dayOf();
+    for (const d of [d0, d0 + 1]) for (let t = 7 * 60; t < 20 * 60; t += 10) {
+      G.mins = d * 1440 + t;
+      hiddenLifeTurn(d, t);
+      assert.equal(dialogOpen(), false, `${d}일 ${t}분에 창이 뜨지 않는다`);
+    }
+    assert.ok(!G.foes.some((f) => f.ambusher) && !kid.follow && !kid.plead && !scholarOf());
+    // 숲의 왕이 쓰러져도 동료였던 적 없는 반 친구는 문을 두드리지 않는다
+    const deadDay0 = G.forestKingDeadDay;
+    G.forestKingDeadDay = d0;
+    classmateTurn(d0 + 1, KNOCK_AT);
+    assert.ok(G.cmStage === 0 && G.npcs.includes(kid) && !dialogOpen());
+    G.forestKingDeadDay = deadDay0;
+    // 샤를로트도 다른 반 친구처럼 인연이 깊으면 부를 수 있다
+    G.mins = d0 * 1440 + 10 * 60;
+    kid.bond = 100;
+    kid.key = null;
+    assert.equal(inviteBlockReason(kid), null);
+    // 학자는 오른팔이 살을 갉은 뒤 낮에 성 밖에서 만난다. 이야기는 거기서 이어진다
+    P.arm!.bites = 1;
+    [P.x, P.y] = [137, 195];
+    hiddenLifeTurn(d0 + 1, 10 * 60);
+    const met = scholarOf()!;
+    assert.ok(met?.plead && G.scholarStage === 1, '학자가 다가온다');
+    [met.x, met.y] = [P.x + 1, P.y];
+    hiddenLifeTurn(d0 + 1, 10 * 60 + 2);
+    for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey(frontChoiceLabels().length ? '1' : 'Enter');
+    assert.equal(G.scholarStage, 2, '숲의 왕의 핵을 부탁받는다');
+  }
 
   // 안내 나레이션은 없다 (2026-12-28 사용자 결정): 첫날과 둘째 날, 오른팔이 살을 갉은 뒤에도 창이 뜨지 않는다
   resetCh6Test();
@@ -15592,7 +15632,11 @@ console.log('TEST SUITE PASSED:', {
   G.foes = [];
   startChapter6();
   drainDialog();
-  assert.equal(P.ch6Ambush, 'due');
+  assert.notEqual(P.ch6Ambush, 'due', '새 게임에서는 도적이 기다리지 않는다 (2026-12-30)');
+  // 남겨 둔 대본을 직접 연다
+  G.claraStage = 0;
+  G.claraDay = dayOf();
+  P.ch6Ambush = 'due';
   const d = dayOf();
   const mate = classmateFriend()!;
   assert.equal(mate.gender, 'F');

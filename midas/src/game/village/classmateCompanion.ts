@@ -35,7 +35,7 @@ const MATE_LEASH = 10;
 /** 오늘 함께 다니자고 불러 곁을 따르는 반 친구인가 */
 const isMate = (n: Npc) => n.mateDay === dayOf() && !!n.follow;
 /** 화면 5장에서 날마다 따라다니는 클라라의 반 친구인가 (prologue/classmate.ts가 맡는다) */
-const isStoryMate = (n: Npc) => !!n.plannedClassmate && P.story === 'ch6';
+const isStoryMate = (n: Npc) => !!n.plannedClassmate && P.story === 'ch6' && G.claraStage < 3; // 3 = 대본이 없거나 끝났다. 다른 반 친구와 같다
 
 /** 지금 함께 다니는 반 친구들 (화면 5장의 클라라의 반 친구도 친다) */
 export const matesNow = (): Npc[] => G.npcs.filter((n) => isMate(n) || (isStoryMate(n) && !!n.follow));

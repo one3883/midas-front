@@ -1,5 +1,9 @@
 // 프롤로그 6장 사건: 클라라의 반 친구가 동료가 되었다가 뒤틀린다 (2026-12-17 사용자 결정으로 다시 짰다).
 //
+// 지금은 새 게임에서 이 사건이 시작되지 않는다 (2026-12-30 사용자 결정: 튜토리얼을 고쳐 짤 때까지 뺀다. planClassmate).
+// 도적도, 찾아오는 반 친구도, 그 자리에서 말을 걸던 학자도 나오지 않는다. 학자는 예전 길(scholar.ts scholarTurn)로 만난다.
+// 아래 코드는 이미 동료가 된 저장을 이어 가고, 나중에 다시 쓰려고 남긴다.
+//
 // 1) 찾아온다: 숨어 지내기 시작한 날 주인공이 처음 집 밖(바깥 지도, 건물 밖)에 나서면 도적이 길을 막고,
 //    클라라와 같은 반이던 여자아이 하나가 진 주인공을 구해 함께 싸운다 (prologue/ambush.ts, 2026-12-24 사용자 결정).
 //    얼굴·대치 그림·걷는 모습은 고정이다 (prologue/appearance.ts isClaraFriend). 이름은 샤를로트이고, 새 게임을 시작할 때 정해 둔다 (ch4.ts setupPrologue).
@@ -55,16 +59,14 @@ const COMPANION_LEASH = 10;
 /** 뒤틀린 아이가 문을 두드리는 시각 */
 export const KNOCK_AT = 4 * 60;
 
-/** 숨어 지내기 시작할 때 (prologue/ch6.ts startHiding). 이날부터 집 밖에 나서면 찾아온다 */
+/** 숨어 지내기 시작할 때 (prologue/ch6.ts startHiding). 반 친구를 정해 두기만 하고 첫날 사건은 열지 않는다 */
 export function planClassmate() {
   if (G.cmStage === 0) {
     G.cmDay = dayOf() + 1;
     pendingClassmate(true);
   }
-  if (G.claraStage === 0) {
-    G.claraDay = dayOf();
-    P.ch6Ambush = 'due';
-  }
+  // 3 = 동료 대본이 끝난 상태. 0으로 두면 집 밖에 나설 때 찾아오고, 다른 반 친구에게 함께 다니자고도 못 한다 (classmateCompanion.ts)
+  if (G.claraStage === 0) G.claraStage = 3;
 }
 
 /** 클라라의 반 친구 한 명을 정한다 (샤를로트. 옛 저장이거나 마을을 떠났으면 여자아이 가운데 다시 고른다).

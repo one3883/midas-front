@@ -403,6 +403,7 @@ const fallen = (b: Battle) => { b.heroes = b.heroes.filter((u) => u.id !== 'hero
 // 새 5장 첫날 도적: 혼자서는 무엇을 해도 진다 → 반 친구가 끼어든다 → 둘이면 이길 만하다 → 조금 다친 몸만 남는다
 {
   const { mate } = chapter6();
+  P.ch6Ambush = 'due'; // 새 게임에서는 나오지 않는다. 남겨 둔 대본을 직접 연다
   let after = 0;
   startAmbush(mate, () => { after++; });
   toChoice();

@@ -118,7 +118,7 @@ export function startHiding(afterOpening = false) {
   // 오프닝이 이미 다 말했으므로 여기서는 말없이 바로 움직이게 한다 (2026-12-26 사용자 결정). 할 일은 목표 장부가 알려 준다
   startCropGoal(); // 목표 장부에 '작물 4개 기르기'가 생긴다 (prologue/cropGoal.ts)
   rumor('학교 선생 집 벽이 무너졌대. 금 나온 그 애가 거기서 달아났다나. 팔에 뭘 달고 다닌대.');
-  planClassmate(); // 처음 집 밖에 나서면 클라라의 반 친구가 찾아와 동료가 된다 (prologue/classmate.ts)
+  planClassmate(); // 클라라의 반 친구를 정해 둔다. 첫날 도적·반 친구·학자 장면은 열지 않는다 (prologue/classmate.ts, 2026-12-30)
 }
 
 /**

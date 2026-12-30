@@ -79,6 +79,19 @@ performance.now = () => (clock += 1000); // 걸음 박자를 기다리지 않는
 initVillage();
 G.paused = false;
 
+// 서쪽 지름길 어귀는 나무가 가리지 않고, 경고판 위 숲에는 들어갈 틈이 없다 (2026-12-30 사용자 요청)
+{
+  for (let y = 205; y <= 213; y++) for (let x = 10; x <= 17; x++) {
+    assert.equal(rows[y - SW_TOP][x], '.', `지름길 ${x},${y}`);
+    for (const [cut, px, py, z] of SW_STAND) {
+      const [, , w, h] = SW_CUTS[cut];
+      // 앞에 선 큰 나무의 그림이 길 가운데(x 11~14)에 선 사람을 덮지 않는다
+      if (x >= 11 && x <= 14 && w >= 32 && h >= 80 && z > y + 1) assert.ok(!(px < x * 16 + 16 && px + w > x * 16 && py < y * 16 + 16 && py + h > y * 16), `길을 덮는 나무 ${px / 16},${py / 16}`);
+    }
+  }
+  for (let y = 206; y <= 213; y++) for (let x = 19; x <= 34; x++) assert.equal(rows[y - SW_TOP][x], 'T', `숲의 틈 ${x},${y}`);
+}
+
 // 지도 칸 = 확정한 배치. 심은 나무·광맥·팻말만 더 막는다
 {
   let walk = 0, extra = 0;
