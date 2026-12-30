@@ -34,7 +34,7 @@ export const FURNACE_MOUTH: Spot = [7, 2];
 const crematoryRoom: NewRoom = {
   at: [222, 300], w: 14, h: 10, exit: [4, 3], stair: 'up', pack: 'dungeon', floor: [[1, 2, 12, 7]], doors: [], bake: FURNACE_MOUTH,
   items: [
-    at('bakeOven', FURNACE_MOUTH[0] - 1, FURNACE_MOUTH[1]), ...row(2, ['candleStand', 5], ['candleStand', 9], ['cask', 11], ['caskOpen', 12]),
+    at('bakeOven', FURNACE_MOUTH[0] - 1, FURNACE_MOUTH[1]), ...row(2, ['standLow', 5], ['standLow', 9], ['cask', 11], ['caskOpen', 12]),
     { ...at('tablePlain', 9, 6), deep: 2 }, ...onTop(9, 6, 'candle'), ...row(8, ['lumber', 1], ['lumber', 2], ['lumber', 3], ['crateBrace', 4], ['crateLid', 11], ['cask', 12]),
   ],
   glass: [], wall: [['tongs', 10, 0], ['chimney', FURNACE_MOUTH[0], -1], ['chimney', FURNACE_MOUTH[0], -2]], rugs: [],

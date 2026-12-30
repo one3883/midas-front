@@ -21,7 +21,7 @@ export const HOME_ROOMS: Readonly<Record<string, NewRoom>> = {
   '부모님 집': {
     at: [247, 320], w: 22, h: 12, exit: [6, 10], hearth: 5,
     floor: [[1, 2, 11, 8], [12, 5, 2, 1], [14, 2, 7, 8]], doors: [[12, 5, 2, 1]],
-    items: [...kitchen(1, 'bowl', 'bread'), at('jar', 4, 2), at('dishOak', 9, 2), at('slimPlates', 11, 2), at('sackGrain', 1, 5), at('basketGreen', 1, 6), at('basketApple', 1, 7), ...idleTable(4, 6, 'Oak', 'bread', 'flowers', 'mug'), at('armchair', 9, 9), at('shelf2', 1, 9), ...onTop(1, 9, 'book'), at('stoolOak', 17, 2), at('drawers2', 14, 9), at('rocker', 17, 7), at('shelf2', 19, 9)],
+    items: [...kitchen(1, 'bowl', 'bread'), at('jar', 4, 2), at('dishOak', 9, 2), at('slimPlates', 11, 2), at('sackGrain', 1, 5), at('basketGreen', 1, 6), at('basketApple', 1, 7), ...idleTable(4, 6, 'Oak', 'bread', 'flowers', 'mug'), at('armchair', 9, 9), at('shelf2', 1, 9), ...onTop(1, 9, 'book', 'candle'), at('stoolOak', 17, 2), at('drawers2', 14, 9), at('rocker', 17, 7), at('shelf2', 19, 9)],
     beds: [[14, 2, 'Red'], [18, 2, '']],
     glass: [[4, 2], [17, 2]], wall: [['ladles', 1, 0], ['pans', 2, 0], ['pic4', 14, 0], ['pic3', 20, 0]], rugs: [['rugRed', 4, 6, 5, 3], ['rugFine', 15, 5, 5, 3]],
   },
@@ -50,7 +50,7 @@ export const HOME_ROOMS: Readonly<Record<string, NewRoom>> = {
   '주인공 집': {
     at: [101, 254], w: 15, h: 11, exit: [6, 9], hearth: 4,
     floor: [[1, 2, 13, 7]], doors: [],
-    items: [at('stoolPlain', 3, 2), ...kitchen(7, 'bowl', 'bottle'), at('table2', 5, 6), ...onTop(5, 6, 'mug'), free('chairPlain', 4, 6), free('chairPlain', 7, 6, true), at('basketGrape', 1, 7)],
+    items: [at('stoolPlain', 3, 2), ...kitchen(7, 'bowl', 'bottle'), at('table2', 5, 6), ...onTop(5, 6, 'mug', 'candle'), free('chairPlain', 4, 6), free('chairPlain', 7, 6, true), at('basketGrape', 1, 7)],
     beds: [[1, 2, '']], sack: [1, 6], chest: [1, 8],
     glass: [[3, 2], [10, 2]], wall: [['herbs', 1, 0], ['ladles', 7, 0], ['garlic', 8, 0]], rugs: [], zones: [],
   },
@@ -171,7 +171,7 @@ export const HOME_ROOMS: Readonly<Record<string, NewRoom>> = {
   '잡화점 2층': {
     at: [68, 320], w: 23, h: 13, exit: [5, 11], stair: 'down', hearth: 6,
     floor: [[1, 2, 12, 8], [13, 5, 2, 1], [15, 2, 7, 8], [3, 10, 5, 2]], doors: [[13, 5, 2, 1]],
-    items: [...kitchen(1, 'bowl', 'bread'), at('slimCups', 4, 2), at('jar', 5, 2), at('dishOak', 9, 2), at('curio', 11, 2), ...idleTable(2, 6, 'Oak', 'plate', 'bread', 'mug'), at('basketApple', 1, 9), at('basketLid', 2, 9), at('shelf3', 10, 9), ...onTop(10, 9, 'book'), at('stoolOak', 18, 2), at('drawers2', 18, 9), at('sackGrain', 1, 5)],
+    items: [...kitchen(1, 'bowl', 'bread'), at('slimCups', 4, 2), at('jar', 5, 2), at('dishOak', 9, 2), at('curio', 11, 2), ...idleTable(2, 6, 'Oak', 'plate', 'candle', 'mug'), at('basketApple', 1, 9), at('basketLid', 2, 9), at('shelf3', 10, 9), ...onTop(10, 9, 'book'), at('stoolOak', 18, 2), at('drawers2', 18, 9), at('sackGrain', 1, 5)],
     beds: [[15, 2, 'Red'], [19, 2, ''], [15, 7, '']],
     glass: [[18, 2], [21, 2]], wall: [['pic0', 15, 0], ['ladles', 1, 0]], rugs: [['rugRed', 2, 6, 5, 2]],
   },

@@ -22,6 +22,8 @@ import { GATE_YARD, HALL_COURT, PLAN_LAWNS, PLAN_STEPS, waterUnder } from '../ma
 import { fenceCells, PLAN_FENCES, PLAN_PLOTS, PROP_KINDS, propCells, SHOP_POSTS, TOWN_PROPS, WORN_EARTH, type PropKind } from '../map/townProps';
 import { bigFile, BIGS, BOARDS, FALL, FOUNTAIN, housePlan, MANA_HOUSES, PLACE_FILES, PLAZA, SIDE_WALLS, TOWN_GROUND, WHEEL, WILD_HOUSES, type ManaHouse } from './manaTown';
 import { loadManaPeople, manaImage } from './manaPeople';
+import { LAMP_KINDS, lampCut } from './lampArt';
+import { flicker, lampFrame, lampItem, lampsBurn, lampsOf } from './roomLamps';
 import { isInnPack, LONE_ROOMS, MANA_ROOMS, ROOM_PACK, wallRows, wornLook, type Item, type RoomPack, type RoomPlan } from './manaRooms';
 import { CAVE_Y } from '../map/caves';
 import { isDepleted } from '../rules/gathering';
@@ -645,6 +647,25 @@ function drawSecretWall(stage: Brush, room: ManaRoom, X: number, Y: number, S: n
   const wide = Math.max(1, Math.round(gap * 2 * T));
   stage.image(piece('in|secretWay'), X + at(0) * S, Y + top * S, (wide / T) * S, 2 * S, 0, 0, wide, 2 * T);
 }
+/** 등불 그림과 둘레의 둥근 빛. 바닥과 가구의 명암은 light.ts lightByLamps가 맡는다 */
+function drawLamps(stage: Brush, room: ManaRoom, X: number, Y: number, S: number, litAlpha: number, tintAt: (x: number, y: number) => number) {
+  const now = performance.now(), burning = lampsBurn(room, litAlpha);
+  for (const l of lampsOf(room)) {
+    if (!l.art) continue;
+    const { kind, metal, left, top, z, order } = l.art, { h, flame, r } = LAMP_KINDS[kind], cut = lampCut(kind, metal), frame = lampFrame(l, burning, now);
+    // 벽에 걸린 등은 밤빛 바로 위에 얹어 앞의 가구와 사람에게 가린다. 타는 등은 스스로 밝으니 어둠을 입히지 않는다
+    stage.setDepth(z === undefined ? 0.0551 : 0.1 + (room.y + z) * 0.001 + 0.0000005 * order);
+    const im = stage.image(once(`${cut}|${frame}`, 1, h, (g) => stamp(g, cut, 0, 0, [frame, 0, 1, h])), X + left * S, Y + top * S, S, h * S);
+    if (!burning) { const wx = room.x + Math.floor(left), wy = room.y + Math.floor(z ?? l.y); im.setTint(tintAt(wx, wy), tintAt(wx + 1, wy), tintAt(wx, wy + 1), tintAt(wx + 1, wy + 1)); }
+    else {
+      // 벽 바로 곁의 등은 빛을 줄여 방 밖 어둠으로 새지 않게 한다
+      const row = z === undefined ? Math.ceil(l.y) : Math.floor(z), wide = r * 0.4;
+      let side = 0;
+      while (side < wide && room.floor.has(row * 64 + left - side - 1 | 0) && room.floor.has(row * 64 + left + side + 1 | 0)) side++;
+      stage.glow(0xff9a40, (0.16 + 0.16 * litAlpha) * flicker(l, now), X + (left + flame[0] / T) * S, Y + (top + flame[1] / T) * S, S * 2 * Math.min(wide, side + 0.8));
+    }
+  }
+}
 export function drawMana(stage: Brush, camX: number, camY: number, cols: number, rows: number, S: number, season: Season, indoors: boolean, tintAt: (x: number, y: number) => number, lit: ReadonlySet<number>, litAlpha: number, windy: boolean) {
   if (!manaOn) return;
   if (indoors) {
@@ -710,12 +731,14 @@ export function drawMana(stage: Brush, camX: number, camY: number, cols: number,
     if (room.plan.hatch) standing(piece('in|trapdoor'), room.plan.hatch[0] - 1, room.plan.hatch[1] - 2, room.plan.hatch[1] - 1);
     const turn = litAlpha <= 0 && season !== '겨울' ? Math.floor(performance.now() / 160) % 4 : 0; // 맷돌은 물레바퀴처럼 겨울에 멎고, 밤에도 쉰다
     for (const f of room.plan.items) {
+      if (lampItem(f.n)) continue; // 등불은 아래에서 불꽃과 함께 그린다
       const name = `in|${f.loot !== undefined && crateEmpty(f.loot) ? 'crateOpen' : f.n}${f.n === 'millstone' && turn ? turn : ''}`, [, , w, h] = ATLAS[name], z = room.y + (f.z ?? f.y);
       const under = f.flat && f.z === undefined; // 침대 머리 쪽은 바닥처럼 사람 밑에 깔린다
       stage.setDepth(under ? 0.006 : 0.1 + z * 0.001 + (f.z === undefined ? 0 : 0.0000005 * (1 + f.x)));
       const im = stage.image(f.flip ? flipped(name) : piece(name), X + f.x * S, Y + (f.y + 1 - h) * S, w * S, h * S);
       if (!under) { const wx = room.x + Math.floor(f.x), wy = Math.floor(z); im.setTint(tintAt(wx, wy), tintAt(wx + w, wy), tintAt(wx, wy + 1), tintAt(wx + w, wy + 1)); }
     }
+    if (!worn) drawLamps(stage, found, X, Y, S, litAlpha, tintAt);
     return;
   }
   const sees = (x: number, y: number, w: number, h: number) => x < camX + cols + 2 && y < camY + rows + 2 && x + w > camX - 2 && y + h > camY - 2;

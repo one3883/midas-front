@@ -41,7 +41,7 @@ export const DUNGEON_ROOM: NewRoom = {
     // 서고
     ...row(22, ['oldBooks', 38], ['bookOak', 40], ['bookRed', 42], ['oldBooks', 46], ['bookOak', 48], ['bookPile', 51]), at('desk3', 47, 27), free('chairFrontOak', 48, 26), ...onTop(47, 27, 'scroll', 'candle', 'book'), at('bookPile', 38, 31), at('candleStand', 51, 31),
     // 큰 방
-    at('brazier', 17, 6), at('brazier', 36, 6), ...[10, 16].flatMap((y) => [at('column', 19, y), at('column', 34, y)]), at('crystal', 21, 6), at('geode', 32, 6), at('crystal', 14, 17), at('geode', 39, 17),
+    at('brazierTall', 17, 6), at('brazierTall', 36, 6), ...[10, 16].flatMap((y) => [at('column', 19, y), at('column', 34, y)]), at('crystal', 21, 6), at('geode', 32, 6), at('crystal', 14, 17), at('geode', 39, 17),
     // 보물 방
     ...row(6, ['strongbox', 2], ['strongbox', 7]), loot(2, 5, 8), loot(3, 3, 13), loot(4, 9, 17), ...row(17, ['cask', 2], ['caskOre', 3]),
     // 유물 방

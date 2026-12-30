@@ -2,6 +2,7 @@
 // 벽·바닥·테두리는 방 크기만 보고 render/mana.ts가 깔고, 그 재료는 집 바깥과 같은 팩을 쓴다 (manaTown.ts MANA_HOUSES의 pack).
 // 칸은 방 왼쪽 위에서 센다. 네모난 방은 0·1줄이 벽, 2줄부터 바닥이고, 그림만 벽을 한 줄 위(-1)까지 올린다. 들쭉날쭉한 방은 floor에 바닥 네모들을 적으면 벽이 그 위에 저절로 선다.
 // 지킬 것: 서 있는 가구는 지도에서 원래 막힌 칸에만 놓고, 막힌 칸은 빠짐없이 덮는다 (scripts/test-gameplay.ts가 본다).
+import { LAMP_CUTS, LAMP_KINDS } from './lampArt.ts';
 import { bedsIn, NEW_ROOMS, tableItems, type Item, type NewRoom } from '../map/roomPlan.ts';
 import type { Cut } from './manaPlace';
 
@@ -86,13 +87,14 @@ const PIECES: Record<string, Cut> = {
   globe: { file: LIBRARY, at: [5, 6, 1, 2] }, bookPile: { file: LIBRARY, at: [14, 12, 1, 2] }, table2: cut('32x32', 0, 4), bookOak: { file: `${COZY}16x48`, at: [12, 6, 2, 3] }, low3: cut('48x32', 15, 6),
   // 여관과 마을 회관: 큰 벽난로(굴뚝과 불 네 장), 둥근 탁자, 촛불, 금빛 침대, 문장 깃발
   innChimney: { file: 'Iconic Homestead 2.1/iconic interiors', at: [18, 3, 3, 3] }, innFire: { file: 'Iconic Homestead 2.1/iconic interiors', at: [18, 8, 3, 8] },
-  round2: cut('32x32', 10, 6), candle: { file: 'Animated Candles 4.1/animated candles anim 16x16 v01', at: [2, 0, 1, 1] },
+  round2: cut('32x32', 10, 6), candle: { file: `${CANDLES}16x16 v01`, at: [0, 2, 1, 1] }, // 자리와 크기만 쓴다. 그림은 방에 어울리는 등불로 바뀐다 (lampArt.ts)
   headGold2: cut('32x32', 12, 10), footGold2: { file: `${COZY}32x32`, at: [14, 11, 2, 1] },
   bannerLion: { file: 'Fortified Keep 1.3/fortified keep, interior v01', at: [7, 5, 1, 2] }, bannerCross: { file: 'Fortified Keep 1.3/fortified keep, interior v01', at: [7, 7, 1, 2] },
   // 마법사 저택: 금테 가구와 왕좌, 촛대, 수정과 독서대, 방마다 다른 바닥
   throne: { file: CASTLE, at: [17, 11, 2, 5] }, chairGold: { file: CASTLE, at: [19, 11, 1, 2] }, chairFrontGold: { file: CASTLE, at: [19, 9, 1, 2] }, stoolGold: { file: CASTLE, at: [20, 10, 1, 1] }, headCastle: { file: CASTLE, at: [24, 9, 3, 2] }, footCastle: { file: CASTLE, at: [24, 11, 3, 2] }, column: { file: CASTLE, at: [11, 0, 1, 5] }, moon: { file: LIBRARY, at: [13, 5, 3, 3] },
   feastL: { file: CASTLE, at: [19, 13, 1, 3] }, feastM: { file: CASTLE, at: [20, 13, 1, 3] }, feastR: { file: CASTLE, at: [21, 13, 1, 3] }, nightGold: { file: CASTLE, at: [27, 11, 1, 2] }, drawersGold: { file: CASTLE, at: [27, 9, 2, 2] }, robeGold: { file: CASTLE, at: [29, 10, 2, 3] }, clockGold: { file: CASTLE, at: [31, 10, 1, 3] }, doorCastle: { file: CASTLE, at: [15, 10, 2, 3] },
-  candleStand: { file: `${CANDLES}16x48 v04`, at: [2, 0, 1, 3] }, candelabra: { file: `${CANDLES}16x32 v04`, at: [2, 4, 1, 2] }, brazier: { file: `${CANDLES}16x32 v04`, at: [2, 10, 1, 2] },
+  // 등불(lampArt.ts)도 이름과 크기로 자리를 잡는다. 움직이는 그림은 lamp| 조각이다
+  ...Object.fromEntries(Object.entries(LAMP_KINDS).map(([name, { sheet, row, h }]): [string, Cut] => [name, { file: `${CANDLES}${sheet} v01`, at: [0, row, 1, h] }])),
   bookWide: { file: LIBRARY, at: [0, 4, 4, 4] }, geode: { file: LIBRARY, at: [11, 6, 1, 2] }, crystal: { file: LIBRARY, at: [12, 6, 1, 2] }, lectern: { file: LIBRARY, at: [10, 12, 1, 2] }, lecternFlat: { file: LIBRARY, at: [11, 12, 1, 2] },
   floorWood: { file: LIBRARY, at: [11, 1, 1, 1] }, floorTile: { file: CASTLE, at: [26, 6, 1, 1] },
   // 축사: 건초 더미와 건초 시렁, 여물통과 물통, 둥지, 들통, 칸막이 울타리, 바닥에 흩은 짚
@@ -133,6 +135,7 @@ export type PieceName = string;
 /** place.png에 함께 묶는 조각. 이름 앞에 in|를 붙인다. 시트마다 바닥 5×4, 벽 6×3, 안쪽 모서리 2×3, 창 6×3(어두운 창 2·밝은 창 2·좁은 어두운 창·좁은 밝은 창, 맨 아랫줄은 바닥에 든 볕) */
 export const ROOM_CUTS: Readonly<Record<string, Cut>> = Object.fromEntries([
   ...Object.entries(PIECES).map(([name, c]) => [`in|${name}`, c] as const),
+  ...Object.entries(LAMP_CUTS),
   ...Object.entries(ROOM_SHEETS).flatMap(([pack, file]): [string, Cut][] => [
     [`in|floor|${pack}`, { file, at: [0, 9, 5, 4] }], [`in|wall|${pack}`, { file, at: [17, 13, 6, 3] }], [`in|corner|${pack}`, { file, at: [6, 12, 2, 3] }], [`in|window|${pack}`, { file, at: [24, 1, 6, 3] }], [`in|door|${pack}`, { file, at: [19, 1, 2, 2] }],
   ]),

@@ -358,7 +358,6 @@ export function render() {
   const { cols, rows } = cam;
   const h = hourOf();
   light.DL = daylight(h) * (isWet(G.weather) ? 0.7 : G.weather === '눈' ? 0.9 : 1); // 비 오는 날은 어둑하다
-  computeLight(drawnPos(P, now));
 
   // 방 안이면 그 방에 카메라를 묶는다 (map.ts roomSight). 관전 모드에는 주인공이 없으므로
   // 따라가는 주민이 선 칸이나 들여다보는 방의 칸으로 고르고, 둘 다 없으면 바깥이다 (ui/watchMode.ts)
@@ -366,6 +365,7 @@ export function render() {
   const spot = watch ? watchCell() : [P.x, P.y];
   const { bid: inside, rect: warpRoom } = spot ? roomSight(spot[0], spot[1]) : { bid: -1, rect: undefined };
   light.room = warpRoom;
+  computeLight(drawnPos(P, now), now);
   const view = warpRoom && manaRoomView(warpRoom); // 새 그림 방은 벽이 두 줄 더 높다
   const focus = (!CB && spectateFocus(now)) || drawnPos(CB && CB.turn ? CB.turn.ref : P, now);
   const S = cam.cell;

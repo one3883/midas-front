@@ -95,7 +95,7 @@ const BASE: Readonly<Record<string, NewRoom>> = {
     items: [
       ...row(2, ['dishOak', 5], ['slimCups', 7], ['curio', 8], ['oldBooks', 10], ['slimPlates', 13]),
       // 계산대: 지키는 사람은 탁자 뒤(나가는 칸에서 안쪽으로 세 칸)에 선다 (map.ts shopCounter)
-      at('drawers2', 9, 9), at('drawers2', 11, 9), ...onTop(9, 9, 'pouch', 'scroll', 'mug'),
+      at('drawers2', 9, 9), at('drawers2', 11, 9), ...onTop(9, 9, 'pouch', 'scroll', 'mug', 'candle'),
       at('bakeDrawers', 3, 6), at('bakeDrawers', 5, 6), ...onTop(3, 6, 'bread', 'bottle', 'egg', 'ham'), at('cloth2', 3, 9), at('cloth2', 5, 9), ...onTop(3, 9, 'scissors', 'book', 'flowers'),
       at('basketApple', 1, 7), at('basketGreen', 1, 8), at('basketGrape', 1, 9), at('halberd', 13, 6),
       ...row(2, ['crateLid', 16], ['crateBrace', 17], ['cask', 19], ['cask', 20]), ...row(10, ['sackGrain', 16], ['sackNut', 17], ['crateNew', 19], ['crateOpen', 20]), at('crateBrace', 20, 9), at('sackTied', 20, 6),
@@ -107,10 +107,10 @@ const BASE: Readonly<Record<string, NewRoom>> = {
     floor: [[1, 2, 13, 9], [14, 5, 2, 1], [16, 2, 5, 9]], doors: [[14, 5, 2, 1]],
     items: [
       ...row(2, ['slimCups', 5], ['slimPlain', 6], ['curio', 7], ['oldBooks', 9], ['jar', 13]),
-      at('drawers2', 3, 6), at('drawers2', 5, 6), ...onTop(3, 6, 'book', 'potionRed', 'scroll', 'potionGreen'), at('alchTable', 8, 5), at('still', 11, 6),
+      at('drawers2', 3, 6), at('drawers2', 5, 6), ...onTop(3, 6, 'book', 'potionRed', 'candle', 'potionGreen'), at('alchTable', 8, 5), at('still', 11, 6),
       at('drawers2', 12, 9), ...onTop(12, 9, 'mortar', 'vials'), at('shelf3', 1, 10), at('basketOpen', 4, 10),
       // 환자방
-      ...[16, 19].flatMap((x): Item[] => [{ ...at('sickHead', x, 2), flat: true }, { ...at('sickFoot', x, 4), flat: true, z: 3.7 }]), at('stoolPlain', 18, 2), at('basketLid', 16, 10), at('drawers2', 19, 10), ...onTop(19, 10, 'flask', 'potionAmber'),
+      ...[16, 19].flatMap((x): Item[] => [{ ...at('sickHead', x, 2), flat: true }, { ...at('sickFoot', x, 4), flat: true, z: 3.7 }]), at('stoolPlain', 18, 2), { ...at('candle', 18, 1.4), z: 2 }, at('basketLid', 16, 10), at('drawers2', 19, 10), ...onTop(19, 10, 'flask', 'potionAmber'),
     ],
     glass: [[12, 2], [18, 2]], wall: [['herbs', 11, 0], ['garlic', 13, 0], ['pic2', 16, 0]], rugs: [['rugBlue', 6, 8, 5, 3], ['rugBlue', 17, 6, 3, 3]],
   },
@@ -143,7 +143,7 @@ const BASE: Readonly<Record<string, NewRoom>> = {
     at: [183, 353], w: 24, h: 13, exit: [7, 11], climb: [4, 3],
     floor: [[1, 2, 13, 9], [14, 5, 2, 1], [16, 2, 7, 9]], doors: [[14, 5, 2, 1]],
     items: [
-      ...row(2, ['robeOak', 5], ['robeRed', 10], ['mirror', 12]), at('cloth2', 3, 6), at('cloth2', 5, 6), ...onTop(3, 6, 'scissors', 'pouch', 'book', 'flowers'),
+      ...row(2, ['robeOak', 5], ['robeRed', 10], ['mirror', 12]), at('cloth2', 3, 6), at('cloth2', 5, 6), ...onTop(3, 6, 'scissors', 'pouch', 'candle', 'flowers'),
       at('drawersRed2', 9, 6), at('drawersRed2', 11, 6), ...onTop(9, 6, 'scroll', 'pouch', 'scissors', 'flowers'), at('shelfRed3', 11, 10), at('basketOpen', 1, 10),
       // 바느질 방
       at('bench2', 16, 2), at('bench2', 19, 2), at('robeOak', 21, 2), at('cloth2', 18, 6), ...onTop(18, 6, 'scissors', 'pouch'), at('stoolRed', 21, 6), ...row(10, ['basketOpen', 16], ['basketOpen', 17], ['cloth2', 21]), ...onTop(21, 10, 'pouch'),
@@ -167,7 +167,7 @@ const BASE: Readonly<Record<string, NewRoom>> = {
     floor: [[1, 2, 16, 12], [17, 7, 2, 2], [19, 2, 7, 9]], doors: [[17, 7, 2, 2]],
     items: [
       { ...at('forge', 14, 9), deep: 6 }, at('caskOre', 16, 9), at('caskOpen', 13, 9), at('anvil', 11, 8), ...row(2, ['breastplate', 9], ['mail', 10], ['cask', 11]), at('grindstone', 10, 5),
-      at('bench3', 2, 9), at('drawers3', 2, 12), ...onTop(2, 12, 'ingots', 'toolbox', 'scroll'), ...row(13, ['crateBrace', 13], ['caskOre', 14], ['cask', 15], ['crateLid', 16]),
+      at('bench3', 2, 9), at('drawers3', 2, 12), ...onTop(2, 12, 'ingots', 'toolbox', 'candle'), ...row(13, ['crateBrace', 13], ['caskOre', 14], ['cask', 15], ['crateLid', 16]),
       // 무기 진열방
       ...row(2, ['breastplate', 19], ['mail', 20], ['polearms', 21], ['strongbox', 24]), at('drawers2', 21, 6), ...onTop(21, 6, 'helmet', 'gauntlet'), at('swordStand', 25, 6), ...row(10, ['crateLid', 19], ['armor', 21], ['armor', 23], ['crateOpen', 25]),
     ],

@@ -27,7 +27,7 @@ function roomPic(n: number, season: Season, art: (name: string) => HTMLImageElem
 
 /** 화면에 걸친 동굴 방을 그린다. 그렸으면 true. mined = 그 바위의 구리를 캤나 */
 export function drawCave(stage: Brush, art: (name: string) => HTMLImageElement, season: Season, camX: number, camY: number, cols: number, rows: number, S: number, tintAt: (x: number, y: number) => number, mined: (x: number, y: number) => boolean): boolean {
-  const n = CAVE_RECTS.findIndex((r) => camX + cols / 2 >= r.x && camX + cols / 2 < r.x + r.w && camY + rows > r.y);
+  const n = CAVE_RECTS.findIndex((r) => camX + cols / 2 >= r.x && camX + cols / 2 < r.x + r.w && camY + rows / 2 >= r.y);
   if (n < 0) return false;
   const r = CAVE_RECTS[n], stand = art(`cave-stand-${FILE[season]}`);
   stage.setDepth(0.005);

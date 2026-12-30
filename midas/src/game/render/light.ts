@@ -8,9 +8,11 @@ import { G, glowers } from '../core/state';
 import type { Foe, Npc, RGB } from '../core/types';
 import { caveRoomAt } from '../map/caves';
 import { eternalAt } from '../map/eternal';
-import { B, H, I, W, bidA, cabinAt, depot, indoor, pillarH, sideRooms } from '../map/map';
+import { B, H, I, MANOR_DUNGEON, W, bidA, cabinAt, depot, indoor, pillarH, sideRooms } from '../map/map';
 import { P } from '../player/player';
 import { watching } from '../ui/watchMode';
+import { manaRooms, type ManaRoom } from './mana';
+import { flicker, lampsOf, litRooms, ROOM_DIM, windowless } from './roomLamps';
 import { stage } from './stage';
 import { windowCells } from './windows';
 
@@ -53,6 +55,32 @@ function circle(cx: number, cy: number, r: number, peak: number, put: (x: number
   }
 }
 
+let roomByCell: Map<number, ManaRoom> | undefined;
+const roomAt = (r: Rect) => (roomByCell ??= new Map(manaRooms().map((m) => [I(m.x, m.y), m]))).get(I(r.x, r.y));
+/** 불 켜진 방 하나. 새 그림 방은 등불 둘레만 밝히고, 등불이 없는 방(바이킹 집)은 고르게 밝힌다 */
+function lightRoom(r: Rect, now: number) {
+  const room = roomAt(r), seen = !light.room || (light.room.x === r.x && light.room.y === r.y);
+  if (room) litRooms.add(room);
+  // 일렁이는 빛은 지금 화면에 든 방만 셈한다. 다른 방은 보이지 않는다
+  if (room && seen && lampsOf(room).length) return lightByLamps(room, r, now);
+  for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) addWarm(x, y, 0.95);
+}
+/** 등불로 밝히는 방: 구석은 조금 어둑하게 두고 난로와 촛불 둘레를 밝힌다. 방 밖 칸은 건드리지 않는다 */
+function lightByLamps(room: ManaRoom, r: Rect, now: number) {
+  for (let y = r.y; y < r.y + r.h; y++) {
+    for (let x = r.x; x < r.x + r.w; x++) {
+      const i = I(x, y);
+      lift[i] = Math.max(lift[i], ROOM_DIM.lift);
+      warm[i] = Math.max(warm[i], ROOM_DIM.warm);
+    }
+  }
+  for (const l of lampsOf(room)) {
+    circle(r.x + l.x, r.y + l.y, l.r, l.peak * flicker(l, now), (x, y, a) => {
+      if (x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h) addWarm(x, y, a);
+    });
+  }
+}
+
 function addGlow(cx: number, cy: number, r: number, peak: number, c: RGB) {
   circle(cx, cy, r, peak, (x, y, a) => {
     if (x < 0 || y < 0 || x >= W || y >= H) return;
@@ -64,11 +92,12 @@ function addGlow(cx: number, cy: number, r: number, peak: number, c: RGB) {
 }
 
 /** 이번 화면의 빛 지도를 계산한다. at = 화면에 그려지는 주인공 자리 (걷는 동안 빛이 칸마다 튀지 않게) */
-export function computeLight(at: { x: number; y: number } = P) {
+export function computeLight(at: { x: number; y: number } = P, now = performance.now()) {
   lift.fill(0);
   warm.fill(0);
   glow.fill(0);
   litBids.clear();
+  litRooms.clear();
   corners.clear();
   const night = 1 - light.DL;
   // 밤에 사람이 있는 건물은 불이 켜진다
@@ -85,11 +114,7 @@ export function computeLight(at: { x: number; y: number } = P) {
     for (const id of litBids) {
       const b = B[id];
       if (b.warp) {
-        for (const r of [b.warp, ...sideRooms(b)]) {
-          for (let y = r.y; y < r.y + r.h; y++) {
-            for (let x = r.x; x < r.x + r.w; x++) addWarm(x, y, 0.95);
-          }
-        }
+        for (const r of [b.warp, ...sideRooms(b)]) lightRoom(r, now);
       } else {
         for (const [x, y] of b.floors) addWarm(x, y, 0.95);
       }
@@ -97,9 +122,13 @@ export function computeLight(at: { x: number; y: number } = P) {
       circle(b.door[0], b.door[1] + 0.5, 4.5, 0.85, addWarm);
       for (const [x, y] of windowCells.get(id) ?? []) circle(x, y + 0.5, 3, 0.55, addWarm);
     }
-    // 바이킹 집은 주인공이 들어가 있을 때만 불이 켜진다
-    const cabin = watch ? undefined : cabinAt(P.x, P.y);
-    if (cabin) for (let y = cabin.y; y < cabin.y + cabin.h; y++) for (let x = cabin.x; x < cabin.x + cabin.w; x++) addWarm(x, y, 0.95);
+    // 건물 번호가 없는 방(바이킹 집·도서관·회관 던전)은 주인공이 들어가 있을 때만 불이 켜진다
+    const d = MANOR_DUNGEON, deep = d && P.x >= d.x && P.x < d.x + d.w && P.y >= d.y && P.y < d.y + d.h ? d : undefined;
+    const cabin = watch ? undefined : cabinAt(P.x, P.y) ?? deep;
+    if (cabin) lightRoom(cabin, now);
+    // 창이 없는 방은 등불을 늘 켜 두므로, 들여다보는 방이면 사람이 없어도 밝힌다
+    const here = light.room && roomAt(light.room);
+    if (here && !litRooms.has(here) && windowless(here)) lightRoom(here, now);
     // 산속 굴과 이터널 던전은 밤에도 낮과 똑같이 어스름하다
     const cave = watch ? undefined : caveRoomAt(P.x, P.y) ?? eternalAt(P.x, P.y);
     if (cave) for (let y = cave.y; y < cave.y + cave.h; y++) for (let x = cave.x; x < cave.x + cave.w; x++) lift[I(x, y)] = 1;
@@ -116,7 +145,6 @@ export function computeLight(at: { x: number; y: number } = P) {
   // 심판받는 아이의 빛
   if (G.glowKid) addGlow(G.glowKid.x, G.glowKid.y, 6, 1, G.glowKid.res!.c);
   // 변환 중인 사람들의 빛
-  const now = performance.now();
   for (const g of glowers) {
     if (g.n !== P && !G.npcs.includes(g.n as Npc) && !G.foes.includes(g.n as Foe)) continue;
     if (g.flash && now > g.flash) continue; // 숙련자의 반짝임은 잠깐만

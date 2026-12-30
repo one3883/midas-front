@@ -23,7 +23,7 @@ export const PUBLIC_ROOMS: Readonly<Record<string, NewRoom>> = {
       ...row(4, ['bookRed', 1], ['bookRed', 6], ['strongbox', 8]), free('chairFrontRed', 5, 7), at('drawersGold', 4, 8), at('drawersGold', 6, 8), ...onTop(4, 8, 'scroll', 'book', 'candle', 'pouch'),
       at('globe', 1, 7), at('bookPile', 1, 8), at('drawersRed2', 1, 11), at('drawersRed2', 3, 11), ...onTop(1, 11, 'scroll', 'ingots', 'pouch', 'book'), at('potted', 9, 11),
       // 큰 홀: 왕좌 앞으로 붉은 길, 양옆에 긴 탁자와 걸상
-      at('throne', 19.5, 5), at('halberd', 17, 5), at('halberdR', 23, 5), at('brazier', 12, 5), at('brazier', 28, 5),
+      at('throne', 19.5, 5), at('halberd', 17, 5), at('halberdR', 23, 5), at('brazierTall', 12, 5), at('brazierTall', 28, 5),
       ...[13, 25].flatMap((x) => [free('chairRed', x - 1, 7), free('chairRed', x + 3, 7, true), { ...at('tallRed', x, 8), deep: 3 }, ...['scroll', 'candle', 'book'].map((n, k): Item => ({ n, x: x + k, y: 6.8, z: 8 }))]),
       ...[11, 13, 15].flatMap((y) => [13, 15, 24, 26].map((x) => at('benchRed', x, y))), at('potted', 17, 17), at('potted', 23, 17), at('halberd', 12, 17), at('halberdR', 28, 17),
       // 침실
@@ -117,7 +117,7 @@ export const PUBLIC_ROOMS: Readonly<Record<string, NewRoom>> = {
       // 연회장: 왕좌 앞에 열 칸짜리 붉은 식탁
       ...row(3, ['dishRed', 16], ['brazier', 21], ['halberd', 23], ['throne', 24], ['halberdR', 26], ['brazier', 28], ['dishRed', 32]),
       ...Array.from({ length: 10 }, (_, k): Item => ({ ...at(k === 0 ? 'feastL' : k === 9 ? 'feastR' : 'feastM', 20 + k, 8), deep: 3 })),
-      ...['plate', 'roast', 'bottle', 'plate', 'candle', 'ham', 'plate', 'bread', 'mug', 'plate'].map((n, k): Item => ({ n, x: 20 + k, y: 6.2 + (k % 2) * 0.35, z: 8 })),
+      ...['plate', 'roast', 'bottle', 'plate', 'candlestick', 'ham', 'plate', 'bread', 'mug', 'plate'].map((n, k): Item => ({ n, x: 20 + k, y: 6.2 + (k % 2) * 0.35, z: 8 })),
       ...[21, 23, 26, 28].flatMap((x) => [free('chairFrontGold', x, 5), free('stoolGold', x, 9)]), free('chairGold', 19, 7), free('chairGold', 30, 7, true),
       // 제자와 아이 방
       ...row(3, ['nightGold', 40], ['nightGold', 44], ['globe', 48]), at('table2', 42, 7), ...onTop(42, 7, 'book', 'candle'), free('chairRed', 41, 7), free('chairRed', 44, 7, true), ...row(10, ['shelfRed3', 38], ['bookPile', 42], ['robeGold', 47]),
