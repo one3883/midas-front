@@ -29,6 +29,7 @@ import { panel } from './ui/panels';
 import { fishingMinigameOpen, tickFishing } from './player/fishingMini';
 import { die } from './ui/endings';
 import { dressFonts, loadFonts } from './ui/text';
+import { warmType } from './battle-dd/type';
 import { autoWalkTick, keyWalk, setupInput } from './ui/input';
 import { farmWorkTick } from './player/farming';
 import { gatherWorkTick } from './player/gathering';
@@ -76,6 +77,7 @@ playOpening(new Promise<void>((done) => { stageReady = done; }), (kind) => {
 
 // 화면: 글꼴과 UI 그림을 불러온 뒤 매 프레임 그린다
 await Promise.all([loadFonts(), loadUiAssets(), loadWorldAssets(), loadMana()]);
+warmType();
 if (manaOn) {
   dressUi(manaArt('ui'), manaArt('icons'));
   dressFonts(manaArt('font'));

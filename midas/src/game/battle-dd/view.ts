@@ -14,6 +14,7 @@ import { playSfx, unlockSfx } from '../ui/sfx';
 import { castSound, hitSound, swingSound, voiceOf, wakesArm } from './sound';
 import { elementNote } from './elements';
 import { T, buffSign, dots, fallenWord, skillText } from './words';
+import { fitType } from './type';
 
 const el = (cls: string, html = '', tag = 'div') => {
   const e = document.createElement(tag);
@@ -44,6 +45,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
       <div class="dd-right"><div class="dd-it"></div><div class="dd-box"></div></div>
       <div class="dd-tabs"><button data-tab="bag" aria-label="아이템">${icon('bag')}<b>아이템</b></button><button data-tab="act" aria-label="행동">${icon('acts')}<b>행동</b></button></div></div>`;
   root.replaceChildren(stage);
+  const unfit = fitType(root, stage);
   const $ = (s: string) => stage.querySelector<HTMLElement>(s)!;
   const [field, banner, skills, desc] = [$('.dd-field'), $('.dd-banner'), $('.dd-skills'), $('.dd-desc')];
   const paint = (name: string) => { const bg = backdropUrl(name); if (bg) $('.dd-bg').style.backgroundImage = `url("${bg}")`; };
@@ -641,7 +643,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     window.addEventListener('keydown', onEsc, true);
     unlockSfx();
     void replay(w);
-    return { destroy() { closed = true; window.removeEventListener('keydown', onEsc, true); root.replaceChildren(); } };
+    return { destroy() { closed = true; unfit(); window.removeEventListener('keydown', onEsc, true); root.replaceChildren(); } };
   }
   if (watch) return mountWatch(watch);
 
@@ -686,5 +688,5 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
   window.addEventListener('keydown', onKey);
   if (opts.world) fight(opts.world.battle);
   else setup();
-  return { destroy() { closed = true; window.removeEventListener('keydown', onKey); stage.remove(); } };
+  return { destroy() { closed = true; unfit(); window.removeEventListener('keydown', onKey); stage.remove(); } };
 }
