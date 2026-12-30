@@ -71,7 +71,7 @@ import { seedDropOf } from '../rules/seedDrops';
 import { MAX_MATES, duelAllies, duelBeastAlly, duelOpen, duelPack, duelTarget, joinFieldDuel, startDuel } from './duel';
 import { LIMB_HOOK, LIMB_SHIELD, SHOT_COOL, SHOT_LIMBS, type ShotLimb } from '../battle/gear';
 import { cannonNoise, shieldTakes, spendShots, wornArmLimb } from './limbArms';
-import { isSchoolmate } from '../prologue/schoolmate';
+import { isSchoolmate, schoolmateFight } from '../prologue/schoolmate';
 import { armorBonus } from '../rules/weapons';
 import { gratitudeObserver, isDebtThought, PLAYER_ID, thoughtsAbout } from '../units/thoughts';
 import { addChronicle } from '../village/chronicle';
@@ -388,6 +388,11 @@ export function startCombat(participants: Unit[], reason: CombatReason, script?:
   for (const u of [...enemies, ...allies]) endFieldBattle(fieldOf(u));
   // 대열 전투로 넘기는 싸움 (대본과 주인공이 뒤틀린 몸일 때를 뺀 모두): 지도 칸 전투 대신 대열 전투 화면을 연다 (combat/duel.ts)
   const duelFoe = script ? null : duelTarget(participants);
+  const tutorial = duelFoe && schoolmateFight(duelFoe); // 길잡이의 2대4 싸움. 다른 동료는 끼지 않는다
+  if (tutorial) {
+    startDuel(duelFoe, tutorial.mate, duelPack(duelFoe, { enemies }), undefined, tutorial.script);
+    return;
+  }
   if (duelFoe) {
     // 우리 편 사람은 셋까지 2~4번 칸에 선다 (docs/combat.md 8장 결정 4)
     const mates = duelAllies({ allies });

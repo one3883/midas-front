@@ -68,6 +68,8 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
   let busy = true;
   let choice: Choice | null = null;
   let looked: string | null = null;
+  /** 지금 화면에 그려진 모습 */
+  let drawn: Snap | null = null;
   /** 오른쪽 창에 펼친 것. 판이 끝날 때까지 고른 대로 둔다 */
   let tab: 'bag' | 'act' = 'bag';
   /** 왼쪽 창에 보이는 사람 */
@@ -77,7 +79,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
 
   // ── 인물 ──
   function figure(u: Unit): HTMLElement {
-    const f = el(`dd-fig ${u.hero ? 'hero' : 'foe'}${facesLeft(u.profile) ? ' left' : ''}${isBeast(u.profile) ? ' beast' : ''}${u.profile.size > 1 ? ` big size${u.profile.size}` : ''}`);
+    const f = el(`dd-fig ${u.hero ? 'hero' : 'foe'}${facesLeft(u.profile) ? ' left' : ''}${u.hero && u.profile.art.startsWith('twisted/') ? ' turned' : ''}${isBeast(u.profile) ? ' beast' : ''}${u.profile.size > 1 ? ` big size${u.profile.size}` : ''}`);
     f.dataset.id = u.id;
     f.dataset.look = u.profile.key;
     f.style.setProperty('--tint', `${tintOf(u.profile)}deg`);
@@ -104,6 +106,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     return u.awake;
   }
   function draw(s: Snap) {
+    drawn = s;
     const seen = new Set<string>();
     for (const side of ['heroes', 'foes'] as const) s[side].forEach((u, i) => {
       seen.add(u.id);
@@ -134,7 +137,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     $('.dd-round').textContent = `${trip ? `싸움 ${trip.at + 1}/${trip.fights.length} · ` : ''}${s.round}라운드`;
     const all = [...s.heroes, ...s.foes];
     const me = s.heroes.find((u) => u.id === shown);
-    if (me) $('.dd-stats').innerHTML = stats(me);
+    if (me && !me.profile.foe) $('.dd-stats').innerHTML = stats(me);
     $('.dd-light').textContent = `불빛 ${s.light}`;
     $('.dd-order').innerHTML = [s.turn, ...s.order].map((id) => all.find((u) => u.id === id)).filter((u) => !!u)
       .map((u) => `<i class="${u.side}${u.id === s.turn ? ' now' : ''}">${T(u.profile.name)}</i>`).join('');
@@ -212,6 +215,21 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
         return;
       case 'say': float(e.id, e.text, 'say'); draw(e.snap); return wait(800);
       case 'door': shout('죽음의 문턱', 'bad big'); playSfx('dread'); draw(e.snap); return wait(1300);
+      // 견디다 못한 사람: 머리 위 말풍선을 띄운 채 온몸에서 빛이 번지다가 뒤틀린다
+      case 'plead': {
+        draw(e.snap);
+        const f = figs.get(e.id);
+        const bubble = el('dd-bubble');
+        bubble.textContent = T(e.text);
+        f?.append(bubble);
+        await wait(1500);
+        f?.classList.add('breaking');
+        playSfx('transform');
+        await wait(2200);
+        bubble.remove();
+        return;
+      }
+      case 'twist': playSfx('twist_roar'); stage.classList.add('quake'); draw(e.snap); figs.get(e.id)?.classList.add('flash'); shout(e.name, 'bad big'); await wait(1500); stage.classList.remove('quake'); return;
       case 'endure': float(e.id, '버틴다!', 'good'); playSfx('dread'); draw(e.snap); return wait(800);
       case 'death': playSfx('death'); if (e.id.startsWith('hero')) shout(watch || b.script ? '쓰러졌다' : '숨이 끊어졌다', 'bad big'); draw(e.snap); return wait(e.id.startsWith('hero') ? 1500 : 500);
       case 'change': draw(e.snap); shout(e.snap.foes.find((u) => u.id === e.id)?.profile.name ?? '', 'bad'); playSfx('bad'); return wait(900);
@@ -431,7 +449,9 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
   /** 오른쪽 창: 위에는 누른 상대, 아래에는 아이템이나 행동 */
   function right() {
     for (const btn of stage.querySelectorAll<HTMLElement>('.dd-tabs button')) btn.classList.toggle('on', btn.dataset.tab === tab);
-    const it = (looked && unitOf(b, looked)) || living()[0];
+    // 뒤틀리는 대본은 판이 먼저 끝까지 간다. 보여 주는 동안에는 화면에 선 적의 정보를 둔다
+    const all = busy && b.broke && drawn ? [...drawn.foes, ...drawn.heroes] : null;
+    const it = all ? all.find((u) => u.id === looked) ?? all.find((u) => !u.corpse) : (looked && unitOf(b, looked)) || living()[0];
     $('.dd-it').innerHTML = it ? info(it) : '';
     const box = $('.dd-box');
     const top = box.scrollTop;

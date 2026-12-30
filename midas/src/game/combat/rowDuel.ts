@@ -13,6 +13,7 @@ import { J } from '../core/korean';
 import { G } from '../core/state';
 import { hourOf } from '../core/time';
 import type { Body, Foe, Npc, PartName } from '../core/types';
+import { plainMat } from '../rules/materials';
 import '../battle-dd/battle-dd.css';
 import { battleSnapshot, joinWorldBattle, mkUnit, newBattle, resumeBattle, type BagItem, type Battle, type Offer, type Script, type Talk, type Unit as Fighter } from '../battle-dd/engine';
 import { capOf, forgeOf, fullTier, grown, type Tier } from '../battle-dd/growth';
@@ -302,7 +303,9 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
     const p = heroOf('guard', fullTier(0), beast.name, 'dolphin');
     crew.push({ ref: beast, p: { ...p, kinds: ['beast'], skills: renamed(p.skills, DOLPHIN) }, from: Math.min(1, beast.hp / beast.max) });
   }
-  const line = crew.map((c, i) => ({ ...c, i })).sort((x, y) => likes(x.p) - likes(y.p) || x.i - y.i);
+  const breaks = script?.mateBreaks && mates.length ? script.mateBreaks : undefined;
+  // 동료가 무너지는 대본에서는 동료가 1번, 주인공이 2번 칸이다
+  const line = crew.map((c, i) => ({ ...c, i })).sort((x, y) => (breaks ? y.i - x.i : likes(x.p) - likes(y.p) || x.i - y.i));
   const stress = startStress();
   const party = line.map((c, at) => {
     if (!c.ref) return player.unit(at + 1, c.i, stress);
@@ -334,7 +337,8 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
     // 의뢰 자리의 적과 숲의 왕도 지금 체력으로 맞는다 (상처 규칙: 더디게 아무는 적만 상처가 남는다)
     foeHp: foes.map(({ ref }) => (isFoeUnit(ref) ? ref.hp / ref.max : bodyRatio(ref.body))),
     talk: script?.noParley ? undefined : talkOf(slots, spent),
-    script: script && ruleOf(script),
+    script: script && { ...ruleOf(script), ...(breaks && { prey: 'hero1', breaks: { who: 'hero1', say: breaks.say, into: twistedMate(mates[0]) } }) },
+    ...(breaks && { surprise: false }), // 기습은 대열을 뒤섞으므로 이 대본에서는 어느 쪽도 하지 못한다
   });
   foes.forEach((f, i) => slots.push({ ref: f.ref, unit: battle.foes.find((u) => u.id === `foe${i}`)! }));
   return {
@@ -365,6 +369,8 @@ export function makeJoinedRow(battle: Battle, mates: Mate[], foes: FoeSlot[], co
   return { battle, hero, from: hero.hp / hero.max, stress, friendArm: player.friendArm, foes, mates, spent, joinedAfter: battle.round };
 }
 
+/** 이 사람이 뒤틀리면 서는 몸. 여느 뒤틀린 자와 같은 자료다 */
+const twistedMate = (n: Npc) => foeOf({ kind: 'tw', name: '뒤틀린 자', mat: plainMat(n.mat) } as Foe);
 /** 대본 → 판의 규칙. 대본 싸움은 주인공이 쓰러지면 거기서 끝난다 */
 const ruleOf = (s: DuelScript): Script => ({ lead: 'hero0', rounds: s.unbeatable?.rounds ?? s.surviveRounds, unbeatable: !!s.unbeatable, noFlee: s.noFlee });
 /** 대본 싸움의 끝 카드 */
@@ -372,6 +378,7 @@ export function scriptEnding(row: RowDuel): { title: string; note: string } | nu
   const s = row.script;
   const b = row.battle;
   if (s?.unbeatable && b.outcome === 'lose') return { title: '혼자서는 이길 수 없었다', note: s.unbeatable.text };
+  if (b.broke) return { title: '[임시] 쓰러졌다', note: '[임시] 뒤틀린 동창에게 맞고 정신을 잃는다' };
   if (s?.surviveText && b.ranOut) return { title: '끝까지 버텨 냈다', note: s.surviveText };
   return null;
 }
@@ -522,6 +529,7 @@ export function rowEnds(row: RowDuel): FoeEnd[] {
     const ratio = Math.max(0, s.unit.hp) / s.unit.max;
     return {
       over, ratio, peace: s.peace, gearEnd: s.gearEnd,
+      ...(b.broke && b.slain[id] !== row.hero.id && { mine: false as const }),
       profile: foeInfo(s.ref) ?? { id: 'person' },
     };
   });
@@ -576,7 +584,8 @@ export function applyRow(row: RowDuel) {
         G.foes = G.foes.filter((x) => x !== beast);
         if (G.sel === beast) G.sel = null;
       } else beast.hp = Math.max(1, Math.min(beast.hp, Math.round(beast.max * part)));
-    } else if (dead) npcDie(m.ref, `${leadName}에게 당해`, true);
+    } else if (b.broke && b.script?.breaks?.who === m.unit.id) row.script!.mateBreaks!.twist(m.ref);
+    else if (dead) npcDie(m.ref, `${leadName}에게 당해`, true);
     else {
       hurtBody(m.ref.body, m.from - part);
       m.ref.key = null;

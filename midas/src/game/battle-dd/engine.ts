@@ -103,6 +103,8 @@ type EventBody =
   | { t: 'mind'; id: string; good: boolean; name: string }
   | { t: 'say'; id: string; text: string }
   | { t: 'door'; id: string }
+  | { t: 'plead'; id: string; text: string }
+  | { t: 'twist'; id: string; name: string }
   | { t: 'endure'; id: string }
   | { t: 'death'; id: string }
   | { t: 'change'; id: string }
@@ -133,6 +135,10 @@ export interface Script {
   rounds?: number;
   unbeatable?: boolean;
   noFlee?: boolean;
+  /** 적은 이 사람만 노린다 */
+  prey?: string;
+  /** 이 사람은 체력이 0이 되거나 마지막 적이 쓰러지려 하면 뒤틀린다. 문턱에는 서지 않는다. 남은 적을 모두 죽이고 lead를 한 대 쳐서 눕힌다 (breakDown) */
+  breaks?: { who: string; say: string; into: Profile };
 }
 export interface Battle {
   /** 세계 턴이 다음 라운드를 열 때까지 기다린다. */
@@ -177,6 +183,10 @@ export interface Battle {
   /** 죽은 적을 쓰러뜨린 사람. 피와 독으로 죽었으면 null */
   slain: Record<string, string | null>;
   script: Script | null;
+  /** 대본의 그 사람이 방금 무너졌다. 하던 일이 끝나는 대로 뒤틀린다 */
+  breaking?: true;
+  /** 그 사람이 뒤틀려 적으로 선 번호 */
+  broke?: string;
   /** 대본이 정한 라운드를 다 채워 끝났다 */
   ranOut: boolean;
 }
@@ -432,6 +442,7 @@ const refuses = (b: Battle, u: Unit, what: NonNullable<Mind['refuse']>[number]) 
 
 // ── 다치고 죽기 ───────────────────────────────────────────
 function enterDoor(b: Battle, u: Unit) {
+  if (b.script?.breaks?.who === u.id) { b.breaking = true; return; }
   u.door = true;
   emit(b, { t: 'door', id: u.id });
   addStress(b, [{ u, n: RULES.door.self }, ...others(b, u).filter(() => pct(b, RULES.door.otherChance)).map((x) => ({ u: x, n: RULES.door.other }))]);
@@ -558,6 +569,9 @@ function hurt(b: Battle, u: Unit, n: number, crit = false, by?: Unit): boolean {
     return false;
   }
   u.hp = u.tough ? Math.max(1, u.hp - 1) : Math.max(0, u.hp - n);
+  // 뒤틀리는 대본: 마지막 적은 이 한 대에 쓰러지지 않고 1로 버틴다. 그 앞에서 동료가 먼저 무너진다
+  const br = b.script?.breaks, doomed = br && unitOf(b, br.who);
+  if (br && doomed && doomed.profile !== br.into && u.hp <= 0 && !u.corpse && living(b, 'foe').length === 1) { u.hp = 1; b.breaking = true; }
   share(b, u);
   if (!u.corpse) b.lastHurt = u.profile.base;
   if (u.hp > 0) return false;
@@ -602,6 +616,8 @@ export function targetsOf(b: Battle, u: Unit, s: Skill): Unit[] {
     list = list.filter((x) => !x.door && !x.stuck);
   }
   if (s.rung) list = list.filter((x) => !x.profile.spared);
+  const prey = u.side === 'foe' ? b.script?.prey : undefined;
+  if (prey && line.some((x) => x.id === prey)) list = list.filter((x) => x.id === prey);
   // 숨은 사람은 콕 집어 노릴 수 없다
   return s.sees || (s.all && list.some((x) => !x.hide)) ? list : list.filter((x) => !x.hide);
 }
@@ -984,6 +1000,7 @@ function help(b: Battle, u: Unit, t: Unit, s: Skill): Hit {
 // ── 차례 ──────────────────────────────────────────────────
 function checkEnd(b: Battle): boolean {
   if (b.outcome) return true;
+  if (b.breaking && !b.hold) { breakDown(b); return true; }
   const won = !living(b, 'foe').some((u) => !u.hero);
   // 남은 사람이 모두 홀리거나 갇혔으면 풀려난다
   if (won || !b.heroes.length) for (const u of [...b.foes]) {
@@ -994,6 +1011,43 @@ function checkEnd(b: Battle): boolean {
   const o: Outcome | null = !b.heroes.length || (lead && !unitOf(b, lead)) ? 'lose' : won ? 'win' : null;
   if (o) finish(b, o);
   return !!o;
+}
+/**
+ * 대본의 그 사람이 견디다 못해 온몸을 바꾸다 뒤틀린다 (prologue/schoolmate.ts). 주사위를 굴리지 않는다.
+ * 남은 적을 앞에서부터 한 대씩 쳐 죽이고, 적 쪽으로 돌아서서 lead를 문턱까지 눕힌다. 이 한 대로는 죽지 않는다.
+ */
+function breakDown(b: Battle) {
+  const { who, say, into } = b.script!.breaks!;
+  const u = unitOf(b, who)!, lead = unitOf(b, b.script!.lead);
+  delete b.breaking;
+  b.turn = u.id;
+  b.queue = [];
+  emit(b, { t: 'plead', id: u.id, text: say });
+  clearGuard(b, u);
+  Object.assign(u, { profile: into, skills: into.skills, max: into.hp, hp: into.hp, mind: null, dots: [], buffs: [], stunned: false, mark: 0, wet: 0, drowsy: 0, asleep: false, pinned: 0, hide: 0, riposte: 0, cd: {}, awake: false } satisfies Partial<Unit>);
+  settleAll(b);
+  emit(b, { t: 'twist', id: u.id, name: into.name });
+  const claw = into.skills.find((s) => bites(s) && !s.all)!;
+  const blow = (by: Unit, t: Unit, dmg: number, then: () => void) => {
+    b.hold = [];
+    then();
+    const held: EventBody[] = b.hold;
+    b.hold = null;
+    emit(b, { t: 'strike', actor: by.id, skill: claw.id, name: claw.name, hostile: true, hits: [{ id: t.id, dmg, notes: [] }] });
+    for (const e of held) emit(b, e);
+  };
+  for (const t of living(b, 'foe')) if (here(b, t)) blow(u, t, t.hp, () => hurt(b, t, t.hp, true, u));
+  for (const t of [...b.foes]) removeUnit(b, t); // 앞서 쓰러진 시체도 치운다. 그 자리에 뒤틀린 몸이 선다
+  removeUnit(b, u);
+  const turned = enlist(b, into, 0);
+  b.broke = turned.id;
+  b.turn = turned.id;
+  emit(b, { t: 'change', id: turned.id });
+  if (lead && here(b, lead)) blow(turned, lead, Math.max(1, lead.hp), () => {
+    lead.hp = 0;
+    if (!lead.door) { lead.door = true; emit(b, { t: 'door', id: lead.id }); }
+  });
+  finish(b, 'lose');
 }
 function finish(b: Battle, outcome: Outcome) {
   for (const u of [...b.foes]) { if (u.charm) uncharm(b, u); else if (u.held) release(b, u); }
@@ -1119,7 +1173,7 @@ function advance(b: Battle) {
     const pal = u.profile.foe?.pal;
     if (pal?.heal && living(b, 'foe').some((x) => x.profile.base === pal.who)) { const got = mend(u, (u.max * pal.heal) / 100); if (got) emit(b, { t: 'heal', id: u.id, n: got }); }
     if (u.now < 2) ache(b, u);
-    if (!here(b, u) || u.corpse) { b.turn = null; continue; }
+    if (!here(b, u) || u.corpse || b.breaking) { b.turn = null; continue; }
     if (u.stunned) {
       const text = u.asleep ? '잠들어 차례를 놓친다' : '기절해서 차례를 놓친다';
       u.stunned = u.asleep = false;

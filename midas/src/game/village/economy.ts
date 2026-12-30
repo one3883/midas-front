@@ -873,7 +873,7 @@ export function stepTheft(n: Npc, stepTo: (npc: Npc, cell: number) => void, wake
 }
 
 /** 마을 사람이 뒤틀린다 (배고픔 변환 실패 또는 여관 난동 우발 폭주). 식구가 플레이어에게 도움을 청한다 */
-export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome' | { wholeBody: true; aggr: boolean } = 'desperate'): Foe {
+export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome' | { wholeBody: true; aggr: boolean; /** 마을 밖에서 일어났다. 식구가 숨기지 못한다 */ away?: true } = 'desperate'): Foe {
   if (!G.monthRun && seen(a.x, a.y)) playSfx('twist_roar');
   const h = a.home;
   const m = plainMat(a.mat); // '전기 (2단계)'의 꼬리말은 갑옷 재질이 아니다
@@ -936,7 +936,7 @@ export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome'
   // 4번: 의리가 높고 연방 신뢰가 낮은 가구는 뒤틀린 식구를 바로 알리지 않고 집 안·헛간에 몰래 숨긴다
   const avgLoyalty = fam.length ? fam.reduce((s, m) => s + m.tr.의리, 0) / fam.length : 0;
   const avgCred = fam.length ? fam.reduce((s, m) => s + m.tr.연방신뢰, 0) / fam.length : 100;
-  if (pleader && h !== innH && h !== P.home && avgLoyalty >= 60 && avgCred < 50) {
+  if (pleader && !wholeBody?.away && h !== innH && h !== P.home && avgLoyalty >= 60 && avgCred < 50) {
     const hidden = createSecret({ kind: 'twistedKin', house: h, culprit: pleader, hiddenFoe: f, hiddenName: a.name });
     if (hidden) {
       const safeSpot = hideSpot(h); // 지하실 구석방 (map/cellars.ts)

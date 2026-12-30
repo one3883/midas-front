@@ -81,6 +81,11 @@ export interface DuelScript {
   packCasts?: (string | undefined)[];
   /** 동료 그림을 정해 둘 때 (cast.json id 또는 'clara' 클라라·'classmate' 클라라의 반 친구 그림). 없으면 직업에 맞는 출연진 */
   allyCast?: string;
+  /**
+   * 함께 온 동료 한 사람이 1번 칸에 서고 적은 그 사람만 노린다. 그 사람이 무너지면 뒤틀려 판을 끝낸다 (prologue/schoolmate.ts).
+   * twist는 판이 끝난 뒤 세계에서 그 사람을 뒤틀리게 한다
+   */
+  mateBreaks?: { say: string; twist: (n: Npc) => void };
   /** acted: 주인공이 한 번이라도 직접 행동을 골랐다. felled: 적을 모두 쓰러뜨려 이겼다 (버티기만 했으면 false) */
   onEnd?: (res: CombatResult, acted: boolean, felled: boolean) => void;
 }
@@ -318,14 +323,16 @@ function finishRow() {
   withClaim({ mates: mates.filter((n) => n.follow), loner: mates.some((n) => n.loner), killer: killer && !isFoeUnit(killer) ? killer : null }, () => {
     applyRow(row);
     settleGratitude?.();
-    afterDuel(heroFell(row) ? 'lose' : row.battle.outcome, rowRounds(row), isFoeUnit(foe) ? foe.name : who(foe), mates, row.foes.map((s) => s.ref), rowEnds(row));
+    afterDuel(heroFell(row) ? 'lose' : row.battle.outcome, rowRounds(row), row.battle.broke ? '뒤틀린 자' : isFoeUnit(foe) ? foe.name : who(foe), mates, row.foes.map((s) => s.ref), rowEnds(row), !!row.battle.broke);
   });
 }
 
-/** 뒷정리: 흐른 시간·의원에서 깨어나기·오른팔·생포 처분·범인. ends는 foes와 같은 순서다 */
-function afterDuel(over: Outcome | null, ticks: number, foeName: string, mates: Npc[], foes: Unit[], ends: FoeEnd[]) {
-  postFought(foes.filter(isFoeUnit), over === 'win', foes.filter((f, i): f is Foe => isFoeUnit(f) && ends[i]?.over === 'calm'));
-  if (over === 'win') questWon(foes.find((f): f is Foe => isFoeUnit(f) && !!f.post)?.post); // 여관 게시판의 의뢰 (village/questBoard.ts)
+/** 뒷정리: 흐른 시간·의원에서 깨어나기·오른팔·생포 처분·범인. ends는 foes와 같은 순서다. broke = 뒤틀린 동료가 적을 다 죽이고 주인공을 눕힌 판 */
+function afterDuel(over: Outcome | null, ticks: number, foeName: string, mates: Npc[], foes: Unit[], ends: FoeEnd[], broke: boolean) {
+  // 주인공이 쓰러졌어도 적이 다 죽었으면 자리는 빈다 (뒤틀린 동창이 도적을 죽인 판)
+  const cleared = over === 'win' || broke;
+  postFought(foes.filter(isFoeUnit), cleared, foes.filter((f, i): f is Foe => isFoeUnit(f) && ends[i]?.over === 'calm'));
+  if (cleared) questWon(foes.find((f): f is Foe => isFoeUnit(f) && !!f.post)?.post); // 여관 게시판의 의뢰 (village/questBoard.ts)
   // 싸우는 동안 흐른 시간: 지도 전투처럼 2분씩 세계 시계를 돌린다
   for (let i = 0; i < ticks; i++) combatClock();
   G.paused = false;
@@ -372,6 +379,8 @@ export interface FoeEnd {
   /** 쓰러짐·물러남이면 그 결과, 판이 끝날 때 서 있었으면 판의 결과(달아남·쓰러짐) */
   over: Outcome | null;
   profile: FoeProfile;
+  /** false면 뒤틀린 동료가 끝낸 판에서 주인공 손에 죽지 않은 적 */
+  mine?: false;
   peace?: { kind: 'surrender' | 'silver' | 'food' | 'bond' | 'scare'; text: string };
   gearEnd?: 'dew' | 'soap' | 'rubberBand';
   /** 세계에서 입은 상처 × 판의 체력 */
@@ -385,7 +394,7 @@ export function tallyFoes(foes: Unit[], ends: FoeEnd[], kills: Foe[], foeName: s
   if (lost) addLifeMoment({ kind: 'fight', text: `${foeName}에게 쓰러졌다.` });
   ends.forEach((e, i) => {
     const f = foes[i];
-    if (e.over !== 'win' || !f || !isFoeUnit(f)) return;
+    if (e.over !== 'win' || e.mine === false || !f || !isFoeUnit(f)) return;
     const big = e.profile.id === 'forestKing' || (f.post ? !!postSpec(f)?.boss : e.profile.id === 'twisted');
     addLifeMoment({ kind: 'fight', key: big ? undefined : `win:${e.profile.id}`, text: `${big ? '' : '처음으로 '}${J(f.name, '을', '를')} 쓰러뜨렸다.` });
   });

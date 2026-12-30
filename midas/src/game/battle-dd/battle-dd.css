@@ -23,7 +23,7 @@
 @keyframes dd-breathe { 50% { scale: 1.006 1.018; } }
 .dd-body img { position: absolute; bottom: 0; left: 50%; height: 100%; translate: -50% 0; max-width: none; pointer-events: none; filter: hue-rotate(var(--tint, 0deg)) brightness(calc(1 - var(--dim, .36) * var(--night, 0))) saturate(calc(1 - .25 * var(--night, 0))) drop-shadow(0 0 .4cqh #000); }
 .torch .dd-fig.hero { --dim: .12; }
-.dd-fig.foe:not(.left) .dd-body img, .dd-fig.charmed .dd-body img { scale: -1 1; }
+.dd-fig.foe:not(.left) .dd-body img, .dd-fig.charmed .dd-body img, .dd-fig.turned.left .dd-body img { scale: -1 1; }
 /* 발밑 그림자. 몸과 함께 움직이고, 차례 표시(금빛 타원) 위에서는 옅어진다. 큰 적은 view.ts가 그림 너비를 --shadow-w에 넣는다 */
 .dd-shadow { position: absolute; left: 50%; width: var(--shadow-w, 100%); translate: -50% 0; bottom: -3%; height: 8.5%; border-radius: 50%; background: radial-gradient(closest-side, #000f 40%, #000b 70%, transparent); pointer-events: none; transition: opacity .2s; }
 .dd-fig.now .dd-shadow { opacity: .6; } .cine .dd-fig.now .dd-shadow { opacity: 1; }
@@ -74,6 +74,12 @@
 .dd-fig.acting, .dd-fig.target { z-index: 30 !important; }
 .dd-fig.flash { animation: dd-flash .45s ease-out; }
 .dd-fig.reflect { --flash-core: #fffacd; --flash-halo: #ffc870; }
+/* 견디다 못해 온몸을 바꾸는 사람: 머리 위 말풍선과 조금씩 번지는 빛 (view.ts plead) */
+.dd-bubble { position: absolute; left: 50%; top: 2%; z-index: 45; translate: -50% -100%; padding: 1.2cqh 2.4cqh; border-radius: 1.6cqh; background: #f4efe2; color: #1a1412; font: var(--f40); white-space: nowrap; animation: dd-bubble .35s ease-out; }
+.dd-bubble::after { content: ''; position: absolute; left: 50%; top: 100%; translate: -50% -1px; border: 1.1cqh solid transparent; border-top-color: #f4efe2; }
+@keyframes dd-bubble { 0% { opacity: 0; transform: translateY(1.5cqh) scale(.8); } }
+.dd-fig.breaking .dd-body { animation: dd-breaking 2.2s ease-in forwards; }
+@keyframes dd-breaking { 100% { filter: brightness(3.4) drop-shadow(0 0 2cqh #fffbe0) drop-shadow(0 0 5cqh #fff3b0); } }
 @keyframes dd-flash { 20% { filter: brightness(1.9) drop-shadow(0 0 1.6cqh var(--flash-core, #ff8f7a)) drop-shadow(0 0 3cqh var(--flash-halo, #ff5442)); } }
 .dd-fig.acting.pose .idle { opacity: 0; } .dd-fig.acting.pose .attack { opacity: 1; }
 /* 깨어난 팔일 때는 맞는 그림(평소 팔)을 쓰지 않는다 */

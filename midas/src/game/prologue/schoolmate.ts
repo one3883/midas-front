@@ -6,8 +6,10 @@
 //   - 저장에 남는 것은 P.tutorialMate(번호, 말을 나눴나)와 Npc.follow다. 고른 사람은 온몸 바꾸기·이사 같은 다른 일에서 빠진다
 //     (extras.ts, familyDevotion.ts, economy.ts desperate, wants.ts).
 //   - 크게 다치거나 사라지면 다른 동창이 온다. 아무도 없으면 화살표만 따라가면 된다.
+//   - 지름길의 도적과는 둘이서 넷과 싸운다. 도적은 동창만 노리고, 동창은 체력이 다하거나 마지막 도적이 쓰러지려 하면 꼭 뒤틀린다 (2026-12-30 사용자 결정. schoolmateFight, 판은 battle-dd/engine.ts breakDown).
 //   - 걸음은 units/npcAI.ts pursue가 옮기고, 여기서는 다음 칸만 정한다.
 import { CB } from '../combat/combat';
+import type { DuelScript } from '../combat/duel';
 import { hash01 } from '../core/random';
 import { G } from '../core/state';
 import type { Npc } from '../core/types';
@@ -16,10 +18,12 @@ import { D8, cheb, roadPath } from '../map/path';
 import { P, pMonster } from '../player/player';
 import { dialogOpen, say } from '../ui/choice';
 import { isDowned, lostParts, needsBedRest } from '../units/body';
+import { isFoeUnit, type Unit } from '../units/awareness';
 import { samePlayerSpace } from '../village/awareness';
+import { twistNpc } from '../village/economy';
 import { isExtra } from '../village/extras';
 import { COMPANION_FROM, COMPANION_TO, besidePlayer } from './classmate';
-import { cutAway, cutFront, findWay, tutorialHunting } from './tutorial';
+import { TUTORIAL_POST, cutAway, cutFront, findWay, tutorialHunting } from './tutorial';
 
 /** 이만큼 앞서면 서서 기다린다 */
 export const LEAD_AHEAD = 4;
@@ -125,6 +129,13 @@ function meet(n: Npc) {
   say(n, '[임시] 같은 반이던 동창이 알은체를 한다. 토벌을 맡는 것을 봤다고 한다');
   say(n, '[임시] 돈을 벌어 장비를 맞추고 서민에서 벗어나고 싶다고 한다');
   say(n, '[임시] 지름길을 안다며 함께 가자고 하고 앞장선다');
+}
+
+/** 길잡이의 도적과 붙었고 동창이 함께 왔으면 그 싸움의 짝과 대본. 동창이 없으면 여느 싸움이다 (combat/combat.ts startCombat) */
+export function schoolmateFight(foe: Unit): { mate: Npc; script: DuelScript } | null {
+  const mate = schoolmate();
+  if (!mate || !isSchoolmate(mate) || isDowned(mate.body) || !tutorialHunting() || !isFoeUnit(foe) || foe.post !== TUTORIAL_POST || !samePlayerSpace(mate.x, mate.y)) return null;
+  return { mate, script: { noFlee: true, noParley: true, mateBreaks: { say: '이젠 싫어…', twist: (n) => { twistNpc(n, { wholeBody: true, aggr: true, away: true }); } } } };
 }
 
 const atDoor = (n: Npc) => warpIn.has(I(n.x, n.y)) || D8.some(([dx, dy]) => warpIn.has(I(n.x + dx, n.y + dy)));
