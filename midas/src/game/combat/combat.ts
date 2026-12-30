@@ -71,6 +71,7 @@ import { seedDropOf } from '../rules/seedDrops';
 import { MAX_MATES, duelAllies, duelBeastAlly, duelOpen, duelPack, duelTarget, joinFieldDuel, startDuel } from './duel';
 import { LIMB_HOOK, LIMB_SHIELD, SHOT_COOL, SHOT_LIMBS, type ShotLimb } from '../battle/gear';
 import { cannonNoise, shieldTakes, spendShots, wornArmLimb } from './limbArms';
+import { isSchoolmate } from '../prologue/schoolmate';
 import { armorBonus } from '../rules/weapons';
 import { gratitudeObserver, isDebtThought, PLAYER_ID, thoughtsAbout } from '../units/thoughts';
 import { addChronicle } from '../village/chronicle';
@@ -243,9 +244,9 @@ export function mkFighter(ref: Person | Foe, side: 'p' | 'e'): Fighter {
   return f;
 }
 
-/** 곁을 따라 걷는 동료(프롤로그 클라라의 반 친구 prologue/classmate.ts, 본편 반 친구 village/classmateCompanion.ts) */
+/** 곁을 따라 걷는 동료(프롤로그 클라라의 반 친구 prologue/classmate.ts, 본편 반 친구 village/classmateCompanion.ts, 길잡이의 동창 prologue/schoolmate.ts) */
 export function isCompanion(u: Npc): boolean {
-  return (!!u.plannedClassmate || u.mateDay === dayOf()) && !!u.follow && u.attitude === '우호';
+  return (!!u.plannedClassmate || u.mateDay === dayOf() || isSchoolmate(u)) && !!u.follow && u.attitude === '우호';
 }
 
 /** 싸울 수 있는 유닛인지 (마을 사람은 싸울 줄 아는 직업이고 크게 다치지 않아야 한다) */
@@ -270,7 +271,7 @@ export function earlyAllyOnly(day = dayOf()): boolean {
 
 /** 반 친구인가 (프롤로그 동료 · 본편 동료 · 같은 반 학생 전부) */
 export function isClassmateAlly(n: Npc): boolean {
-  return !!n.plannedClassmate || n.mateDay === dayOf() || G.students.includes(n);
+  return !!n.plannedClassmate || n.mateDay === dayOf() || isSchoolmate(n) || G.students.includes(n);
 }
 
 /** 초반에 동료로 설 수 있는 사람인가: 반 친구 또는 경비병('경비병'·'경비대장') */

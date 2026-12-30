@@ -850,6 +850,7 @@ export interface Player {
   knownTastes?: Record<number, KnownTaste>; // 주인공이 알아낸 그 사람의 취향
   enteredAt?: number; // 마지막으로 실외에서 건물 안으로 들어선 시각 (G.mins)
   tutorial?: 'on' | 'done'; // 새 게임 길잡이 (prologue/tutorial.ts). 옛 저장에는 없고, 없으면 길잡이도 없다
+  tutorialMate?: { id: number; met?: true }; // 길잡이의 서민 동창 (prologue/schoolmate.ts). met = 말을 나누고 앞장섰다
   cropGoal?: number; // 6장 첫 목표 '작물 4개 기르기'에서 지금까지 거둔 작물 수 (prologue/cropGoal.ts). 없으면 목표 없음
   creator?: true; // 제작자 모드로 시작한 판 (player/creatorMode.ts)
   tester?: true; // 오프닝 뒤 [테스트]로 시작한 판 (player/creatorMode.ts testOn)

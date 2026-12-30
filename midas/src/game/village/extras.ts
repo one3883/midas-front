@@ -10,4 +10,4 @@ import { privateParticipant } from './secrets';
 const PLAIN_JOBS = ['농부', '흙꾼', '운반꾼', '농사 품꾼'];
 
 export const isExtra = (n: Npc): boolean => PLAIN_JOBS.includes(n.job) && !isCrafted(n) &&
-  !n.plannedClassmate && !G.students.includes(n) && n.id !== P.partnerId && (n.bond ?? 0) < CLOSE_BOND && !privateParticipant(n.id);
+  !n.plannedClassmate && !G.students.includes(n) && n.id !== P.partnerId && n.id !== P.tutorialMate?.id && (n.bond ?? 0) < CLOSE_BOND && !privateParticipant(n.id);

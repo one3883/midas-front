@@ -38,7 +38,7 @@ const atEnd = (n: Npc, d: number, hungry: number) =>
 const familyHouse = (h: Building) => h !== P.home && h !== parentsH && h !== lordH && h !== wizardH;
 
 export function participant(n: Npc): boolean {
-  return familyHouse(n.home) && n !== G.culprit && !isClara(n) && !isPartyMember(n) && !n.loner &&
+  return familyHouse(n.home) && n !== G.culprit && n.id !== P.tutorialMate?.id && !isClara(n) && !isPartyMember(n) && !n.loner &&
     !n.outsider && !n.home.visitor && !n.lodger && !n.fugitive && !n.leaving && !n.leavingWest && !n.scholar &&
     n.backDay === undefined && !isDowned(n.body) && !(n.jailedUntil && G.mins < n.jailedUntil);
 }

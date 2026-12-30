@@ -50,12 +50,21 @@ export function tutorialEntry(): JournalGoal | null {
 // ───────── 화살표가 가리킬 곳 (그리기는 ui/guideArrow.ts) ─────────
 
 const CUT = POSTS.find((p) => p.id === TUTORIAL_POST)!;
-const inCut = () => P.x >= CUT.rect[0] && P.y >= CUT.rect[1] && P.x <= CUT.rect[2] && P.y <= CUT.rect[3];
+
+/** 주인공에서 도적 구역 네모까지의 거리 */
+export const cutAway = () => Math.max(CUT.rect[0] - P.x, P.x - CUT.rect[2], CUT.rect[1] - P.y, P.y - CUT.rect[3], 0);
+/** 화살표와 앞장선 동창(schoolmate.ts)이 가는 곳 */
+export const cutFront = (): Pos => [CUT.foes[0].at[0], CUT.foes[0].at[1]];
+/** 큰길을 따라가는 길. 바깥에서 바깥으로 갈 때는 굴이나 남의 집을 지나지 않는다 */
+export function findWay(from: { x: number; y: number }, g: Pos): number[] {
+  const outside = from.y < OUTDOOR_H && g[1] < OUTDOOR_H;
+  return roadPath(from.x, from.y, g[0], g[1], outside ? (x, y) => y < OUTDOOR_H && pass(x, y) : pass) ?? [];
+}
 
 /** 지금 가야 할 칸. 다 왔으면 null */
 function goal(): Pos | null {
   if (!tutorialOn()) return null;
-  if (tutorialHunting()) return inCut() ? null : [CUT.foes[0].at[0], CUT.foes[0].at[1]];
+  if (tutorialHunting()) return cutAway() === 0 ? null : cutFront();
   return signFront(QUEST_SIGN);
 }
 
@@ -76,9 +85,7 @@ export function guideWay(): { mark: { x: number; y: number }; dir: Pos } | null 
     way.path.forEach((i, n) => { const d = cheb(at(i), P); if (d <= STRAY && d <= near) { near = d; k = n; } });
   }
   if (k < 0 && !(way?.to === to && way.from === here)) {
-    // 바깥에서 바깥으로 갈 때는 굴이나 남의 집을 지나지 않는다
-    const outside = P.y < OUTDOOR_H && g[1] < OUTDOOR_H;
-    way = { to, from: here, path: [here, ...(roadPath(P.x, P.y, g[0], g[1], outside ? (x, y) => y < OUTDOOR_H && pass(x, y) : pass) ?? [])] };
+    way = { to, from: here, path: [here, ...findWay(P, g)] };
     k = 0;
   }
   if (k < 0 || way!.path.length < 2) return null; // 지금 자리에서는 길이 없다. 움직이면 다시 찾는다

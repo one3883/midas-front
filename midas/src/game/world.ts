@@ -53,6 +53,7 @@ import { stepDishes } from './village/innService';
 import { stepSuppers } from './village/supperService';
 import { comingOfAgeTurn } from './village/comingOfAge';
 import { schoolTurn } from './village/knightSchool';
+import { schoolmateTurn } from './prologue/schoolmate';
 import { mateTurn } from './village/classmateCompanion';
 import { southwestTurn } from './village/southwest';
 import { eternalTurn } from './village/eternal';
@@ -214,6 +215,7 @@ function* worldTurn(): Generator<void, void> {
   playerNeeds(h, d, t);
   if (G.dead) return;
   hiddenLifeTurn(d, t);
+  schoolmateTurn(); // 새 게임 길잡이의 동창 (prologue/schoolmate.ts)
   stepFirstSteps(); // 첫걸음 목표 사다리: 마친 단계를 넘기고 보상 (prologue/firstSteps.ts)
   hallDungeonTurn(); // 회관 던전: 들어오면 적을 풀고, 회관을 나서면 벽을 닫는다 (village/hallDungeon.ts)
   noticeCellarKin(); // 남의 집 지하실에서 숨긴 식구를 보면 단서가 된다 (village/secrets.ts)

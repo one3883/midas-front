@@ -70,7 +70,7 @@ const J2 = (n: Npc) => J(n.name, '이', '가');
 function settled(n: Npc): boolean {
   return !!n.life && n.job !== '학생' && n.home !== VISIT && !n.home.visitor && n.home !== P.home && n.home !== parentsH &&
     !n.outsider && !n.lodger && !n.loner && !isPartyMember(n) && !n.fugitive && !n.leaving && !n.nomad && !n.scholar &&
-    !n.plead && !n.plannedClassmate && !n.transforming && n.backDay === undefined &&
+    !n.plead && !n.plannedClassmate && n.id !== P.tutorialMate?.id && !n.transforming && n.backDay === undefined &&
     !(n.jailedUntil && G.mins < n.jailedUntil) && !privateParticipant(n.id);
 }
 /** 집을 옮길 수 있는 처지인가. 짐을 들었거나 잠깐 쓰러졌다고 바람까지 버리지는 않는다 */

@@ -230,7 +230,7 @@ export function questWon(id: string | undefined) {
     return;
   }
   t.won = true;
-  if (CLAIM && !CLAIM.loner && CLAIM.mates.length) t.with = CLAIM.mates.map((n) => ({ id: n.id, home: B.indexOf(n.home) }));
+  if (CLAIM && !CLAIM.loner && CLAIM.mates.length && !tutorialQuest(t.id)) t.with = CLAIM.mates.map((n) => ({ id: n.id, home: B.indexOf(n.home) }));
   log(`맡은 의뢰를 마쳤다. 중앙 여관 게시판에서 품삯 ${playerShare(t)}닢을 받을 수 있다.`);
 }
 function hand(n: Npc, coins: number) {

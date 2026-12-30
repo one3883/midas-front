@@ -19,6 +19,7 @@ import { I, bidA, indoor, innH, insideTownWalls } from '../map/map';
 import { cheb } from '../map/path';
 import { P, pMonster } from '../player/player';
 import { COMPANION_FROM, COMPANION_TO, besidePlayer } from '../prologue/classmate';
+import { isSchoolmate } from '../prologue/schoolmate';
 import { say } from '../ui/choice';
 import { log } from '../ui/log';
 import { isDowned } from '../units/body';
@@ -38,7 +39,7 @@ const isMate = (n: Npc) => n.mateDay === dayOf() && !!n.follow;
 const isStoryMate = (n: Npc) => !!n.plannedClassmate && P.story === 'ch6' && G.claraStage < 3; // 3 = 대본이 없거나 끝났다. 다른 반 친구와 같다
 
 /** 지금 함께 다니는 반 친구들 (화면 5장의 클라라의 반 친구도 친다) */
-export const matesNow = (): Npc[] => G.npcs.filter((n) => isMate(n) || (isStoryMate(n) && !!n.follow));
+export const matesNow = (): Npc[] => G.npcs.filter((n) => isMate(n) || isSchoolmate(n) || (isStoryMate(n) && !!n.follow));
 
 const minuteOfDay = () => G.mins % 1440;
 const daytime = (t: number) => t >= COMPANION_FROM && t < COMPANION_TO;

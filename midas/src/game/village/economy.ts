@@ -268,6 +268,7 @@ export function desperate(reserved?: Npc) {
     family(h).filter(
       (n) =>
         n !== reserved &&
+        n.id !== P.tutorialMate?.id && // 길잡이의 동창 (prologue/schoolmate.ts)
         n.job !== '강꾼' &&
         n !== G.culprit &&
         !lostParts(n.body).length &&

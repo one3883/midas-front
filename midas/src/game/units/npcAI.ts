@@ -16,6 +16,7 @@ import { burst } from '../combat/effects';
 import { fieldBowReaches, fieldEngage, fieldFightLabel, leaveNpcFieldBattle, npcFieldBattle } from '../combat/fieldRow';
 import { dayOf, hourOf } from '../core/time';
 import type { Building, Foe, Npc, Pos } from '../core/types';
+import { behind, leadSteps } from '../prologue/schoolmate';
 import { partyFightTurn } from './questFight';
 import { bearTurn, inOwnBed, isSpent } from '../village/questCarry';
 import { onTrip } from '../village/questParty';
@@ -137,7 +138,7 @@ function applyStepMove(n: Npc, c: number, keepFacing = false) {
   // 사람을 업었으면 업힌 사람도 같은 칸으로 옮기고, 걸음이 1.5배 무겁다 (village/downedHelp.ts)
   const carrying = n.rescueId !== undefined && isCarryingDowned(n);
   if (carrying) carryAlong(n);
-  const dur = pace * (dx && dy ? Math.SQRT2 : 1) * (legSlow(n.body) ? 2 : 1) * (carrying && !n.partyRole ? 1.5 : 1); // 토벌대는 폭발을 드는 데 이골이 나서 느려지지 않는다
+  const dur = pace * (dx && dy ? Math.SQRT2 : 1) * (legSlow(n.body) ? 2 : 1) * (carrying && !n.partyRole ? 1.5 : 1) * (n.follow && behind(n) ? 0.7 : 1); // 토벌대는 폭발을 드는 데 이골이 나서 느려지지 않는다
   const displayDuration = scheduleStep(n, dur);
   movementView.step?.(n, displayDuration);
 }
@@ -569,7 +570,7 @@ function walkTick(now: number) {
     if (isDowned(n.body) || npcFieldBattle(n)) continue;
     // 따르는 사람·뒤쫓는 사람은 걸음마다 길을 새로 깐다 (주인공이 계속 움직이므로)
     if (n.follow || n.chaseP || n.watch || n.plead) {
-      if (!n.transforming && readyToWalk(n, now) && cheb(n, P) > 1) pursue(n);
+      if (!n.transforming && readyToWalk(n, now) && (cheb(n, P) > 1 || leadSteps(n)?.length)) pursue(n);
       continue;
     }
     // 다리를 잃은 사람은 세계 턴에만 걷는다. 먼 의뢰 길만은 걸음 사이도 두 배 느린 박자(moveTo의 dur)로 걷는다
@@ -590,6 +591,13 @@ function walkTick(now: number) {
  * 걷기는 walkTick이 박자대로 이어 간다. 곁에 붙어 있으면 서 있는다.
  */
 function pursue(n: Npc) {
+  const lead = n.follow ? leadSteps(n) : null; // 앞장선 동창 (prologue/schoolmate.ts)
+  if (lead) {
+    n.path = lead;
+    if (lead.length) stepTo(n, lead.shift()!);
+    else face(n, P.x - n.x, P.y - n.y);
+    return;
+  }
   const keep = n.watch ? WATCH_DIST : 1; // 감시꾼은 멀찍이 떨어져 지켜보기만 한다
   // 곁을 따르는 동료는 FOLLOW_SLACK칸 안에 서 있으면 다시 걷지 않는다. 주인공이 한두 칸 움직일 때마다 들썩이지 않게
   const standing = n.follow && !n.path.length && cheb(n, P) <= FOLLOW_SLACK;
