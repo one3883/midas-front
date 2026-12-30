@@ -20,6 +20,8 @@
 
 ## 남은 문장
 
+2026-12-31에 남은 57개를 `tmp-text/제미나이-프롬프트.md` 하나로 묶었다(번호는 `tmp-text/items.json`과 같다. 답을 넣기 전에 `extract`를 다시 돌리지 않는다). 채운 뒤에는 `scripts/test-schoolmate-fight.ts`의 `[임시]` 제목 기대도 고친다.
+
 - `village/bodySpoils.ts`의 소문: 이웃이었던 뒤틀린 자({name})의 굳은 몸을 쓰러뜨린 주민({who})이 가져가 식구가 묻을 몸이 없다.
 - (낱말만 바꾼 문장, 어색하면 다시 쓰기) 핵을 굳은 몸으로 바꾼 것: `data/dialogue/lines.json`의 상인 1·헌터 4, `data/dialogue/village.json twistedKilled` 2, `player/actions.ts` 헌터의 동행 대사, `village/lifeStories.ts` 헌터, `data/codex/relics.json` 헌터의 도끼, `player/transform.ts` 헌터에게 죽은 끝. 두고 간 금 몸 곁의 말(`map/corpses.ts pickUpCorpse`, `units/npcAI.ts`)도 고쳤다.
 - `player/bodySale.ts`와 `ui/storePanel.ts`의 잡화점 신체 탭, 가격·비공개 거래 설명, 거래 불가 사유, 영구 손실 확인과 구매 결과. 확인 뒤 주인공이 스스로 해당 부위를 금으로 바꿔 잘라 파는 장면이다. 거래를 소문으로 내지 않는다. `${part}`와 `${BODY_SALE_PRICE}`는 부위와 금액에 맞춘다.

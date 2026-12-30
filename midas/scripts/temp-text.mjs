@@ -14,6 +14,12 @@ const OUT = path.join(ROOT, 'tmp-text');
 const DIRS = ['src/game', 'data'];
 const LIT = /(['"`])((?:\\.|(?!\1)[^\\])*?\[임시\](?:\\.|(?!\1)[^\\])*?)\1/g;
 
+/** HTML 틀(`<b>${T('[임시] …')}</b>`) 안에 따옴표로 든 문장이면 틀이 아니라 안쪽 문장만 고른다 */
+function inner(m) {
+  const deep = [...m[2].matchAll(LIT)];
+  return deep.length ? deep.flatMap(inner) : [m];
+}
+
 function walk(dir, files = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
@@ -66,7 +72,7 @@ function extract() {
       const lines = fs.readFileSync(f, 'utf8').split('\n');
       lines.forEach((line, i) => {
         if (/^\s*\/\//.test(line)) return;
-        for (const m of line.matchAll(LIT)) {
+        for (const m of [...line.matchAll(LIT)].flatMap((x) => inner(x))) {
           const text = m[2];
           const key = `${m[1]}${text}`;
           const at = `${rel}:${i + 1}${fnOf(lines, i) ? ` ${fnOf(lines, i)}` : ''}`;
