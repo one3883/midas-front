@@ -450,8 +450,8 @@ export function render() {
     if (!im) continue;
     const X = (c.x - camX) * S;
     const Y = (c.y - camY) * S;
+    if (c.kind === 'twisted') bodyGlow(X + S / 2, Y + S * 0.4); // 몸 뒤에 깔아야 얼굴과 몸의 선이 하얗게 날아가지 않는다
     stage.image(im, X + S / 2 - 16 * z, Y + S - 22 * z, 32 * z, 32 * z);
-    if (c.kind === 'twisted') bodyGlow(X + S / 2, Y + S * 0.4);
   }
   // 땅에 놓인 굳은 몸: 온몸을 바꾼 이의 몸과, 옮기던 주민이 싸우거나 누워서 발치에 내려놓은 몸 (village/bodyHaul.ts)
   const laid: { x: number; y: number; kind: 'devoted' | 'twisted' }[] = [];
@@ -468,8 +468,9 @@ export function render() {
     const im = body.kind === 'devoted' ? devotedBodyImg() : twistedCorpseImg();
     if (!im) continue;
     const X = (body.x - camX) * S, Y = (body.y - camY) * S;
+    if (body.kind === 'twisted') bodyGlow(X + S / 2, Y + S * 0.4);
     stage.image(im, X + S / 2 - 16 * z, Y + S - 22 * z, 32 * z, 32 * z);
-    bodyGlow(X + S / 2, Y + S * 0.4);
+    if (body.kind === 'devoted') bodyGlow(X + S / 2, Y + S * 0.4);
   }
   // ── 1¾) 목수가 짓는 외양간. 새 그림은 다 지은 집이 아래에서부터 올라온다 (mana.ts manaBuilding) ──
   if (inside < 0 && SHEET.buildersBuilding) {
@@ -1026,8 +1027,9 @@ export function render() {
       const [bx, by, bw, bh] = overheadSpot(cut, X, Y, S);
       const tint = stage.tint;
       if (glowing) stage.tint = 0xffffff; // 스스로 빛나는 몸이라 밤에도 어두워지지 않는다
+      if (glowing === 'twisted') bodyGlow(bx + bw / 2, by + bh / 2);
       stage.image(carryBodyImg, bx, by, bw, bh, ...cut);
-      if (glowing) bodyGlow(bx + bw / 2, by + bh / 2);
+      if (glowing === 'devoted') bodyGlow(bx + bw / 2, by + bh / 2);
       stage.tint = tint;
     } else if (carryBodyImg && pose.row < 2) stage.image(carryBodyImg, Math.round(X + S / 2 - 8 * z), Math.round(Y - 7 * z + bob), 16 * z, 16 * z);
     if (carry && overhead) stage.image(carry, Math.round(X + S / 2 - 4 * z), Math.round(Y + S - 22 * z), 8 * z, 8 * z);

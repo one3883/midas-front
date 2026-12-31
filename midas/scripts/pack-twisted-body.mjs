@@ -39,6 +39,6 @@ function load(file) {
   };
 }
 const twisted = load('art/twisted-body/corpse.png'), devoted = load('art/twisted-body/devoted.png');
-writeFileSync('public/twisted-corpse.png', twisted(44, 28, 34));
-writeFileSync('public/twisted-body.png', twisted(32, 32, 38, Math.PI / 4));
+writeFileSync('public/twisted-corpse.png', twisted(44, 28, 32));
+writeFileSync('public/twisted-body.png', twisted(32, 32, 32, Math.PI / 4));
 writeFileSync('public/devoted-corpse.png', devoted(32, 32, 18)); // 원본의 도트 하나가 한 점이다
