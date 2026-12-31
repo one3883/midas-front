@@ -7673,7 +7673,7 @@ function holdTool(id: string) {
 }
 
 // 학자와 숲의 왕의 핵은 2026-12-31부터 빼 두었다. 여기부터 숲의 왕 묶음까지는 남겨 둔 대본이다 (빠진 상태는 test-story-cut)
-STORY.scholar = true;
+STORY.scholar = STORY.forestKing = true;
 // 7장: 오른팔과 하룻밤을 지내면 성 밖에서 떠돌이 학자를 만난다. 학자는 영주 빈집을 사서 "떠돌이 학자의 집"에 든다
 {
   const keep = { story: P.story, arm: P.arm, x: P.x, y: P.y, gone: P.gone, form: P.form, paused: G.paused };
@@ -8105,7 +8105,7 @@ STORY.scholar = true;
   G.paused = keep.paused;
 }
 
-STORY.scholar = false;
+STORY.scholar = STORY.forestKing = false;
 
 /** (x, y) 가까운 집 밖 칸: 바깥 지도에서 건물 안이 아닌 다닐 수 있는 칸 (클라라 부모는 주인공이 집 밖에 나서야 온다) */
 function outdoorSpotNear(x0: number, y0: number): [number, number] {
@@ -12411,7 +12411,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
     [P.x, P.y] = [137, 195];
     hiddenLifeTurn(d0 + 1, 10 * 60);
     assert.ok(!scholarOf() && G.scholarStage === 0);
-    STORY.scholar = true; // 여기부터 이 묶음 끝까지는 남겨 둔 대본이다
+    STORY.scholar = STORY.forestKing = true; // 여기부터 이 묶음 끝까지는 남겨 둔 대본이다
     hiddenLifeTurn(d0 + 1, 10 * 60);
     const met = scholarOf()!;
     assert.ok(met?.plead && G.scholarStage === 1, '학자가 다가온다');
@@ -12584,7 +12584,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   drainDialog();
 
   P.story = 'free';
-  STORY.scholar = false;
+  STORY.scholar = STORY.forestKing = false;
 }
 
 // 67. 약을 먹인 뒤에도 안내 나레이션이 없다 + 첫 제작법 [제작] 안내 한 줄
@@ -12655,8 +12655,9 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   P.story = 'free';
 }
 
-// 68. 숲의 왕 첫 대치: 안내 없이 바로 싸움이 열린다
+// 68. 숲의 왕 첫 대치: 안내 없이 바로 싸움이 열린다 (남겨 둔 코드)
 {
+  STORY.forestKing = true;
   seedEvents(412);
   initVillage();
   startChapter6();
@@ -12675,6 +12676,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.equal(G.paused, true, '싸우는 동안 세계가 멈춰 있다');
   endRow('fled');
   P.story = 'free';
+  STORY.forestKing = false;
 }
 
 // 69. 새 1장(코드 ch2, 16세 골목 싸움) 대치 전투 전환 · 기본 안내 · 5라운드 버팀 · 회상 무흔적

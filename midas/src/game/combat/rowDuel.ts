@@ -77,7 +77,7 @@ export const levelOf = (n: Npc) => (n.name === IRON_KNIGHT || isAce(n) ? 5 : Mat
 /** 라그나는 제 키만 한 대검을 쓴다 (2026-12-29 사용자 결정). 빌린 기술의 이름만 바꾼다 */
 const GREATSWORD = { crush: '대검 내려찍기', counter: '대검으로 받아치기', far: '대검으로 맨 뒤 꿰뚫기' };
 /** 올리버가 숨이 끊어질 동료 앞에 끼어들 때의 말 (사용자가 쓴 대사) */
-const OLIVER_GUARD = '아직 쓰러질 때가 아니다. 내 등 뒤로 물러나.';
+export const OLIVER_GUARD = '아직 쓰러질 때가 아니다. 내 등 뒤로 물러나.';
 /** 몸을 바꿨다 되돌리는 것이 워낙 빨라 보스처럼 한 라운드에 두 번 움직인다. 배수는 혼자 네 보스와 붙여 재고 골랐다 (docs/combat.md 14장) */
 const ACE = { turns: 2, times: 2.5 };
 function withAce(p: Profile, n: Npc): Profile {
@@ -152,10 +152,9 @@ const LOOK: Partial<Record<FoeId, { base: string; art?: string; names?: Record<s
 };
 /** 지팡이 도적은 얼음 마법사의 기술을 번개로 부린다. 젖은 상대에게는 25% 더 아프다 (2026-12-28 사용자 결정) */
 const WAND = { freeze: '상처 지져 막기', shard: '지팡이로 지지기', hail: '번개 흩뿌리기', chill: '겁주는 속삭임', rime: '번개로 찍기', grip: '번개로 굳히기', drag: '번개로 끌기' };
-/** 뒤틀린 자는 갑옷 계열로 나눈다: 단단함·무름·쏘기 */
-/** 갑옷 계열마다 빌리는 원작 적의 2단계 수치 (2026-12-28 사용자 결정) */
-const TWISTED = { hard: 'ghoul_B', soft: 'fungal_bloat_B', ranged: 'skeleton_arbalist_B' } as const;
-const TWISTED_NAMES = { rend: '갑옷 손으로 찢기', skull_toss: '갑옷 조각 던지기', howl: '울부짖기' };
+/** 뒤틀린 자는 재질과 상관없이 모두 원작 버섯 거인의 3레벨 수치로 싸운다. 재질은 그림만 가른다 (2026-12-31 사용자 결정) */
+const TWISTED = 'unclean_giant_B';
+const TWISTED_NAMES = { club_smack: '굳은 팔로 내려찍기', confusion_spores: '찢어지는 비명', poison_spores: '갑옷 가루 뿌리기' };
 /** 도적 무리: 몇 번째 도적인지에 따라 직업이 갈린다. 혼자면 첫째다 [직업, 그림] */
 const BANDITS: [job: string, art: string][] = [['scout', 'hunter-m-03'], ['archer', 'scout-m-02'], ['hunter', 'hunter-m-01']];
 /** 사람인 적: 우리 편과 같은 직업·기술로 싸운다. 문턱과 긴장은 없고 체력이 0이면 쓰러진다 (engine.ts jobTurn) */
@@ -195,7 +194,7 @@ export function foeOf(u: Unit, script?: DuelScript, i = 0, nth = 0): Profile {
   }
   if (info.id === 'wandBandit') { const p = rival('frost', 0, u.name, 'wandMage-m-01'); return { ...p, skills: renamed(p.skills, WAND).map((s) => (s.el ? { ...s, el: 'spark', shock: 25 } : s)) }; }
   if (info.twisted) {
-    const p = ROW_FOES[TWISTED[info.twisted.family]];
+    const p = ROW_FOES[TWISTED];
     return { ...p, name: u.name, art: `twisted/${twistedArtKey(u.mat, info.twisted.family)}`, tint: 0, skills: renamed(p.skills, TWISTED_NAMES) };
   }
   const look = LOOK[info.id]!;
@@ -412,7 +411,7 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
   }
   const breaks = script?.mateBreaks && mates.length ? script.mateBreaks : undefined;
   // 동료가 무너지는 대본에서는 동료가 1번, 주인공이 2번 칸이다
-  const help = breaks?.helper && rescuer(breaks.helper, player.profile);
+  const help = breaks?.helper && rescuer(breaks.helper);
   // 대본 싸움은 정해 둔 순서를 보지 않는다. 짐승 동료는 순서를 정하지 못한다
   const standing = crew.map((c, i) => ({ ...c, i, id: orderId(c.ref) }));
   const line = script ? standing.sort((x, y) => (breaks ? y.i - x.i : likes(x.p) - likes(y.p) || x.i - y.i)) : lineUp(standing);
@@ -448,7 +447,7 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
     // 의뢰 자리의 적과 숲의 왕도 지금 체력으로 맞는다 (상처 규칙: 더디게 아무는 적만 상처가 남는다)
     foeHp: foes.map(({ ref }) => (isFoeUnit(ref) ? ref.hp / ref.max : bodyRatio(ref.body))),
     talk: script?.noParley ? undefined : talkOf(slots, spent),
-    script: script && { ...ruleOf(script), ...(breaks && { prey: 'hero1', breaks: { who: 'hero1', say: breaks.say, into: twistedMate(mates[0]), rescue: help } }) },
+    script: script && { ...ruleOf(script), ...(breaks && { prey: 'hero1', breaks: { who: 'hero1', say: breaks.say, into: twistedMate(mates[0]), cries: breaks.cries, rescue: help } }) },
     ...(breaks && { surprise: false }), // 기습은 대열을 뒤섞으므로 이 대본에서는 어느 쪽도 하지 못한다
   });
   foes.forEach((f, i) => slots.push({ ref: f.ref, unit: battle.foes.find((u) => u.id === `foe${i}`)! }));
@@ -484,16 +483,14 @@ export function makeJoinedRow(battle: Battle, mates: Mate[], foes: FoeSlot[], co
   return { battle, hero, from: hero.hp / hero.max, stress, friendArm: player.friendArm, foes, mates, spent, joinedAfter: battle.round };
 }
 
-/** 동료가 뒤틀린 뒤 끼어들 사람. 여느 동료처럼 주인공과 나란히 서기 좋은 칸에 선다 */
-function rescuer({ npc, say }: { npc: Npc; say: string[] }, hero: Profile): Rescue {
-  const p = mateProfile(npc), at = likes(p) < likes(hero) ? 0 : 1;
-  return { unit: mkUnit(p, 'hero', 2, pickSkills(p, at + 1)), ratio: bodyRatio(npc.body), at, say };
+/** 동료가 뒤틀린 뒤 끼어들 사람. 주인공 대신 맞으러 왔으므로 늘 1번 칸에 선다 */
+function rescuer({ npc, say }: { npc: Npc; say: string[] }): Rescue {
+  const p = mateProfile(npc);
+  return { unit: mkUnit(p, 'hero', 2, pickSkills(p, 1)), ratio: bodyRatio(npc.body), at: 0, say };
 }
-/** 이 사람이 뒤틀리면 서는 몸. 그림은 여느 뒤틀린 자와 같고, 수치는 원작의 가장 쉬운 단계다 (갓 뒤틀린 서민이라 약하다. 2026-12-30 사용자 결정) */
+/** 이 사람이 뒤틀리면 서는 몸. 여느 뒤틀린 자와 똑같다 (2026-12-31 사용자 결정) */
 function twistedMate(n: Npc): Profile {
-  const foe = { kind: 'tw', name: '뒤틀린 자', mat: plainMat(n.mat) } as Foe;
-  const base = ROW_FOES[foeInfo(foe)!.twisted!.family === 'ranged' ? 'skeleton_arbalist_A' : 'fungal_bloat_A'];
-  return { ...base, name: foe.name, art: foeOf(foe).art, tint: 0 };
+  return foeOf({ kind: 'tw', name: '뒤틀린 자', mat: plainMat(n.mat) } as Foe);
 }
 /** 대본 → 판의 규칙. 대본 싸움은 주인공이 쓰러지면 거기서 끝난다 */
 const ruleOf = (s: DuelScript): Script => ({ lead: 'hero0', rounds: s.unbeatable?.rounds ?? s.surviveRounds, unbeatable: !!s.unbeatable, noFlee: s.noFlee });
@@ -502,7 +499,7 @@ export function scriptEnding(row: RowDuel): { title: string; note: string } | nu
   const s = row.script;
   const b = row.battle;
   if (s?.unbeatable && b.outcome === 'lose') return { title: '혼자서는 이길 수 없었다', note: s.unbeatable.text };
-  if (canRetry(b)) return { title: '쓰러졌다', note: '구하러 온 동창이 앞을 막고 서 있다. 아직 끝나지 않았다.' };
+  if (canRetry(b)) return { title: '쓰러졌다', note: `${J(row.helper ? who(row.helper.ref as Npc) : '구하러 온 사람', '이', '가')} 앞을 막고 서 있다. 아직 끝나지 않았다.` };
   if (b.broke && b.outcome === 'lose') return { title: '쓰러졌다', note: '뒤틀린 동창의 팔이 머리 위로 떨어진다. 그 뒤로는 기억이 없다.' };
   if (s?.surviveText && b.ranOut) return { title: '끝까지 버텨 냈다', note: s.surviveText };
   return null;
@@ -654,7 +651,7 @@ export function rowEnds(row: RowDuel): FoeEnd[] {
     const ratio = Math.max(0, s.unit.hp) / s.unit.max;
     return {
       over, ratio, peace: s.peace, gearEnd: s.gearEnd,
-      ...(b.broke && id !== b.broke && b.slain[id] !== row.hero.id && { mine: false as const }),
+      ...(b.broke && b.slain[id] !== row.hero.id && { mine: false as const }),
       profile: foeInfo(s.ref) ?? { id: 'person' },
     };
   });
@@ -773,5 +770,7 @@ export function applyRow(row: RowDuel) {
     const others = ends.flatMap((x, j) => { const u = foes[j]; return u !== f && !isFoeUnit(u) && x.over === 'subdued' ? [u] : []; });
     personFate(e, f, !by ? null : mate && !isFoeUnit(mate) ? mate : by === row.hero.id ? 'hero' : null, [...alive, ...others]);
   });
-  tallyFoes(foes, ends, kills, leadName, fell);
+  const breaks = lost && row.script!.mateBreaks!;
+  if (breaks && b.save) breaks.after?.(b.outcome === 'win'); // 구하러 온 사람은 말을 남기고 돌아간다. 몸을 고르는 창은 그 뒤에 뜬다
+  tallyFoes(foes, ends, kills, leadName, fell, breaks && { by: b.save && who(row.helper!.ref as Npc), say: breaks.spoils });
 }

@@ -14,13 +14,13 @@ import type { BodyGrade, Foe, Npc, RelicWhy } from '../core/types';
 import { dropTwistedCorpse, tellCollect } from '../map/corpses';
 import { bodyName } from '../player/bodyCarry';
 import { pMonster } from '../player/player';
-import { choose } from '../ui/choice';
+import { choose, say } from '../ui/choice';
 import { log } from '../ui/log';
 import { postSpec } from '../units/postZones';
 import { gainBody, stockBody } from './relicTrade';
 import { rumor } from './rumor';
 
-/** 강함 순서. 대열 전투에서 서는 원작 단계(A~D)를 그대로 읽는다: 자리를 지키는 보통 적은 A, 마을과 던전의 뒤틀린 자는 B(rowDuel.ts TWISTED) */
+/** 강함 순서. 대열 전투에서 서는 원작 단계(A~D)를 그대로 읽는다: 자리를 지키는 보통 적은 A, 마을과 던전의 뒤틀린 자는 B(rowDuel.ts TWISTED), 길잡이의 동창도 같다 */
 export function bodyGradeOf(f: Foe): BodyGrade {
   if (f.bodyGrade) return f.bodyGrade;
   const spec = postSpec(f);
@@ -34,8 +34,10 @@ const whyOf = (f: Foe): RelicWhy | undefined => (f.origin
   ? { name: f.origin, job: f.originJob ?? '', house: f.originHome?.name ?? '', day: Math.floor((f.born ?? G.mins) / 1440), hunger: 0, twisted: true }
   : undefined);
 
+/** 몸을 가져가거나 두고 갈 때의 나레이션 */
+export interface SpoilSay { take: string; leave: string }
 /** 뒤틀린 자의 몸을 챙긴다. 바로 챙긴 것의 이름을 돌려주고, 고르는 창을 띄웠으면 빈 글이다 */
-export function takeSpoils(f: Foe): string {
+export function takeSpoils(f: Foe, words?: SpoilSay): string {
   const grade = bodyGradeOf(f);
   if (!f.origin) {
     gainBody(grade, undefined, f);
@@ -47,7 +49,7 @@ export function takeSpoils(f: Foe): string {
     tellCollect(corpse);
     return '';
   }
-  choose(`${f.origin}의 ${bodyName(grade)}. 가져가면 식구에게는 묻을 몸이 남지 않는다.`, [
+  choose(`${f.origin}의 굳은 몸. 가져가면 식구에게는 묻을 몸이 남지 않는다.`, [
     {
       label: '가져간다',
       fn: () => {
@@ -55,9 +57,10 @@ export function takeSpoils(f: Foe): string {
         G.corpses = G.corpses.filter((c) => c !== corpse);
         gainBody(grade, whyOf(f), corpse);
         log(`얻은 것: ${bodyName(grade)}.`);
+        if (words) say('나레이션', words.take);
       },
     },
-    { label: '두고 간다', fn: () => tellCollect(corpse) },
+    { label: '두고 간다', fn: () => { tellCollect(corpse); if (words) say('나레이션', words.leave); } },
   ], '나레이션');
   return '';
 }

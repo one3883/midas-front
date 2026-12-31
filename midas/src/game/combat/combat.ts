@@ -66,7 +66,7 @@ import { aimAttack } from './combatInput';
 import { handleCapturedEnemies, isHumanEnemy } from './pacify';
 import { receive } from '../player/pickup';
 import { forestKingWon } from '../village/questBoard';
-import { takeSpoils } from '../village/bodySpoils';
+import { takeSpoils, type SpoilSay } from '../village/bodySpoils';
 import { postLoot } from '../village/southwestPosts';
 import { seedDropOf } from '../rules/seedDrops';
 import { MAX_MATES, duelAllies, duelBeastAlly, duelOpen, duelPack, duelTarget, joinFieldDuel, startDuel } from './duel';
@@ -1168,11 +1168,13 @@ export function checkEnd(): boolean {
 
 /**
  * 쓰러뜨린 적에게서 얻는 것 (돈·고기·가죽·굳은 몸)과, 그 적이 막던 길(곰·도적 위기)이 풀리는지.
- * 지도 전투(endCombat)와 대열 전투(combat/duel.ts)가 함께 쓴다. 쓰러뜨린 적은 G.foes에서 이미 빠져 있어야 한다
+ * 지도 전투(endCombat)와 대열 전투(combat/duel.ts)가 함께 쓴다. 쓰러뜨린 적은 G.foes에서 이미 빠져 있어야 한다.
+ * others는 주인공이 죽이지 않은 적이다: 돈은 없고, 뒤틀린 자의 죽음도 주인공이 한 일로 남지 않는다(by가 끝냈다). 몸은 그대로 고른다
  */
-export function claimKills(kills: readonly Foe[]): string[] {
+export function claimKills(kills: readonly Foe[], { others, by, say }: { others?: ReadonlySet<Foe>; by?: string; say?: SpoilSay } = {}): string[] {
   const loot: string[] = [];
   for (const r of kills) {
+    if (others?.has(r) && r.kind !== 'tw') continue;
     if (r.post) {
       // 남서 구역의 적은 자리마다 전리품이 정해져 있다 (map/southwestPosts.ts)
       const got = postLoot(r);
@@ -1227,10 +1229,13 @@ export function claimKills(kills: readonly Foe[]): string[] {
       if (core) loot.push('숲의 왕의 핵');
       log(core ? '숲의 왕이 무너진다. 이끼 낀 갑옷 속에서 주먹만 한 핵이 굴러 나온다. 다른 핵보다 무겁고, 아직 따뜻하다.' : '숲의 왕이 무너진다.');
     } else {
-      const body = takeSpoils(r); // 굳은 몸. 마을 사람이었으면 가져갈지 고르는 창이 뜬다
+      const body = takeSpoils(r, say); // 굳은 몸. 마을 사람이었으면 가져갈지 고르는 창이 뜬다
       if (body) loot.push(body);
       if (!r.origin && !r.nameless) G.twDeadDay = dayOf();
-      if (r.origin) {
+      if (r.origin && others?.has(r)) {
+        rumor(`${J(r.origin, '이', '가')} 결국 뒤틀린 채 죽었대. ${by ? `${by}의 칼에.` : '그 집 식구들은 문을 닫아걸었어.'}`);
+        noteRecent({ kind: 'twistedKilled', who: r.origin, byPlayer: false });
+      } else if (r.origin) {
         for (const m of family(r.originHome!)) addBond(m, -40);
         rumor(`${J(r.origin, '이', '가')} 결국 뒤틀린 채 죽었대. ${P.name}의 칼에.`);
         noteRecent({ kind: 'twistedKilled', who: r.origin, byPlayer: true });

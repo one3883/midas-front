@@ -147,9 +147,9 @@ for (const [name, aggr, enter] of [['숨는 것을 못 봤다', true, -30], ['�
   morning();
   assert.equal(doorHpAt(door.x, door.y), DOOR_MAX_HP);
 }
-{ // 세기: 갑옷 세 계열이 모두 2단계 수치
-  const hp = (mat: string) => foeOf({ ...setup().f, mat }).hp;
-  assert.equal(hp('화강암'), 41);
-  assert.equal(hp('기름'), 27);
+{ // 세기: 단단한 것·무른 것·쏘는 것이 모두 같은 몸이고 그림만 다르다 (2026-12-31 사용자 결정)
+  const [hard, soft, ranged] = ['화강암', '기름', '냉기'].map((mat) => foeOf({ ...setup().f, mat }));
+  for (const p of [hard, soft, ranged]) assert.deepEqual([p.key, p.hp, p.size, p.skills.map((s) => s.name)], ['unclean_giant_B', 98, 2, ['굳은 팔로 내려찍기', '찢어지는 비명', '갑옷 가루 뿌리기']]);
+  assert.equal(new Set([hard.art, soft.art, ranged.art]).size, 3);
 }
 console.log('문 부수는 추격: 거리·목격·부수기·들어가기·나오기·도망·저장·아침 수리·세기 확인');

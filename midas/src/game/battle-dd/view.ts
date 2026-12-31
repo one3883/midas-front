@@ -130,7 +130,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
       const hp = f.querySelector<HTMLElement>('.dd-hp')!;
       hp.querySelector('i')!.style.width = `${(u.hp / u.max) * 100}%`;
       hp.querySelector('b')!.textContent = `${u.hp}/${u.max}`;
-      f.querySelector('.dd-stress')!.innerHTML = !u.hero ? ''
+      f.querySelector('.dd-stress')!.innerHTML = !u.hero || u.profile.foe ? ''
         : Array.from({ length: 10 }, (_, n) => `<i class="${u.stress >= 110 + n * 10 ? 'over' : u.stress >= 10 + n * 10 ? 'on' : ''}"></i>`).join('');
       f.querySelector('.dd-tags')!.innerHTML = tags(u).map(([c, t]) => `<span class="${c}">${t}</span>`).join('');
     });
@@ -230,12 +230,21 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
         bubble.remove();
         return;
       }
-      case 'twist': playSfx('twist_roar'); stage.classList.add('quake'); draw(e.snap); figs.get(e.id)?.classList.add('flash'); shout(e.name, 'bad big'); await wait(1500); stage.classList.remove('quake'); return;
+      case 'speak': {
+        draw(e.snap);
+        const bubble = el('dd-bubble');
+        bubble.textContent = T(e.text);
+        figs.get(e.id)?.append(bubble);
+        await wait(1700);
+        bubble.remove();
+        return;
+      }
+      case 'twist': playSfx('twist_roar'); stage.classList.add('quake'); if (shown === e.id) { const lead = e.snap.heroes.find((x) => x.id === playerId); if (lead) left(lead, false); } /* 뒤틀린 사람은 아래 창에서 내린다 */ draw(e.snap); figs.get(e.id)?.classList.add('flash'); shout(e.name, 'bad big'); await wait(1500); stage.classList.remove('quake'); return;
       // 구하러 온 사람: 그림과 말을 띄우고, 누르면 싸움이 이어진다
       case 'rescue': {
-        // 싸우던 자리의 배경 위에 구하러 온 사람이 내지르는 그림을 겹친다
+        // 싸우던 자리의 배경 위에 구하러 온 사람이 막아서는 그림을 겹친다
         const helper = b.heroes.find((u) => u.id === e.id);
-        const card = el('dd-rescue', `<img src="${helper && skillUrls(helper.profile).shoveOff || ''}" alt=""><div>${e.say.map((t) => `<p>${T(t)}</p>`).join('')}<button>${T('함께 싸운다')}</button></div>`);
+        const card = el('dd-rescue', `<img src="${helper ? skillUrls(helper.profile).guard ?? attackUrl(helper.profile) : ''}" alt=""><div>${e.say.map((t) => `<p>${T(t)}</p>`).join('')}<button>${T('함께 싸운다')}</button></div>`);
         card.style.backgroundImage = $('.dd-bg').style.backgroundImage;
         stage.append(card);
         playSfx('transform');
@@ -251,7 +260,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
       case 'death': playSfx('death'); if (e.id.startsWith('hero')) shout(watch || b.script ? '쓰러졌다' : '숨이 끊어졌다', 'bad big'); draw(e.snap); return wait(e.id.startsWith('hero') ? 1500 : 500);
       case 'change': draw(e.snap); shout(e.snap.foes.find((u) => u.id === e.id)?.profile.name ?? '', 'bad'); playSfx('bad'); return wait(900);
       case 'ask': draw(e.snap); shout(e.name, 'bad big'); playSfx('dread'); return wait(1300);
-      case 'leave': draw(e.snap); shout(e.end === 'calm' ? '싸움을 거둔다' : '사로잡았다', 'good'); playSfx('good'); return wait(1100);
+      case 'leave': draw(e.snap); shout(e.end === 'calm' ? '싸움을 거둔다' : e.end === 'ran' ? '달아난다' : '사로잡았다', 'good'); playSfx('good'); return wait(1100);
       case 'end': draw(e.snap); return wait(600);
     }
   }

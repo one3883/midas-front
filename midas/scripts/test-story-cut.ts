@@ -4,7 +4,7 @@ import { applyForestKing } from '../src/game/combat/duel';
 import { seedEvents } from '../src/game/core/random';
 import { G } from '../src/game/core/state';
 import { initVillage } from '../src/game/initVillage';
-import { B, I, generalStore, indoor, lodgeH } from '../src/game/map/map';
+import { B, I, generalStore, indoor, lodgeH, lordH } from '../src/game/map/map';
 import { addItem, addStoryItem, countItem } from '../src/game/player/inventory';
 import { P } from '../src/game/player/player';
 import { hiddenLifeTurn, startChapter6 } from '../src/game/prologue/ch6';
@@ -15,16 +15,17 @@ import { dialogKey, dialogOpen } from '../src/game/ui/choice';
 import { logLines } from '../src/game/ui/log';
 import { objectiveJournal } from '../src/game/ui/objective';
 import { closeStore, openStore, storeSnapshot } from '../src/game/ui/storePanel';
-import { FOREST_KING_CORE, forestKingOf, makeForestKing } from '../src/game/units/forestKing';
+import { FOREST_KING_CORE, ensureForestKing, forestKingOf, makeForestKing } from '../src/game/units/forestKing';
 import { family } from '../src/game/units/people';
 import { buildQuestFoes, readyPartyMembers, simulateQuestBattle } from '../src/game/village/questBattle';
+import { todaysPapers } from '../src/game/village/questBoard';
 import { questTripEvents } from '../src/game/village/questTrip';
 
 const storage = new Map<string, string>();
 Object.assign(globalThis, { localStorage: { setItem: (k: string, v: string) => storage.set(k, v), getItem: (k: string) => storage.get(k) ?? null, removeItem: (k: string) => storage.delete(k) } });
 const drain = () => { for (let i = 0; i < 60 && dialogOpen(); i++) dialogKey('Enter'); };
 
-assert.equal(STORY.scholar, false, '게임은 꺼진 채로 나간다');
+assert.deepEqual(STORY, { scholar: false, forestKing: false }, '게임은 꺼진 채로 나간다');
 seedEvents(412);
 initVillage();
 startChapter6();
@@ -47,6 +48,28 @@ for (const story of ['ch6', 'main'] as const) {
   assert.ok(goal.includes('사람으로 되돌리기'), '큰 목표는 남는다');
 }
 P.story = 'ch6';
+
+// 숲의 왕은 서지 않고 게시판에도 붙지 않는다
+ensureForestKing(day);
+assert.ok(!forestKingOf());
+for (let d = 0; d < 60; d++) assert.ok(!todaysPapers(d).some((q) => q.id === 'forestKing'));
+// 옛 저장에 서 있던 왕은 치우고, 맡은 의뢰는 없던 일이 되며, 그리로 나선 토벌대는 품삯을 돌려주고 빈손으로 온다
+{
+  G.foes.push(makeForestKing());
+  const coins = lordH.money;
+  G.questBoard = { taken: { id: 'forestKing', pay: 60, until: day + 2 } };
+  G.partyTrip = { day, id: 'forestKing', pay: 60, spots: [[44, 211]], arrive: 600, back: 960 };
+  saveGame();
+  loadGame();
+  assert.ok(!forestKingOf() && !G.questBoard);
+  assert.equal(lordH.money, coins + 60);
+  G.mins = day * 1440 + 960;
+  questTripEvents(day, 960);
+  assert.equal(G.partyTrip!.result, 'empty');
+  assert.equal(lordH.money, coins + 120);
+  G.partyTrip = null;
+}
+STORY.forestKing = true; // 여기부터는 남겨 둔 코드다
 
 // 주인공이 숲의 왕을 이겨도 핵이 나오지 않는다. 왕은 쓰러진 날이 적히고 사라진다
 const king = () => { G.foes = G.foes.filter((f) => !f.forestKing); const k = makeForestKing(); G.foes.push(k); return k; };
@@ -73,6 +96,8 @@ questTripEvents(day, 960);
 assert.equal(G.partyTrip!.result, 'won');
 assert.ok(!forestKingOf() && !G.partyCore);
 G.partyTrip = null;
+
+STORY.forestKing = false;
 
 // 옛 저장: 학자와 핵·약·재료를 치우고, 오른팔이 자란 것은 남긴다
 STORY.scholar = true;

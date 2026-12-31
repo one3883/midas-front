@@ -110,7 +110,7 @@ let deliveryWinFight: import('../src/game/core/types').PartyFight;
 }
 
 // 핵은 2026-12-31부터 빼 두었다. 여기부터는 남겨 둔 핵 배달·거래를 켜고 본다 (빠진 상태는 test-story-cut)
-STORY.scholar = true;
+STORY.scholar = STORY.forestKing = true;
 // 4) 숲의 왕을 이긴 날의 핵은 실제 이동과 거래를 거친다.
 {
   initVillage();

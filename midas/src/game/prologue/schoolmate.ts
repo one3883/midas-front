@@ -7,9 +7,13 @@
 //     (extras.ts, familyDevotion.ts, economy.ts desperate, wants.ts).
 //   - 크게 다치거나 사라지면 다른 동창이 온다. 아무도 없으면 화살표만 따라가면 된다.
 //   - 지름길의 도적과는 둘이서 넷과 싸운다. 도적은 동창만 노리고, 동창은 체력이 다하거나 마지막 도적이 쓰러지려 하면 꼭 뒤틀린다 (2026-12-30 사용자 결정. schoolmateFight, 판은 battle-dd/engine.ts breakDown).
+//   - 뒤틀린 동창은 여느 뒤틀린 자의 수치로 도적과 싸우다가 주인공에게 달려든다. 그 순간 올리버가 빛으로 나타나 대신 맞고 함께 싸운다 (2026-12-31 사용자 결정).
 //   - 걸음은 units/npcAI.ts pursue가 옮기고, 여기서는 다음 칸만 정한다.
 import { CB } from '../combat/combat';
 import type { DuelScript } from '../combat/duel';
+import { burst } from '../combat/effects';
+import { npcFieldBattle } from '../combat/fieldRow';
+import { OLIVER_GUARD } from '../combat/rowDuel';
 import { hash01 } from '../core/random';
 import { G } from '../core/state';
 import type { Npc } from '../core/types';
@@ -18,12 +22,14 @@ import { D8, cheb, roadPath } from '../map/path';
 import { P, pMonster } from '../player/player';
 import { dialogOpen, say } from '../ui/choice';
 import { isDowned, lostParts, needsBedRest } from '../units/body';
+import { movementView } from '../units/npcAI';
+import { MAT_COLOR, isOliver } from '../units/people';
 import { addBond } from '../units/relations';
 import { isFoeUnit, type Unit } from '../units/awareness';
 import { samePlayerSpace } from '../village/awareness';
 import { twistNpc } from '../village/economy';
 import { isExtra } from '../village/extras';
-import { COMPANION_FROM, COMPANION_TO, besidePlayer, classmateFriend } from './classmate';
+import { COMPANION_FROM, COMPANION_TO, besidePlayer } from './classmate';
 import { TUTORIAL_POST, cutAway, cutFront, findWay, tutorialHunting } from './tutorial';
 
 /** 이만큼 앞서면 서서 기다린다 */
@@ -42,9 +48,9 @@ export const isSchoolmate = (n: Npc) => !!P.tutorialMate?.met && P.tutorialMate.
 const fit = (n: Npc) => !isDowned(n.body) && !needsBedRest(n.body) && !lostParts(n.body).length && !n.transforming && !n.fugitive &&
   !n.leaving && !n.outsider && n.backDay === undefined && n.carriedBy === undefined && n.rescueId === undefined && !(n.jailedUntil && G.mins < n.jailedUntil);
 
-/** 품을 파는 서민 가운데 한 사람. 귀금속 재질은 등록된 금광인이라 빼고, 2단계를 배우는 사람도 뺀다. 샤를로트네 식구도 뺀다 (제 손으로 식구를 쓰러뜨리게 된다) */
+/** 품을 파는 서민 가운데 한 사람. 귀금속 재질은 등록된 금광인이라 빼고, 2단계를 배우는 사람도 뺀다. 경비대장네 식구도 뺀다 (제 손으로 식구를 쓰러뜨리게 된다) */
 export function pickSchoolmate(): Npc | undefined {
-  const seed = G.gameSeed ?? 0, rescuerHome = classmateFriend()?.home;
+  const seed = G.gameSeed ?? 0, rescuerHome = G.captain?.home;
   return G.npcs.filter((n) => isExtra(n) && fit(n) && n !== G.culprit && n.home !== P.home && n.home !== rescuerHome && !n.school && !n.follow && !/^(금|은|백금)/.test(n.mat))
     .sort((a, b) => hash01(a.id, seed, 4127) - hash01(b.id, seed, 4127) || a.id - b.id)[0];
 }
@@ -142,22 +148,53 @@ const STRONG_BANDITS = { brigand_cutthroat_A: 'brigand_cutthroat_B', brigand_fus
 export function schoolmateFight(foe: Unit): { mate: Npc; script: DuelScript } | null {
   const mate = schoolmate();
   if (!mate || !isSchoolmate(mate) || isDowned(mate.body) || !tutorialHunting() || !isFoeUnit(foe) || foe.post !== TUTORIAL_POST || !samePlayerSpace(mate.x, mate.y)) return null;
-  // 주인공이 쓰러진 순간 샤를로트가 끼어든다. 마을에 없거나 쓰러져 있으면 주인공은 집에서 깨어난다
-  const friend = classmateFriend(), helper = friend && friend !== mate && !isDowned(friend.body) && friend.carriedBy === undefined ? friend : undefined;
+  const oliver = freeOliver(), from = oliver && { x: oliver.x, y: oliver.y };
   return { mate, script: { noFlee: true, noParley: true, postRows: STRONG_BANDITS, mateBreaks: {
     say: '이젠 싫어…',
-    twist: (n) => {
-      if (helper) {
-        besidePlayer(helper);
-        helper.met = true;
-        addBond(helper, 5);
-      }
-      const foe = twistNpc(n, { wholeBody: true, aggr: true, away: true });
-      foe.bodyGrade = '일반'; // 원작의 가장 쉬운 단계로 선다 (combat/rowDuel.ts twistedMate)
-      return foe;
+    cries: {
+      twist: [[BLADE, '저 녀석, 뒤틀렸어!'], [BOW, '이건 계획에 없는데.'], [BLADE, '물러서지 마! 등을 보이면 죽는다!']],
+      fall: [[BOW, '칼이 안 박혀. 저걸 어떻게 잡아!']],
+      run: [[BLADE, '경비대장이다! 튀어!']],
     },
-    helper: helper && { npc: helper, say: [`${helper.name}의 굳은 머리카락이 뒤틀린 동창의 팔을 쳐 낸다.`, '“일어나. 아직 안 끝났어. 같이 싸우자.”'] },
+    twist: (n) => {
+      if (oliver) {
+        besidePlayer(oliver);
+        oliver.met = true;
+        addBond(oliver, 5);
+      }
+      return twistNpc(n, { wholeBody: true, aggr: true, away: true });
+    },
+    helper: oliver && { npc: oliver, say: ['동창이었던 것이 이쪽을 본다. 나를 알아보지 못한다.', '눈앞이 하얘진다. 빛이 걷힌 자리에 누군가 서 있다.', `“${OLIVER_GUARD}”`] },
+    after: (won) => (won ? farewell(oliver!, from!) : goBack(oliver!, from!)),
+    spoils: { take: '무겁다. 아까까지 앞장서서 걷던 사람이다.', leave: '눈을 감겨 주려 했지만, 굳은 눈꺼풀은 움직이지 않는다.' },
   } } };
+}
+const BLADE = 'brigand_cutthroat', BOW = 'brigand_fusilier';
+
+/** 지금 뛰어올 수 있는 올리버. 다쳐 쓰러졌거나 갇혔거나 다른 싸움에 매였거나, 자리를 이어받은 다른 경비대장이면 없다 */
+function freeOliver(): Npc | undefined {
+  const n = G.captain;
+  return n && isOliver(n) && G.npcs.includes(n) && !isDowned(n.body) && !n.transforming && n.carriedBy === undefined &&
+    !(n.jailedUntil && G.mins < n.jailedUntil) && !npcFieldBattle(n) ? n : undefined;
+}
+/** 올리버는 왔던 자리로 빛처럼 돌아간다 */
+function goBack(n: Npc, { x, y }: { x: number; y: number }) {
+  burst(n, MAT_COLOR['빛'], true);
+  Object.assign(n, { x, y, path: [], key: null });
+  movementView.jump?.(n);
+}
+/** 동창을 쓰러뜨린 뒤 올리버가 하는 말. 굳은 몸은 가져가지 않고 주인공에게 맡긴다 (2026-12-31 사용자 결정) */
+function farewell(n: Npc, from: { x: number; y: number }) {
+  say('나레이션', '올리버가 칼을 넣지 않고 한참 내려다본다.');
+  say(n, '“내가 더 빨리 왔다면…”');
+  say(n, '“아는 얼굴이었나.”');
+  say(P, '“같은 반이었어요.”');
+  say(n, '“그랬군. 이름은 내가 기억해 두지.”');
+  say(n, '“이 마을에서는 절망한 사람이 괴물이 된다. 너는 그러지 마라.”');
+  say(n, '“그 몸은 잡화점에 가져가 팔아라. 그 돈으로 장비를 갖추고, 함께 싸울 사람을 구해. 마을 밖은 그다음이다.”');
+  say(n, '“잔인하게 들리겠지. 그래도 네가 죽는 것보다는 낫다.”');
+  say(n, '“훈련이 필요하면 나한테 와라.”');
+  say('나레이션', '빛이 번쩍하고, 올리버가 서 있던 자리가 빈다.', () => goBack(n, from));
 }
 
 const atDoor = (n: Npc) => warpIn.has(I(n.x, n.y)) || D8.some(([dx, dy]) => warpIn.has(I(n.x + dx, n.y + dy)));

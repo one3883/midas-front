@@ -57,10 +57,12 @@ import { addBond } from '../units/relations';
 import { addLifeMoment } from '../village/playerLife';
 import { isStrongFoe, TENSE_ENEMY_COUNT } from './tension';
 import { applyRow, heroActed, heroFell, hurtBody, isAce, levelOf, makeRowDuel, rowEnds, rowRounds, showRow, type RowDuel } from './rowDuel';
+import type { SpoilSay } from '../village/bodySpoils';
+import type { Cries } from '../battle-dd/engine';
 import { fieldHasRoom, fieldParticipants, npcFieldBattle, takeFieldBattle, type FieldBattle } from './fieldRow';
 
-/** 판이나 적 하나의 결과: 쓰러뜨림·물러남·생포·쓰러짐·달아남 */
-export type Outcome = 'win' | 'calm' | 'subdued' | 'lose' | 'fled';
+/** 판이나 적 하나의 결과: 쓰러뜨림·물러남·생포·쓰러짐·주인공이 달아남·적이 달아남 */
+export type Outcome = 'win' | 'calm' | 'subdued' | 'lose' | 'fled' | 'ran';
 
 /** 대본 싸움 옵션 (프롤로그 새 1장 골목 싸움 등). 생략하면 평소 싸움과 완전히 같다 */
 export interface DuelScript {
@@ -85,11 +87,11 @@ export interface DuelScript {
   /** 동료 그림을 정해 둘 때 (cast.json id 또는 'clara' 클라라·'classmate' 클라라의 반 친구 그림). 없으면 직업에 맞는 출연진 */
   allyCast?: string;
   /**
-   * 함께 온 동료 한 사람이 1번 칸에 서고 적은 그 사람만 노린다. 그 사람이 무너지면 뒤틀려 주인공까지 눕힌다 (prologue/schoolmate.ts).
-   * helper가 있으면 그때 끼어들어 같은 판에서 주인공과 함께 싸우고, 지면 그 순간부터 다시 한다. 없으면 거기서 진다.
-   * twist는 판이 끝난 뒤 세계에서 그 사람을 뒤틀리게 한다
+   * 함께 온 동료 한 사람이 1번 칸에 서고 적은 그 사람만 노린다. 그 사람이 무너지면 뒤틀린 몸으로 적과 싸우다 주인공에게 달려든다 (prologue/schoolmate.ts).
+   * helper가 있으면 그때 끼어들어 대신 맞고 같은 판에서 주인공과 함께 싸우며, 지면 그 순간부터 다시 한다. 없으면 거기서 진다.
+   * twist는 판이 끝난 뒤 세계에서 그 사람을 뒤틀리게 한다. after는 helper가 왔던 판의 뒤끝이고, spoils는 굳은 몸을 가져가거나 두고 갈 때의 나레이션이다
    */
-  mateBreaks?: { say: string; twist: (n: Npc) => Foe; helper?: { npc: Npc; say: string[] } };
+  mateBreaks?: { say: string; cries?: Cries; twist: (n: Npc) => Foe; helper?: { npc: Npc; say: string[] }; after?: (won: boolean) => void; spoils?: SpoilSay };
   /** 구역의 적이 이 싸움에서만 빌릴 다른 단계의 수치 (battle-dd/monsters.ts의 열쇠끼리 잇는다). 이름과 그림은 그대로다 */
   postRows?: Record<string, string>;
   /** acted: 주인공이 한 번이라도 직접 행동을 골랐다. felled: 적을 모두 쓰러뜨려 이겼다 (버티기만 했으면 false) */
@@ -405,7 +407,7 @@ export interface FoeEnd {
   /** 쓰러짐·물러남이면 그 결과, 판이 끝날 때 서 있었으면 판의 결과(달아남·쓰러짐) */
   over: Outcome | null;
   profile: FoeProfile;
-  /** false면 뒤틀린 동료가 끝낸 판에서 주인공 손에 죽지 않은 적 */
+  /** false면 동료가 뒤틀린 판에서 주인공 손에 죽지 않은 적. 돈도 소문도 주인공 몫이 아니다 */
   mine?: false;
   peace?: { kind: 'surrender' | 'silver' | 'food' | 'bond' | 'scare'; text: string };
   gearEnd?: 'dew' | 'soap' | 'rubberBand';
@@ -414,7 +416,7 @@ export interface FoeEnd {
 }
 
 /** 적마다의 결과를 적은 뒤: 연대기, 한 번에 거두는 전리품, 달아난 자리 */
-export function tallyFoes(foes: Unit[], ends: FoeEnd[], kills: Foe[], foeName: string, lost: boolean) {
+export function tallyFoes(foes: Unit[], ends: FoeEnd[], kills: Foe[], foeName: string, lost: boolean, script?: { by?: string; say?: SpoilSay }) {
   const foe = foes[0];
   // 인생 연대기: 진 싸움, 숲의 왕과 뒤틀린 자를 쓰러뜨린 싸움은 늘, 다른 짐승·도적은 처음 한 번만
   if (lost) addLifeMoment({ kind: 'fight', text: `${foeName}에게 쓰러졌다.` });
@@ -425,7 +427,8 @@ export function tallyFoes(foes: Unit[], ends: FoeEnd[], kills: Foe[], foeName: s
     addLifeMoment({ kind: 'fight', key: big ? undefined : `win:${e.profile.id}`, text: `${big ? '' : '처음으로 '}${J(f.name, '을', '를')} 쓰러뜨렸다.` });
   });
   if (kills.length) {
-    const loot = claimKills(kills); // 지도 전투와 같은 전리품·길목 위기 풀림
+    const others = new Set(kills.filter((f) => ends[foes.indexOf(f)].mine === false));
+    const loot = claimKills(kills, { ...script, others }); // 지도 전투와 같은 전리품·길목 위기 풀림
     if (loot.length) playSfx('coin');
     if (foes.length === 1) log(`${J(isFoeUnit(foe) ? foe.name : who(foe), '이', '가')} 쓰러졌다.${loot.length ? ` 얻은 것: ${loot.join(', ')}.` : ''}`);
     else if (loot.length) log(`얻은 것: ${loot.join(', ')}.`);
@@ -514,6 +517,11 @@ export function applyOther(e: FoeEnd, foe: Foe, many: boolean): boolean {
         wildlifeFed(foe);
         log(`${J(foe.name, '이', '가')} 먹이를 물고 돌아선다. 덤불 속으로 사라진다.`);
       }
+      break;
+    case 'ran':
+      G.foes = G.foes.filter((x) => x !== foe);
+      if (G.sel === foe) G.sel = null;
+      log(`${J(foe.name, '이', '가')} 달아났다.`);
       break;
     case 'fled':
       foe.provoked = false;

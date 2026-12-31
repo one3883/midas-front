@@ -39,7 +39,7 @@ const HARD = new Set([
 ]);
 const RANGED = new Set(['불', '전기', '냉기', '얼음', '돌풍', '독', '꽃잎 쇠']);
 
-/** 두 표에 없는 재질(모래·진흙·물, 심판관도 모르는 재질)은 무른 갑옷이다 */
+/** 갑옷 계열은 전투 그림만 고른다. 수치는 모두 같다 (combat/rowDuel.ts TWISTED). 두 표에 없는 재질(모래·진흙·물, 심판관도 모르는 재질)은 무른 갑옷이다 */
 export function twistedFoe(mat = '화강암', named = false): FoeProfile {
   return { id: 'twisted', hungry: true, twisted: { family: RANGED.has(mat) ? 'ranged' : HARD.has(mat) ? 'hard' : 'soft', named } };
 }

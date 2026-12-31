@@ -9,6 +9,7 @@ import { bfs } from '../src/game/map/path';
 import { P } from '../src/game/player/player';
 import { ATLAS } from '../src/game/render/manaPlace';
 import { QUEST_SIGN, SIGNPOSTS, signAt, signFront, signNear } from '../src/game/rules/wayfinding';
+import { STORY } from '../src/game/rules/storySwitch';
 import { loadGame, saveGame } from '../src/game/save';
 import { objectiveJournal } from '../src/game/ui/objective';
 import { FOREST_KING_ANCHOR, forestKingFell, forestKingOf, makeForestKing } from '../src/game/units/forestKing';
@@ -37,7 +38,7 @@ const until = (id: string) => { for (let k = 0; k < 200 && !todaysPapers().some(
 // 붙는 것: 정말 나와 있는 적만, 보통 셋과 센 것 둘까지. 같은 날에는 늘 같고 200일이면 모두 한 번은 붙는다
 {
   assert.deepEqual(Object.keys(TERMS).sort(), [...POSTS.map((p) => p.id), KING].sort(), '자리마다 품삯이 있다');
-  kingHere();
+  assert.ok(!forestKingOf(), '숲의 왕은 2026-12-31부터 나오지 않는다');
   const seen = new Set<string>();
   let deepDays = 0;
   for (let d = 1; d <= 200; d++) {
@@ -47,13 +48,13 @@ const until = (id: string) => { for (let k = 0; k < 200 && !todaysPapers().some(
     assert.ok(outside.filter((q) => q.skulls < 4).length <= 3 && outside.filter((q) => q.skulls >= 4).length <= 2 && outside.length >= 3);
     assert.ok(deep.length <= 1 && deep.every((q) => q.id === 'eternalUpper'), '던전은 위층 보스부터 한 장만');
     if (deep.length) deepDays++;
-    for (const q of outside) { seen.add(q.id); if (q.id !== KING) assert.ok(postManned(POSTS.find((p) => p.id === q.id)!), `${q.name} 정말 있다`); }
+    for (const q of outside) { seen.add(q.id); assert.ok(postManned(POSTS.find((p) => p.id === q.id)!), `${q.name} 정말 있다`); }
     G.mins += 6 * 60;
     assert.deepEqual(todaysPapers(), papers, '하루 안에는 바뀌지 않는다');
   }
-  assert.equal(seen.size, 10);
+  assert.equal(seen.size, 9);
   assert.ok(deepDays > 50 && deepDays < 110, `던전 의뢰는 붙는 날과 안 붙는 날이 있다 (${deepDays})`);
-  G.foes = G.foes.filter((f) => !f.forestKing);
+  STORY.forestKing = true; // 여기부터 이 파일 끝까지는 남겨 둔 숲의 왕 의뢰도 함께 본다 (빠진 상태는 test-story-cut)
   for (let d = 1; d <= 60; d++) { day(d); assert.ok(!todaysPapers().some((q) => q.id === KING), '숲의 왕이 없으면 붙지 않는다'); }
   kingHere();
   assert.ok(questOf(KING)!.desc.length > 5 && questOf(KING)!.at === FOREST_KING_ANCHOR);

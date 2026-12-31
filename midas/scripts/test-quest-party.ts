@@ -11,6 +11,7 @@ import { B, guardH, houses, innH, lodgeH, lordH, pass, VISIT, wizardH } from '..
 import { P } from '../src/game/player/player';
 import { syncBlackCat } from '../src/game/render/blackCat';
 import { LORD_HOUSE_PRICE } from '../src/game/rules/lodging';
+import { STORY } from '../src/game/rules/storySwitch';
 import { loadGame, saveGame } from '../src/game/save';
 import { talkLine } from '../src/game/units/dialogue';
 import { FEMALE_NAMES, MALE_NAMES, family, mk } from '../src/game/units/people';
@@ -378,7 +379,7 @@ const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d,
     assert.equal(total(), before, '돈이 새로 생기거나 사라지지 않는다');
   }
   assert.ok(rims >= 10, `크레이터 ${rims}일`);
-  assert.ok(days > 80 && seen.size === 6 && results.has('won') && results.has('lost'), `${days}일, ${[...seen]}`);
+  assert.ok(days > 80 && seen.size === 5 && !seen.has('forestKing') && results.has('won') && results.has('lost'), `${days}일, ${[...seen]}`);
 
   // 쉬는 날
   for (const n of four) {
@@ -713,6 +714,7 @@ const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d,
   const day = 22;
   const four = G.npcs.filter(isPartyMember);
   const tank = four.find((n) => n.partyRole === 'tank')!;
+  STORY.forestKing = true; // 남겨 둔 숲의 왕 이야기로 본다 (빠진 상태는 test-story-cut)
   const king = forestKingOf() ?? makeForestKing();
   G.foes = [king];
   G.forestKingDeadDay = -99;
@@ -788,6 +790,7 @@ const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d,
   G.foes = G.foes.filter((f) => !f.forestKing);
   G.forestKingDeadDay = day + 1;
   assert.notEqual(partyTalkLine(npc), line, '숲의 왕을 잡은 뒤에는 진 싸움을 다시 말하지 않는다');
+  STORY.forestKing = false;
 }
 
 // 22) 대사 갈래, 하나만 고르는 적, 지난 싸움의 시점과 남은 상처 안내.

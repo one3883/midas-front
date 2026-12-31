@@ -1,6 +1,6 @@
 // 중앙 여관 의뢰 게시판의 규칙 (화면 ui/questPanel.ts, 계획 docs/quest-board-party.md).
 //
-//   - 의뢰는 지어내지 않는다. 남서 구역의 적(map/southwestPosts.ts)과 숲의 왕, 이터널 던전의 보스 가운데 오늘 정말 나와 있는 것만 붙는다.
+//   - 의뢰는 지어내지 않는다. 남서 구역의 적(map/southwestPosts.ts)과 이터널 던전의 보스 가운데 오늘 정말 나와 있는 것만 붙는다.
 //   - 심부름(배달·재료)은 마을 곳간을 읽어 자정에 고른다 (village/questErrands.ts). 재료는 맡지 않고, 구해 온 것을 게시판에서 바로 넘긴다.
 //   - 고르는 것은 날짜로 정한다(hash01). 마을의 난수(chance·rpick)를 건드리지 않고, 그날 안에는 바뀌지 않는다.
 //   - 품삯은 영주 금고에서 나온다. 맡을 때 떼어 두므로 돌아와서 못 받는 일이 없고, 놓거나 기한이 지나면 금고로 돌아간다.
@@ -17,6 +17,7 @@ import { ETERNAL_POSTS } from '../map/eternalPosts';
 import { B, lordH } from '../map/map';
 import { POSTS, type Post } from '../map/southwestPosts';
 import { gainExp } from '../rules/experience';
+import { STORY } from '../rules/storySwitch';
 import { P } from '../player/player';
 import { TUTORIAL_POST, endTutorial, tutorialOn, tutorialQuest } from '../prologue/tutorial';
 import { log } from '../ui/log';
@@ -100,8 +101,8 @@ export const questOf = (id: string): Quest | undefined => {
   return ALL.find((q) => q.id === id) ?? ETERNAL.find((q) => q.id === id) ?? (t?.id === id && t.food ? ofFood(t.food) : errands().find((q) => q.id === id));
 };
 
-/** 오늘 주인공(숲의 왕은 누구든)이 이미 치웠나 */
-export const playerCleared = (id: string, day = dayOf()) => (id === KING ? !forestKingOf() && G.forestKingDeadDay === day : G.swPosts?.won[id] === day);
+/** 오늘 주인공(숲의 왕은 누구든)이 이미 치웠나. 빼 둔 숲의 왕은 늘 치워진 것으로 친다: 옛 저장에서 그리로 나선 일행은 품삯을 돌려주고 빈손으로 온다 */
+export const playerCleared = (id: string, day = dayOf()) => (id === KING ? !STORY.forestKing || (!forestKingOf() && G.forestKingDeadDay === day) : G.swPosts?.won[id] === day);
 /** 토벌대가 오늘 들고 나간 의뢰인가 (village/questTrip.ts) */
 const partyHas = (id: string, day = dayOf()) => G.partyTrip?.day === day && G.partyTrip.id === id && !G.partyTrip.rim;
 /** 철의 기사 일행, 주민 파티, 라그나 가운데 오늘 이 의뢰를 들고 나간 쪽 (village/fieldTrips.ts) */
@@ -123,7 +124,7 @@ const postStanding = (id: string, day: number) => (id === KING ? !!forestKingOf(
 
 /** 오늘 붙은 종이. 오늘 치운 것은 도장이 찍힌 채 남고, 맡은 종이는 날이 바뀌어도 맨 앞에 남는다 */
 export function todaysPapers(day = dayOf()): Quest[] {
-  const there = ALL.map((q, i) => ({ q, k: questHash(day, i, 7193) })).filter(({ q }) => standing(q.id, day) || clearedToday(q.id, day)).sort((a, b) => a.k - b.k).map(({ q }) => q);
+  const there = ALL.map((q, i) => ({ q, k: questHash(day, i, 7193) })).filter(({ q }) => (q.id !== KING || STORY.forestKing) && (standing(q.id, day) || clearedToday(q.id, day))).sort((a, b) => a.k - b.k).map(({ q }) => q);
   const papers = [...there.filter((q) => q.skulls < 4).slice(0, ORDINARY), ...there.filter((q) => q.skulls >= 4).slice(0, BOSSES)];
   const boss = hash01(day, 977, 7193) < ETERNAL_ODDS && ETERNAL.find((q) => q.id === nextBoss());
   if (boss) papers.push(boss);
@@ -269,6 +270,14 @@ export function withClaim(claim: Claim, settle: () => void) {
   try { settle(); } finally { CLAIM = null; }
 }
 export const forestKingWon = () => questWon(KING);
+
+/** 숲의 왕을 빼 둔 동안 옛 저장에서 치운다 (save.ts loadGame). 맡은 의뢰는 놓은 것과 같고, 이미 이긴 의뢰의 품삯은 그대로 받는다 */
+export function clearForestKing() {
+  if (STORY.forestKing) return;
+  G.foes = G.foes.filter((f) => !f.forestKing);
+  if (G.partyTale?.id === KING) G.partyTale = undefined;
+  if (G.questBoard?.taken?.id === KING) dropQuest();
+}
 
 /** 자정 (world.ts): 기한이 지난 의뢰는 없던 일이 된다. 이긴 의뢰의 품삯은 언제든 받는다 */
 export function questMidnight() {

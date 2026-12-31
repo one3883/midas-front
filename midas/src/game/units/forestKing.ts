@@ -1,5 +1,6 @@
 // 숲의 왕: 남서 가을빛 구릉, 서쪽 큰길 바로 위 작은 바위산 꼭대기에 사는 뒤틀린 자 하나 (프롤로그 7장 보스)
 //
+// 2026-12-31부터 게임에 나오지 않는다 (rules/storySwitch.ts STORY.forestKing). 아래는 남겨 둔 코드다.
 // - 늘 같은 자리(FOREST_KING_ANCHOR)에 있고 바위산을 내려오지 않는다. 우연(chance·rpick)을 쓰지 않는다.
 // - 꼭대기에 올라와 눈에 들어오면 덤빈다(units/awareness.ts checkDiscovery가 '발견'으로 전투를 연다).
 // - 고유 물건 '숲의 왕의 핵'은 2026-12-31부터 나오지 않는다(rules/storySwitch.ts STORY.scholar).
@@ -48,7 +49,7 @@ export function makeForestKing(): Foe {
 
 /** 없고, 쓰러진 지 FOREST_KING_RESPAWN일이 지났으면 바위산 꼭대기에 다시 세운다 */
 export function ensureForestKing(d = dayOf()) {
-  if (forestKingOf()) return;
+  if (!STORY.forestKing || forestKingOf()) return;
   if (d - G.forestKingDeadDay < FOREST_KING_RESPAWN) return;
   G.foes.push(makeForestKing());
 }
