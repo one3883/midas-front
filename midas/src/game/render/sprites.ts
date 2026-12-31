@@ -914,7 +914,7 @@ function glowBody(file: string, step: number, x: number, y: number, w: number, h
   corpseCache.set(key, c);
   return c;
 }
-/** 죽은 뒤틀린 자의 누운 몸. 들고 있을 때는 밝기 칸(step)을 하나로 둔다 */
+/** 죽은 뒤틀린 자의 누운 몸. step = 밝기 칸 */
 export const twistedCorpseImg = (step = glowStep()) => glowBody('twisted-corpse', step, 10, 20, 44, 28);
 /** 스스로 온몸을 바꾼 사람의 웅크린 몸 */
 export const devotedBodyImg = (step = glowStep()) => glowBody('devoted-corpse', step, 16, 14, 32, 32);

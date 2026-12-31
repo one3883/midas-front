@@ -224,7 +224,10 @@ export function questWon(id: string | undefined): boolean {
     lone.pay = 0;
     lone.result = 'won';
     lordH.dailySpent = (lordH.dailySpent ?? 0) + coins;
-    if (CLAIM!.killer) hand(CLAIM!.killer, coins);
+    if (CLAIM!.killer) {
+      hand(CLAIM!.killer, coins);
+      CLAIM!.teach?.(questOf(lone.id)?.skulls ?? 0, CLAIM!.killer);
+    }
     else {
       G.money += coins;
       log(`마지막 숨통을 끊은 것은 이쪽이다. 라그나가 의뢰 품삯 ${coins}닢을 던져 준다.`);
@@ -234,11 +237,13 @@ export function questWon(id: string | undefined): boolean {
   if (!mine) return !!lone;
   if (CLAIM?.loner && CLAIM.killer) {
     hand(CLAIM.killer, t.pay);
+    CLAIM.teach?.(questOf(t.id)?.skulls ?? 0, CLAIM.killer);
     lordH.dailySpent = (lordH.dailySpent ?? 0) + t.pay;
     G.questBoard = null;
     return true;
   }
   t.won = true;
+  if (CLAIM && !CLAIM.loner && !tutorialQuest(t.id)) CLAIM.teach?.(questOf(t.id)?.skulls ?? 0); // 함께 싸운 주민은 이긴 자리에서 바로 배운다
   if (CLAIM && !CLAIM.loner && CLAIM.mates.length && !tutorialQuest(t.id)) t.with = CLAIM.mates.map((n) => ({ id: n.id, home: B.indexOf(n.home) }));
   log(`맡은 의뢰를 마쳤다. 중앙 여관 게시판에서 품삯 ${playerShare(t)}닢을 받을 수 있다.`);
   return true;
@@ -250,7 +255,13 @@ function hand(n: Npc, coins: number) {
 }
 
 /** 지금 정리하는 싸움에 함께 선 사람들. killer = 마지막으로 죽인 사람 (주인공이거나 저절로 죽었으면 null) */
-interface Claim { mates: Npc[]; loner: boolean; killer: Npc | null }
+interface Claim {
+  mates: Npc[];
+  loner: boolean;
+  killer: Npc | null;
+  /** 함께 싸운 주민(only가 있으면 그 사람만)에게 난이도만큼 경험을 쌓아 준다 */
+  teach?: (points: number, only?: Npc) => void;
+}
 let CLAIM: Claim | null = null;
 /** 이 싸움의 뒷정리 동안 품삯을 누구와 나눌지 알려 준다 (combat/duel.ts finishRow) */
 export function withClaim(claim: Claim, settle: () => void) {

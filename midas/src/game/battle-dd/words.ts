@@ -122,6 +122,7 @@ export function skillText(s: Skill): string[] {
   if (s.jet) out.push(T(`두 차례 잇달아 분사하면 점토가 갈라진다 (${buffText(CRACK.buff)}, 체력 -${CRACK.hurt}%)`));
   if (s.all) out.push('한꺼번에');
   if (s.random) out.push('아무에게나');
+  if (s.fullCost) out.push(`배부름 ${s.fullCost}`);
   if (s.free) out.push('차례를 쓰지 않음');
   if (s.limit) out.push(`한 싸움에 ${s.limit}번`);
   return out;

@@ -13,7 +13,7 @@ import { drawGameRelicIcon } from './gameRelicIcons';
 import { ITEM_NAMES } from '../player/inventory';
 import { P } from '../player/player';
 import { gearInfo, spareGear, GEAR_SLOTS, SLOT_NAME, armorSummary, equipGear, equippedIn, unequipGear, type GearSlot } from '../rules/weapons';
-import { expLevel, expLine, gradeLine, weaponRank } from '../rules/experience';
+import { expLevel, expLine, gradeLine, skillRank, weaponRank } from '../rules/experience';
 import { ctx } from '../render/screen';
 import { corners, nine } from './assets';
 import { choose } from './choice';
@@ -49,7 +49,7 @@ export function drawGearStrip(x: number, y: number): number {
     });
   });
   text(armorSummary(P), x, y + S + 12, 7, INK);
-  text(`경험 ${expLine(P)}${expLevel(P) > 1 ? ` · 난이도 ${expLevel(P)}부터 쌓임` : ''}`, x, y + S + 23, 7, INK);
+  text(`경험 ${expLine(P)}${expLevel(P) > 1 ? ` · 난이도 ${expLevel(P)}부터 쌓임` : ''} · 기술 ${skillRank(P) + 1}등급`, x, y + S + 23, 7, INK);
   text(gradeLine(P), x, y + S + 34, 7, INK);
   const row = y + S + 46;
   for (let slot = 0; slot < SLOTS; slot++) {

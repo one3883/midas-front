@@ -13,7 +13,7 @@ import { forgeOf, fullTier, grown, type Tier } from './growth';
 import { FOES, HOME, RUSHED, mashesOf, planOf, type Course } from './monsters';
 import { HEIRLOOM, heirloomHates, heirloomPrey, heirloomScare, heirloomSpent, heirloomWilling, QUIRK_SAY } from './heirloom';
 import { buffSign } from './words';
-import { BETRAY, CRACK, HEROES, LONG, MINDS, type Buffs, type DotKind, type Fx, type Kind, type Mind, type Profile, type Skill, type Stat, type Want } from './roster';
+import { ARM_SKILL_COST, BETRAY, CRACK, HEROES, LONG, MINDS, type Buffs, type DotKind, type Fx, type Kind, type Mind, type Profile, type Skill, type Stat, type Want } from './roster';
 
 export type Side = 'hero' | 'foe';
 export interface Buff { buff: Buffs; turns: number; only?: string; from: 'skill' | 'mind' | 'wound' | 'miss' | 'stun' | 'gentle' }
@@ -630,8 +630,9 @@ export function targetsOf(b: Battle, u: Unit, s: Skill): Unit[] {
   // 숨은 사람은 콕 집어 노릴 수 없다
   return s.sees || (s.all && list.some((x) => !x.hide)) ? list : list.filter((x) => !x.hide);
 }
+/** 오른팔 기술은 쓸 때마다 배부름을 먹는다. 한 번도 못 쓸 배부름이면 깨우지도 못한다 */
 export const skillFullIssue = (u: Unit, s: Skill) =>
-  s.fullCost && u.full !== undefined && u.full <= s.fullCost ? '배부름이 모자라 오른팔을 깨울 수 없다' : null;
+  u.full !== undefined && u.full <= (s.id === 'wake' ? ARM_SKILL_COST : s.fullCost ?? -1) ? '배부름이 모자라 오른팔을 쓸 수 없다' : null;
 
 /** 못 쓰는 까닭. 쓸 수 있으면 null */
 export function whyNot(b: Battle, u: Unit, s: Skill): string | null {
@@ -1601,6 +1602,9 @@ export function autoAct(b: Battle) {
   const go = (s: Skill, t: Unit) => act(b, { kind: 'skill', skill: s.id, target: t.id });
   const wake = ready.find((s) => s.id === 'wake');
   if (wake) { go(wake, u); return; }
+  // 배부름이 떨어지면 오른팔을 재우고 무기로 싸운다
+  const rest = u.awake && skillsOf(u).some((s) => s.jet && skillFullIssue(u, s)) && ready.find((s) => s.id === 'sleep');
+  if (rest) { go(rest, u); return; }
   const weak = b.heroes.filter((x) => x.hp < x.max * 0.4).sort((x, y) => x.hp - y.hp)[0];
   const heal = ready.filter((s) => s.heal && !s.all).sort((x, y) => y.heal![1] - x.heal![1])[0];
   if (weak && heal && heal.heal![1] > 1) { go(heal, weak); return; }

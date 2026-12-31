@@ -106,6 +106,7 @@ import { openMachineMenu, openPlacedChestMenu, placedChestAt, placedMachineAt } 
 import { canLearn, ingredientText, learnRecipe, learnableFrom, recipesTaughtBy } from '../rules/recipes';
 import { LOCKPICK_PRICE, buyLock, buyLockpick } from '../village/storage';
 import { exhausted } from './stamina';
+import { trainingOptions } from './training';
 import { skyTalk } from './skyIsland';
 import { armWorkExtra, legStepMul, noteLegSlow } from './limbLoss';
 import { SPRING_STEP_MUL, springLegs, springVillageStep } from './limbs';
@@ -1458,6 +1459,7 @@ function openNormalTalk(n: Npc, reportOpts: ChoiceOption[]) {
       const no = cannotLearn();
       return { label: `2단계를 배운다 (${SCHOOL_FEE}닢)${no ? `: ${no}` : ''}`, disabled: !!no, fn: () => { payToLearn(); } };
     })()] : []),
+    ...trainingOptions(n),
     ...reportOpts,
     ...mysteryOptions(n),
     ...rumorTruthOptions(n),

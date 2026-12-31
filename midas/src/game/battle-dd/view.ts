@@ -400,8 +400,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
       const entry = choice?.kind === 'move' ? '바꿀 자리의 동료를 누른다'
         : choice?.kind === 'skill' ? `<b>${T(choice.s.name)}</b>${describe(u, choice.s, valid)}`
         : choice ? offerText(choice, valid) : '쓸 기술이 없다. 자리를 옮기거나 차례를 넘긴다';
-      const wake = skillsOf(u).find((s) => s.id === 'wake');
-      const fullIssue = wake && skillFullIssue(u, wake);
+      const fullIssue = skillsOf(u).map((s) => skillFullIssue(u, s)).find(Boolean);
       desc.innerHTML = fullIssue ? `<b>${T(fullIssue)}</b>${entry}` : entry;
     }
     right();
@@ -449,6 +448,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     const row = (name: string, text: string | number, diff: number) => `<p class="${diff > 0 ? 'up' : diff < 0 ? 'down' : ''}"><span>${name}</span><b>${text}</b></p>`;
     const bar = (cls: string, k: Icon | null, name: string, n: number, max: number) => `<div class="dd-bar ${cls}" title="${name}"><i style="width:${Math.min(100, (n / max) * 100)}%"></i>${k ? icon(k) : ''}<span>${name}</span><b>${n} / ${max}</b></div>`;
     return bar('hp', 'heart', '체력', u.hp, u.max) + bar('st', null, '긴장', u.stress, 200)
+      + (u.full === undefined ? '' : row('배부름', Math.max(0, Math.floor(u.full)), 0)) // 오른팔 기술이 쓰는 만큼 준다
       + row('명중', stat(u, 'acc'), stat(u, 'acc')) + row('치명타', `${Math.round(crit * 10) / 10}%`, crit - p.crit)
       + row('피해', `${Math.round(p.dmg[0] * dmg)}~${Math.round(p.dmg[1] * dmg)}`, dmg - 1) + row('회피', stat(u, 'dodge'), stat(u, 'dodge') - p.dodge)
       + row('방어', `${stat(u, 'prot')}%`, stat(u, 'prot') - p.prot) + row('속도', stat(u, 'spd'), stat(u, 'spd') - p.spd);

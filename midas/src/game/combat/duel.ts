@@ -34,7 +34,8 @@ import { grantHuntedForestCore, forestKingFell } from '../units/forestKing';
 import { postById, postSpec } from '../units/postZones';
 import { bodyGradeOf } from '../village/bodySpoils';
 import { forestKingWon, questWon, withClaim } from '../village/questBoard';
-import { gainExp } from '../rules/experience';
+import { gainExp, gainMateExp } from '../rules/experience';
+import { isPartyMember } from '../village/questParty';
 import { postFought } from '../village/southwestPosts';
 import type { Unit } from '../units/awareness';
 import { attitudeOf, isFoeUnit } from '../units/awareness';
@@ -55,7 +56,7 @@ import { FIGHTERS, oldBody, who } from '../units/people';
 import { addBond } from '../units/relations';
 import { addLifeMoment } from '../village/playerLife';
 import { isStrongFoe, TENSE_ENEMY_COUNT } from './tension';
-import { applyRow, heroActed, heroFell, hurtBody, makeRowDuel, rowEnds, rowRounds, showRow, type RowDuel } from './rowDuel';
+import { applyRow, heroActed, heroFell, hurtBody, isAce, levelOf, makeRowDuel, rowEnds, rowRounds, showRow, type RowDuel } from './rowDuel';
 import { fieldHasRoom, fieldParticipants, npcFieldBattle, takeFieldBattle, type FieldBattle } from './fieldRow';
 
 /** 판이나 적 하나의 결과: 쓰러뜨림·물러남·생포·쓰러짐·달아남 */
@@ -326,10 +327,23 @@ function finishRow() {
   const last = Object.entries(row.battle.slain).filter(([id]) => id.startsWith('foe')).at(-1)?.[1];
   const killer = row.mates.find((m) => m.unit.id === last)?.ref;
   const grade = script ? 0 : twistedGrade(row.foes.map((s) => s.ref), rowEnds(row));
-  withClaim({ mates: mates.filter((n) => n.follow), loner: mates.some((n) => n.loner), killer: killer && !isFoeUnit(killer) ? killer : null }, () => {
+  // 함께 싸운 주민도 배운다. 정해 둔 세기의 사람(라그나·올리버·철의 기사·토벌대)은 그대로다
+  const beside = row.mates.map((m) => m.ref).filter((u): u is Npc => !isFoeUnit(u));
+  const teach = (points: number, only?: Npc) => {
+    for (const n of only ? [only] : beside) {
+      if (!G.npcs.includes(n) || isAce(n) || n.name === IRON_KNIGHT || isPartyMember(n)) continue;
+      const up = gainMateExp(n, levelOf(n), points);
+      if (up) log(up);
+    }
+  };
+  withClaim({ teach, mates: mates.filter((n) => n.follow), loner: mates.some((n) => n.loner), killer: killer && !isFoeUnit(killer) ? killer : null }, () => {
     applyRow(row);
     settleGratitude?.();
-    afterDuel(heroFell(row) ? 'lose' : row.battle.outcome, rowRounds(row), row.battle.broke ? '뒤틀린 자' : isFoeUnit(foe) ? foe.name : who(foe), mates, row.foes.map((s) => s.ref), rowEnds(row), !!row.battle.broke, grade);
+    afterDuel(heroFell(row) ? 'lose' : row.battle.outcome, rowRounds(row), row.battle.broke ? '뒤틀린 자' : isFoeUnit(foe) ? foe.name : who(foe), mates, row.foes.map((s) => s.ref), rowEnds(row), !!row.battle.broke, () => {
+      const got = gainExp(P, grade);
+      if (got) log(got);
+      teach(grade);
+    });
   });
 }
 
@@ -338,16 +352,13 @@ const GRADES = ['일반', '희귀', '영웅', '전설'];
 const twistedGrade = (foes: Unit[], ends: FoeEnd[]) => Math.max(0, ...foes.map((f, i) => (isFoeUnit(f) && duelFoeId(f) === 'twisted' && ends[i].over === 'win' && ends[i].mine !== false ? GRADES.indexOf(bodyGradeOf(f)) + 1 : 0)));
 
 /** 뒷정리: 흐른 시간·의원에서 깨어나기·오른팔·생포 처분·범인. ends는 foes와 같은 순서다. broke = 뒤틀린 동료가 적을 다 죽이고 주인공을 눕힌 판 */
-function afterDuel(over: Outcome | null, ticks: number, foeName: string, mates: Npc[], foes: Unit[], ends: FoeEnd[], broke: boolean, grade: number) {
+function afterDuel(over: Outcome | null, ticks: number, foeName: string, mates: Npc[], foes: Unit[], ends: FoeEnd[], broke: boolean, learn: () => void) {
   // 주인공이 쓰러졌어도 적이 다 죽었으면 자리는 빈다 (뒤틀린 동창이 도적을 죽인 판)
   const cleared = over === 'win' || broke;
   postFought(foes.filter(isFoeUnit), cleared, foes.filter((f, i): f is Foe => isFoeUnit(f) && ends[i]?.over === 'calm'));
   const post = foes.find((f): f is Foe => isFoeUnit(f) && !!f.post)?.post;
   const hired = cleared && questWon(post); // 여관 게시판의 의뢰 (village/questBoard.ts)
-  if (cleared && !hired) {
-    const got = gainExp(P, grade); // 의뢰로 이겼으면 품삯을 받을 때 쌓인다
-    if (got) log(got);
-  }
+  if (cleared && !hired) learn(); // 의뢰로 이겼으면 품삯을 받을 때 쌓인다
   // 싸우는 동안 흐른 시간: 지도 전투처럼 2분씩 세계 시계를 돌린다
   for (let i = 0; i < ticks; i++) combatClock();
   G.paused = false;

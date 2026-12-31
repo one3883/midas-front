@@ -145,7 +145,7 @@
 .dd-skills.many { gap: .2cqw; } .dd-skills.many b { font: var(--f14); } .dd-skills.many .dots { display: none; }
 .dd-panel button.on { box-shadow: inset 0 0 2cqh #c0281c99; } .dd-skills button:disabled { filter: grayscale(1); opacity: .38; cursor: default; }
 .dd-low { display: grid; grid-template-columns: 14.5cqw auto 1fr; gap: .8cqw; padding: 1cqh .9cqw 1.1cqh; min-height: 0; }
-.dd-stats p { display: flex; margin: 0; padding: 0 1.6cqw; justify-content: space-between; font: var(--f16); line-height: 1.2; } .dd-stats p b { font-weight: 400; } .dd-stats .up { color: var(--gold); } .dd-stats .down { color: #ff8274; }
+.dd-stats p { display: flex; margin: 0; padding: 0 1.6cqw; justify-content: space-between; font: var(--f16); line-height: 1.2; } .dd-stats p b { font-weight: 400; } .dd-stats .up { color: var(--gold); } .dd-stats .down { color: #ff8274; } /* 오른팔이 있으면 배부름 줄이 하나 더 든다 */ .dd-stats:has(p:nth-of-type(7)) p { line-height: 1; }
 .dd-bar { position: relative; display: flex; align-items: center; gap: .4cqw; height: 2.1cqh; margin-bottom: .3cqh; padding: 0 .4cqw; background: #120b0a; font: var(--f16); }
 .dd-bar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #8d1710, #3a0b08); transition: width .3s; } .dd-bar.st i { background: linear-gradient(90deg, #77716a, #35312d); }
 .dd-bar .dd-ico, .dd-bar span, .dd-bar b { position: relative; } .dd-bar .dd-ico { width: 1.6cqh; height: 1.6cqh; color: #ff4a3a; } .dd-bar b { margin-left: auto; } .dd-bar.hp b { color: #ff8274; }
@@ -257,7 +257,7 @@
   .dd-left { grid-template-rows: 17cqh 1fr; } .dd-skills .dots, .dd-it .res { display: none; }
   .dd-face { width: 11cqh; height: 11cqh; } .dd-name { width: 5.8cqw; } .dd-name b { font: var(--f25); } .dd-name span { font: var(--f22); }
   .dd-skills b, .dd-skills.many b { font: var(--f22); } .dd-skills button small { font: var(--f18); }
-  .dd-low { grid-template-columns: 15cqw auto 1fr; } .dd-stats p { padding: 0 1cqw; font: var(--f21); line-height: 1.17; } .dd-bar { font: var(--f21); height: 2.7cqh; }
+  .dd-low { grid-template-columns: 15cqw auto 1fr; } .dd-stats p { padding: 0 1cqw; font: var(--f21); line-height: 1.17; } .dd-stats:has(p:nth-of-type(7)) p { line-height: 1.12; } .dd-bar { font: var(--f21); height: 2.7cqh; }
   .dd-kit ul { font: var(--f20); } .dd-kit > div { width: 5cqw; } .dd-kit small { font: var(--f20); } .dd-kit span b { font: var(--f20); }
   .dd-desc { font: var(--f22); line-height: 1.25; } .dd-desc b { font: var(--f24); }
   .dd-it { min-height: 0; } .dd-it h3 { font: var(--f24); } .dd-it p { font: var(--f22); }

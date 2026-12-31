@@ -1,6 +1,8 @@
 // 주인공이 싸움에서 세지는 길 (2026-12-31 사용자 결정, docs/growth-plan.md).
 //   경험(0~6단계)   토벌 의뢰의 품삯을 받을 때, 또는 의뢰 없이 뒤틀린 자를 이겼을 때 쌓인다. 벼릴 수 있는 무기와 힘이 나는 갑옷의 한도를 정한다.
 //   무기 등급(1~5)  산 무기는 1등급이고, 대장간에서 주괴와 닢으로 한 등급씩 벼린다. 등급은 그 무기에 붙는다.
+//   기술 등급(1~5)  경비대장에게 돈을 내고 훈련받아 올린다 (player/training.ts). 사람에게 붙어 무기를 바꿔도 남는다.
+//   동료            함께 싸워 이긴 주민도 같은 셈으로 경험이 쌓인다. 무기·갑옷·기술은 경험 단계를 저절로 따른다 (combat/rowDuel.ts levelOf)
 // 등급마다의 수치는 battle-dd/growth.ts의 원작 표 그대로다. 여기 함수들은 화면을 모른다.
 import { G } from '../core/state';
 import { J } from '../core/korean';
@@ -12,21 +14,34 @@ import { GEAR, GEAR_IDS, GEAR_SLOTS, armorBonus, equippedIn, ownsGear } from './
 
 // ───────── 경험 ─────────
 
-export const expLevel = (p: Player) => p.exp?.level ?? 0;
+type Exp = NonNullable<Player['exp']>;
+export const expLevel = (p: { exp?: Exp }) => p.exp?.level ?? 0;
 /** 다음 단계까지 모아야 하는 경험 */
 export const expNeed = (level: number) => 4 * (level + 1);
-/** 난이도(의뢰 1~5, 굳은 몸 1~4)만큼 쌓는다. 제 단계보다 쉬운 상대와 심부름(0)은 세지 않는다. 기록에 적을 줄, 쌓인 것이 없으면 null */
-export function gainExp(p: Player, n: number): string | null {
-  const now = p.exp ?? { level: 0, have: 0 };
+/** 난이도(의뢰 1~5, 굳은 몸 1~4)만큼 쌓은 뒤의 경험. 제 단계보다 쉬운 상대와 심부름(0)은 세지 않아 null */
+function grow(now: Exp, n: number): Exp | null {
   if (n <= 0 || n < now.level || now.level >= TOP_LEVEL) return null;
   let { level, have } = now;
   have += n;
   while (level < TOP_LEVEL && have >= expNeed(level)) have -= expNeed(level++);
-  p.exp = { level, have: level >= TOP_LEVEL ? 0 : have };
+  return { level, have: level >= TOP_LEVEL ? 0 : have };
+}
+/** 주인공의 경험을 쌓는다. 기록에 적을 줄, 쌓인 것이 없으면 null */
+export function gainExp(p: Player, n: number): string | null {
+  const next = grow(p.exp ?? { level: 0, have: 0 }, n);
+  if (!next) return null;
+  p.exp = next;
   return `경험 +${n} · ${expLine(p)}`;
 }
+/** 함께 싸운 주민의 경험을 쌓는다. level = 지금 단계 (처음이면 직업 값, combat/rowDuel.ts levelOf). 단계가 올랐을 때만 기록에 적을 줄 */
+export function gainMateExp(n: Npc, level: number, points: number): string | null {
+  const next = grow({ level, have: n.exp?.level === level ? n.exp.have : 0 }, points);
+  if (!next) return null;
+  n.exp = next;
+  return next.level > level ? `${n.name} · 경험 ${next.level}단계` : null;
+}
 /** 예: 2단계 5/12 */
-export function expLine(p: Player): string {
+export function expLine(p: { exp?: Exp }): string {
   const level = expLevel(p);
   return level >= TOP_LEVEL ? `${level}단계` : `${level}단계 ${p.exp?.have ?? 0}/${expNeed(level)}`;
 }
@@ -84,6 +99,31 @@ export function temperWeapon(p: Player, smith: Npc, id: string): { ok: boolean; 
   return { ok: true, msg: `${fee}닢과 ${ITEM_NAMES[ingot]} ${TEMPER_INGOTS}개로 ${J(ITEM_NAMES[id], '을', '를')} ${rank + 2}등급으로 벼렸다.` };
 }
 
+// ───────── 훈련 ─────────
+
+/** 기술을 한 등급 올리는 값. [0]이 1 → 2등급이고, 벼리는 수수료의 절반이다 */
+export const TRAIN_FEES: readonly number[] = TEMPER.map((t) => t.fee / 2);
+export const skillRank = (p: Player) => p.skillTier ?? 0;
+
+/** 훈련받을 수 없는 까닭. 받을 수 있으면 null (시각과 배부름은 player/training.ts가 본다) */
+export function trainBlock(p: Player): string | null {
+  const fee = TRAIN_FEES[skillRank(p)];
+  if (fee === undefined) return '더 배울 것이 없다';
+  const level = levelForRank(skillRank(p) + 1);
+  if (expLevel(p) < level) return `경험 ${level}단계가 되어야 한다`;
+  return G.money < fee ? '돈이 모자란다' : null;
+}
+/** 훈련을 마쳤다. 값은 가르친 사람 집으로 간다. 기록에 적을 줄, 그사이 돈이 없어졌으면 null */
+export function finishTraining(p: Player, teacher: Npc): string | null {
+  if (trainBlock(p)) return null;
+  const fee = TRAIN_FEES[skillRank(p)];
+  G.money -= fee;
+  teacher.home.money += fee;
+  teacher.home.dailyEarned = (teacher.home.dailyEarned ?? 0) + fee;
+  p.skillTier = skillRank(p) + 1;
+  return `${fee}닢을 내고 훈련을 마쳤다. 기술 ${p.skillTier + 1}등급.`;
+}
+
 // ───────── 옛 저장 ─────────
 
 /** 경험이 생기기 전에 저장한 판: 하던 세기를 그대로 옮긴다. 가진 무기는 옛 등급을 받고, 경험은 가진 장비와 배운 단계가 내던 세기에 맞춘다 */
@@ -93,4 +133,7 @@ export function carryOldGrowth(p: Player) {
   const weapon = Math.max(0, ...Object.values(p.weaponTier), p.relicBag?.includes(SCYTHE) || equippedIn(p, 'weapon') === SCYTHE ? OLD_RANK[SCYTHE] : 0);
   const armor = Math.min(4, GEAR_SLOTS.reduce((sum, slot) => sum + Math.max(0, ...own.filter((id) => GEAR[id].slot === slot).map((id) => GEAR[id].stats?.armor ?? 0)), 0));
   p.exp = { level: Math.max(levelForRank(Math.max(weapon, armor)), p.stage >= 3 ? 3 : p.stage >= 2 ? 1 : 0), have: 0 };
+  carryOldSkill(p);
 }
+/** 훈련이 생기기 전에는 기술이 경험을 저절로 따라왔다 */
+export const carryOldSkill = (p: Player) => { p.skillTier = capOf(expLevel(p)); };

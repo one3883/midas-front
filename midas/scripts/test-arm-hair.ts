@@ -110,7 +110,7 @@ for (const pinned of [false, true]) {
 // 우리 편이 못 박혀도 똑같이 자리를 못 옮긴다
 { const { b, me } = fight(char, four(), 1); assert.ok(moveTargets(b, me).length); me.pinned = 1; assert.equal(moveTargets(b, me).length, 0); }
 
-// 공유 배부름은 그 판에서 두 번째 개방에도 적용되고 분사로는 줄지 않는다.
+// 깨우기와 재우기는 배부름을 쓰지 않고, 깨어난 팔의 기술은 쓸 때마다 10씩 쓴다. 한 번도 못 쓸 배부름이면 깨우지 못한다.
 for (const full of [10, 20, 21]) {
   const { b, me } = fight(mika, four());
   const wake = me.skills.find((s) => s.id === 'wake')!;
@@ -123,10 +123,13 @@ for (const full of [10, 20, 21]) {
     continue;
   }
   use(b, 'wake', me.id);
+  assert.equal(me.full, full);
   use(b, 'smash', b.foes[0].id);
   assert.equal(me.full, full - 10);
   next(b);
+  if (full === 20) assert.match(whyNot(b, me, me.skills.find((s) => s.id === 'smash')!)!, /배부름/);
   use(b, 'sleep', me.id);
+  assert.equal(me.full, full - 10);
   act(b, { kind: 'pass' });
   next(b);
   if (full === 20) {
@@ -134,6 +137,7 @@ for (const full of [10, 20, 21]) {
     assert.equal(act(b, { kind: 'skill', skill: 'wake', target: me.id }), false);
   } else {
     use(b, 'wake', me.id);
+    use(b, 'back', me.id);
     assert.equal(me.full, 1);
   }
 }
@@ -150,8 +154,9 @@ assert.ok(armed(mk('tw', '점토')));
 assert.equal(makeRowDuel(mk('bandit'), [], [], null, {}).hero.profile.key, 'mika', '대본 싸움은 그대로');
 [P.x, P.y] = [137, 200];
 assert.ok(armed(mk('dog')));
-// 성 밖에서도 무기로 싸운다. 깨우면 무기 기술 대신 오른팔 기술이 나오고, 빈손이어도 마지막 등급의 세기다 (2026-12-31)
-{
+// 성 밖에서도 무기로 싸운다. 깨우면 무기 기술 대신 오른팔 기술이 나오고, 빈손이어도, 경험이 없어도 마지막 등급의 세기다 (2026-12-31)
+for (const level of [0, 6]) {
+  P.exp = { level, have: 0 };
   const row = makeRowDuel(mk('dog'), [], [], null);
   const { battle: b, hero } = row;
   const own = skillsOf(hero).filter((s) => s.id !== 'wake');
@@ -161,7 +166,7 @@ assert.ok(armed(mk('dog')));
   hero.profile.spd = 99;
   next(b);
   use(b, 'wake', hero.id);
-  assert.equal(hero.full, 20);
+  assert.equal(hero.full, 30);
   assert.deepEqual(skillsOf(hero).map((s) => s.id).sort(), ['back', 'claw', 'dash', 'rake', 'sleep', 'smash']);
   const top = grown(mika, fullTier(6));
   const smash = skillsOf(hero).find((s) => s.id === 'smash')!;
@@ -178,7 +183,7 @@ assert.ok(armed(mk('dog')));
   const full = P.full;
   Object.assign(row.hero.used, { wake: 1, smash: 2, back: 1 });
   applyRow(row);
-  assert.equal(P.full, full - 10, '개방만 10을 쓰고 분사는 쓰지 않는다');
+  assert.equal(P.full, full - 30, '깨우기는 공짜이고 기술 셋이 10씩 쓴다');
 }
 // 배고픈 오른팔도 기력 상한을 깎지 않는다.
 P.full = 10;

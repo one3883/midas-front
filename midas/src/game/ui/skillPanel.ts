@@ -3,7 +3,7 @@
 // 고르는 규칙과 저장(P.rowSkills·P.rowOrder)은 combat/rowDuel.ts에 있고, 여기는 그리기와 누르기만 한다.
 // 적의 기술은 원작처럼 알려 주지 않는다. 누르면 바로 넣고 빼며, 마우스를 올려야 보이는 정보는 없다.
 
-import { ARM_WAKE_COST } from '../battle-dd/roster';
+import { ARM_SKILL_COST } from '../battle-dd/roster';
 import { T, skillCard } from '../battle-dd/words';
 import { CB, canFight, isCompanion } from '../combat/combat';
 import { MAX_MATES, duelOpen } from '../combat/duel';
@@ -32,7 +32,7 @@ const company = () => G.npcs.filter((n) => isCompanion(n) && canFight(n)).slice(
 function orderRow(): string {
   const party = rowParty(company());
   if (party.length < 2) return '';
-  const cells = party.map((x, i) => `${i + 1 < party.length ? `<button data-swap="${i}" aria-label="${T(party[i + 1].name)}, ${T(x.name)} 자리 바꾸기">⇄</button>` : ''}<span class="stand"><i>${i + 1}</i>${T(x.name)}</span>`).reverse().join('');
+  const cells = party.map((x, i) => `${i + 1 < party.length ? `<button data-swap="${i}" aria-label="${T(party[i + 1].name)}, ${T(x.name)} 자리 바꾸기">⇄</button>` : ''}<span class="stand"><i>${i + 1}</i>${T(x.name)}<small>경험 ${x.level}</small></span>`).reverse().join('');
   return `<div class="skill-order"><b>서는 순서</b><div>${cells}<em>앞 →</em></div>${P.rowOrder ? '<button data-do="order">자동으로 서기</button>' : '<small>자동</small>'}</div>`;
 }
 
@@ -46,7 +46,7 @@ function draw(box: HTMLDialogElement) {
       const on = picked.includes(s.id);
       return `<button data-skill="${s.id}" class="${on ? 'on' : ''}" aria-pressed="${on}" ${(on ? picked.length <= 1 : full) ? 'disabled' : ''}>${skillCard(s)}</button>`;
     }).join('')}</div>
-    <footer><b>${picked.length}/${ROW_SKILLS}</b>${auto ? '<span>자동</span>' : ''}${P.arm ? `<span>오른팔 깨우기 · 배부름 ${ARM_WAKE_COST}</span>` : ''}<button data-do="auto" ${auto ? 'disabled' : ''}>자동으로 되돌리기</button></footer>`;
+    <footer><b>${picked.length}/${ROW_SKILLS}</b>${auto ? '<span>자동</span>' : ''}${P.arm ? `<span>오른팔 기술마다 배부름 ${ARM_SKILL_COST}</span>` : ''}<button data-do="auto" ${auto ? 'disabled' : ''}>자동으로 되돌리기</button></footer>`;
   box.querySelector('.skill-list')!.scrollTop = top;
 }
 

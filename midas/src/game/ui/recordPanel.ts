@@ -2,6 +2,7 @@
 // 위쪽 탭으로 [정보]·[재질]·[유물]을 오간다. 재질과 유물 글은 data/lore/, 그림은 art/materials·art/relics.
 // 플레이어가 세계를 들여다보는 메타 창이므로 열고 닫아도 행동·턴·대화 기억을 건드리지 않는다.
 
+import { expLine } from '../rules/experience';
 import { noteRelic } from '../rules/gameRelics';
 import { CB } from '../combat/combat';
 import { duelFighter } from '../combat/duel';
@@ -181,6 +182,7 @@ function buildRecordLines(who: Npc | Foe): string[] {
     lines.push(...foeStatusLines(who));
   } else {
     lines.push(...npcBodyLines(who));
+    if (who.exp) lines.push(`[싸움] 경험 ${expLine(who)}`);
     if (who.loner) lines.push(`[소문] ${LONER_RUMOR}`);
     if (isConfidant(who)) lines.push('[깊이 아는 사이] 자주 마주치며 마음을 쌓아 온 사람이다');
     const taste = knownTasteLine(who);

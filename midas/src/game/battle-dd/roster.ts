@@ -48,7 +48,8 @@ export interface Fx {
   /** 빗나가도 일어난다 */
   always?: boolean;
 }
-export const ARM_WAKE_COST = 10;
+/** 깨어난 오른팔의 기술 하나가 쓰는 배부름 (2026-12-31 사용자 결정. 깨우기와 재우기는 쓰지 않는다) */
+export const ARM_SKILL_COST = 10;
 
 export interface Skill {
   /** 본게임 아이템 칸으로만 꺼낸다 */
@@ -373,7 +374,7 @@ export const HEROES: Profile[] = [
     aid('protect', '나 좀 지켜 줘', '1234', undefined, [it({ dodge: 4, prot: 10 }), mark(), { to: 'it', do: 'guarded', turns: 2 }], { notSelf: true, limit: 3 }),
   ]),
   hero('mika', 'abomination', '미카', 'mika', 26, 7.5, 7, [6, 11], 2, [1, 2], res(40, 60, 30, 40, 20, 20), { buff: { dmg: 20 }, turns: 3 }, [
-    self('wake', '오른팔 깨우기', '1234', [{ to: 'me', do: 'mode', n: 1 }, { to: 'mates', do: 'stress', n: 8 }, me({ spd: 1, blightRes: 20 }, 4), me({ dmg: 10 }), healMe(5)], { mode: 'calm', free: true, limit: 2, fullCost: ARM_WAKE_COST }),
+    self('wake', '오른팔 깨우기', '1234', [{ to: 'me', do: 'mode', n: 1 }, { to: 'mates', do: 'stress', n: 8 }, me({ spd: 1, blightRes: 20 }, 4), me({ dmg: 10 }), healMe(5)], { mode: 'calm', free: true, limit: 2 }),
     self('sleep', '오른팔 재우기', '1234', [{ to: 'me', do: 'mode', n: 0 }, { to: 'mates', do: 'calm', n: 2 }, me({ spd: -4 })], { mode: 'awake', free: true, limit: 2 }),
     hit('bind', '점토로 옭아매기', '23', '123', 95, -60, 1, [stun(90)], { mode: 'calm' }),
     hit('spew', '점토 뿜기', '23', '23', 95, -90, 2, [blight(2), it({ blightRes: -20 })], { all: true, mode: 'calm' }),
@@ -381,11 +382,11 @@ export const HEROES: Profile[] = [
     // 깨어난 팔의 다섯 기술 (2026-12-29 사용자 설정). 없던 효과의 수치는 있는 기술에서 빌렸다:
     // 정권의 밀치기는 길잡이 [코앞에서 쏘기], 불은 [점토 뿜기]의 독, 명중 저하는 약초 의원 [독물 끼얹기],
     // 돌진의 두 칸은 재봉사 [가위 들고 뛰어들기], 회피는 잡화상 [웅크리기], 발톱은 여관 주인 [막바지 한 방]과 원작 광대가 거는 긴장
-    hit('smash', '제트 정권', '12', '123', 85, 0, 7.5, [push(1)], { pierce: true, mode: 'awake', jet: true }),
-    hit('dash', '역분사 돌진', '123', '12', 80, -25, 1, [push(2), it({ dodge: -10, spd: -2 })], { step: -2, mode: 'awake', jet: true }),
-    self('back', '역분사 회피', '12', [me({ dodge: 15, spd: 1 })], { step: 2, mode: 'awake', jet: true }),
-    hit('rake', '과열 휩쓸기', '12', '12', 90, -50, -3, [{ to: 'it', do: 'burn', n: 2, turns: 3 }, it({ acc: -5 })], { all: true, el: 'fire', mode: 'awake', jet: true }),
-    hit('claw', '억눌린 발톱', '12', '123', 140, 50, 5, [me({ dodge: -25, spd: -3 }, LONG), me({ stressTaken: 100 }, LONG), { to: 'me', do: 'stress', n: 15, always: true }], { limit: 1, mode: 'awake', jet: true }),
+    hit('smash', '제트 정권', '12', '123', 85, 0, 7.5, [push(1)], { pierce: true, mode: 'awake', jet: true, fullCost: ARM_SKILL_COST }),
+    hit('dash', '역분사 돌진', '123', '12', 80, -25, 1, [push(2), it({ dodge: -10, spd: -2 })], { step: -2, mode: 'awake', jet: true, fullCost: ARM_SKILL_COST }),
+    self('back', '역분사 회피', '12', [me({ dodge: 15, spd: 1 })], { step: 2, mode: 'awake', jet: true, fullCost: ARM_SKILL_COST }),
+    hit('rake', '과열 휩쓸기', '12', '12', 90, -50, -3, [{ to: 'it', do: 'burn', n: 2, turns: 3 }, it({ acc: -5 })], { all: true, el: 'fire', mode: 'awake', jet: true, fullCost: ARM_SKILL_COST }),
+    hit('claw', '억눌린 발톱', '12', '123', 140, 50, 5, [me({ dodge: -25, spd: -3 }, LONG), me({ stressTaken: 100 }, LONG), { to: 'me', do: 'stress', n: 15, always: true }], { limit: 1, mode: 'awake', jet: true, fullCost: ARM_SKILL_COST }),
   ]),
 ];
 

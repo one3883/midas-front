@@ -62,7 +62,7 @@ import { drawPanels, lifeOpen, panelOpen } from '../ui/panels';
 import { moveMark } from '../ui/moveMark';
 import { mapCorners } from '../ui/assets';
 import { INK, lineH, text, textWidth } from '../ui/text';
-import { sleepRunning } from '../player/sleepRun';
+import { sleepRunLabel, sleepRunning } from '../player/sleepRun';
 import { bigPlantOf, plantKind } from '../map/crops';
 import { boulderImg, decalImg, fieldInset, grassImg, isFieldTile, isSkyStalk, propImg, groundImg } from './ground';
 import { drawMana, inManaArea, manaArt, mulTint, manaBarn, manaBuilding, manaPlaced, manaCarry, manaBedShift, manaBerry, manaChestShift, manaCrop, MANA_DARK, manaBigTree, manaDebris, manaFarmCrop, manaFiber, manaFlower, manaFurniture, manaGrass, manaHerb, manaOn, manaOre, manaRock, manaRoomAt, manaRoomView, manaShadows, manaSoil, manaTree, manaWell, wornHome } from './mana';
@@ -441,8 +441,8 @@ export function render() {
     stage.castShadows(camX, camY, cols, rows, S, sun.dx, sun.dy, sun.alpha * (isWet(G.weather) || G.weather === '눈' ? 0.35 : 1), standingShadows(camX, camY, cols, rows));
   }
   // ── 1½) 쓰러져 있는 시체 (map/corpses.ts). 땅에 붙어 있으니 어둠보다 먼저 그린다 ──
-  /** 굳은 몸 둘레의 빛. 어두운 곳에서도 몸이 빛나 보인다 */
-  const bodyGlow = (X: number, Y: number) => stage.glow(0xffd890, 0.22 + 0.1 * glowStep(), X + S / 2, Y + S * 0.4, S * 4.5);
+  /** 굳은 몸 둘레의 빛. 어두운 곳에서도 몸이 빛나 보인다. (x, y)는 몸의 가운데 (땅에 놓였든 머리 위에 들었든 같다) */
+  const bodyGlow = (x: number, y: number) => stage.glow(0xffd890, 0.22 + 0.1 * glowStep(), x, y, S * 4.5);
   for (const c of G.corpses) {
     if (c.carrier === PLAYER_CARRIER) continue;
     if (c.x < camX - 1 || c.y < camY - 1 || c.x > camX + cols || c.y > camY + rows + 1) continue;
@@ -451,7 +451,7 @@ export function render() {
     const X = (c.x - camX) * S;
     const Y = (c.y - camY) * S;
     stage.image(im, X + S / 2 - 16 * z, Y + S - 22 * z, 32 * z, 32 * z);
-    if (c.kind === 'twisted') bodyGlow(X, Y);
+    if (c.kind === 'twisted') bodyGlow(X + S / 2, Y + S * 0.4);
   }
   // 땅에 놓인 굳은 몸: 온몸을 바꾼 이의 몸과, 옮기던 주민이 싸우거나 누워서 발치에 내려놓은 몸 (village/bodyHaul.ts)
   const laid: { x: number; y: number; kind: 'devoted' | 'twisted' }[] = [];
@@ -469,7 +469,7 @@ export function render() {
     if (!im) continue;
     const X = (body.x - camX) * S, Y = (body.y - camY) * S;
     stage.image(im, X + S / 2 - 16 * z, Y + S - 22 * z, 32 * z, 32 * z);
-    bodyGlow(X, Y);
+    bodyGlow(X + S / 2, Y + S * 0.4);
   }
   // ── 1¾) 목수가 짓는 외양간. 새 그림은 다 지은 집이 아래에서부터 올라온다 (mana.ts manaBuilding) ──
   if (inside < 0 && SHEET.buildersBuilding) {
@@ -950,8 +950,10 @@ export function render() {
     const carriedPerson = !carriedCorpseObj ? G.npcs.find((o) => o.carriedBy !== undefined && o.carriedBy === (u === P ? -1 : (u as Npc).id) && (u === P || (u as Npc).rescueId === o.id)) : undefined;
     const mine = u === P ? carriedBody() : undefined;
     const hauled = mine ? ('origin' in mine ? 'devoted' : 'twisted') : bubble?.kind === 'npc' && inArms(bubble.ref) ? bodyWith(bubble.ref) : undefined;
-    const carryBodyImg = hauled ? (hauled === 'devoted' ? devotedBodyImg(2) : twistedCorpseImg(2)) : carriedCorpseObj
-      ? (carriedCorpseObj.kind === 'twisted' ? twistedCorpseImg(2) : corpseImg(carriedCorpseObj.look, rotOf(carriedCorpseObj)))
+    const glowing = hauled ?? (carriedCorpseObj?.kind === 'twisted' ? 'twisted' : undefined); // 굳은 몸은 들려 가는 동안에도 네 밝기를 오가며 빛난다
+    const hardBody = glowing === 'devoted' ? devotedBodyImg : twistedCorpseImg;
+    const carryBodyImg = glowing ? hardBody() : carriedCorpseObj
+      ? corpseImg(carriedCorpseObj.look, rotOf(carriedCorpseObj))
       : carriedPerson
         ? corpseImg(carriedPerson, 0)
         : null;
@@ -1020,8 +1022,13 @@ export function render() {
     }
     stage.setDepth(ud + 0.00002);
     if (carryBodyImg && a.doll) { // 두 팔로 머리 위에 받쳐 든다
-      const cut = trimOf(carryBodyImg);
-      stage.image(carryBodyImg, ...overheadSpot(cut, X, Y, S), ...cut);
+      const cut = trimOf((glowing && hardBody(2)) || carryBodyImg); // 밝기 칸이 바뀌어도 든 자리가 흔들리지 않게 한 칸의 크기로 자른다
+      const [bx, by, bw, bh] = overheadSpot(cut, X, Y, S);
+      const tint = stage.tint;
+      if (glowing) stage.tint = 0xffffff; // 스스로 빛나는 몸이라 밤에도 어두워지지 않는다
+      stage.image(carryBodyImg, bx, by, bw, bh, ...cut);
+      if (glowing) bodyGlow(bx + bw / 2, by + bh / 2);
+      stage.tint = tint;
     } else if (carryBodyImg && pose.row < 2) stage.image(carryBodyImg, Math.round(X + S / 2 - 8 * z), Math.round(Y - 7 * z + bob), 16 * z, 16 * z);
     if (carry && overhead) stage.image(carry, Math.round(X + S / 2 - 4 * z), Math.round(Y + S - 22 * z), 8 * z, 8 * z);
     else if (carry && pose.row < 2) stage.image(carry, carryX, carryY, 8 * z, 8 * z);
@@ -1187,8 +1194,8 @@ export function render() {
     ctx.fillStyle = 'rgba(6,8,20,.82)';
     ctx.fillRect(0, 0, BASE_W, BASE_H);
     const dots = '.'.repeat(1 + (Math.floor(performance.now() / 400) % 3));
-    const msg = `잠든다${dots}`;
-    text(msg, Math.round((BASE_W - textWidth('잠든다...')) / 2), Math.round(BASE_H / 2) - 4, 9, '#c8cce8');
+    const msg = `${sleepRunLabel()}${dots}`;
+    text(msg, Math.round((BASE_W - textWidth(`${sleepRunLabel()}...`)) / 2), Math.round(BASE_H / 2) - 4, 9, '#c8cce8');
   }
 
   // ── 지도 위 정보와 창들 (나중에 그린 것이 위에 온다) ──

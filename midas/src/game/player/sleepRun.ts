@@ -20,15 +20,19 @@ interface SleepRun {
   wake: () => boolean;
   finish: (ok: boolean) => void;
   steps: number;
+  label: string;
 }
 let run: SleepRun | null = null;
 
 /** 지금 자면서 밤을 흘리는 중인지 (입력을 막고 화면을 어둡게 덮는다) */
 export const sleepRunning = () => run !== null;
 
+/** 어두운 화면 가운데에 적을 말 (경비대장의 훈련도 이 길로 시간을 흘린다: training.ts) */
+export const sleepRunLabel = () => run?.label ?? '';
+
 /** 밤 흘리기를 시작한다. wake()가 참이 되면 finish(true), 중간에 죽거나 싸움·대화로 멈추면 finish(false) */
-export function startSleepRun(wake: () => boolean, finish: (ok: boolean) => void) {
-  run = { wake, finish, steps: 0 };
+export function startSleepRun(wake: () => boolean, finish: (ok: boolean) => void, label = '잠든다') {
+  run = { wake, finish, steps: 0, label };
 }
 
 /** 매 프레임 부른다. 자는 중이었으면 true (그 프레임에는 걷기·시계를 돌리지 않는다) */

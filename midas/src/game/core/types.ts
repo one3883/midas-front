@@ -625,6 +625,7 @@ export interface Npc {
   romanceDone?: boolean; // 플레이어와의 핵심 관계 장면 진행 여부
 
   // 직업별 정보
+  exp?: { level: number; have: number }; // 주인공과 함께 싸워 쌓은 경험 (rules/experience.ts gainMateExp). 없으면 직업 값
   loner?: true; // 혼자 다니는 싸움꾼 라그나 (고정 인물, village/loner.ts)
   ventureDay?: number; // 주인공과 외곽에 가기로 한 날 (village/classmateCompanion.ts)
   ventureOut?: true; // 그날 주인공과 성 밖에 나섰다
@@ -850,6 +851,7 @@ export interface Player {
   toolUpgrade?: { tool: 'axe' | 'pickaxe' | 'hoe'; tier: 0 | 1 | 2 | 3; readyDay: number }; // 대장장이에게 맡긴 연장: readyDay(게임 날)부터 받는다 (rules/tools.ts)
   gear?: { weapon?: string; head?: string; body?: string; feet?: string; shield?: string }; // 입은 장비 (rules/weapons.ts). 없으면 단검·맨몸. 입은 물건은 inv에 없다
   exp?: { level: number; have: number }; // 싸움 경험: 단계(0~6)와 다음 단계까지 모은 것 (rules/experience.ts). 없는 옛 저장은 하던 세기에 맞춰 채운다
+  skillTier?: number; // 훈련받은 기술 등급 0~4 (rules/experience.ts). 없는 옛 저장은 경험 단계에 맞춰 채운다
   weaponTier?: Record<string, number>; // 벼린 무기의 등급: 무기 id → 0~4. 없으면 0 (rules/experience.ts)
   rowSkills?: Record<string, string[]>; // 대열 전투에 들고 나갈 기술: 직업 열쇠 → 고른 기술 id. 없으면 자동 (combat/rowDuel.ts)
   rowOrder?: number[]; // 대열 전투에서 함께 다니는 사람들이 서는 순서, 앞부터. 주민 id이고 주인공은 PLAYER_ID. 없으면 자동 (combat/rowDuel.ts)

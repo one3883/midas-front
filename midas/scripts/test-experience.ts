@@ -3,18 +3,21 @@ import assert from 'node:assert/strict';
 import { grown } from '../src/game/battle-dd/growth';
 import { HEROES } from '../src/game/battle-dd/roster';
 import { duelOpen, startDuel } from '../src/game/combat/duel';
-import { makeRowDuel, setRowView, type RowDuel } from '../src/game/combat/rowDuel';
+import { levelOf, makeRowDuel, setRowView, type RowDuel } from '../src/game/combat/rowDuel';
 import { G } from '../src/game/core/state';
 import { dayOf } from '../src/game/core/time';
 import type { Foe, Npc } from '../src/game/core/types';
 import { initVillage } from '../src/game/initVillage';
 import { addItem, countItem } from '../src/game/player/inventory';
 import { P } from '../src/game/player/player';
+import { sleepRunTick, sleepRunning } from '../src/game/player/sleepRun';
+import { TRAIN_MINS, startTraining, trainingBlock, trainingOptions } from '../src/game/player/training';
 import { SCYTHE } from '../src/game/rules/gameRelics';
-import { TEMPER, carryOldGrowth, expLevel, expLine, expNeed, gainExp, gradeLine, levelForRank, temperBlock, temperWeapon, temperable, weaponRank } from '../src/game/rules/experience';
+import { TEMPER, TRAIN_FEES, carryOldGrowth, expLevel, expLine, expNeed, gainExp, gradeLine, levelForRank, skillRank, temperBlock, temperWeapon, temperable, weaponRank } from '../src/game/rules/experience';
 import { GEAR, buyGear, equipGear } from '../src/game/rules/weapons';
 import { loadGame, saveGame } from '../src/game/save';
 import { temperEntries } from '../src/game/village/npcStores';
+import { isPartyMember } from '../src/game/village/questParty';
 import { TERMS, collectPay, questWon, withClaim } from '../src/game/village/questBoard';
 
 const storage = new Map<string, string>();
@@ -62,7 +65,7 @@ G.money = 100;
 const till = smith.home.money;
 assert.ok(temperEntries(smith).find((e) => e.key === 'temper:greatsword')!.onTrade(1).ok);
 assert.deepEqual([G.money, smith.home.money, countItem(P.inv, 'ingotCopper'), weaponRank(P, 'greatsword')], [0, till + 100, 0, 1]);
-assert.deepEqual(hero().dmg, grown(base, { level: 1, weapon: 1, armor: 0, skill: 1 }).dmg);
+assert.deepEqual(hero().dmg, grown(base, { level: 1, weapon: 1, armor: 0, skill: 0 }).dmg);
 for (const [level, ingot, fee] of [[2, 'ingotCopper', 200], [3, 'ingotIron', 400], [5, 'ingotIron', 700]] as const) {
   at(level);
   addItem(P.inv, ingot, 5);
@@ -138,16 +141,103 @@ assert.equal(fight([dog()]), 0);
 assert.equal(fight([twisted('희귀')]), 2);
 assert.equal(fight([twisted('일반'), twisted('영웅')]), 3);
 assert.equal(fight([twisted('희귀')], false), 0);
+
+// 7. 함께 싸운 주민도 배운다: 제 직업 단계에서 시작하고, 정해 둔 세기의 사람은 그대로다
+const guard = G.npcs.find((n) => n.job === '경비병')!, farmer = G.npcs.find((n) => n.job === '농부')!, captain = G.captain!, ace = G.npcs.find((n) => isPartyMember(n))!;
+const teamFight = (foes: Foe[], mates: Npc[], won = true) => {
+  at(0);
+  G.foes = foes;
+  startDuel(foes[0], mates[0], foes.slice(1), undefined, undefined, null, mates.slice(1));
+  for (const u of won ? [...row.battle.foes] : []) { row.battle.slain[u.id] = 'hero0'; u.hp = 0; }
+  row.battle.outcome = won ? 'win' : 'lose';
+  done();
+};
+const exp = (n: Npc) => n.exp && [n.exp.level, n.exp.have];
+teamFight([dog()], [guard, farmer]);
+assert.deepEqual([exp(guard), exp(farmer)], [undefined, undefined]);
+teamFight([twisted('희귀')], [guard, farmer, captain]);
+assert.deepEqual([exp(guard), exp(farmer), exp(captain), levelOf(captain)], [[1, 2], [0, 2], undefined, 5]);
+teamFight([twisted('희귀')], [farmer, ace]);
+assert.deepEqual([exp(farmer), exp(ace), levelOf(farmer)], [[1, 0], undefined, 1]);
+// 의뢰는 이긴 자리에서 난이도만큼 한 번만. 라그나가 낀 의뢰는 마지막 숨통을 끊은 사람만
+const post = (id: string): Foe => ({ ...twisted('전설'), post: id } as Foe);
+G.questBoard = { taken: { id: 'altar', pay: 35, until: dayOf() } };
+teamFight([post('altar')], [guard]);
+assert.deepEqual([exp(guard), P.exp!.have, G.questBoard?.taken?.won], [[1, 5], 0, true]);
+collectPay();
+assert.deepEqual([exp(guard), P.exp!.have], [[1, 5], 3]);
+const ragna = G.npcs.find((n) => n.loner);
+if (ragna) {
+  G.questBoard = { taken: { id: 'altar', pay: 35, until: dayOf() } };
+  teamFight([post('altar')], [ragna, farmer, guard]);
+  assert.deepEqual([exp(guard), exp(farmer), exp(ragna)], [[1, 5], [1, 0], undefined], '주인공이 끊었다');
+}
+G.questBoard = null;
 setRowView(null);
 
-// 7. 저장: 새 판은 그대로 남고, 경험이 생기기 전의 저장은 하던 세기를 옮긴다
+G.paused = true; // 진 싸움 뒤의 의원 밤을 끊는다
+sleepRunTick();
+// 8. 훈련: 경험과 돈이 있어야 하고, 여섯 시간이 지난 뒤에 돈을 내고 한 등급 오른다
+G.foes = [];
+G.paused = false;
+P.arm = null;
+P.gear = { weapon: 'greatsword' };
+P.weaponTier = {};
+P.skillTier = 0;
+P.full = 90;
+assert.deepEqual(TRAIN_FEES, [50, 100, 200, 350]);
+const clockTo = (h: number) => { G.mins = dayOf() * 1440 + h * 60; };
+G.mins += 3 * 1440; // 심판 날을 피한다
+clockTo(9);
+G.money = 50;
+at(0);
+assert.ok(trainingBlock()?.includes('경험 1단계'));
+at(1);
+G.money = 49;
+assert.ok(trainingBlock()?.includes('돈'));
+G.money = 50;
+clockTo(13);
+assert.ok(trainingBlock()?.includes('아침 7시'));
+clockTo(9);
+assert.equal(trainingBlock(), null);
+assert.ok(!startTraining(guard) && !trainingOptions(guard).length, '경비병은 가르치지 않는다');
+assert.ok(trainingOptions(captain)[0].label.includes('50닢') && !trainingOptions(captain)[0].disabled);
+const plain = hero().dmg, from = G.mins;
+let purse = captain.home.money;
+assert.ok(startTraining(captain) && sleepRunning() && !startTraining(captain));
+assert.ok(G.money === 50 && skillRank(P) === 0);
+G.paused = true; // 싸움이나 대화로 끊기면 돈을 내지 않는다
+sleepRunTick();
+G.paused = false;
+assert.deepEqual([sleepRunning(), G.money, skillRank(P)], [false, 50, 0]);
+assert.ok(startTraining(captain));
+while (sleepRunTick()) { G.paused = false; if (!sleepRunning()) break; purse = captain.home.money; }
+assert.deepEqual([G.mins - from, skillRank(P), G.money], [TRAIN_MINS, 1, 0]);
+assert.equal(captain.home.money, purse + 50);
+assert.deepEqual(hero().dmg, plain, '무기 등급은 그대로다');
+assert.deepEqual(hero().skills, grown(base, { level: 1, weapon: 0, armor: 0, skill: 1 }).skills.filter((x) => hero().skills.some((y) => y.id === x.id)));
+P.skillTier = 4;
+assert.ok(!trainingOptions(captain).length);
+P.skillTier = 0;
+
+// 9. 저장: 새 판은 그대로 남고, 경험이 생기기 전의 저장은 하던 세기를 옮긴다
 P.exp = { level: 2, have: 7 };
 P.weaponTier = { spear: 1 };
+P.skillTier = 1;
+guard.exp = { level: 2, have: 3 };
 saveGame();
+P.skillTier = undefined;
 P.exp = undefined;
 P.weaponTier = undefined;
 loadGame();
 assert.deepEqual([P.exp, P.weaponTier], [{ level: 2, have: 7 }, { spear: 1 }]);
+assert.equal(P.skillTier, 1);
+assert.deepEqual(G.npcs.find((n) => n.id === guard.id)!.exp, { level: 2, have: 3 });
+// 훈련이 생기기 전의 저장은 경험이 허락하던 기술 등급을 그대로 갖는다
+P.skillTier = undefined;
+saveGame();
+loadGame();
+assert.equal(P.skillTier, 2);
 P.inv = P.inv.map((it) => (it.id in GEAR ? { id: '', n: 0 } : it));
 const old = (gear: typeof P.gear, stage = 1) => {
   P.gear = gear;
@@ -167,4 +257,5 @@ P.gear = { weapon: 'staff' };
 addItem(P.inv, 'longsword', 1);
 carryOldGrowth(P);
 assert.deepEqual([expLevel(P), P.weaponTier], [3, { staff: 1, longsword: 3 }], '가방에 있던 무기도 옮긴다');
-console.log('경험과 무기 벼리기 통과');
+assert.equal(skillRank(P), 3, '옛 저장의 기술 등급');
+console.log('경험·무기 벼리기·훈련·동료 성장 통과');

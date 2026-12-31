@@ -29,7 +29,7 @@ import { W } from './map/town';
 import { CROP_IDS, WHEAT_ID, bigPlants, plantDry, plantKind, plantStage, restoreBigPlants } from './map/crops';
 import { crop, decals, farmSoil, fieldOwner, graves, type Decal } from './map/traces';
 import { HOTBAR_SLOTS, INV_LAYOUT, addStoryItem, countItem, padHotbar, relicMark, slotEmpty, startingInventory } from './player/inventory';
-import { carryOldGrowth } from './rules/experience';
+import { carryOldGrowth, carryOldSkill } from './rules/experience';
 import { migrateLimbs } from './player/limbs';
 import { P, PROLOGUE_NAME } from './player/player';
 import { RELICS, ownedRelics } from './player/relics';
@@ -683,6 +683,7 @@ export function loadGame() {
   delete (P as { limb?: unknown }).limb;
   P.fishSkill ??= 0;
   if (!P.exp) carryOldGrowth(P); // 경험이 생기기 전에 저장한 판은 하던 세기를 그대로 옮긴다
+  if (P.skillTier === undefined) carryOldSkill(P);
   P.knownRecipes ??= []; // 제작법이 생기기 전에 저장한 판
   if (P.carryCorpse !== undefined && !G.corpses.some((c) => c.id === P.carryCorpse && c.carrier === -1)) {
     P.carryCorpse = undefined;

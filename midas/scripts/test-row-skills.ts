@@ -1,6 +1,7 @@
 // 주인공이 싸움 기술 넷을 직접 고른다 (combat/rowDuel.ts, docs/skill-choice-plan.md)
 import assert from 'node:assert/strict';
 import { autoAct, skillsOf } from '../src/game/battle-dd/engine';
+import { fullTier, grown } from '../src/game/battle-dd/growth';
 import { HEROES } from '../src/game/battle-dd/roster';
 import { ROW_SKILLS, likes, makeRowDuel, pickSkills, resetRowOrder, resetRowSkills, rowLoadout, rowParty, swapRow, toggleRowSkill } from '../src/game/combat/rowDuel';
 import { G } from '../src/game/core/state';
@@ -86,6 +87,18 @@ const arm = new Set(HEROES.find((h) => h.key === 'mika')!.skills.map((s) => s.id
 for (const key of ['scout', 'captain', 'hunter', 'knight', 'guard', 'smith']) assert.ok(HEROES.find((h) => h.key === key)!.skills.every((s) => !arm.has(s.id)), key);
 [P.x, P.y] = [137, 200];
 assert.deepEqual(skillsOf(makeRowDuel(foe(), [], [], null).hero).filter((s) => !s.item).map((s) => s.id), ['hammer', 'wake']);
+// 오른팔은 경험·무기 등급·훈련과 상관없이 늘 마지막 등급이다
+const top = grown(HEROES.find((h) => h.key === 'mika')!, fullTier(6));
+for (const [level, tier] of [[0, 0], [2, 4], [6, 0]]) {
+  P.exp = { level, have: 0 };
+  P.weaponTier = { greatsword: tier };
+  P.skillTier = tier;
+  const claw = makeRowDuel(foe(), [], [], null).hero.skills.find((s) => s.id === 'smash')!;
+  assert.deepEqual([claw.range, claw.acc, claw.fullCost], [top.dmg, top.skills.find((s) => s.id === 'smash')!.acc, 10]);
+}
+P.exp = { level: 0, have: 0 };
+P.weaponTier = {};
+P.skillTier = 0;
 
 // ───────── 서는 순서 ─────────
 P.arm = null;

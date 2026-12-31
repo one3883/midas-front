@@ -16,9 +16,9 @@ import type { Body, Foe, Npc, PartName } from '../core/types';
 import { plainMat } from '../rules/materials';
 import '../battle-dd/battle-dd.css';
 import { battleSnapshot, canRetry, joinWorldBattle, mkUnit, newBattle, resumeBattle, type BagItem, type Battle, type Offer, type Rescue, type Script, type Talk, type Unit as Fighter } from '../battle-dd/engine';
-import { TOP_LEVEL, capOf, forgeOf, fullTier, grown, type Tier } from '../battle-dd/growth';
+import { TOP_LEVEL, forgeOf, fullTier, grown, type Tier } from '../battle-dd/growth';
 import { FOES as ROW_FOES } from '../battle-dd/monsters';
-import { ARM_WAKE_COST, HEROES, LONG, type Profile, type Skill } from '../battle-dd/roster';
+import { HEROES, LONG, type Profile, type Skill } from '../battle-dd/roster';
 import { mountBattle, type Kit } from '../battle-dd/view';
 import { FOES, twistedFoe, type FoeId, type FoeProfile } from '../battle/foes';
 import { twistedArtKey } from '../battle/twistedArt';
@@ -34,7 +34,7 @@ import { wornFamilyRelic } from '../rules/familyRelics';
 import { gainStamina, MAX_STAMINA } from '../player/stamina';
 import { outingLunch, takeLunch } from './outing';
 import { bondAppealChance, bribeFoodChance, bribeSilverCost, scareChance, surrenderChance, type ScareMethod } from '../rules/combatPeace';
-import { RELIC_WEAPON_RANK, armorRank, expLevel, weaponRank } from '../rules/experience';
+import { RELIC_WEAPON_RANK, armorRank, expLevel, skillRank, weaponRank } from '../rules/experience';
 import { equippedIn } from '../rules/weapons';
 import { paintItem } from '../ui/itemIcons';
 import { portraitUrl } from '../ui/portrait';
@@ -69,11 +69,11 @@ const JOB: Record<string, string> = {
   teacherKnight: 'captain', official: 'merchant', stoneKeeper: 'herbalist', merchant: 'merchant', youth: 'scout', elder: 'herbalist',
   frostMage: 'frost', braceletMage: 'scout',
 };
-/** 싸우는 일을 하는 사람의 의지 단계. 나머지는 갓 나선 사람(0) */
+/** 싸우는 일을 하는 사람이 처음부터 지닌 경험 단계. 나머지는 갓 나선 사람(0) */
 const TRAINED: Record<string, number> = { 기사: 3, 교사: 3, 경비대장: 3, 헌터: 2, '상단 호위': 2, 경비병: 1, '숲 사냥꾼': 1 };
 /** 이터널 던전 최종보스도 혼자 잡는 두 사람: 라그나와 경비대장 올리버 (2026-12-28 사용자 결정). 자리를 이어받은 다른 경비대장은 아니다 */
 export const isAce = (n: Npc) => !!n.loner || isOliver(n);
-export const levelOf = (n: Npc) => (n.name === IRON_KNIGHT || isAce(n) ? 5 : TRAINED[n.job] ?? 0);
+export const levelOf = (n: Npc) => (n.name === IRON_KNIGHT || isAce(n) ? 5 : Math.max(TRAINED[n.job] ?? 0, n.exp?.level ?? 0));
 /** 라그나는 제 키만 한 대검을 쓴다 (2026-12-29 사용자 결정). 빌린 기술의 이름만 바꾼다 */
 const GREATSWORD = { crush: '대검 내려찍기', counter: '대검으로 받아치기', far: '대검으로 맨 뒤 꿰뚫기' };
 /** 올리버가 숨이 끊어질 동료 앞에 끼어들 때의 말 (사용자가 쓴 대사) */
@@ -269,7 +269,7 @@ const startStress = () => Math.min(99, P.stress || 0);
 function playerJob(bare = false): { job: string; tier: Tier } {
   if (bare) return { job: 'scout', tier: fullTier(0) };
   const held = equippedIn(P, 'weapon'), level = expLevel(P);
-  return { job: WEAPON[held ?? ''] ?? 'scout', tier: { level, weapon: weaponRank(P, held), armor: armorRank(P), skill: capOf(level) } };
+  return { job: WEAPON[held ?? ''] ?? 'scout', tier: { level, weapon: weaponRank(P, held), armor: armorRank(P), skill: skillRank(P) } };
 }
 
 /** 싸움에 들고 나가는 기술 수 (원작과 같다) */
@@ -317,10 +317,10 @@ function lineUp<T extends InLine>(crew: T[]): T[] {
 }
 
 /** 함께 다니는 동료(mates)와 주인공이 앞부터 서는 순서 */
-export function rowParty(mates: Npc[]): { id: number; name: string }[] {
+export function rowParty(mates: Npc[]): { id: number; name: string; level: number }[] {
   const { job, tier } = playerJob();
-  const me = { id: PLAYER_ID, name: pname(), p: withChosen(job, heroOf(job, tier, pname(), undefined)) };
-  return lineUp([me, ...mates.map((n) => ({ id: n.id, name: who(n), p: mateProfile(n) }))]).map(({ id, name }) => ({ id, name }));
+  const me = { id: PLAYER_ID, name: pname(), p: withChosen(job, heroOf(job, tier, pname(), undefined)), level: tier.level };
+  return lineUp([me, ...mates.map((n) => ({ id: n.id, name: who(n), p: mateProfile(n), level: levelOf(n) }))]).map(({ id, name, level }) => ({ id, name, level }));
 }
 /** 앞에서 at번째 사람과 그 뒷사람의 자리를 바꾼다. 지금 곁에 없는 사람의 자리는 그대로 둔다 */
 export function swapRow(mates: Npc[], at: number): boolean {
@@ -358,8 +358,8 @@ export function resetRowSkills() {
 }
 
 /**
- * 무기로 싸우다 깨우는 오른팔 (2026-12-31 사용자 결정: 배부름을 10씩 쓰는 대신 세다).
- * 새 수치는 짓지 않았다. 손에 든 무기와 상관없이 늘 미카의 마지막 등급(growth.ts)으로 친다
+ * 무기로 싸우다 깨우는 오른팔 (2026-12-31 사용자 결정: 기술 하나마다 배부름을 10씩 쓰는 대신 세다).
+ * 새 수치는 짓지 않았다. 무기·훈련·경험과 상관없이 늘 미카의 마지막 등급(growth.ts)으로 친다
  */
 const ARM_FORM = grown(HEROES.find((h) => h.key === 'mika')!, fullTier(TOP_LEVEL));
 const armForm = (own: Profile): Skill[] => ARM_FORM.skills.filter((s) => s.id === 'wake' || s.mode === 'awake')
@@ -698,10 +698,10 @@ export function applyRow(row: RowDuel) {
   P.stamina = Math.max(0, P.stamina - Math.round((MAX_STAMINA * 2 * rowRounds(row)) / 100));
   // 유물이 채운 기력은 싸움에 든 기력을 뺀 뒤에 찬다. 낫이 피를 마셨으면 저녁 한 끼만큼 배고프다
   if (row.hero.vigor) gainStamina(row.hero.vigor, '');
-  const wakes = row.hero.used.wake ?? 0;
-  if (P.arm && wakes) {
+  const spent = row.hero.skills.reduce((n, s) => n + (s.fullCost ?? 0) * (row.hero.used[s.id] ?? 0), 0);
+  if (P.arm && spent) {
     const before = P.full;
-    P.full -= wakes * ARM_WAKE_COST;
+    P.full -= spent;
     warnArmFull(before);
   }
   if (row.hero.drank) famish(DINNER);
