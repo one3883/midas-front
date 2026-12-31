@@ -1,6 +1,7 @@
 // 마을 싸움을 대열 전투로 여는 이음새 테스트 (src/game/combat/rowDuel.ts, docs/combat.md 10장).
 // 세계 → 판 → 세계가 맞는지, 말 걸기와 생포가 살아 있는지, 혼자서도 해 볼 만한지 본다.
 import assert from 'node:assert/strict';
+import { STORY } from '../src/game/rules/storySwitch';
 import { act, actor, autoAct, canFlee, drain, unitOf, type Battle } from '../src/game/battle-dd/engine';
 import { FOES as ROW_FOES } from '../src/game/battle-dd/monsters';
 import { fallenWord } from '../src/game/battle-dd/words';
@@ -310,29 +311,22 @@ function chapter6() {
 }
 /** 끝까지 자동으로 돌린 판 n개 가운데 주인공이 서서 이긴 수 */
 const tally = (n: number, make: () => RowDuel) => { let wins = 0; for (let s = 0; s < n; s++) { G.mins = 40 * 1440 + 12 * 60 + s; const r = make(); auto(r.battle); if (r.battle.outcome === 'win' && !heroFell(r)) wins++; } return wins; };
-// 혼자서는 거의 못 이기고, 사람을 데려가야 해 볼 만하다
+// 승률은 맞추지 않고 재서 적기만 한다 (2026-12-28·31 사용자 결정). 달라졌으면 docs/combat.md 16장의 표를 고친다
 {
   const crew = chapter6();
   const rate = KING_CREWS.map(([, who]) => tally(200, () => makeRowDuel(makeForestKing(), [], who.map((k) => crew[k as 'mate' | 'guard']), null)) / 2);
   console.log(`숲의 왕 ${KING_CREWS.map(([name], i) => `${name} ${rate[i]}%`).join(' · ')}`);
-  assert.ok(rate[0] <= 15 && rate[1] >= 45 && rate[1] <= 75 && rate[2] >= 80, `숲의 왕 승률 ${rate}`);
 }
-// 문을 지키는 보스 일곱: 반 친구·경비병과 갔을 때 [창 승률 아래·위, 대검과 판금 승률 아래·위] (docs/southwest.md 표)
+// 문을 지키는 보스 일곱: 반 친구·경비병과 갔을 때의 승률. 여기도 재서 적기만 한다
 {
   const crew = chapter6();
   const gear = P.gear;
-  const goal: Record<string, [number, number, number, number]> = {
-    rocks: [35, 65, 80, 100], ochre: [40, 70, 80, 100], crater: [5, 40, 40, 70],
-    eternalUpper: [25, 60, 50, 80], eternalMiddle: [5, 35, 50, 80], eternalDeep: [5, 35, 50, 80], eternalFinal: [5, 30, 35, 65],
-  };
   for (const p of [...POSTS, ...ETERNAL_POSTS].filter((q) => q.gate)) {
     const rate = [{ weapon: 'spear' }, { weapon: 'greatsword', head: 'plateHelm', body: 'plateArmor', feet: 'plateBoots' }].map((g) => {
       P.gear = g;
       return tally(100, () => { const f = p.foes.map((_, i) => makePostFoe(p, i)); return makeRowDuel(f[0], f.slice(1), [crew.mate, crew.guard], null); });
     });
-    const [lo, hi, low, high] = goal[p.id];
     console.log(`${p.name} 창 ${rate[0]}% · 대검과 판금 ${rate[1]}%`);
-    assert.ok(rate[0] >= lo && rate[0] <= hi && rate[1] >= low && rate[1] <= high, `${p.name} 승률 ${rate}`);
   }
   P.gear = gear;
 }
@@ -356,7 +350,7 @@ const meetKing = () => {
   s.row.battle.slain.foe0 = 'hero0';
   s.row.battle.outcome = 'win';
   close(s);
-  assert.equal(countItem(P.inv, FOREST_KING_CORE), cores + 1);
+  assert.equal(countItem(P.inv, FOREST_KING_CORE), cores + Number(STORY.scholar), '학자를 뺀 동안에는 핵이 나오지 않는다');
   assert.ok(G.pknots === knots && G.money === money, '흔한 핵과 돈은 없다');
   assert.ok(!G.foes.includes(king) && G.forestKingDeadDay >= 40);
   closeAll();
@@ -789,7 +783,7 @@ console.log('마을 싸움 대열 전투 잇기 테스트 통과');
   startDuel(fk);
   finish('win');
   assert.equal(G.outing!.phase, 'back');
-  assert.equal(crop(FOREST_KING_CORE), 1);
+  assert.equal(crop(FOREST_KING_CORE), Number(STORY.scholar));
 
   // 닫혀 있으면 남문을 나서도 묻지 않고, 외출 도중에 저장한 기록은 도시락을 돌려받고 끝난다
   go();
