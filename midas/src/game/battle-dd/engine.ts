@@ -1434,17 +1434,21 @@ export function targetWeights(b: Battle, pool: Unit[], list: Want[]) {
   }
   return score;
 }
+/** 자료에 쉬는 라운드가 적힌 기술은 쓰고 나면 그만큼 기다린다 */
+function rest(u: Unit, s: Skill) {
+  const wait = u.profile.foe?.brain.cd?.[s.id];
+  if (wait) u.cd[s.id] = wait + 1;
+}
 /** 그 기술을 쓴다. 맞을 상대가 없으면 false */
 function foeUse(b: Battle, u: Unit, s: Skill): boolean {
   const aim = chooseTarget(b, u, s);
   if (!aim) return false;
-  const wait = u.profile.foe!.brain.cd?.[s.id];
-  if (wait) u.cd[s.id] = wait + 1;
+  rest(u, s);
   runSkill(b, u, s, aim.t, aim.pool);
   return true;
 }
 function foeTurn(b: Battle, u: Unit) {
-  if (u.profile.foe!.job) { jobTurn(b, u); return; }
+  if (u.profile.foe!.job || u.profile.foe!.wise) { jobTurn(b, u); return; }
   const s = chooseSkill(b, u);
   if (s && foeUse(b, u, s)) return;
   const stuck = u.skills.some((x) => x.launch.length && !ranksIn(b.foes, u).some((r) => x.launch.includes(r)));
@@ -1493,7 +1497,7 @@ function bonusWorth(b: Battle, u: Unit, t: Unit, s: Skill): number {
 function jobTurn(b: Battle, u: Unit) {
   const list: { s: Skill; t: Unit; v: number }[] = [];
   for (const s of skillsOf(u)) {
-    if (s.free || whyNot(b, u, s)) continue;
+    if (s.free || !sensible(b, u, s)) continue;
     const pool = targetsOf(b, u, s);
     // 문턱에 선 사람은 체력이 0이라 한 대 값으로만 친다. 일부러 거기만 노리지는 않는다
     const value = (t: Unit) => (s.side === 'enemy' ? (t.door ? (bites(s) ? 4 * hitChance(u, t, s) / 100 : 0) : worth(u, t, s)) : 0) + bonusWorth(b, u, t, s);
@@ -1501,10 +1505,10 @@ function jobTurn(b: Battle, u: Unit) {
     else for (const t of pool) list.push({ s, t, v: value(t) });
   }
   const good = list.filter((x) => x.v >= 1);
-  if (good.length) { const best = weighted(b, good, (x) => x.v ** 2); runSkill(b, u, best.s, best.t); return; }
+  if (good.length) { const best = weighted(b, good, (x) => x.v ** 2); rest(u, best.s); runSkill(b, u, best.s, best.t); return; }
   // 할 만한 것이 없는 칸이면 공격할 수 있는 칸 쪽으로 간다
-  const at = ranksIn(b.foes, u)[0];
-  const spots = u.skills.filter((s) => bites(s)).flatMap((s) => s.launch).filter((r) => r <= b.foes.length);
+  const line = lineOf(b, u.side), at = ranksIn(line, u)[0];
+  const spots = u.skills.filter((s) => bites(s)).flatMap((s) => s.launch).filter((r) => r <= line.length);
   const to = spots.sort((x, y) => Math.abs(x - at) - Math.abs(y - at)).find((r) => r !== at);
   if (to) shift(b, u, Math.sign(to - at) * Math.min(u.profile.move[to < at ? 0 : 1], Math.abs(to - at)));
   emit(b, { t: 'say', id: u.id, text: to ? '자리를 옮긴다' : '때를 기다린다' });

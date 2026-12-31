@@ -154,6 +154,8 @@ const LOOK: Partial<Record<FoeId, { base: string; art?: string; names?: Record<s
 const WAND = { freeze: '상처 지져 막기', shard: '지팡이로 지지기', hail: '번개 흩뿌리기', chill: '겁주는 속삭임', rime: '번개로 찍기', grip: '번개로 굳히기', drag: '번개로 끌기' };
 /** 뒤틀린 자는 재질과 상관없이 모두 원작 버섯 거인의 3레벨 수치로 싸운다. 재질은 그림만 가른다 (2026-12-31 사용자 결정) */
 const TWISTED = 'unclean_giant_B';
+/** 뒤틀린 자는 주민처럼 따져 보고 기술과 상대를 고른다 (2026-12-31 사용자 결정). 보스 자리는 부르기·표식 같은 저마다의 순서가 있어 원작 두뇌를 그대로 쓴다 */
+const wise = (p: Profile): Profile => ({ ...p, foe: { ...p.foe!, wise: true } });
 const TWISTED_NAMES = { club_smack: '굳은 팔로 내려찍기', confusion_spores: '찢어지는 비명', poison_spores: '갑옷 가루 뿌리기' };
 /** 도적 무리: 몇 번째 도적인지에 따라 직업이 갈린다. 혼자면 첫째다 [직업, 그림] */
 const BANDITS: [job: string, art: string][] = [['scout', 'hunter-m-03'], ['archer', 'scout-m-02'], ['hunter', 'hunter-m-01']];
@@ -183,7 +185,8 @@ export function foeOf(u: Unit, script?: DuelScript, i = 0, nth = 0): Profile {
   // 남서 구역의 적: 수치는 원작 적, 이름과 그림은 우리 자료 (map/southwestPosts.ts)
   const post = postSpec(u);
   if (post) {
-    const p = ROW_FOES[script?.postRows?.[post.row] ?? post.row];
+    const row = ROW_FOES[script?.postRows?.[post.row] ?? post.row];
+    const p = post.kind === 'tw' && !postById(u.post)!.foes.some((x) => x.boss) ? wise(row) : row;
     // 문을 지키는 보스와 졸개의 체력은 우리 자료가 정한다 (난이도 조절)
     return { ...p, name: post.name, art: post.art ?? p.art, tint: post.tint, hp: u.gate ? post.hp : p.hp, skills: renamed(p.skills, post.skills ?? {}), ...(post.brood ? { brood: post.brood } : {}) };
   }
@@ -194,7 +197,7 @@ export function foeOf(u: Unit, script?: DuelScript, i = 0, nth = 0): Profile {
   }
   if (info.id === 'wandBandit') { const p = rival('frost', 0, u.name, 'wandMage-m-01'); return { ...p, skills: renamed(p.skills, WAND).map((s) => (s.el ? { ...s, el: 'spark', shock: 25 } : s)) }; }
   if (info.twisted) {
-    const p = ROW_FOES[TWISTED];
+    const p = wise(ROW_FOES[TWISTED]);
     return { ...p, name: u.name, art: `twisted/${twistedArtKey(u.mat, info.twisted.family)}`, tint: 0, skills: renamed(p.skills, TWISTED_NAMES) };
   }
   const look = LOOK[info.id]!;

@@ -160,6 +160,10 @@ for (const seed of [412, 7, 42]) {
   assert.deepEqual(twist.snap.heroes.map((u) => u.id), ['hero1', 'hero0'], '뒤틀리면 맨 앞에 선다');
   assert.deepEqual(wild.profile.skills.map((x) => x.name), ['굳은 팔로 내려찍기', '찢어지는 비명', '갑옷 가루 뿌리기']);
   const between = b.events.slice(plead, came);
+  // 사람처럼 따져서 고르고, 쉬어야 하는 기술은 잇달아 쓰지 않는다
+  assert.equal(wild.profile.foe!.wise, true);
+  const used = between.flatMap((e) => (e.t === 'strike' && e.actor === 'hero1' ? [e.skill] : []));
+  assert.ok(used.length && used.every((x, i) => x === 'club_smack' || x !== used[i - 1]), '비명과 가루는 쉬었다 쓴다');
   const spoke = between.flatMap((e) => (e.t === 'speak' ? [e.text] : []));
   assert.equal(spoke[0], '저 녀석, 뒤틀렸어!');
   assert.equal(new Set(between.slice(0, 5).flatMap((e) => (e.t === 'speak' ? [e.id] : []))).size, between.slice(0, 5).filter((e) => e.t === 'speak').length, '한 도적이 잇달아 말하지 않는다');
@@ -182,7 +186,7 @@ for (const seed of [412, 7, 42]) {
   const snap = blow.snap;
   assert.equal(ROW.hero.hp, before, '주인공은 쓰러지지 않는다');
   assert.ok(!ROW.hero.door);
-  assert.deepEqual(snap.heroes.map((u) => u.id), ['hero2', 'hero0'], '올리버가 1열, 주인공이 2열');
+  assert.deepEqual(b.events[came].snap.heroes.map((u) => u.id), ['hero2', 'hero0'], '올리버가 1열, 주인공이 2열'); // 대신 맞고 나면 한 칸 밀릴 수 있다
   assert.ok(ROW.helper!.ref === oliverOf() && !b.events.some((e) => e.t !== 'end' && e.snap.heroes.some((u) => u.profile.name.includes(classmateFriend()!.name))), '샤를로트는 나오지 않는다');
   assert.deepEqual(snap.foes.map((u) => u.id), [b.broke], '뒤틀린 동창만 적 쪽에 남는다');
   assert.equal(b.script!.prey, undefined);

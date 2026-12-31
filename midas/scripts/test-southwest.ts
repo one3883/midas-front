@@ -450,6 +450,7 @@ G.foes = roaming;
   assert.ok(!G.foes.some((f) => f.post), '멀리 있으면 아무도 없다');
   for (const p of POSTS) {
     leave();
+    for (const part of Object.values(P.body!)) if (part && typeof part === 'object' && 'max' in part) part.hp = part.max; // 앞 구역에서 다친 몸으로 들어서면 첫 라운드에 죽을 수 있다
     G.swPosts = null;
     while (!postManned(p)) G.mins += DAY;
     const [x0, , , y1] = p.rect, cells = postCells(p);
@@ -580,6 +581,11 @@ G.foes = roaming;
   assert.deepEqual([...now.kids], ['돋아난 흑요석/twisted/obsidian-shard']);
   assert.equal(now.end, was.end, '싸움의 흐름은 같다');
 }
+
+// ── 뒤틀린 자는 따져서 고르고, 보스 자리와 짐승·도적은 원작 두뇌 그대로다 (2026-12-31 사용자 결정) ──
+for (const post of [...POSTS, ...ETERNAL_POSTS]) post.foes.forEach((spec, i) => {
+  assert.equal(!!foeOf(makePostFoe(post, i)).foe!.wise, spec.kind === 'tw' && !post.foes.some((x) => x.boss), `${post.name} ${spec.name}`);
+});
 
 // ── 새 그림을 입은 세 보스: 이름·그림·기술 이름만 바뀌고 수치는 원작 그대로다 (체력은 자리표의 값) ──
 for (const [post, slot, row, art, hp] of [[POSTS.find((p) => p.id === 'rocks')!, 3, 'prophet_A', 'bone-hunter', 105], [POSTS.find((p) => p.id === 'ochre')!, 0, 'swine_prince_A', 'ochre-mason', 185], [ETERNAL_POSTS.find((p) => p.id === 'eternalUpper')!, 2, 'necromancer_A', 'glass-fingers', 200]] as const) {
