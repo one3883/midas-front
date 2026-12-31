@@ -71,7 +71,8 @@ import { tryGather } from '../player/gathering';
 import { gatherTargetAt } from '../rules/gathering';
 import { duelOpen } from '../combat/duel';
 import { fightWatchOpen } from './fightWatch';
-import { carriedBody, ladenWith, layBody, liftBody, lyingBodies } from '../player/bodyCarry';
+import { ladenWith, layBody } from '../player/bodyCarry';
+import { inspectBodies, laidAt } from '../village/laidBodies';
 
 const KEYS: Record<string, [number, number]> = {
   ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
@@ -428,12 +429,11 @@ function tapMap(bx: number, by: number) {
     else walkTo(() => stone.to, ready, step);
     return;
   }
-  // 땅에 놓인 굳은 몸을 누르면 곁으로 걸어가 든다 (player/bodyCarry.ts)
-  const body = lyingBodies().find((b) => b.x === x && b.y === y);
-  if (body && !carriedBody()) {
-    const lift = () => { if (lyingBodies().some((b) => b.r === body.r)) liftBody(body.r); };
-    if (cheb(body, P) <= 1) lift();
-    else walkTo(() => [x, y], () => cheb(body, P) <= 1, lift);
+  // 땅에 놓인 굳은 몸을 누르면 곁으로 걸어가 누구였는지 본다. 내 것이면 그 창에서 든다 (village/laidBodies.ts)
+  if (laidAt(x, y).length) {
+    const look = () => { P.facing = [Math.sign(x - P.x), Math.sign(y - P.y)]; inspectBodies(laidAt(x, y)); };
+    if (cheb({ x, y }, P) <= 1) look();
+    else walkTo(() => [x, y], () => cheb({ x, y }, P) <= 1, look);
     return;
   }
   // 시체를 누르면 곁으로 걸어가 살펴본다 (map/corpses.ts)

@@ -9,11 +9,16 @@ import { generalStore, houses, lordH, smithyH, workFloors } from '../src/game/ma
 import { P } from '../src/game/player/player';
 import { setupPrologue } from '../src/game/prologue/ch4';
 import { loadGame, saveGame } from '../src/game/save';
+import { carriedBody } from '../src/game/player/bodyCarry';
+import { rawOrigin } from '../src/game/rules/relicOrigin';
+import { dialogKey, dialogOpen, frontChoiceLabels, frontText } from '../src/game/ui/choice';
+import { inspectBodies, laidAt, laidBodies, laidNearP } from '../src/game/village/laidBodies';
 import { stepNpc } from '../src/game/units/npcAI';
 import { family } from '../src/game/units/people';
 import { bodyWith, haulTurn, inArms } from '../src/game/village/bodyHaul';
 import { openStore, storeSnapshot } from '../src/game/ui/storePanel';
 import { craftRelics, stepRelicTrade, tradeArm } from '../src/game/village/relicTrade';
+import { PLAYER_ID } from '../src/game/units/thoughts';
 import { isRoamer } from '../src/game/village/venture';
 
 const memory = new Map<string, string>();
@@ -171,5 +176,52 @@ function walk(who: Npc[], done: () => boolean, each?: () => void) {
   G.npcs = G.npcs.filter((n) => n.home !== b.h);
   const left = devoted(b.h, b.folk[0], { paid: true, payer: -101 });
   walk(family(smithyH), () => left.state.kind === 'body' && inside(left.state, smithyH) && !G.npcs.some((n) => n.haul));
+}
+// 땅에 놓인 굳은 몸을 누르면 누구였는지 나온다: 남의 몸은 보기만 하고, 내 것은 그 창에서 든다. 들려 가는 동안에는 땅에 없다
+{
+  const { h, folk } = setup();
+  P.gone = false;
+  P.carryBody = undefined;
+  const why = { name: '옛 식구', job: '흙꾼', house: h.name, day: 5, hunger: 0, money: 3, pressers: [folk[0].name] };
+  const r = devoted(h, folk[0], { why });
+  const [x, y] = smithyH.floors[0];
+  if (r.state.kind === 'body') [r.state.x, r.state.y] = [x, y];
+  [P.x, P.y] = [x, y];
+  assert.equal(laidNearP()[0].from, r);
+  assert.equal(laidNearP()[0].kind, 'devoted');
+  inspectBodies(laidAt(x, y));
+  for (const part of ['옛 식구', '흙꾼', folk[0].name, '영웅']) assert.ok(frontText().includes(part), part);
+  assert.deepEqual(frontChoiceLabels(), ['물러선다'], '남의 몸은 들지 못한다');
+  const bearer = folk[0];
+  bearer.haul = { relic: r.origin.id, held: true };
+  bearer.key = 'haul';
+  assert.equal(laidBodies().length, 0, '들려 가는 몸은 땅에 없다');
+  bearer.key = 'sleep';
+  assert.equal(laidAt(bearer.x, bearer.y)[0].from, r, '누워 있는 동안은 발치에 있다');
+  bearer.haul = undefined;
+  // 잡은 이웃의 몸을 발치에 둔 주민
+  bearer.bodies = ['희귀'];
+  bearer.bodyWhy = { ...why, name: '옛 이웃', twisted: true };
+  assert.ok(rawOrigin(laidAt(bearer.x, bearer.y)[0].from).includes('옛 이웃'));
+  delete bearer.bodies;
+  delete bearer.bodyWhy;
+}
+// 내 몸은 빈손일 때만 드는 단추가 있다
+{
+  setup();
+  P.gone = false;
+  P.carryBody = undefined;
+  [P.x, P.y] = smithyH.floors[0];
+  const mine = (key: string) => ({ key, seed: 1, body: '희귀' as const, why: { name: `이웃 ${key}`, job: '', house: '', day: 4, hunger: 0, twisted: true as const }, state: { kind: 'raw' as const, at: G.mins, owner: PLAYER_ID, spot: [P.x, P.y] as [number, number] } });
+  G.storeRelics = [mine('a'), mine('b')];
+  while (dialogOpen()) dialogKey('Enter');
+  inspectBodies(laidAt(P.x, P.y));
+  assert.ok(frontText().includes('이웃 a') && frontText().includes('이웃 b'), '한 칸에 겹친 몸은 모두 적는다');
+  assert.deepEqual(frontChoiceLabels(), ['굳은 몸을 든다', '물러선다']);
+  while (dialogOpen()) dialogKey('Enter');
+  assert.equal(carriedBody(), G.storeRelics[0]);
+  inspectBodies(laidAt(P.x, P.y));
+  assert.deepEqual(frontChoiceLabels(), ['물러선다'], '손이 찼으면 들지 못한다');
+  while (dialogOpen()) dialogKey('Enter');
 }
 console.log('굳은 몸 들고 가기: 잡은 사람·식구·산 사람이 걸어서 옮기고, 닿아야 팔리고 가공된다');

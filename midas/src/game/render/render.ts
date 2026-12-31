@@ -87,7 +87,8 @@ import { SHEET } from './world';
 import { BLOW_SIZE, blowPic } from './blowArt';
 import { CHIMNEYS, puffs, smoking } from './chimneys';
 import { drawFightMark } from './fightMark'; // 맨 뒤에 둔다: 앞에 두면 파일을 부르는 순서가 바뀌어 게임이 안 뜬다
-import { carriedBody, lyingBodies } from '../player/bodyCarry';
+import { carriedBody } from '../player/bodyCarry';
+import { laidBodies } from '../village/laidBodies';
 
 
 /** 소품을 칸 아래 가운데에 맞춰 세운다 (칸보다 크면 위·양옆으로 넘친다) */
@@ -453,15 +454,8 @@ export function render() {
     if (c.kind === 'twisted') bodyGlow(X + S / 2, Y + S * 0.4); // 몸 뒤에 깔아야 얼굴과 몸의 선이 하얗게 날아가지 않는다
     stage.image(im, X + S / 2 - 16 * z, Y + S - 22 * z, 32 * z, 32 * z);
   }
-  // 땅에 놓인 굳은 몸: 온몸을 바꾼 이의 몸과, 옮기던 주민이 싸우거나 누워서 발치에 내려놓은 몸 (village/bodyHaul.ts)
-  const laid: { x: number; y: number; kind: 'devoted' | 'twisted' }[] = [];
-  for (const r of G.familyRelics) if (r.state.kind === 'body' && !G.npcs.some((n) => n.haul?.held && n.haul.relic === r.origin.id)) laid.push({ x: r.state.x, y: r.state.y, kind: 'devoted' });
-  for (const b of lyingBodies()) laid.push({ x: b.x, y: b.y, kind: 'origin' in b.r ? 'devoted' : 'twisted' }); // 주인공이 두고 온 몸 (player/bodyCarry.ts)
-  for (const n of G.npcs) {
-    const kind = bodyWith(n);
-    if (kind && !inArms(n)) laid.push({ x: n.x, y: n.y, kind });
-  }
-  for (const body of laid) {
+  // 땅에 놓인 굳은 몸: 온몸을 바꾼 이의 몸과, 옮기던 주민이 싸우거나 누워서 발치에 내려놓은 몸 (village/laidBodies.ts)
+  for (const body of laidBodies()) {
     if (body.x < camX - 1 || body.y < camY - 1 || body.x > camX + cols || body.y > camY + rows + 1) continue;
     const room = roomSight(body.x, body.y);
     if (room.bid !== inside || room.rect !== warpRoom) continue;

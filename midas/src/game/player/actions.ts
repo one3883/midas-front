@@ -115,6 +115,7 @@ import { relicAwake } from '../rules/relicWear';
 import { asleepLine, relicReady, markDailyRelicUse } from './relicUse';
 import { receive } from './pickup';
 import { bodyNearP, ladenWith, liftBody } from './bodyCarry';
+import { inspectBodies, laidNearP } from '../village/laidBodies';
 
 export { LOCKPICK_PRICE, buyLock, buyLockpick };
 
@@ -782,6 +783,7 @@ export function talk() {
     else if (placed) openPlacedChestMenu(P, placed);
     else if (machine) openMachineMenu(P, machine);
     else if (animalNearP()) openAnimalMenu(animalNearP()!);
+    else if (laidNearP().length) inspectBodies(laidNearP()); // 남의 굳은 몸은 누구였는지 본다 (village/laidBodies.ts)
     else if ((cheb(P, { x: pillarH.door[0], y: pillarH.door[1] }) <= 1 || bidA[I(P.x, P.y)] === pillarH.id) && !pMonster()) inspectPillarMenu();
     else if (!pMonster() && tryGatherOuter(() => shortWork(armWorkExtra(P, '뒤지기')))) return; // 바깥 지대에서 드문 재료를 뒤진다 (village/outerZones.ts)
     else log('말을 걸 사람이 곁에 없다.');
