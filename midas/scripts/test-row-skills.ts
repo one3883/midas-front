@@ -9,6 +9,7 @@ import { dayOf } from '../src/game/core/time';
 import type { Foe } from '../src/game/core/types';
 import { initVillage } from '../src/game/initVillage';
 import { P } from '../src/game/player/player';
+import { SCYTHE } from '../src/game/rules/gameRelics';
 import { loadGame, saveGame } from '../src/game/save';
 import { PLAYER_ID } from '../src/game/units/thoughts';
 
@@ -46,7 +47,7 @@ for (const id of [...rowLoadout().picked].slice(0, 3)) assert.ok(toggleRowSkill(
 assert.equal(toggleRowSkill(rowLoadout().picked[0]), false, '마지막 하나는 뺄 수 없다');
 wield('spear');
 assert.ok(toggleRowSkill('shout'));
-wield('battleAxe');
+wield(SCYTHE);
 assert.equal(rowLoadout().picked.length, ROW_SKILLS - 1);
 wield('greatsword');
 assert.deepEqual(carried(), smith);

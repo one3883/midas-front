@@ -159,7 +159,7 @@ for (const id of ['use:dazzle', 'use:cold_bone']) {
 assert.ok(!GEAR_IDS.includes(SCYTHE), '대장간에서 팔지 않는다');
 const inv = JSON.stringify(P.inv);
 assert.ok(spareGear(P, 'weapon').includes(SCYTHE) && equipGear(P, SCYTHE).ok && equippedIn(P, 'weapon') === SCYTHE);
-assert.deepEqual(weaponAttacks(P, 2)![0].dmg, GEAR.battleAxe.attacks![0].dmg, '세기는 전투 도끼와 같다');
+assert.deepEqual(weaponAttacks(P, 2)![0].dmg, [11, 15]);
 assert.ok(!spareGear(P, 'weapon').includes(SCYTHE) && JSON.stringify(P.inv) === inv, '가방 칸을 쓰지 않는다');
 {
   let done = false;

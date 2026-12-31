@@ -693,7 +693,7 @@ export function loadGame() {
   P.limbs = migrateLimbs(P.limbs);
   delete (P as { limb?: unknown }).limb;
   P.fishSkill ??= 0;
-  const refund = retireOldGear(P); // 투구·장화·방패가 있던 판
+  const refund = retireOldGear(P); // 투구·장화·방패·전투 도끼가 있던 판
   for (const c of [P, ...G.npcs]) trimWorn(c); // 장신구 칸이 둘이던 판
   formsToGear(); // 온몸 유물이 모양과 장신구를 함께 갖던 판
   swapRetired(); // 게임에서 뺀 장신구를 지닌 판
@@ -740,6 +740,6 @@ export function loadGame() {
   G.lastHour = Math.floor(hourOf());
   if (st.playerLife === undefined) baselinePlayerLife();
   log(`불러왔다. (${dateStr()})`);
-  if (refund) log(`[임시] 없어진 투구·장화·방패 값으로 ${refund}닢을 돌려받았다.`);
+  if (refund) log(`[임시] 없어진 장비 값으로 ${refund}닢을 돌려받았다.`);
   render();
 }

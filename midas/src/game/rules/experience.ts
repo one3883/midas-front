@@ -53,7 +53,9 @@ export function expLine(p: { exp?: Exp }): string {
 // ───────── 등급 (코드는 0~4, 화면은 1~5) ─────────
 
 /** 경험이 생기기 전의 무기 등급. 옛 저장을 옮길 때와, 벼릴 수 없는 유물 무기에 쓴다 */
-const OLD_RANK: Record<string, number> = { staff: 1, handAxe: 2, flail: 2, longsword: 3, spear: 3, battleAxe: 3, greatsword: 3, [SCYTHE]: 3 };
+const OLD_RANK: Record<string, number> = { staff: 1, handAxe: 2, flail: 2, longsword: 3, spear: 3, greatsword: 3, [SCYTHE]: 3 };
+/** 없앤 전투 도끼의 옛 등급 */
+export const AXE_RANK = 3;
 /** 파는 무기 가운데 가장 센 것의 옛 등급. 종류를 고르지 못하던 때의 식구 유물이 이 세기로 싸웠다 (village/oldRelics.ts) */
 export const RELIC_WEAPON_RANK = Math.max(...Object.values(OLD_RANK));
 /** 무기와 갑옷의 등급. 벼리지 않았으면 처음 등급이다 (갑옷은 weapons.ts GEAR의 stats.armor) */
@@ -81,6 +83,8 @@ export const TEMPER = [
   { ingot: 'ingotIron', fee: 400 }, { ingot: 'ingotIron', fee: 700 },
 ] as const;
 export const TEMPER_INGOTS = 5;
+/** 그 등급까지 벼리며 낸 수수료 */
+export const temperPaid = (rank: number) => TEMPER.slice(0, rank).reduce((sum, t) => sum + t.fee, 0);
 /** 지금 지닌, 벼릴 수 있는 무기와 갑옷 */
 export const temperable = (p: Player) => GEAR_IDS.filter((id) => countItem(p.inv, id) > 0 || equippedIn(p, GEAR[id].slot) === id);
 
@@ -164,9 +168,9 @@ export function finishTraining(p: Player, teacher: Npc): string | null {
 /** 경험이 생기기 전에 저장한 판: 하던 세기를 그대로 옮긴다. 가진 무기는 옛 등급을 받고, 경험은 가진 장비와 배운 단계가 내던 세기에 맞춘다 */
 export function carryOldGrowth(p: Player) {
   const own = GEAR_IDS.filter((id) => ownsGear(p, id));
-  const armor = Math.max(0, ...own.filter((id) => GEAR[id].slot === 'body').map((id) => weaponRank(p, id))), plate = p.weaponTier?.plateArmor;
+  const armor = Math.max(0, ...own.filter((id) => GEAR[id].slot === 'body').map((id) => weaponRank(p, id))), plate = p.weaponTier?.plateArmor, axe = p.weaponTier?.battleAxe ?? 0;
   p.weaponTier = Object.fromEntries(own.filter((id) => id in OLD_RANK).map((id) => [id, OLD_RANK[id]]));
-  const weapon = Math.max(0, ...Object.values(p.weaponTier), p.relicBag?.includes(SCYTHE) || equippedIn(p, 'weapon') === SCYTHE ? OLD_RANK[SCYTHE] : 0);
+  const weapon = Math.max(axe, ...Object.values(p.weaponTier), p.relicBag?.includes(SCYTHE) || equippedIn(p, 'weapon') === SCYTHE ? OLD_RANK[SCYTHE] : 0);
   if (plate !== undefined) p.weaponTier.plateArmor = plate; // 투구와 장화의 몫을 이어받은 갑옷 (weapons.ts retireOldGear)
   p.exp = { level: Math.max(levelForRank(Math.max(weapon, armor)), p.stage >= 3 ? 3 : p.stage >= 2 ? 1 : 0), have: 0 };
   carryOldSkill(p);

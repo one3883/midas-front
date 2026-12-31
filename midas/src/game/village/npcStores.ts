@@ -12,8 +12,8 @@ import { P } from '../player/player';
 import { equipRelic } from '../player/relics';
 import { deliverGoodToHouse, directDeliveryPrice, refreshVillageShortages, sellPrice, sellPriceTag, VILLAGE_CORE_PRICE } from '../rules/trade';
 import { describeItem } from '../ui/bagPanel';
-import { closeStore, openCatalogStore, rawIcon, storeSays, type ShopEntry } from '../ui/storePanel';
-import { ARM, CARAVAN_PRICE } from '../rules/relicPrices';
+import { openCatalogStore, rawIcon, type ShopEntry } from '../ui/storePanel';
+import { ARM, CARAVAN_PRICE, WHOLE } from '../rules/relicPrices';
 import { TRINKET, forgeForPlayer, mendForPlayer, playerRaws, usesOf, sellableBodies, sellBodies } from './relicTrade';
 import { wornOutRelics } from '../player/relicUse';
 import { MEND, RELIC_MAX } from '../rules/relicWear';
@@ -26,11 +26,10 @@ import { LIVESTOCK_LABELS } from './households';
 import { LIVESTOCK_CAP, LIVESTOCK_PRICES, PLAYER_BARN_COST, buyLivestockForHouse, playerBarnState, sellLivestockFromHouse } from './livestock';
 import { LOCKPICK_PRICE, LOCK_PRICES, buyLock, buyLockpick } from './storage';
 import { receive } from '../player/pickup';
-import { GEAR, GEAR_IDS, SLOT_NAME, buyGear, ownsGear, storedGear } from '../rules/weapons';
-import { playSfx } from '../ui/sfx';
-import { choose } from '../ui/choice';
-import { gearDur } from '../rules/gearWear';
-import { REPAIR, TEMPER, TEMPER_INGOTS, gearName, repairBlock, repairGear, repairIngot, repairable, temperBlock, temperWeapon, temperable, weaponRank } from '../rules/experience';
+import { GEAR, SLOT_NAME, buyGear, equippedIn, newGear, ownsGear, storedGear } from '../rules/weapons';
+import { ARM_KINDS, PLATE, heldKind, kindName } from '../rules/relicArms';
+import { ARMOR, gearDur } from '../rules/gearWear';
+import { REPAIR, TEMPER, TEMPER_INGOTS, gearName, repairBlock, repairGear, repairIngot, temperBlock, temperWeapon, temperable, weaponRank } from '../rules/experience';
 import { forestKingOf } from '../units/forestKing';
 
 /** 마을 공동 물품 재고 조회 */
@@ -268,10 +267,10 @@ function makeMerchantBuyEntries(n: Npc, isCaravan: boolean): ShopEntry[] {
         id: 'bow',
         name: '사냥활',
         price: 35,
-        owned: countItem(P.inv, 'bow') > 0,
+        owned: ownsGear(P, 'bow'),
         buy: () => {
-          receive('bow', 1);
-          return '붉은 느릅나무 사냥활을 35닢에 샀다. 전투에서 [활 쏘기]를 쓸 수 있다.';
+          newGear(P, 'bow');
+          return '붉은 느릅나무 사냥활을 35닢에 샀다. [내 정보] 장비 칸에서 든다.';
         },
       },
       {
@@ -929,42 +928,62 @@ export function openBakeryInnStore(n: Npc, initialTab: 'buy' | 'deliver' = 'buy'
   });
 }
 
-/** 대장장이·재봉사 공방 거래 아이콘 상점 */
-/** 잡화점에서 산 재료를 유물로 만든다 (village/relicTrade.ts) */
-export const forgeEntries = (smith: Npc): ShopEntry[] => playerRaws().flatMap(({ key, whole, twisted, name, fee }): ShopEntry[] => [{
-  key: `forge:${key}`, icon: rawIcon(whole, twisted), name, price: fee,
-  desc: whole ? '[임시] 무기, 갑옷, 장신구 가운데 하나를 골라 유물로 만든다. 무기와 갑옷은 1~5등급이 나오고, 영웅 등급의 몸부터는 3등급 이상이다. 유물 무기는 재질 갑옷을 뚫고, 유물 갑옷에는 장신구를 하나 더 끼운다.'
-    : '가공비를 치르면 그 자리에서 유물로 만든다. 무엇이 나올지는 만들어 봐야 안다.',
-  countLabel: `${fee}`, maxQty: G.money >= fee ? 1 : 0, actionLabel: '맡기기',
-  disabledReason: G.money < fee ? `돈이 모자란다 (${fee}닢 필요)` : undefined,
-  onTrade: () => (whole ? askUse(smith, key, name) : forgeForPlayer(smith, key, TRINKET)),
-}]);
-/** 굳은 몸으로 무엇을 만들지 고른다. 원한이 남은 몸은 무기로 쥘 수 없다 */
-function askUse(smith: Npc, key: string, name: string): { ok: boolean; msg: string } {
-  const reopen = () => openArtisanStore(smith, 'forge');
-  closeStore();
-  choose(`${name}: 무엇으로 만들까?`, [
-    ...usesOf(key).map((u) => ({ label: u.blocked ? `${u.name} · ${u.blocked}` : u.name, disabled: !!u.blocked, fn: () => {
-      const r = forgeForPlayer(smith, key, u.use);
-      reopen();
-      storeSays(r.msg);
-      if (r.ok) playSfx('coin');
-    } })),
-    { label: '그만둔다', fn: reopen },
-  ], smith);
-  return { ok: false, msg: '' };
+const NO_BODY = '굳은 몸이 있어야 한다';
+const RELIC_DESC = {
+  weapon: '[임시] 굳은 몸으로 유물 무기를 만든다. 1~5등급 가운데 하나가 나오고, 영웅 등급의 몸부터는 3등급 이상이다. 재질 갑옷을 뚫지만 벼리지는 못한다.',
+  body: '[임시] 굳은 몸으로 유물 갑옷을 만든다. 1~5등급 가운데 하나가 나오고, 영웅 등급의 몸부터는 3등급 이상이다. 장신구를 하나 더 끼우고 절반만 닳는다.',
+  trinket: '가공비를 치르면 그 자리에서 유물로 만든다. 무엇이 나올지는 만들어 봐야 안다.',
+};
+/** 맡길 재료마다 한 줄. 재료가 없어도 줄은 보여 무엇이 필요한지 알린다 */
+export function forgeEntries(smith: Npc, use: string): ShopEntry[] {
+  const name = use === TRINKET ? '유물 장신구' : `유물 ${kindName(use)}`, desc = RELIC_DESC[use === TRINKET ? 'trinket' : GEAR[use].slot];
+  const raws = playerRaws().filter((r) => use === TRINKET || r.whole);
+  if (!raws.length) return [{
+    key: `forge:${use}`, icon: rawIcon(true, true), name, price: WHOLE.craft, desc, badge: '유물', countLabel: '', maxQty: 0, actionLabel: '맡기기',
+    disabledReason: use === TRINKET ? '굳은 팔이나 굳은 몸이 있어야 한다' : NO_BODY, onTrade: () => ({ ok: false, msg: NO_BODY }),
+  }];
+  return raws.map(({ key, whole, twisted, name: raw, fee }): ShopEntry => {
+    const why = usesOf(key).find((u) => u.use === use)?.blocked ?? (G.money < fee ? `돈이 모자란다 (${fee}닢 필요)` : undefined);
+    return {
+      key: `forge:${use}:${key}`, icon: rawIcon(whole, twisted), name: `${name} · ${raw}`, price: fee, desc, badge: '유물',
+      countLabel: `${fee}`, maxQty: why ? 0 : 1, actionLabel: '맡기기', disabledReason: why, onTrade: () => forgeForPlayer(smith, key, use),
+    };
+  });
 }
-/** 닳은 무기와 갑옷마다 한 줄 */
-export const repairEntries = (smith: Npc): ShopEntry[] => repairable(P).map((id): ShopEntry => {
-  const ingot = repairIngot(P, id), why = repairBlock(P, id) ?? undefined, dur = gearDur(P, id);
+
+function buyEntry(smith: Npc, id: string): ShopEntry {
+  const g = GEAR[id], name = ITEM_NAMES[id], has = ownsGear(P, id), worn = equippedIn(P, g.slot) === id;
   return {
-    key: `repair:${id}`, icon: id === 'armor' ? 'plateArmor' : id, name: gearName(id), price: REPAIR.fee,
-    desc: `주괴 하나로 내구도를 ${MEND.arm} 채운다. 내구도가 0이면 한 등급 낮은 것처럼 싸운다.`,
-    meta: `내구도 ${dur}/${RELIC_MAX} · ${ITEM_NAMES[ingot]} ${countItem(P.inv, ingot)}/${REPAIR.ingots}개`,
-    countLabel: `${dur}`, maxQty: why ? 0 : 1, actionLabel: '고치기', disabledReason: why,
-    onTrade: () => repairGear(P, smith, id),
+    key: `smith:${id}`, icon: id, name, unit: g.unit, price: g.price, desc: describeItem(id),
+    meta: worn ? `${SLOT_NAME[g.slot]} 칸에 입는 중` : has ? (storedGear(P, id) ? '보관함에 있다' : '가방에 있다') : `${SLOT_NAME[g.slot]} 칸${g.hands === 2 ? ' · 양손' : g.hands === 1 ? ' · 한손' : ''}`,
+    badge: worn ? '입음' : has ? '보유' : '사기', countLabel: `${g.price}`, maxQty: !has && G.money >= g.price ? 1 : 0, actionLabel: '사기',
+    disabledReason: has ? `이미 ${J(name, '을', '를')} 지니고 있다` : `돈이 모자란다 (${g.price}닢 필요, 가진 돈 ${G.money}닢)`,
+    onTrade: () => buyGear(P, smith, id),
   };
-});
+}
+function temperEntry(smith: Npc, id: string): ShopEntry {
+  const has = temperable(P).includes(id), rank = weaponRank(P, id), next = TEMPER[rank], why = temperBlock(P, id) ?? undefined;
+  return {
+    key: `temper:${id}`, icon: id, name: `${ITEM_NAMES[id]} 벼리기`, price: next?.fee ?? 0, desc: describeItem(id),
+    meta: !has ? undefined : next ? `${rank + 1}등급 → ${rank + 2}등급 · ${ITEM_NAMES[next.ingot]} ${countItem(P.inv, next.ingot)}/${TEMPER_INGOTS}개` : `${rank + 1}등급`,
+    badge: '벼림', countLabel: has ? `${rank + 1}` : '', maxQty: why ? 0 : 1, actionLabel: '벼리기', disabledReason: why,
+    onTrade: () => temperWeapon(P, smith, id),
+  };
+}
+function repairEntry(smith: Npc, id: string): ShopEntry {
+  const what = GEAR[id].slot === 'body' ? ARMOR : id, has = what === ARMOR ? equippedIn(P, 'body') === id : temperable(P).includes(id);
+  const ingot = repairIngot(P, what), why = repairBlock(P, what) ?? undefined, dur = gearDur(P, what);
+  return {
+    key: `repair:${what}`, icon: id, name: `${gearName(what)} 고치기`, price: REPAIR.fee,
+    desc: `주괴 하나로 내구도를 ${MEND.arm} 채운다. 내구도가 0이면 한 등급 낮은 것처럼 싸운다.`,
+    meta: has ? `내구도 ${dur}/${RELIC_MAX} · ${ITEM_NAMES[ingot]} ${countItem(P.inv, ingot)}/${REPAIR.ingots}개` : undefined,
+    badge: '수리', countLabel: has ? `${dur}` : '', maxQty: why ? 0 : 1, actionLabel: '고치기', disabledReason: why,
+    onTrade: () => repairGear(P, smith, what),
+  };
+}
+/** 한 종류로 할 수 있는 일: 사고, 벼리고, 고치고, 유물로 만든다. 못 하는 일도 줄은 보여 까닭을 알린다 */
+export const gearEntries = (smith: Npc, id: string): ShopEntry[] => [buyEntry(smith, id), temperEntry(smith, id), repairEntry(smith, id), ...forgeEntries(smith, id)];
+
 /** 닳은 유물마다, 가진 재료의 종류마다 한 줄. 재료가 없어도 줄은 보여 무엇이 필요한지 알린다 */
 export const mendEntries = (smith: Npc): ShopEntry[] => {
   const raws = playerRaws();
@@ -980,18 +999,6 @@ export const mendEntries = (smith: Npc): ShopEntry[] => {
     };
   }));
 };
-
-/** 지닌 무기마다 한 줄. 못 벼려도 줄은 보여 무엇이 모자란지 알린다 */
-export const temperEntries = (smith: Npc): ShopEntry[] => temperable(P).map((id): ShopEntry => {
-  const rank = weaponRank(P, id), next = TEMPER[rank], why = temperBlock(P, id) ?? undefined;
-  return {
-    key: `temper:${id}`, icon: id, name: ITEM_NAMES[id], price: next?.fee ?? 0,
-    desc: describeItem(id),
-    meta: next ? `${rank + 1}등급 → ${rank + 2}등급 · ${ITEM_NAMES[next.ingot]} ${countItem(P.inv, next.ingot)}/${TEMPER_INGOTS}개` : `${rank + 1}등급`,
-    countLabel: `${rank + 1}`, maxQty: why ? 0 : 1, actionLabel: '벼리기', disabledReason: why,
-    onTrade: () => temperWeapon(P, smith, id),
-  };
-});
 
 const TOOL_PRICES = { sickle: 5, hoe: 5, wateringCan: 5, axe: 10, pickaxe: 10 } as const;
 type SmithTool = keyof typeof TOOL_PRICES;
@@ -1030,6 +1037,7 @@ function smithToolEntries(smith: Npc): ShopEntry[] {
   });
 }
 
+/** 대장장이·재봉사 공방 거래 아이콘 상점 */
 export function openArtisanStore(n: Npc, initialTab?: string) {
   const isSmith = n.job === '대장장이';
   const wants = isSmith ? (['hide', 'tool'] as const) : (['hide', 'wool'] as const);
@@ -1067,7 +1075,7 @@ export function openArtisanStore(n: Npc, initialTab?: string) {
       };
     });
 
-  const buildSmithGear = (): ShopEntry[] => {
+  const buildLocks = (): ShopEntry[] => {
     const curLock = P.home?.lock ?? 0;
     const entries: ShopEntry[] = [
       {
@@ -1128,44 +1136,22 @@ export function openArtisanStore(n: Npc, initialTab?: string) {
           };
         },
       },
-      ...GEAR_IDS.map((id): ShopEntry => {
-        const g = GEAR[id];
-        const name = ITEM_NAMES[id];
-        const has = ownsGear(P, id);
-        const worn = Object.values(P.gear ?? {}).includes(id);
-        return {
-          key: `smith:${id}`,
-          icon: id,
-          name,
-          unit: g.unit,
-          price: g.price,
-          desc: describeItem(id),
-          meta: worn ? `${SLOT_NAME[g.slot]} 칸에 입는 중` : has ? (storedGear(P, id) ? '보관함에 있다' : '가방에 있다') : `${SLOT_NAME[g.slot]} 칸${g.hands === 2 ? ' · 양손' : g.hands === 1 ? ' · 한손' : ''}`,
-          badge: worn ? '입음' : has ? '보유' : undefined,
-          countLabel: `${g.price}`,
-          maxQty: !has && G.money >= g.price ? 1 : 0,
-          actionLabel: '사기',
-          disabledReason: has ? `이미 ${J(name, '을', '를')} 지니고 있다` : `돈이 모자란다 (${g.price}닢 필요, 가진 돈 ${G.money}닢)`,
-          onTrade: () => buyGear(P, n, id),
-        };
-      }),
     ];
     return entries;
   };
 
   const tabs = isSmith
     ? [
-        { id: 'buy', label: '무기·자물쇠', build: buildSmithGear },
-        { id: 'tools', label: '도구', build: () => smithToolEntries(n) },
-        ...(temperable(P).length ? [{ id: 'temper', label: '벼리기', build: () => temperEntries(n) }] : []),
-        ...(repairable(P).length ? [{ id: 'repair', label: '수리', build: () => repairEntries(n) }] : []),
-        { id: 'deliver', label: '납품', build: buildDeliver },
-        ...(playerRaws().length || wornOutRelics().length ? [{ id: 'forge', label: '유물', build: () => [...forgeEntries(n), ...mendEntries(n)] }] : []),
+        { id: 'weapon', label: '무기', kinds: ARM_KINDS.map((id) => ({ id, icon: id })), build: (kind: string) => gearEntries(n, kind) },
+        { id: 'armor', label: '방어구', build: () => gearEntries(n, PLATE) },
+        { id: 'relic', label: '유물', build: () => [...forgeEntries(n, TRINKET), ...mendEntries(n)] },
+        { id: 'tools', label: '도구·재료', build: () => [...smithToolEntries(n), ...buildLocks(), ...buildDeliver()] },
       ]
     : [{ id: 'deliver', label: '재료 납품', build: buildDeliver }];
 
   openCatalogStore({
     initialTab,
+    initialKind: heldKind(P), // 지금 든 무기부터 보인다
     title: isSmith ? '대장간 장부' : '직물점 장부',
     keeper: n,
     greeting: isSmith
@@ -1190,7 +1176,7 @@ export function openHunterStore(n: Npc) {
         id: 'buy',
         label: '사기',
         build: () => {
-          const hasBow = countItem(P.inv, 'bow') > 0;
+          const hasBow = ownsGear(P, 'bow');
           return [
             {
               key: 'hunter:bow',
@@ -1206,13 +1192,8 @@ export function openHunterStore(n: Npc) {
               actionLabel: '사기',
               disabledReason: hasBow ? '이미 사냥활을 지니고 있다' : '돈이 모자란다 (35닢 필요)',
               onTrade: () => {
-                if (hasBow || G.money < 35) return { ok: false, msg: '사지 못했다.' };
                 ensureHouseFields(n.home);
-                G.money -= 35;
-                n.home.money += 35;
-                n.home.dailyEarned = (n.home.dailyEarned ?? 0) + 35;
-                receive('bow');
-                return { ok: true, msg: `${n.name}에게서 사냥활을 35닢에 구했다.` };
+                return buyGear(P, n, 'bow');
               },
             },
             {

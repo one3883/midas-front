@@ -146,7 +146,7 @@ export function describeItem(id: string): string {
   if (id === 'workbench') return '내가 짠 작업대. 손에 들고 집 안이나 집 둘레 빈 땅을 바라보며 [E]를 누르면 놓인다. 곁에서 용광로를 만든다.';
   if (id === 'furnace') return '돌을 쌓아 만든 용광로. 손에 들고 집 둘레 바깥 빈 땅을 바라보며 [E]를 누르면 놓인다. 광석과 석탄을 넣으면 주괴가 나온다.';
   if (LOG_PRICES[id]) return `도끼로 나무를 베어 얻은 통나무. 목수에게 하나에 ${LOG_PRICES[id]}닢에 팔 수 있다.`;
-  if (id === 'dagger') return '늘 지니고 다니는 단검.';
+  if (id === 'dagger') return '늘 지니고 다니는 단검. 대장간에서 산 것은 벼리고 고칠 수 있다. 한손 무기. 들면 [단검 찌르기].';
   if (id === 'forestKingCore') return '바위산 꼭대기의 숲의 왕에게서 꺼낸 핵. 주먹만 하고, 다른 핵보다 무겁다. 떠돌이 학자가 찾던 것이다.';
   if (id === 'driedHerbs') return '의원이 그늘에서 말려 둔 약초 한 묶음. 떠돌이 학자에게 가져간다.';
   if (id === 'moatFish') return '낚시꾼 식구가 호수에서 건져 나눠 준 물고기. 떠돌이 학자에게 가져간다.';
@@ -158,13 +158,12 @@ export function describeItem(id: string): string {
   if (id === 'knot') return '예전에 뒤틀린 자에게서 꺼낸 증표. 장터 상인이 산다.';
   if (id === 'hair') return '재질로 바꾼 머리카락. 다시 자란다.';
   if (id === 'matPart') return `마을 사람 손끝에서 떼어 온 재질 조각(${(P.matParts ?? []).join(', ') || '특수'}). 충동에 빠진 장인에게 건넬 수 있다.`;
-  if (id === 'bow') return '숲 사냥꾼이 쓰는 붉은 느릅나무 활. 지니고 있으면 전투에서 [활 쏘기](사거리 4)를 쓸 수 있다.';
+  if (id === 'bow') return '숲 사냥꾼이 쓰는 붉은 느릅나무 활. 양손 무기. 들면 [활 쏘기].';
   if (id === 'torch') return '타오르는 횃불. 전투에서 야생동물에게 [위협 추방]으로 쓰면 놀라 달아나게 한다.';
   if (id === 'staff') return '단단한 나무를 깎은 긴 봉. 한손 무기. 들면 [봉 휘두르기]·[봉 내려치기].';
   if (id === 'longsword') return '대장장이가 벼린 쇠 롱소드. 한손 무기. 들면 [롱소드 베기].';
   if (id === 'handAxe') return '날이 짧은 쇠 손도끼. 한손 무기. 들면 [손도끼 찍기], 벤 자리에 피가 흐른다.';
   if (id === 'flail') return '사슬 끝에 쇠뭉치를 단 도리깨. 한손 무기. 들면 [도리깨 후려치기], 맞은 자가 가끔 멍해진다.';
-  if (id === 'battleAxe') return '두 손으로 드는 넓은 날 도끼. 양손 무기. 들면 [도끼 내려찍기].';
   if (id === 'greatsword') return '두 손으로 드는 무거운 대검. 양손 무기. [대검 내려치기]는 세지만 자주 빗나가고, [대검 휩쓸기]는 붙은 적 모두를 친다.';
   if (id === 'spear') return '자루가 긴 쇠 창. 한손 무기. [창 찌르기]는 두 칸 떨어진 적에게 닿는다.';
   if (id === 'plateArmor') return '쇠판을 이어 붙인 흉갑. 무거워 덜 피하고 한 칸 덜 걷는다.';
@@ -237,7 +236,8 @@ function storeAtHome(it: Entry) {
 }
 
 function entries(): Entry[] {
-  const e: Entry[] = [{ id: 'money', name: '닢', n: G.money, desc: '' }, { id: 'dagger', name: '단검', n: 1, desc: '' }];
+  const e: Entry[] = [{ id: 'money', name: '닢', n: G.money, desc: '' }];
+  if (!countItem(P.inv, 'dagger')) e.push({ id: 'dagger', name: '단검', n: 1, desc: '' }); // 산 단검이 있으면 그 칸 하나만 보인다
   if (G.pknots) e.push({ id: 'knot', name: '핵', n: G.pknots, desc: '' });
   // 굳은 몸은 가방에 들어가지 않는다. 들고 다닌다 (player/bodyCarry.ts)
   for (const name of new Set(playerRaws().filter((r) => !r.whole).map((r) => r.name))) e.push({ id: `raw:${name}`, name, n: rawsNamed(`raw:${name}`).length, desc: '' });

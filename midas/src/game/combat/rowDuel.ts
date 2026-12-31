@@ -101,7 +101,7 @@ function withAce(p: Profile, n: Npc): Profile {
 }
 /** 주인공의 무기 → 직업. 등급은 벼린 만큼이다 (rules/experience.ts). 묶인 친구의 팔이 움직이면 무기와 상관없이 미카의 싸움을 한다 */
 const WEAPON: Record<string, string> = {
-  dagger: 'scout', bow: 'archer', staff: 'captain', handAxe: 'hunter', flail: 'captain', longsword: 'knight', spear: 'guard', battleAxe: 'guard', [SCYTHE]: 'guard', greatsword: 'smith',
+  dagger: 'scout', bow: 'archer', staff: 'physician', handAxe: 'hunter', flail: 'captain', longsword: 'knight', spear: 'guard', [SCYTHE]: 'guard', greatsword: 'smith',
 };
 
 const DOLPHIN: Record<string, string> = {

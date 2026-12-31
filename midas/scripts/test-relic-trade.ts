@@ -370,7 +370,7 @@ function rich(n: Npc, money: number) {
   assert.ok(!find('smuggle:dew').onTrade(1).ok && !find('caravan:dew').onTrade(1).ok);
   assert.deepEqual([G.money, G.pdew], [4700, 1]);
   assert.deepEqual(Object.fromEntries(Object.values(GEAR).map((g) => [g.id, g.price])), {
-    staff: 30, handAxe: 90, flail: 105, longsword: 180, spear: 200, battleAxe: 210, greatsword: 250, plateArmor: 180,
+    staff: 30, dagger: 30, bow: 35, handAxe: 90, flail: 105, longsword: 180, spear: 200, greatsword: 250, plateArmor: 180,
   });
 }
 

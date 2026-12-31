@@ -1,5 +1,6 @@
 // 플레이어가 버튼·키로 하는 행동: 걷기, 말 걸기, 장사, 이슬 뿌리기.
 
+import { ownsGear } from '../rules/weapons';
 import { shownPlace } from '../rules/shownNames';
 import { hallDungeonTurn, touchDungeonThing } from '../village/hallDungeon';
 import { eternalTurn, touchEternal } from '../village/eternal';
@@ -1038,7 +1039,7 @@ function talkByRole(n: Npc, wantedTradeRefusal: (npc: Npc) => boolean) {
     hearArtisanShortages(P, n);
     const l = talkLine(n) ?? (n.job === '대장장이' ? '자물쇠나 따개, 쓸 만한 도구가 필요해?' : '가죽이나 양털이 있으면 가져와.');
     choose(withShortageLine(`“${l}”`, n), [
-      { label: n.job === '대장장이' ? '대장간 거래 장부 열기 (자물쇠 · 납품)' : '직물점 거래 장부 열기 (재료 납품)', fn: () => openArtisanStore(n) },
+      { label: n.job === '대장장이' ? '대장간 거래 장부 열기 (무기 · 방어구 · 유물 · 도구)' : '직물점 거래 장부 열기 (재료 납품)', fn: () => openArtisanStore(n) },
       // 대장장이: 어느 지역에서 무슨 광석이 나는지 알려 준다. 캐 온 광석은 사 준다 (player/gathering.ts)
       ...(n.job === '대장장이'
         ? [{
@@ -1077,7 +1078,7 @@ function talkByRole(n: Npc, wantedTradeRefusal: (npc: Npc) => boolean) {
     ], n);
     return;
   }
-  if (n.job === '숲 사냥꾼' && countItem(P.inv, 'bow') === 0 && !pMonster()) {
+  if (n.job === '숲 사냥꾼' && !ownsGear(P, 'bow') && !pMonster()) {
     if (wantedTradeRefusal(n)) return;
     n.met = true;
     const l = talkLine(n);

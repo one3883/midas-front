@@ -16,7 +16,7 @@ import { SCYTHE } from '../src/game/rules/gameRelics';
 import { TEMPER, TRAIN_FEES, carryOldGrowth, expLevel, expLine, expNeed, gainExp, gradeLine, levelForRank, skillRank, temperBlock, temperWeapon, temperable, weaponRank } from '../src/game/rules/experience';
 import { GEAR, buyGear, equipGear } from '../src/game/rules/weapons';
 import { loadGame, saveGame } from '../src/game/save';
-import { temperEntries } from '../src/game/village/npcStores';
+import { gearEntries } from '../src/game/village/npcStores';
 import { isPartyMember } from '../src/game/village/questParty';
 import { TERMS, collectPay, questWon, withClaim } from '../src/game/village/questBoard';
 
@@ -63,7 +63,7 @@ G.money = 99;
 assert.ok(temperBlock(P, 'greatsword')?.includes('100닢'));
 G.money = 100;
 const till = smith.home.money;
-assert.ok(temperEntries(smith).find((e) => e.key === 'temper:greatsword')!.onTrade(1).ok);
+assert.ok(gearEntries(smith, 'greatsword').find((e) => e.key === 'temper:greatsword')!.onTrade(1).ok);
 assert.deepEqual([G.money, smith.home.money, countItem(P.inv, 'ingotCopper'), weaponRank(P, 'greatsword')], [0, till + 100, 0, 1]);
 assert.deepEqual(hero().dmg, grown(base, { level: 1, weapon: 1, armor: 0, skill: 0 }).dmg);
 for (const [level, ingot, fee] of [[2, 'ingotCopper', 200], [3, 'ingotIron', 400], [5, 'ingotIron', 700]] as const) {

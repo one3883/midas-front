@@ -5273,7 +5273,11 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   closeStore();
 
   const smith = G.npcs.find((n) => n.job === '대장장이')!;
-  openArtisanStore(smith);
+  for (const tab of ['weapon', 'armor', 'relic']) {
+    openArtisanStore(smith, tab);
+    for (const e of storeSnapshot().entries) assert.ok(hasItemIcon(e.icon) && e.desc.length > 0, `대장간 ${e.key} 아이콘과 설명 필수`);
+  }
+  openArtisanStore(smith, 'tools');
   assert.equal(storeOpen(), true);
   const smithSnap = storeSnapshot();
   assert.ok(smithSnap.entries.some((e) => e.icon === 'woodenLock' && e.desc.length > 0));
@@ -8153,7 +8157,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   if (P.story === 'ch1' || P.story === 'ch2') P.story = 'ch6' as typeof P.story;
   P.inv = freshInv();
   P.gear = undefined;
-  assert.equal(GEAR_IDS.length, 8, '무기 일곱(나무 봉 포함)·갑옷 하나');
+  assert.equal(GEAR_IDS.length, 9, '무기 여덟·갑옷 하나');
   for (const id of GEAR_IDS) assert.ok(ITEM_NAMES[id] && hasItemIcon(id), `${id}는 이름과 그림이 있어야 함`);
   for (const id of GEAR_IDS) assert.ok(!describeItem(id).includes('변환'), `${id} 설명에 '변환'이 없어야 함`);
 
@@ -8183,7 +8187,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   const pF = () => mkFighter(P, 'p');
   const names = () => attacksOf(pF()).map((a) => a.n);
   assert.ok(names().includes('단검 찌르기'), '무기 칸이 비면 [단검 찌르기]');
-  for (const n of ['롱소드 베기', '대검 내려치기', '창 찌르기', '손도끼 찍기', '도리깨 후려치기', '도끼 내려찍기']) assert.ok(!names().includes(n), `들지 않은 무기의 [${n}]은 없어야 함`);
+  for (const n of ['롱소드 베기', '대검 내려치기', '창 찌르기', '손도끼 찍기', '도리깨 후려치기']) assert.ok(!names().includes(n), `들지 않은 무기의 [${n}]은 없어야 함`);
 
   // 입기: 가방에서 빠지고 칸에 들어간다
   const usedBefore = bagUsed(P.inv);
@@ -8203,7 +8207,8 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.ok(atkOf('handAxe').some((a) => a.n === '손도끼 찍기' && a.range === 1 && a.bleed === 1), '손도끼: 1칸, 출혈 1');
   assert.equal(countItem(P.inv, 'longsword'), 1, '맞바꾼 롱소드는 가방으로 돌아와야 함');
   assert.ok(atkOf('flail').some((a) => a.n === '도리깨 후려치기' && a.range === 1 && a.stun === 0.25), '쇠도리깨: 1칸, 기절 25%');
-  assert.ok(atkOf('battleAxe').some((a) => a.n === '도끼 내려찍기' && a.range === 1 && a.bleed === 2), '전투 도끼: 1칸, 출혈 2');
+  const shots = atkOf('bow').filter((a) => a.n === '활 쏘기');
+  assert.ok(shots.length === 1 && shots[0].range === 4 && shots[0].motion === 'bow', '사냥활: 4칸, 한 줄만');
   assert.ok(atkOf('spear').some((a) => a.n === '창 찌르기' && a.range === 2), '창: 2칸');
   // 맞바꾸기는 가방이 차도 된다. 벗기는 가방이 차면 막힌다
   fillBag();

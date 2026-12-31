@@ -49,7 +49,6 @@ const SPRITE_OF: Record<string, SpriteName> = {
   spear: 'itemSpear',
   handAxe: 'itemHandAxe',
   flail: 'itemFlail',
-  battleAxe: 'itemBattleAxe',
   plateArmor: 'itemPlateArmor',
   plateShield: 'itemPlateShield', // 파는 물건이 아니라 방패 꼴 유물의 그림이다 (rules/relicLore.ts)
   money: 'iconPurse',

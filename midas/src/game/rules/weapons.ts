@@ -11,6 +11,7 @@ import { J } from '../core/korean';
 import type { Npc, Player } from '../core/types';
 import { BAG_FULL_MSG, ITEM_NAMES, addItem, countItem, hasRoom, removeItem } from '../player/inventory';
 import { SCYTHE } from './gameRelics';
+import { AXE_RANK, temperPaid } from './experience';
 import { ARMOR } from './gearWear';
 import { dropRelic, relicWorn } from './relicArms';
 
@@ -27,6 +28,7 @@ export interface GearAttack {
   acc: number;
   area?: 'adjacent';
   bleed?: number;
+  motion?: 'bow';
   stun?: number;
   thirst?: true; // 준 피해만큼 기력을 채우고 싸움 뒤 배고프다 (갈증의 낫)
 }
@@ -62,11 +64,14 @@ export const GEAR: Record<string, Gear> = {
       { n: '봉 내려치기', range: 1, dmg: [7, 9], acc: 75, stun: 0.2 },
     ],
   },
+  // 늘 지니는 단검과 달리 벼리고 고칠 수 있다. 값은 가장 싼 봉과 같다
+  dagger: { id: 'dagger', slot: 'weapon', price: 30, unit: '자루', hands: 1, attacks: [{ n: '단검 찌르기', range: 1, dmg: [3, 5], acc: 85 }] },
+  // 숲 사냥꾼과 상단이 팔던 그 사냥활이다
+  bow: { id: 'bow', slot: 'weapon', price: 35, unit: '자루', hands: 2, attacks: [{ n: '활 쏘기', range: 4, dmg: [4, 6], acc: 88, motion: 'bow' }] },
   handAxe: { id: 'handAxe', slot: 'weapon', price: 90, unit: '자루', hands: 1, attacks: [{ n: '손도끼 찍기', range: 1, dmg: [7, 10], acc: 82, bleed: 1 }] },
   flail: { id: 'flail', slot: 'weapon', price: 105, unit: '자루', hands: 1, attacks: [{ n: '도리깨 후려치기', range: 1, dmg: [6, 9], acc: 82, stun: 0.25 }] },
   longsword: { id: 'longsword', slot: 'weapon', price: 180, unit: '자루', hands: 1, attacks: [{ n: '롱소드 베기', range: 1, dmg: [10, 13], acc: 88 }] },
   spear: { id: 'spear', slot: 'weapon', price: 200, unit: '자루', hands: 1, attacks: [{ n: '창 찌르기', range: 2, dmg: [9, 12], acc: 85 }] },
-  battleAxe: { id: 'battleAxe', slot: 'weapon', price: 210, unit: '자루', hands: 2, attacks: [{ n: '도끼 내려찍기', range: 1, dmg: [11, 15], acc: 78, bleed: 2 }] },
   greatsword: {
     id: 'greatsword',
     slot: 'weapon',
@@ -84,9 +89,9 @@ export const GEAR: Record<string, Gear> = {
 
 export const GEAR_IDS = Object.keys(GEAR);
 
-/** 무기 칸에 드는 유물. 대장간에서 팔지 않고, 가방의 물건이 아니라 유물 가방(P.relicBag)에 있다. 세기는 전투 도끼를 빌린다 */
+/** 무기 칸에 드는 유물. 대장간에서 팔지 않고, 가방의 물건이 아니라 유물 가방(P.relicBag)에 있다. 세기는 없앤 전투 도끼의 것이다 */
 export const RELIC_WEAPONS: Record<string, Gear> = {
-  [SCYTHE]: { id: SCYTHE, slot: 'weapon', price: 0, unit: '자루', hands: 2, attacks: [{ n: '갈증의 낫 베기', range: 1, dmg: GEAR.battleAxe.attacks![0].dmg, acc: GEAR.battleAxe.attacks![0].acc, thirst: true }] },
+  [SCYTHE]: { id: SCYTHE, slot: 'weapon', price: 0, unit: '자루', hands: 2, attacks: [{ n: '갈증의 낫 베기', range: 1, dmg: [11, 15], acc: 78, thirst: true }] },
 };
 export const gearInfo = (id = ''): Gear | undefined => GEAR[id] ?? RELIC_WEAPONS[id];
 const isRelic = (id: string) => id in RELIC_WEAPONS;
@@ -172,6 +177,13 @@ export function unequipGear(p: Player, slot: GearSlot, inCombat = false): { ok: 
   return { ok: true, msg: `${J(ITEM_NAMES[id], '을', '를')} ${takeOff(gearInfo(id)!)}.` };
 }
 
+/** 새것을 가방에 넣는다. 잃어버리고 새로 산 것은 처음 등급이고 닳지 않았다 */
+export function newGear(actor: Player, id: string) {
+  addItem(actor.inv, id, 1);
+  if (actor.weaponTier) delete actor.weaponTier[id];
+  if (actor.gearDur) delete actor.gearDur[GEAR[id].slot === 'body' ? ARMOR : id];
+}
+
 /** 대장장이에게 무기·방어구를 산다. 값은 그 집 돈이 된다. 같은 것은 둘 사지 않는다(입은 것도 친다) */
 export function buyGear(actor: Player, npc: Npc, id: string): { ok: boolean; msg: string } {
   const g = GEAR[id];
@@ -183,20 +195,18 @@ export function buyGear(actor: Player, npc: Npc, id: string): { ok: boolean; msg
   G.money -= g.price;
   npc.home.money += g.price;
   npc.home.dailyEarned = (npc.home.dailyEarned ?? 0) + g.price;
-  addItem(actor.inv, id, 1);
-  if (actor.weaponTier) delete actor.weaponTier[id]; // 잃어버리고 새로 산 것은 처음 등급이다
-  if (actor.gearDur) delete actor.gearDur[g.slot === 'body' ? ARMOR : id];
+  newGear(actor, id);
   return { ok: true, msg: `${g.price}닢을 치르고 ${J(name, '을', '를')} 받았다. [내 정보] 장비 칸에서 들거나 입는다.` };
 }
 
 // ───────── 옛 저장 ─────────
 
-/** 없앤 장비: 산 값과, 갑옷 등급에 보태던 만큼 (2026-12-31에 없앴다) */
+/** 없앤 장비: 산 값과, 갑옷 등급에 보태던 만큼 (투구·장화·방패는 2026-12-31, 전투 도끼는 2027-01-01에 없앴다) */
 const GONE: Record<string, { price: number; armor: number }> = {
-  plateHelm: { price: 80, armor: 1 }, plateBoots: { price: 60, armor: 1 }, plateShield: { price: 70, armor: 0 },
+  plateHelm: { price: 80, armor: 1 }, plateBoots: { price: 60, armor: 1 }, plateShield: { price: 70, armor: 0 }, battleAxe: { price: 210, armor: 0 },
 };
 /**
- * 투구·장화·방패가 있던 저장을 옮긴다. 입은 것·가방·궤짝·상자에서 모두 거두고 산 값을 돌려준다(돌려준 돈, 없으면 0).
+ * 투구·장화·방패·전투 도끼가 있던 저장을 옮긴다. 도끼를 벼린 수수료도 돌려준다. 입은 것·가방·궤짝·상자에서 모두 거두고 산 값을 돌려준다(돌려준 돈, 없으면 0).
  * 갑옷이 있으면 함께 내던 등급을 갑옷이 이어받는다. 거두고 나면 남는 것이 없어 다시 불러와도 한 번뿐이다
  */
 export function retireOldGear(p: Player): number {
@@ -208,6 +218,12 @@ export function retireOldGear(p: Player): number {
     for (const box of boxesOf(p)) if (box?.items[id]) { n += box.items[id]; delete box.items[id]; }
     paid += price * n;
     if (n) extra += armor;
+    if (n && id === 'battleAxe') {
+      paid += temperPaid(p.weaponTier?.battleAxe ?? 0);
+      if (p.weaponTier) delete p.weaponTier.battleAxe;
+      if (p.gearDur) delete p.gearDur.battleAxe;
+      if (!p.exp) p.weaponTier = { ...p.weaponTier, battleAxe: AXE_RANK }; // 경험이 생기기 전의 판은 이 세기로 경험을 정한다 (carryOldGrowth)
+    }
   }
   if (extra && ownsGear(p, 'plateArmor')) p.weaponTier = { ...p.weaponTier, plateArmor: Math.min(4, GEAR.plateArmor.stats!.armor + extra) };
   G.money += paid;

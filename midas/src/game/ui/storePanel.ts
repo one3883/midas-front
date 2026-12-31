@@ -71,7 +71,9 @@ export interface ShopEntry {
 export interface ShopTabConfig {
   id: string;
   label: string;
-  build: () => ShopEntry[];
+  /** 물건 위에서 먼저 고르는 종류 (대장간의 무기 종류). build가 고른 것을 받는다 */
+  kinds?: { id: string; icon: string }[];
+  build: (kind: string) => ShopEntry[];
   bulkAll?: () => { label: string; fn: () => string } | null;
 }
 
@@ -83,12 +85,14 @@ export interface CatalogStoreConfig {
   vaultLabel?: () => string;
   tabs: ShopTabConfig[];
   initialTab?: string;
+  initialKind?: string;
 }
 
 const store: {
   open: boolean;
   cfg: CatalogStoreConfig | null;
   tab: string;
+  kind: string;
   page: number;
   pickedKey: string;
   msg: string;
@@ -96,6 +100,7 @@ const store: {
   open: false,
   cfg: null,
   tab: 'buy',
+  kind: '',
   page: 0,
   pickedKey: '',
   msg: '',
@@ -107,8 +112,8 @@ function seeShopEntry(icon: string | undefined) {
 
 export const storeOpen = () => store.open;
 
-/** 다시 연 가게에 결과를 한 줄 띄운다 */
-export const storeSays = (msg: string) => { store.msg = msg; };
+/** 그 탭에 지금 놓인 물건. 종류를 고르는 탭이면 고른 종류의 것만이다 */
+const build = (tab: ShopTabConfig) => tab.build(tab.kinds?.some((k) => k.id === store.kind) ? store.kind : tab.kinds?.[0].id ?? '');
 export function closeStore() {
   if (!store.open) return;
   store.open = false;
@@ -120,7 +125,8 @@ export function closeStore() {
 /** 통합 아이콘 격자 상점을 연다 */
 export function openCatalogStore(cfg: CatalogStoreConfig) {
   const firstTab = cfg.initialTab && cfg.tabs.some((t) => t.id === cfg.initialTab) ? cfg.initialTab : cfg.tabs[0]?.id ?? 'buy';
-  const entries = cfg.tabs.find((t) => t.id === firstTab)?.build() ?? [];
+  store.kind = cfg.initialKind ?? '';
+  const first = cfg.tabs.find((t) => t.id === firstTab), entries = first ? build(first) : [];
   store.open = true;
   store.cfg = cfg;
   store.tab = firstTab;
@@ -135,12 +141,13 @@ export function openCatalogStore(cfg: CatalogStoreConfig) {
 /** 테스트·디버깅용 현재 상점 상태 조회 */
 export function storeSnapshot() {
   const tabCfg = store.cfg?.tabs.find((t) => t.id === store.tab);
-  const entries = tabCfg?.build() ?? [];
+  const entries = tabCfg ? build(tabCfg) : [];
   const picked = entries.find((e) => e.key === store.pickedKey) ?? entries[0] ?? null;
   return {
     open: store.open,
     title: store.cfg?.title ?? '',
     tab: store.tab,
+    kinds: tabCfg?.kinds?.map((k) => k.id) ?? [],
     entries,
     picked,
     msg: store.msg,
@@ -472,7 +479,7 @@ export function drawStore() {
         store.tab = t.id;
         store.page = 0;
         store.msg = '';
-        const first = t.build()[0];
+        const first = build(t)[0];
         store.pickedKey = first?.key ?? '';
       },
       { on: store.tab === t.id },
@@ -482,7 +489,7 @@ export function drawStore() {
   }
 
   const activeTab = cfg.tabs.find((t) => t.id === store.tab) ?? cfg.tabs[0]!;
-  const entries = activeTab.build();
+  const entries = build(activeTab);
   const bulk = activeTab.bulkAll?.();
   if (bulk) {
     const bw = textWidth(bulk.label, 7) + 8;
@@ -508,7 +515,25 @@ export function drawStore() {
   // 아이콘 격자: 창에 들어가는 만큼 (가장 작은 화면에서 2줄 × 9칸)
   const S = 20;
   const GAP = 3;
-  const gy = ty + BTN_H + 4;
+  let gy = ty + BTN_H + 4;
+  if (activeTab.kinds) {
+    const K = 16, now = activeTab.kinds.some((k) => k.id === store.kind) ? store.kind : activeTab.kinds[0].id;
+    activeTab.kinds.forEach((k, i) => {
+      const kx = x + 6 + i * (K + 4);
+      addHit(`st-kind-${k.id}`, kx, gy, K, K, () => {
+        playSfx('click');
+        store.kind = k.id;
+        store.page = 0;
+        store.msg = '';
+        store.pickedKey = build(activeTab)[0]?.key ?? '';
+      });
+      nine('classicSlot', kx, gy, K, K);
+      drawItemIcon(k.icon, kx + 4, gy + 4);
+      if (k.id === now) nine('selectGreen', kx - 1, gy - 1, K + 2, K + 2);
+    });
+    ctx.fillRect(x + 6, gy + K + 2, W - 12, 1);
+    gy += K + 5;
+  }
   const footY = y + H - 22;
   const cols = Math.max(1, Math.floor((W - 12 + GAP) / (S + GAP)));
   const visRows = Math.max(1, Math.floor((footY - 8 - gy + GAP) / (S + GAP)));
