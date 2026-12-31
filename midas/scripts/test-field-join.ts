@@ -525,4 +525,19 @@ for (const make of [makeBadger, makeSquirrel]) for (const form of ['human', 'twi
   finish('win');
 }
 
+
+// 벌어진 싸움에 끼어들 때도 함께 다니는 사람끼리는 정해 둔 순서로 선다
+for (const heroFirst of [true, false]) {
+  const { crew: [fighting], fight } = fixture(['경비병']);
+  const mate = Object.assign(resident('헌터', '시험 동료'), { x: P.x + 1, y: P.y });
+  for (const n of [fighting, mate]) Object.assign(n, { follow: true, mateDay: dayOf(), attitude: '우호' });
+  const order = heroFirst ? [PLAYER_ID, mate.id, fighting.id] : [fighting.id, mate.id, PLAYER_ID];
+  P.rowOrder = order;
+  assert.ok(joinFieldDuel(fight) && duelOpen());
+  const idOf = (u: (typeof opened.battle.heroes)[number]) => { const ref = opened.mates.find((m) => m.unit === u)?.ref; return ref ? (ref as typeof mate).id : PLAYER_ID; };
+  assert.deepEqual(opened.battle.heroes.map(idOf), order);
+  finish('win');
+  P.rowOrder = undefined;
+}
+
 console.log('마을 대열 합류 확인');

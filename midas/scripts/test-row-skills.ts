@@ -2,12 +2,14 @@
 import assert from 'node:assert/strict';
 import { autoAct, skillsOf } from '../src/game/battle-dd/engine';
 import { HEROES } from '../src/game/battle-dd/roster';
-import { ROW_SKILLS, likes, makeRowDuel, pickSkills, resetRowSkills, rowLoadout, toggleRowSkill } from '../src/game/combat/rowDuel';
+import { ROW_SKILLS, likes, makeRowDuel, pickSkills, resetRowOrder, resetRowSkills, rowLoadout, rowParty, swapRow, toggleRowSkill } from '../src/game/combat/rowDuel';
 import { G } from '../src/game/core/state';
+import { dayOf } from '../src/game/core/time';
 import type { Foe } from '../src/game/core/types';
 import { initVillage } from '../src/game/initVillage';
 import { P } from '../src/game/player/player';
 import { loadGame, saveGame } from '../src/game/save';
+import { PLAYER_ID } from '../src/game/units/thoughts';
 
 const storage = new Map<string, string>();
 (globalThis as Record<string, unknown>).localStorage = { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => { storage.set(k, v); }, removeItem: (k: string) => { storage.delete(k); } };
@@ -84,4 +86,73 @@ const arm = new Set(HEROES.find((h) => h.key === 'mika')!.skills.map((s) => s.id
 for (const key of ['scout', 'captain', 'hunter', 'knight', 'guard', 'smith']) assert.ok(HEROES.find((h) => h.key === key)!.skills.every((s) => !arm.has(s.id)), key);
 [P.x, P.y] = [137, 200];
 assert.deepEqual(skillsOf(makeRowDuel(foe(), [], [], null).hero).filter((s) => !s.item).map((s) => s.id), ['hammer', 'wake']);
-console.log('싸움 기술 고르기 통과');
+
+// ───────── 서는 순서 ─────────
+P.arm = null;
+P.rowSkills = undefined;
+wield('greatsword');
+const fighters = ['경비병', '숲 사냥꾼', '헌터', '대장장이'].map((job) => G.npcs.find((n) => n.job === job)!);
+assert.ok(fighters.every(Boolean));
+const [a, b, c, stranger] = fighters;
+for (const n of [a, b, c]) Object.assign(n, { follow: true, mateDay: dayOf(), attitude: '우호' });
+const names = (mates: typeof fighters, script?: object) => makeRowDuel(foe(), [], mates, null, script).battle.heroes.map((u) => (u.id === 'hero0' ? PLAYER_ID : mates[Number(u.id.slice(4)) - 1].id));
+const ids = (mates: typeof fighters) => rowParty(mates).map((x) => x.id);
+
+// 정하지 않으면 서기 좋은 칸 순서이고, 창에 보이는 순서와 싸움의 순서가 같다
+const auto = ids([a, b, c]);
+assert.equal(auto.length, 4);
+assert.deepEqual(names([a, b, c]), auto);
+
+// 한 번 누르면 이웃한 두 사람이 자리를 바꾸고, 어떤 순서든 만들 수 있다
+assert.ok(swapRow([a, b, c], 0));
+assert.deepEqual(names([a, b, c]), [auto[1], auto[0], auto[2], auto[3]]);
+assert.equal(swapRow([a, b, c], 3), false);
+P.rowOrder = [...auto].reverse();
+assert.deepEqual(ids([a, b, c]), [...auto].reverse());
+assert.deepEqual(names([c, a, b]), [...auto].reverse(), '데려온 차례와 상관없다');
+
+// 곁에 없는 사람의 자리는 남는다
+const back = [...auto].reverse();
+P.rowOrder = back.slice();
+const away = fighters.find((n) => n.id === back.find((id, i) => i > 0 && i < 3 && id !== PLAYER_ID))!;
+const near = [a, b, c].filter((n) => n !== away);
+assert.deepEqual(names(near), back.filter((id) => id !== away.id));
+swapRow(near, 0);
+assert.equal(P.rowOrder.indexOf(away.id), back.indexOf(away.id));
+assert.equal(new Set(P.rowOrder).size, 4);
+
+// 우연히 곁에서 싸운 주민은 정한 순서를 흔들지 않고 제 자리에 선다. 동료를 그만둔 사람도 같다
+P.rowOrder = back.slice();
+const mixed = names([a, b, stranger]);
+assert.deepEqual(mixed.filter((id) => id !== stranger.id), back.filter((id) => id !== c.id));
+Object.assign(c, { follow: false });
+const without = names([c]);
+P.rowOrder = undefined;
+assert.deepEqual(without, names([c]));
+Object.assign(c, { follow: true });
+
+// 대본 싸움은 정한 순서를 보지 않는다
+const scripted = names([a, b, c], {});
+P.rowOrder = scripted.slice().reverse();
+assert.deepEqual(names([a, b, c], {}), scripted);
+
+// 자동 기술 넷은 정한 칸에 맞춰 고르고, 창에 보이는 것과 같다
+for (const at of [0, 3]) {
+  const others = auto.filter((id) => id !== PLAYER_ID);
+  P.rowOrder = [...others.slice(0, at), PLAYER_ID, ...others.slice(at)];
+  assert.deepEqual(makeRowDuel(foe(), [], [a, b, c], null).hero.skills.filter((s) => !s.item).map((s) => s.id), rowLoadout([a, b, c]).picked);
+}
+
+// 새로 켠 게임에서 불러와도 남고, 되돌리면 자동이다
+const saved = P.rowOrder!.slice();
+P.rowSkills = { smith: ['hammer'] };
+saveGame();
+delete P.rowOrder;
+delete P.rowSkills;
+loadGame();
+assert.deepEqual(P.rowOrder, saved);
+assert.deepEqual(P.rowSkills, { smith: ['hammer'] });
+P.rowSkills = undefined;
+resetRowOrder();
+assert.equal(P.rowOrder, undefined);
+console.log('싸움 기술과 서는 순서 통과');

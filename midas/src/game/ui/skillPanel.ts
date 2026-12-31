@@ -1,12 +1,14 @@
-// [내 정보]의 싸움 기술 창: 지금 무기의 일곱 기술 가운데 대열 전투에 들고 나갈 넷을 고른다 (docs/skill-choice-plan.md).
-// 고르는 규칙과 저장(P.rowSkills)은 combat/rowDuel.ts에 있고, 여기는 그리기와 누르기만 한다.
+// [내 정보]의 싸움 기술 창: 지금 무기의 일곱 기술 가운데 대열 전투에 들고 나갈 넷과,
+// 함께 다니는 사람들이 서는 순서를 고른다 (docs/skill-choice-plan.md).
+// 고르는 규칙과 저장(P.rowSkills·P.rowOrder)은 combat/rowDuel.ts에 있고, 여기는 그리기와 누르기만 한다.
 // 적의 기술은 원작처럼 알려 주지 않는다. 누르면 바로 넣고 빼며, 마우스를 올려야 보이는 정보는 없다.
 
 import { ARM_WAKE_COST } from '../battle-dd/roster';
 import { T, skillCard } from '../battle-dd/words';
-import { CB } from '../combat/combat';
-import { duelOpen } from '../combat/duel';
-import { ROW_SKILLS, resetRowSkills, rowLoadout, toggleRowSkill } from '../combat/rowDuel';
+import { CB, canFight, isCompanion } from '../combat/combat';
+import { MAX_MATES, duelOpen } from '../combat/duel';
+import { ROW_SKILLS, resetRowOrder, resetRowSkills, rowLoadout, rowParty, swapRow, toggleRowSkill } from '../combat/rowDuel';
+import { G } from '../core/state';
 import { ITEM_NAMES } from '../player/inventory';
 import { P } from '../player/player';
 import { equippedIn } from '../rules/weapons';
@@ -23,12 +25,23 @@ export function closeSkillPanel() {
   node.remove();
 }
 
+/** 함께 싸울 동료. 우연히 곁에 있던 주민은 주인공이 자리를 정하지 못한다 */
+const company = () => G.npcs.filter((n) => isCompanion(n) && canFight(n)).slice(0, MAX_MATES);
+
+/** 서는 순서. 싸움 화면처럼 적이 오른쪽이라, 맨 앞(1번 칸)을 오른쪽 끝에 둔다 */
+function orderRow(): string {
+  const party = rowParty(company());
+  if (party.length < 2) return '';
+  const cells = party.map((x, i) => `${i + 1 < party.length ? `<button data-swap="${i}" aria-label="${T(party[i + 1].name)}, ${T(x.name)} 자리 바꾸기">⇄</button>` : ''}<span class="stand"><i>${i + 1}</i>${T(x.name)}</span>`).reverse().join('');
+  return `<div class="skill-order"><b>서는 순서</b><div>${cells}<em>앞 →</em></div>${P.rowOrder ? '<button data-do="order">자동으로 서기</button>' : '<small>자동</small>'}</div>`;
+}
+
 function draw(box: HTMLDialogElement) {
-  const { jobName, profile, picked, auto } = rowLoadout();
+  const { jobName, profile, picked, auto } = rowLoadout(company());
   const weapon = equippedIn(P, 'weapon');
   const full = picked.length >= ROW_SKILLS;
   const top = box.querySelector('.skill-list')?.scrollTop ?? 0;
-  box.innerHTML = `<header><h2 id="skill-panel-title">싸움 기술</h2><p>${T(weapon ? ITEM_NAMES[weapon] ?? weapon : '빈손')} · ${T(jobName)}</p><button data-do="close">닫기</button></header>
+  box.innerHTML = `<header><h2 id="skill-panel-title">싸움 기술</h2><p>${T(weapon ? ITEM_NAMES[weapon] ?? weapon : '빈손')} · ${T(jobName)}</p><button data-do="close">닫기</button></header>${orderRow()}
     <div class="skill-list">${profile.skills.map((s) => {
       const on = picked.includes(s.id);
       return `<button data-skill="${s.id}" class="${on ? 'on' : ''}" aria-pressed="${on}" ${(on ? picked.length <= 1 : full) ? 'disabled' : ''}>${skillCard(s)}</button>`;
@@ -46,14 +59,16 @@ export function openSkillPanel() {
   box.addEventListener('click', (ev) => {
     const btn = (ev.target as HTMLElement).closest('button');
     if (!btn || btn.disabled) return;
-    const { skill, do: what } = btn.dataset;
+    const { skill, swap, do: what } = btn.dataset;
     if (what === 'close') { closeSkillPanel(); return; }
     if (what === 'auto') resetRowSkills();
-    else if (!skill || !toggleRowSkill(skill)) return;
+    else if (what === 'order') resetRowOrder();
+    else if (swap) swapRow(company(), Number(swap));
+    else if (!skill || !toggleRowSkill(skill, company())) return;
     playSfx('click');
     draw(box);
     // 다시 그려도 글쇠로 고르던 자리를 잃지 않는다
-    box.querySelector<HTMLElement>(skill ? `[data-skill="${skill}"]` : '[data-do="close"]')?.focus();
+    box.querySelector<HTMLElement>(skill ? `[data-skill="${skill}"]` : swap ? `[data-swap="${swap}"]` : '[data-do="close"]')?.focus();
   });
   box.addEventListener('cancel', (ev) => { ev.preventDefault(); closeSkillPanel(); });
   // 게임의 전역 키 입력으로 넘어가지 않게 한다

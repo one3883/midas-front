@@ -850,6 +850,7 @@ export interface Player {
   toolUpgrade?: { tool: 'axe' | 'pickaxe' | 'hoe'; tier: 0 | 1 | 2 | 3; readyDay: number }; // 대장장이에게 맡긴 연장: readyDay(게임 날)부터 받는다 (rules/tools.ts)
   gear?: { weapon?: string; head?: string; body?: string; feet?: string; shield?: string }; // 입은 장비 (rules/weapons.ts). 없으면 단검·맨몸. 입은 물건은 inv에 없다
   rowSkills?: Record<string, string[]>; // 대열 전투에 들고 나갈 기술: 직업 열쇠 → 고른 기술 id. 없으면 자동 (combat/rowDuel.ts)
+  rowOrder?: number[]; // 대열 전투에서 함께 다니는 사람들이 서는 순서, 앞부터. 주민 id이고 주인공은 PLAYER_ID. 없으면 자동 (combat/rowDuel.ts)
   knownArtisanShortages?: Record<number, MaterialGroup[]>; // 장인에게 직접 들은 품귀 (주민 id별)
   matParts?: string[]; // 주민에게서 구한 변환 재질 조각 목록
   carryBody?: string; // 지금 들고 있는 굳은 몸 (player/bodyCarry.ts). 옛 저장에는 없다

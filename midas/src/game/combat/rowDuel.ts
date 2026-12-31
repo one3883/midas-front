@@ -44,6 +44,7 @@ import { IRON_KNIGHT } from '../units/dialogue';
 import { isOliver, npcDie, who } from '../units/people';
 import { PLAYER_ID } from '../units/thoughts';
 import { thankSaver } from '../village/traces';
+import { isCompanion } from './combat';
 import { gearEndLine, allyFighterKey, applyForestKing, applyOther, duelFoeId, npcCastId, ownCast, personFate, tallyFoes, type DuelScript, type FoeEnd } from './duel';
 import { duelBackdrop, duelNight } from './duelBackdrop';
 import { HEIRLOOM } from '../battle-dd/heirloom';
@@ -278,16 +279,74 @@ export const ROW_SKILLS = 4;
 const chosenSkills = (job: string, all: Skill[]): string[] =>
   (P.rowSkills?.[job] ?? []).filter((id) => all.some((s) => s.id === id)).slice(0, ROW_SKILLS);
 
-/** 싸움 기술 창(ui/skillPanel.ts)이 보여 줄 것. 자동이면 혼자 나설 때(1번 칸) 들고 나가는 넷이다 */
-export function rowLoadout(): { job: string; jobName: string; profile: Profile; picked: string[]; auto: boolean } {
+const withChosen = (job: string, p: Profile): Profile => {
+  const ids = chosenSkills(job, p.skills);
+  return ids.length ? { ...p, skills: p.skills.filter((s) => ids.includes(s.id)) } : p;
+};
+
+// ───────── 서는 순서 ─────────
+
+interface InLine { id: number; p: Profile }
+/** 순서를 정할 수 없는 사람의 번호. 곁을 따라다니지 않는 주민과 짐승은 제 방식대로 선다 */
+const STRANGER = -2;
+const orderId = (ref: Npc | Foe | number | null) => (ref === null ? PLAYER_ID : typeof ref === 'number' ? ref : !isFoeUnit(ref) && isCompanion(ref) ? ref.id : STRANGER);
+/**
+ * 이미 선 사람들 사이에 새로 설 자리(0부터). 주인공이 순서를 정해 둔 사람끼리(P.rowOrder)는 그 순서를 지키고,
+ * 지나가다 끼어든 사람처럼 정하지 않은 사람은 서기 좋은 칸(likes)대로 선다
+ */
+function placeAt(line: InLine[], who: InLine): number {
+  const auto = line.filter((x) => likes(x.p) <= likes(who.p)).length;
+  const order = P.rowOrder ?? [];
+  const mine = order.indexOf(who.id);
+  if (mine < 0) return auto;
+  let lo = 0, hi = line.length;
+  line.forEach((x, i) => {
+    const at = order.indexOf(x.id);
+    if (at < 0) return;
+    if (at < mine) lo = i + 1;
+    else hi = Math.min(hi, i);
+  });
+  return Math.max(lo, Math.min(hi, auto));
+}
+/** 앞부터 선 순서. 정한 것이 없으면 서기 좋은 칸 순서와 같다 */
+function lineUp<T extends InLine>(crew: T[]): T[] {
+  const line: T[] = [];
+  // 정한 사람끼리 먼저 세워야, 정하지 않은 사람이 그 사이 알맞은 자리에 든다
+  const set = (x: T) => Number(!!P.rowOrder?.includes(x.id));
+  for (const c of [...crew].sort((x, y) => set(y) - set(x))) line.splice(placeAt(line, c), 0, c);
+  return line;
+}
+
+/** 함께 다니는 동료(mates)와 주인공이 앞부터 서는 순서 */
+export function rowParty(mates: Npc[]): { id: number; name: string }[] {
+  const { job, tier } = playerJob();
+  const me = { id: PLAYER_ID, name: pname(), p: withChosen(job, heroOf(job, tier, pname(), undefined)) };
+  return lineUp([me, ...mates.map((n) => ({ id: n.id, name: who(n), p: mateProfile(n) }))]).map(({ id, name }) => ({ id, name }));
+}
+/** 앞에서 at번째 사람과 그 뒷사람의 자리를 바꾼다. 지금 곁에 없는 사람의 자리는 그대로 둔다 */
+export function swapRow(mates: Npc[], at: number): boolean {
+  const next = rowParty(mates).map((x) => x.id);
+  if (at < 0 || at + 1 >= next.length) return false;
+  [next[at], next[at + 1]] = [next[at + 1], next[at]];
+  const here = new Set(next);
+  const kept = (P.rowOrder ?? []).map((id) => (here.has(id) ? next.shift()! : id));
+  P.rowOrder = [...kept, ...next];
+  return true;
+}
+export function resetRowOrder() {
+  delete P.rowOrder;
+}
+
+/** 싸움 기술 창(ui/skillPanel.ts)이 보여 줄 것. 자동이면 함께 다니는 사람들과 섰을 때의 칸에서 들고 나가는 넷이다 */
+export function rowLoadout(mates: Npc[] = []): { job: string; jobName: string; profile: Profile; picked: string[]; auto: boolean } {
   const { job, tier } = playerJob();
   const profile = heroOf(job, tier, pname(), undefined);
   const mine = chosenSkills(job, profile.skills);
-  return { job, jobName: HEROES.find((h) => h.key === job)!.name, profile, auto: !mine.length, picked: mine.length ? mine : pickSkills(profile, 1).map((s) => s.id) };
+  return { job, jobName: HEROES.find((h) => h.key === job)!.name, profile, auto: !mine.length, picked: mine.length ? mine : pickSkills(profile, rowParty(mates).findIndex((x) => x.id === PLAYER_ID) + 1).map((s) => s.id) };
 }
 /** 기술 하나를 넣거나 뺀다. 넷이 찼을 때 더 넣거나 마지막 하나를 빼지는 못한다 */
-export function toggleRowSkill(id: string): boolean {
-  const { job, profile, picked } = rowLoadout();
+export function toggleRowSkill(id: string, mates: Npc[] = []): boolean {
+  const { job, profile, picked } = rowLoadout(mates);
   const on = picked.includes(id);
   if (on ? picked.length <= 1 : picked.length >= ROW_SKILLS || !profile.skills.some((s) => s.id === id)) return false;
   P.rowSkills = { ...P.rowSkills, [job]: on ? picked.filter((x) => x !== id) : [...picked, id] };
@@ -317,8 +376,7 @@ function playerForRow(foes: Unit[], script?: DuelScript) {
   const { job, tier } = playerJob(bare);
   const base = heroOf(armOnly ? 'mika' : job, tier, pname(), P.gender === 'F' ? 'heroine' : 'mika');
   // 골라 둔 기술이 있으면 그것만 남긴다. 서는 칸도 남은 기술로 셈한다 (likes)
-  const mineIds = armOnly || bare ? [] : chosenSkills(job, base.skills);
-  const self = mineIds.length ? { ...base, skills: base.skills.filter((s) => mineIds.includes(s.id)) } : base;
+  const self = armOnly || bare ? base : withChosen(job, base);
   // 낫의 갈증은 오른팔이 깨어 있는 동안에도 따라간다
   const scythe = !bare && equippedIn(P, 'weapon') === SCYTHE;
   const me = bare ? { ...self, skills: renamed(self.skills.filter((s) => s.id in BARE), BARE) } : scythe ? { ...self, thirst: true as const } : self;
@@ -356,7 +414,9 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
   const breaks = script?.mateBreaks && mates.length ? script.mateBreaks : undefined;
   // 동료가 무너지는 대본에서는 동료가 1번, 주인공이 2번 칸이다
   const help = breaks?.helper && rescuer(breaks.helper, player.profile);
-  const line = crew.map((c, i) => ({ ...c, i })).sort((x, y) => (breaks ? y.i - x.i : likes(x.p) - likes(y.p) || x.i - y.i));
+  // 대본 싸움은 정해 둔 순서를 보지 않는다. 짐승 동료는 순서를 정하지 못한다
+  const standing = crew.map((c, i) => ({ ...c, i, id: orderId(c.ref) }));
+  const line = script ? standing.sort((x, y) => (breaks ? y.i - x.i : likes(x.p) - likes(y.p) || x.i - y.i)) : lineUp(standing);
   const stress = startStress();
   const party = line.map((c, at) => {
     if (!c.ref) return player.unit(at + 1, c.i, stress);
@@ -408,10 +468,12 @@ export function makeJoinedRow(battle: Battle, mates: Mate[], foes: FoeSlot[], co
   const player = playerForRow(foes.map((s) => s.ref));
   const stress = startStress();
   const id = mates.some((m) => m.unit.id === 'hero0') ? nextHero++ : 0;
-  const rank = joiningRank(battle, player.profile);
+  // 먼저 싸우던 사람들 사이에 든다. 그 가운데 함께 다니던 동료가 있으면 정해 둔 순서를 지킨다
+  const line = (self?: Fighter) => battle.heroes.map((u) => ({ id: u === self ? PLAYER_ID : orderId(mates.find((m) => m.unit === u)?.ref ?? STRANGER), p: u.profile }));
+  const rank = placeAt(line(), { id: PLAYER_ID, p: player.profile }) + 1;
   const hero = joinWorldBattle(battle, player.unit(rank, id, stress), player.from, rank - 1);
   for (const n of companions) {
-    const p = mateProfile(n), at = joiningRank(battle, p);
+    const p = mateProfile(n), at = placeAt(line(hero), { id: orderId(n), p }) + 1;
     const unit = joinWorldBattle(battle, mkUnit(p, 'hero', nextHero++, pickSkills(p, at)), bodyRatio(n.body), at - 1);
     mates.push({ ref: n, unit, from: unit.hp / unit.max });
   }
