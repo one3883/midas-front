@@ -1,4 +1,5 @@
 // 프롤로그 7장: 떠돌이 학자 (prologue.md "6~10장 이어지는 이야기").
+// 2026-12-31부터 게임에서 빼 두었다 (rules/storySwitch.ts STORY.scholar). 아래는 남겨 둔 대본이다.
 //
 // 처음 만남 (2026-12-17 사용자 결정): 클라라를 찾던 반 친구가 주인공을 찾아와 동료가 되는 그 자리에서,
 // 곁을 지나던 학자가 둘의 이야기를 옆에서 듣고 말을 건다 (prologue/classmate.ts join → scholarOverhears).
@@ -28,12 +29,13 @@ import { cheb } from '../map/path';
 import { addStoryItem, countItem, removeItem } from '../player/inventory';
 import { P, pMonster } from '../player/player';
 import { LORD_HOUSE_PRICE } from '../rules/lodging';
+import { STORY } from '../rules/storySwitch';
 import { choose, say } from '../ui/choice';
 import { log } from '../ui/log';
 import { makeBody } from '../units/body';
 import { FOREST_KING_CORE, ensureForestKing } from '../units/forestKing';
 import { RESPECT_COOKIES } from './cookie';
-import { family } from '../units/people';
+import { family, removeNpc } from '../units/people';
 import { addBond } from '../units/relations';
 import { addHouseLog, ensureHouseFields } from '../village/farmEconomy';
 import { lordHouseForSale } from '../village/lodging';
@@ -150,8 +152,44 @@ export function scholarUpkeep() {
   addHouseLog(h, `떠돌이 학자가 모아 둔 돈을 살림에 보탰다 (+${add}닢)`);
 }
 
+/** 이 줄기에서만 쓰는 물건: 핵, 약, 계절 주문의 재료 */
+const STORY_ITEMS = [FOREST_KING_CORE, MIND_POTION, 'driedHerbs', 'moatFish', 'mooseAntler', 'sharkTooth', 'potionBowl'];
+
+/**
+ * 줄기를 빼 둔 동안 옛 저장에서 학자와 그 물건을 치운다 (save.ts loadGame).
+ * 이미 자란 오른팔(P.arm의 단계·약·과자)은 그대로 둔다. 살던 집은 다시 영주 소유 빈집이 된다.
+ */
+export function clearScholarStory(boxes: readonly { items: Record<string, number> }[]) {
+  if (STORY.scholar) return;
+  const n = scholarOf();
+  if (n) {
+    const h = n.home;
+    removeNpc(n);
+    if (h.householdLabel === SCHOLAR_HOUSE) {
+      const empty = h !== P.home && !family(h).length;
+      h.householdLabel = empty ? '영주 소유 빈집' : undefined;
+      if (empty) {
+        h.lordOwned = true;
+        h.hunger = 0;
+        h.noStone = false;
+      }
+    }
+  }
+  G.scholarStage = 0;
+  G.scholarId = -1;
+  G.scholarDay = -1;
+  G.restore = null;
+  G.partyCore = undefined;
+  for (const id of STORY_ITEMS) {
+    const have = countItem(P.inv, id);
+    if (have) removeItem(P.inv, id, have);
+    for (const b of boxes) delete b.items[id];
+  }
+}
+
 /** 매 턴 (prologue/ch6.ts hiddenLifeTurn) */
 export function scholarTurn(t: number) {
+  if (!STORY.scholar) return;
   if ((P.story !== 'ch6' && P.story !== 'main') || CB || G.paused || P.gone || !P.arm) return;
   const st = G.scholarStage ?? 0;
   if (st === 0) {
@@ -209,6 +247,7 @@ function besideSpot(): [number, number] | null {
  * 아직 학자를 만나지 않았을 때만. 곁에 빈 칸이 없으면 예전 길(성 밖 낮)로 미룬다
  */
 export function scholarOverhears() {
+  if (!STORY.scholar) return;
   if (P.story !== 'ch6' || !P.arm || (G.scholarStage ?? 0) !== 0 || pMonster() || tutorialOn()) return;
   const at = besideSpot();
   if (!at) return;
@@ -221,6 +260,7 @@ export function scholarOverhears() {
 
 /** 처리했으면 true (player/actions.ts talk) */
 export function scholarTalk(): boolean {
+  if (!STORY.scholar) return false;
   const n = scholarOf();
   if (!n || cheb(n, P) > 1 || pMonster()) return false;
   if (G.scholarStage === 1) {
@@ -310,7 +350,7 @@ function order(n: Npc) {
 
 /** 서브 [목표]: 십자회 첫 명령 (ui/objective.ts). 해당 없으면 null */
 export function heistObjective(): string | null {
-  if ((G.scholarStage ?? 0) < 8 || (P.story !== 'ch6' && P.story !== 'main')) return null;
+  if (!STORY.scholar || (G.scholarStage ?? 0) < 8 || (P.story !== 'ch6' && P.story !== 'main')) return null;
   return `십자회 명령: ${P.story === 'ch6' ? '해가 바뀌면 ' : ''}마을 회관(영주 저택)에서 영주가 숨긴 유물을 가져온다`;
 }
 
@@ -367,7 +407,7 @@ function meet(n: Npc, overheard = false) {
   } else say(n, '“그 팔. 소매로 가려도 냄새는 못 가린다.”');
   say('나레이션', '보통 사람이면 소리를 지르고 경비를 불렀을 것이다. 이 사람은 한 걸음도 물러서지 않는다. 오히려 몸을 숙여 들여다본다.');
   say(n, '“놀라지 마라. 나는 뒤틀린 것을 들여다보는 사람이다. 학자라고 해 두지.”');
-  say(n, '[임시] 오른팔과 나누는 배부름이 바닥나면 위험하다는 학자의 말');
+  say(n, '“너와 그 팔은 한 배로 먹고산다. 배부름이 바닥나면 그것은 가장 가까운 것부터 먹는다. 너 말이다.”');
   say(n, '“그 힘을 독으로 누르는 약은 없다. 대신 그 안에 티끌만큼 남은 사람 마음을 키우는 약은 있다. 그러면 스스로 사람을 해치지 못한다.”');
   say(n, '“재료가 하나 모자라. 남서 구릉, 서쪽 길 바로 위에 따로 솟은 작은 바위산 위에 뒤틀린 자 하나가 산다. 다들 숲의 왕이라 부르지. 그것의 핵을 가져와라. 약을 달여 주마.”');
   choose(`${J(n.name, '이', '가')} 대답을 기다린다. 오른팔의 ${J(kid, '이', '가')} 그 사람 쪽으로 머리를 들고 있다.`, [
@@ -396,7 +436,7 @@ function meet(n: Npc, overheard = false) {
 
 /** 메인 [목표]의 다음 행동 한 줄: 프롤로그와, 계절 주문이 열리기 전의 본편 (ui/objective.ts). 해당 없으면 null */
 export function scholarObjective(): string | null {
-  if ((P.story !== 'ch6' && P.story !== 'main') || !P.arm) return null;
+  if (!STORY.scholar || (P.story !== 'ch6' && P.story !== 'main') || !P.arm) return null;
   const st = G.scholarStage ?? 0;
   const fed = P.arm.cookies ?? 0;
   if (st >= 8 && (P.arm.stage ?? 1) >= 4) return `해가 바뀌면 ${SCHOLAR_HOUSE}에 가서 약 재료를 묻는다`;
@@ -412,6 +452,6 @@ export function scholarObjective(): string | null {
   if (st === 3 && !P.arm.potion && countItem(P.inv, MIND_POTION) > 0) return '사람 마음을 키우는 약을 오른팔에게 먹여라 ([먹을 것])';
   if (st === 2 && countItem(P.inv, FOREST_KING_CORE) > 0) return `숲의 왕의 핵을 ${SCHOLAR_HOUSE}으로 가져가라`;
   if (st === 2) return '숲의 왕의 핵을 떠돌이 학자에게 가져가라 (남서 구릉, 서쪽 길 위 작은 바위산)';
-  if (st === 0 && scholarNightPassed()) return '[임시] 낮에 성 밖에서 오른팔을 살펴줄 학자 찾기';
+  if (st === 0 && scholarNightPassed()) return '낮에 성 밖에서 오른팔을 봐 줄 학자를 찾는다';
   return null;
 }

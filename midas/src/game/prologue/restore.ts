@@ -1,5 +1,7 @@
 // 본편의 큰 목표: 클라라 되돌리기 (docs/clara-restore.md, 2026-12-17 사용자 결정).
 //
+// 2026-12-31부터 게임에서 빼 두었다 (rules/storySwitch.ts STORY.scholar). 아래는 남겨 둔 대본이다.
+//
 // 떠돌이 학자가 계절마다 재료 네 칸(채집 둘·사람 하나·위험 하나)을 주문하고,
 // 주인공이 모아 학자에게 가져가 바치면 학자가 사람 마음을 키우는 약을 키운다.
 // 네 번째 주문(겨울)을 다 채우면 오른팔의 친구가 사람으로 돌아온다(엔딩은 5단계에서).
@@ -26,6 +28,7 @@ import { SEASONS, SEASON_DAYS } from '../core/time';
 import type { ChoiceOption, Npc } from '../core/types';
 import { ITEM_NAMES, addStoryItem, countItem, removeItem } from '../player/inventory';
 import { P } from '../player/player';
+import { STORY } from '../rules/storySwitch';
 import { dialogOpen, say } from '../ui/choice';
 import { log } from '../ui/log';
 import { FOREST_KING_CORE } from '../units/forestKing';
@@ -107,7 +110,7 @@ const SCENE_TO = 21 * 60;
  * 본편에서 학자에게 주문을 받을 수 있나: 약의 원리를 들었고(학자 6단계) 오른팔이 말을 하게 되었다(존중 단계).
  * 십자회 입단(8단계)은 묻지 않는다. 입단 권유는 프롤로그(ch6)에서만 일어나므로, 그 전에 해가 바뀌어도 막히지 않게
  */
-export const restoreOpen = () => P.story === 'main' && (G.scholarStage ?? 0) >= 6 && (P.arm?.stage ?? 1) >= 4;
+export const restoreOpen = () => STORY.scholar && P.story === 'main' && (G.scholarStage ?? 0) >= 6 && (P.arm?.stage ?? 1) >= 4;
 
 export function slotName(s: RestoreSlot): string {
   return s.item ? ITEM_NAMES[s.item] ?? s.item : s.name ?? '';
@@ -203,7 +206,7 @@ export function restoreLines(): string[] {
 /** 매 분 (world.ts). 새 계절 첫날 자정에 판정하고, 다 채웠으면 그날 아침 되찾는 장면을 보인다 */
 export function restoreTurn(d: number, t: number) {
   const r = G.restore;
-  if (!r || P.story !== 'main') return;
+  if (!STORY.scholar || !r || P.story !== 'main') return;
   if (t === 0 && d % SEASON_DAYS === 0) judgeSeason(r, seasonNo(d));
   if (r.scene !== undefined && t >= SCENE_FROM && t < SCENE_TO && !CB && !dialogOpen() && !G.paused && P.arm) {
     const k = r.scene;

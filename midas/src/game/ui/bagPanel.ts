@@ -107,7 +107,11 @@ const ENDLESS_CAN_DESC = '마개를 한 번 뽑은 뒤로 맑은 물이 그치�
 
 const rawsNamed = (id: string) => playerRaws().filter((r) => `raw:${r.name}` === id);
 /** 칸 밖 소지품의 그림 */
-const outsideIcon = (id: string) => (id.startsWith('raw:') ? rawIcon(!!rawsNamed(id)[0]?.whole) : id);
+export const outsideIcon = (id: string) => {
+  if (!id.startsWith('raw:')) return id;
+  const raw = rawsNamed(id)[0];
+  return rawIcon(!!raw?.whole, !!raw?.twisted);
+};
 
 const seedCrop = (id: string) => CROP_IDS.map((c) => CROPS[c]).find((c) => c.seedItem === id);
 

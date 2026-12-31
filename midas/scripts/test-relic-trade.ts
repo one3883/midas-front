@@ -11,14 +11,14 @@ import { eventRandom, seedEvents } from '../src/game/core/random';
 import { G } from '../src/game/core/state';
 import type { FamilyRelic, Foe, Npc, StoreRelic } from '../src/game/core/types';
 import { initVillage } from '../src/game/initVillage';
-import { B, houses, lordH } from '../src/game/map/map';
+import { B, generalStore, houses, lordH, smithyH } from '../src/game/map/map';
 import { WHEAT_ID } from '../src/game/map/crops';
 import { P } from '../src/game/player/player';
 import { setupPrologue } from '../src/game/prologue/ch4';
 import { SCYTHE, GAME_RELICS, gameRelic } from '../src/game/rules/gameRelics';
 import { GEAR } from '../src/game/rules/weapons';
 import { loadGame, saveGame } from '../src/game/save';
-import { describeItem } from '../src/game/ui/bagPanel';
+import { describeItem, outsideIcon } from '../src/game/ui/bagPanel';
 import { openStore, storeSnapshot } from '../src/game/ui/storePanel';
 import { family, npcDie } from '../src/game/units/people';
 import { beginTransform, finishTransform } from '../src/game/village/economy';
@@ -42,6 +42,8 @@ Object.assign(globalThis, { localStorage: {
   getItem: (k: string) => memory.get(k) ?? null, setItem: (k: string, v: string) => memory.set(k, v), removeItem: (k: string) => memory.delete(k),
 } });
 const KEY = 'midas-deungjan-v16';
+/** 식구가 그 가게까지 들고 온 것으로 친다. 걸어가는 길은 test-body-haul이 본다 */
+const bring = (r: FamilyRelic, shop = smithyH) => { if (r.state.kind === 'body') [r.state.x, r.state.y] = shop.floors[0]; };
 const at = (d: number, h: number) => { G.mins = d * 1440 + h * 60; };
 const cash = () => G.money + B.reduce((sum, h) => sum + h.money, 0) + G.npcs.reduce((sum, n) => sum + (n.purse ?? 0), 0);
 const hour = (d: number, h: number) => { at(d, h); stepRelicTrade(d, h * 60); };
@@ -110,6 +112,9 @@ function rich(n: Npc, money: number) {
   assert.equal(smith.home.money, before + 30);
   assert.equal(h.money + folk[0].purse!, 7);
   craftRelics(smith);
+  assert.equal(relic.state.kind, 'body', '대장간에 들고 오기 전에는 만들지 않는다');
+  bring(relic);
+  craftRelics(smith);
   assert.equal(relic.state.kind, 'shelf', '굶는 집은 유물을 판다');
   assert.equal(h.money + folk[0].purse!, 7 + 175);
   assert.equal(cash(), total, '돈이 생기거나 사라지지 않는다');
@@ -141,6 +146,7 @@ function rich(n: Npc, money: number) {
   rich(patron, 200);
   hour(5, 11);
   assert.equal(b.relic.payer, patron.id);
+  bring(b.relic);
   craftRelics(b.smith);
   assert.ok(b.relic.state.kind === 'held' && b.relic.state.holderId === patron.id);
   assert.ok(patron.wornRelics!.includes(b.relic.relicId!), '받은 유물을 바로 지닌다');
@@ -184,6 +190,9 @@ function rich(n: Npc, money: number) {
   hour(6, 8);
   assert.equal(relic.state.kind, 'body');
   hour(6, 9);
+  assert.equal(relic.state.kind, 'body', '잡화점에 들고 오기 전에는 팔리지 않는다');
+  bring(relic, generalStore);
+  hour(6, 9);
   assert.equal(relic.state.kind, 'raw');
   assert.equal(h.money, 40);
   assert.deepEqual(wares().map((w) => [w.raw, w.price]), [[true, 60]]);
@@ -208,6 +217,7 @@ function rich(n: Npc, money: number) {
   G.money = 1000;
   P.relicBag = [];
   hour(5, 9);
+  bring(relic, generalStore);
   hour(6, 9);
   const total = cash(), lord = lordH.money;
   assert.ok(buyWare('body:9001').ok);
@@ -236,6 +246,7 @@ function rich(n: Npc, money: number) {
     assert.equal(unpaidBody(c.h), undefined);
     assert.ok(!payFeeAsPlayer(c.relic, mine).ok, '두 번 내지 않는다');
     assert.equal(G.money, 70);
+    bring(c.relic);
     craftRelics(c.smith);
     assert.equal(c.relic.state.kind, mine ? 'held' : 'shelf');
     assert.equal(P.relicBag!.length, mine ? 1 : 0);
@@ -275,7 +286,7 @@ function rich(n: Npc, money: number) {
     G.gameSeed = seed;
     const make = (paid: boolean): FamilyRelic => ({
       origin: { id: 9001, name: '옛 식구', day: 1 }, homeId: lordH.id, grade: '영웅', form: 'sword', habit: 'loyal', grudges: [], grievance: 'blocked',
-      silentKin: [], protectedKin: [], ...(paid && { paid: true, payer: -101 }), state: paid ? { kind: 'body', x: 0, y: 0, look: G.npcs[0] } : { kind: 'home', makerId: 1, homeId: lordH.id },
+      silentKin: [], protectedKin: [], ...(paid && { paid: true, payer: -101 }), state: paid ? { kind: 'body', x: smithyH.floors[0][0], y: smithyH.floors[0][1], look: G.npcs[0] } : { kind: 'home', makerId: 1, homeId: lordH.id },
     });
     G.familyRelics = [make(false)];
     settleRelics();
@@ -480,6 +491,9 @@ console.log('유물 내구도: 능력치·닳기·대장간·주민 확인');
   assert.deepEqual([...new Set(names)].sort(), ['굳은 몸 (영웅)', '굳은 몸 (일반)', '굳은 팔']);
   assert.equal(names.filter((n) => n === '굳은 몸 (영웅)').length, 2);
   assert.equal(mendEntries(smith).filter((e) => e.key.startsWith('mend:wand:')).length, 3);
+  assert.equal(outsideIcon('raw:굳은 팔'), 'rawArm');
+  assert.equal(outsideIcon('raw:굳은 몸 (일반)'), 'rawTwisted', '뒤틀린 자의 몸은 제 아이콘을 쓴다');
+  assert.equal(playerRaws().filter((r) => r.whole && !r.twisted).length, 1, '스스로 바꾼 온몸은 뒤틀린 자의 몸이 아니다');
   assert.ok(describeItem('raw:굳은 몸 (영웅)').includes('옛 식구'), '누구였는지 적는다');
   assert.equal(describeItem('raw:굳은 몸 (일반)').includes('옛 식구'), false);
 }

@@ -5,7 +5,6 @@
 // 마을이 심심할 때 몸을 바꾸면 뒤틀린다 → twistNpc(). "형편 → 사건"이 살아있는 마을의 핵심이다.
 
 import { isCrafted } from '../units/crafted';
-import { cashBodies } from './bodySpoils';
 import { clinicBed, inClinic, rescuerOf } from './downedHelp';
 import { isExtra } from './extras';
 import { dullTown } from './storyteller';
@@ -137,7 +136,7 @@ export function sponsorWarmth(h: Building, free = false): boolean {
   return true;
 }
 
-/** 하루 결산 (21시). 굳은 몸 정산과 저녁 식사 뒤 치료비와 겨울 보온석 값을 치른다. */
+/** 하루 결산 (21시). 저녁 식사 뒤 치료비와 겨울 보온석 값을 치른다. */
 export function settle() {
   const d = dayOf();
   const winter = seasonOf(d) === '겨울';
@@ -147,8 +146,7 @@ export function settle() {
     ensureHouseFields(h);
     if (!fam.length) continue;
     for (const n of fam) {
-      // 가져온 굳은 몸은 상인에게 팔려 집 돈이 된다. 핵은 옛 저장에 남은 몫이다
-      h.money += cashBodies(n);
+      // 핵은 옛 저장에 남은 몫이다. 굳은 몸은 잡화점까지 들고 가서 판다 (village/bodyHaul.ts)
       if (n.knots > 0) {
         h.money += 150 * n.knots;
         n.knots = 0;

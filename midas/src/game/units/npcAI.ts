@@ -57,6 +57,7 @@ import { resolveTwistedFeedArrival } from '../village/roadside';
 import { activeSecrets, ensureTwistedFeedPos } from '../village/secrets';
 import { brawlFoe, chatPartner, endChat, faceChat, holdChat, markOverdue } from './chat';
 import { isInnGuest, isOutResting, seatAt, seatOf, seatTaken } from './seats';
+import { bodyWith, dropHaul, haulStep } from '../village/bodyHaul';
 import { carryAlong, clinicBed, inClinic, isCarryingDowned, quitRescue, rescuerDeliver, rescuerPickUp } from '../village/downedHelp';
 
 /** NPC가 곧은 방향 한 칸을 걷는 시간 (밀리초). 대각선은 √2배, 다리를 잃으면 2배 */
@@ -138,7 +139,7 @@ function applyStepMove(n: Npc, c: number, keepFacing = false) {
   // 사람을 업었으면 업힌 사람도 같은 칸으로 옮기고, 걸음이 1.5배 무겁다 (village/downedHelp.ts)
   const carrying = n.rescueId !== undefined && isCarryingDowned(n);
   if (carrying) carryAlong(n);
-  const dur = pace * (dx && dy ? Math.SQRT2 : 1) * (legSlow(n.body) ? 2 : 1) * (carrying && !n.partyRole ? 1.5 : 1) * (n.follow && behind(n) ? 0.7 : 1); // 토벌대는 폭발을 드는 데 이골이 나서 느려지지 않는다
+  const dur = pace * (dx && dy ? Math.SQRT2 : 1) * (legSlow(n.body) ? 2 : 1) * ((carrying && !n.partyRole) || bodyWith(n) ? 1.5 : 1) * (n.follow && behind(n) ? 0.7 : 1); // 토벌대는 폭발을 드는 데 이골이 나서 느려지지 않는다
   const displayDuration = scheduleStep(n, dur);
   movementView.step?.(n, displayDuration);
 }
@@ -447,7 +448,7 @@ function waryTurn(n: Npc, isF: boolean, able: boolean, onDuty: boolean): boolean
   const m = n.threat;
   if (!remembers(m) || m!.hostile) return false; // 사나운 것은 4·5번이 맡는다
   if (n.key === 'sleep' || n.key === 'withdraw' || n.key === 'injuredRest' || n.key === 'fight' || n.alarm || n.fugitive) return false;
-  if (n.corpse !== undefined || n.rescueId !== undefined || n.carry) return false; // 하던 일을 놓지 않는다
+  if (n.corpse !== undefined || n.rescueId !== undefined || n.carry || n.key === 'haul') return false; // 하던 일을 놓지 않는다
   if (indoor(n.x, n.y)) return false;
   const mem = { x: m!.x, y: m!.y };
   const d = cheb(n, mem);
@@ -513,7 +514,7 @@ function shoutedShelterTurn(n: Npc, isF: boolean): boolean {
   const m = n.threat;
   if (isF || !remembers(m) || !m!.hostile || G.mins - m!.at > SHELTER_FRESH) return false;
   if (n.key === 'sleep' || n.key === 'withdraw' || n.key === 'fight' || n.key === 'flee2' || n.alarm || n.fugitive) return false;
-  if (n.corpse !== undefined || n.rescueId !== undefined || n.carry) return false;
+  if (n.corpse !== undefined || n.rescueId !== undefined || n.carry || n.key === 'haul') return false;
   if (indoor(n.x, n.y)) return false;
   const mem = { x: m!.x, y: m!.y };
   if (cheb(n, mem) > SHELTER_RANGE || !rememberedFoe(mem, m!.kind)) return false;
@@ -751,6 +752,33 @@ function rescueDuty(n: Npc): boolean {
       return false;
     }
     n.path = pth.slice(0, -1); // 쓰러진 사람 칸 바로 앞에서 멈춘다
+  }
+  if (n.path.length) stepTo(n, n.path.shift()!);
+  return true;
+}
+
+/** 굳은 몸을 들고 대장간이나 잡화점까지 걸어간다 (village/bodyHaul.ts가 할 걸음을 정한다). 했으면 true */
+function haulDuty(n: Npc, planKey: string | null | undefined): boolean {
+  const s = haulStep(n, planKey);
+  if (!s) return false;
+  if (n.key !== 'haul') n.path = [];
+  n.key = 'haul';
+  n.label = s.label;
+  if (s.here) {
+    n.path = [];
+    face(n, Math.sign(s.to[0] - n.x), Math.sign(s.to[1] - n.y));
+    s.act();
+    if (!n.haul) n.key = null; // 다 옮겼다
+    return true;
+  }
+  if (!n.path.length) {
+    const pth = roadPath(n.x, n.y, ...s.to);
+    if (!pth?.length) {
+      dropHaul(n);
+      n.key = null;
+      return false;
+    }
+    n.path = s.beside ? pth.slice(0, -1) : pth;
   }
   if (n.path.length) stepTo(n, n.path.shift()!);
   return true;
@@ -1302,6 +1330,7 @@ function stepNpcTurn(n: Npc, h: number) {
   // ── 5½. 시신 거두기 · 신고 현장 확인 (map/corpses.ts) ──
   if (n.corpse !== undefined && corpseDuty(n)) return;
   if (n.rescueId !== undefined && rescueDuty(n)) return;
+  if ((n.haul || n.bodies) && haulDuty(n, p.key)) return;
   if (n.inspectCorpse !== undefined && inspectCorpseDuty(n)) return;
 
   // ── 5¾. 시체 목격 반응 (가족 애도, 경비 확인, 일반 주민 경비 호출) ──

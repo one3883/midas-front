@@ -305,7 +305,7 @@ for (const [greedy, kin, mat] of [[true, false, '철'], [false, false, '금'], [
   assert.ok(!G.rumorFeed.some((r) => /핵/.test(r.t)));
 }
 
-// 이름 모를 몸은 누구나 가져간다. 저녁에 등급 값으로 집 돈이 되고, 옛 저장에 남은 핵은 전처럼 150닢이다.
+// 이름 모를 몸은 누구나 가져간다. 들고 가서 팔면 등급 값을 받고, 옛 저장에 남은 핵은 전처럼 150닢이다.
 {
   const { crew: [guard], foes: [foe] } = fixture(['경비병'], 'tw', 416);
   Object.assign(guard.tr, { 야망: 0, 의리: 100 });
@@ -327,7 +327,7 @@ for (const [greedy, kin, mat] of [[true, false, '철'], [false, false, '금'], [
     return n.home.money;
   };
   const plain = evening({});
-  assert.equal(evening({ bodies: ['일반', '희귀', '영웅', '전설'] }) - plain, 40 + 75 + 175);
+  assert.equal(evening({ bodies: ['희귀'] }), plain, '들고 잡화점까지 가기 전에는 돈이 되지 않는다');
   assert.equal(evening({ knots: 1 }) - plain, 150);
 }
 {

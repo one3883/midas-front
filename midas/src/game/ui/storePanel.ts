@@ -303,14 +303,14 @@ function makeGeneralSellEntries(): ShopEntry[] {
 }
 
 /** 아직 가공하지 않은 몸의 그림 (itemIcons.ts BODY_ICONS) */
-export const rawIcon = (whole: boolean) => (whole ? 'rawWhole' : 'rawArm');
+export const rawIcon = (whole: boolean, twisted: boolean) => (twisted ? 'rawTwisted' : whole ? 'rawWhole' : 'rawArm');
 /** 영주가 내놓은 유물과 재료 (village/relicTrade.ts). 누구였고 어쩌다 생겼는지도 적는다 (2026-12-29 사용자 결정) */
 function makeRelicEntries(): ShopEntry[] {
   return wares().map((w): ShopEntry => {
     const r = w.raw ? undefined : gameRelic(w.item.relicId!)!;
     const whole = 'origin' in w.item || !!w.item.body, owned = ownsWare(w), { price } = w;
     return {
-      key: `relic:${w.key}`, icon: r?.id ?? rawIcon(whole), name: r?.name ?? rawName(w.item), price: price ?? null,
+      key: `relic:${w.key}`, icon: r?.id ?? rawIcon(whole, !('origin' in w.item) && !!w.item.body), name: r?.name ?? rawName(w.item), price: price ?? null,
       desc: (r ? [r.lines.filter((l) => !l.idle).map((l) => l.text).join(' · '), originOf(r.id)]
         : [rawOrigin(w.item), '대장장이에게 맡기면 유물이 되거나, 닳은 유물을 되살린다. 하루가 지나면 영주가 가져간다.']).filter(Boolean).join('\n'),
       meta: r ? ('origin' in w.item ? `${w.grade} · ${FORM_NAME[w.item.form]}` : w.grade) : `재료 · 가공비 ${w.fee}닢`,
@@ -360,23 +360,23 @@ export function openStore(n: Npc, greeting: string, initialTab?: string) {
       },
       ...(bodySaleOffered(n) ? [{
         id: 'body',
-        label: '[임시] 신체',
+        label: '신체',
         build: (): ShopEntry[] => BODY_SALE_PARTS.map((part) => {
           const issue = bodySaleIssue(n, part);
           return {
             key: `body:${part}`, name: part, icon: 'rawArm', price: BODY_SALE_PRICE,
-            desc: '[임시] 직접 금으로 굳혀 떼어 낸 부위를 몰래 판다',
+            desc: '제 손으로 금으로 굳혀 떼어 낸 부위를 판다. 다시 자라지 않는다.',
             maxQty: issue ? 0 : 1, disabledReason: issue, actionLabel: '팔기',
             onTrade: () => {
               const blocked = bodySaleIssue(n, part);
               if (blocked) return { ok: false, msg: blocked };
               const reopen = () => openStore(n, greeting, 'body');
               closeStore();
-              choose(`[임시] ${J(part, '을', '를')} ${BODY_SALE_PRICE}닢에 팔면 영영 잃는다. 팔겠는가?`, [
-                { label: '[임시] 팔기로 한다', fn: () => {
+              choose(`${J(part, '을', '를')} ${BODY_SALE_PRICE}닢에 판다. 한번 팔면 영영 돌아오지 않는다. 그래도 팔겠는가?`, [
+                { label: '팔기로 한다', fn: () => {
                   const failure = sellBodyPart(n, part);
                   reopen();
-                  store.msg = failure ?? `[임시] ${J(part, '을', '를')} 금으로 바꿔 팔았다. ${BODY_SALE_PRICE}닢을 받았다`;
+                  store.msg = failure ?? `${J(part, '을', '를')} 금으로 굳혀 떼어 냈다. ${BODY_SALE_PRICE}닢을 받았다.`;
                   log(store.msg);
                   if (!failure) playSfx('coin');
                 } },

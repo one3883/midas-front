@@ -127,9 +127,9 @@ function meet(n: Npc) {
   P.tutorialMate!.met = true;
   n.met = true;
   join(n);
-  say(n, '[임시] 같은 반이던 동창이 알은체를 한다. 토벌을 맡는 것을 봤다고 한다');
-  say(n, '[임시] 돈을 벌어 장비를 맞추고 서민에서 벗어나고 싶다고 한다');
-  say(n, '[임시] 지름길을 안다며 함께 가자고 하고 앞장선다');
+  say(n, '“어, 너 맞지? 같은 반이었잖아. 아까 게시판에서 토벌 맡는 거 봤어.”');
+  say(n, '“나도 돈이 필요해. 장비부터 맞추고, 언젠가는 이 서민 노릇도 끝낼 거야.”');
+  say(n, '“도적이 나온다는 그 지름길, 내가 길을 알아. 같이 가자. 앞장설게.”');
 }
 
 /**
@@ -156,7 +156,7 @@ export function schoolmateFight(foe: Unit): { mate: Npc; script: DuelScript } | 
       foe.bodyGrade = '일반'; // 원작의 가장 쉬운 단계로 선다 (combat/rowDuel.ts twistedMate)
       return foe;
     },
-    helper: helper && { npc: helper, say: [`[임시] ${helper.name}의 굳은 머리카락이 뒤틀린 동창의 팔을 쳐 낸다`, '[임시] 일어나라고, 함께 싸우자고 한다'] },
+    helper: helper && { npc: helper, say: [`${helper.name}의 굳은 머리카락이 뒤틀린 동창의 팔을 쳐 낸다.`, '“일어나. 아직 안 끝났어. 같이 싸우자.”'] },
   } } };
 }
 

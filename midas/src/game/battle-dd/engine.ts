@@ -628,7 +628,7 @@ export function targetsOf(b: Battle, u: Unit, s: Skill): Unit[] {
   return s.sees || (s.all && list.some((x) => !x.hide)) ? list : list.filter((x) => !x.hide);
 }
 export const skillFullIssue = (u: Unit, s: Skill) =>
-  s.fullCost && u.full !== undefined && u.full <= s.fullCost ? '[임시] 배부름이 모자라 오른팔을 깨울 수 없다' : null;
+  s.fullCost && u.full !== undefined && u.full <= s.fullCost ? '배부름이 모자라 오른팔을 깨울 수 없다' : null;
 
 /** 못 쓰는 까닭. 쓸 수 있으면 null */
 export function whyNot(b: Battle, u: Unit, s: Skill): string | null {
@@ -941,7 +941,7 @@ function runSkill(b: Battle, u: Unit, s: Skill, target: Unit, pool = targetsOf(b
 function crack(b: Battle, u: Unit) {
   if (u.jetAt === undefined || u.jetAt !== u.acts - 1) { u.jetAt = u.acts; return; }
   u.jetAt = undefined;
-  emit(b, { t: 'say', id: u.id, text: '[임시] 점토에 금이 가고 증기가 샌다' });
+  emit(b, { t: 'say', id: u.id, text: '점토가 갈라지고 틈으로 증기가 샌다' });
   addBuff(b, u, CRACK.buff, CRACK.turns);
   hurt(b, u, Math.round((u.max * CRACK.hurt) / 100 * Math.max(0, 1 + stat(u, 'dmgTaken') / 100)));
 }

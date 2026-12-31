@@ -185,8 +185,11 @@ export function downedActionLabel(): string | null {
 
 // ───────── 주민이 업어 가기 (world.ts가 매 턴 부른다) ─────────
 
+/** 두 손이 이미 바쁘다. 굳은 몸을 옮기는 일도 같은 기준을 쓴다 (village/bodyHaul.ts) */
+export const handsBusy = (n: Npc) =>
+  !!n.carry || busy(n);
 const busy = (n: Npc) =>
-  n.rescueId !== undefined || n.corpse !== undefined || n.inspectCorpse !== undefined || !!n.follow || !!n.chaseP || !!n.watch ||
+  !!n.haul || !!n.bodies?.length || n.rescueId !== undefined || n.corpse !== undefined || n.inspectCorpse !== undefined || !!n.follow || !!n.chaseP || !!n.watch ||
   !!n.plead || !!n.alarm || !!n.transforming || n.key === 'fight' || n.key === 'sleep' || !!n.outsider ||
   isDowned(n.body) || isSpent(n) || (n.jailedUntil ?? 0) > G.mins;
 

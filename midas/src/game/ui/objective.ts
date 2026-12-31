@@ -167,9 +167,9 @@ function sideGoals(): JournalGoal[] {
   const arm = hungryArm();
   if (arm) {
     goals.push({
-      id: 'arm', title: '[임시] 먹을 것 구하기', urgent: true,
-      next: '[임시] 오른팔과 나눌 끼니가 필요하다',
-      detail: '[임시] 메뉴에서 [먹을 것]을 열고 함께 먹을 음식을 고른다',
+      id: 'arm', title: '먹을 것 구하기', urgent: true,
+      next: '배부름이 바닥나기 전에 오른팔과 나눌 끼니를 구한다',
+      detail: '메뉴에서 [먹을 것]을 열고 먹을 음식을 고른다',
     });
   }
   if (P.nameless || (P.pilgrim && pMonster())) return goals;

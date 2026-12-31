@@ -265,7 +265,7 @@ export function startDuel(foe: Unit, ally: Npc | null = null, pack: Unit[] = [],
 }
 
 function mountRow(row: RowDuel, foe: Unit, pack: Unit[], mates: Npc[], settleGratitude?: () => void, script?: DuelScript) {
-  if (!script && P.arm && armHidden([foe, ...pack])) log('[임시] 보는 눈이 있다. 소매를 내려 오른팔을 감추고 손에 든 것으로 싸운다.');
+  if (!script && P.arm && armHidden([foe, ...pack])) log('보는 눈이 있다. 소매를 내려 오른팔을 감추고 손에 든 것으로 싸운다.');
   ROW = { foe, pack, mates, row, handle: { destroy() {} }, settleGratitude, script };
   ROW.handle = showRow(row, finishRow);
 }
@@ -301,7 +301,7 @@ export function joinFieldDuel(field: FieldBattle): boolean {
   G.paused = true;
   G.sel = null;
   G.inspected = null;
-  log('[임시] 싸움에 끼어든다.');
+  log('싸움에 끼어들었다.');
   mountRow(row, foe, pack, row.mates.map((m) => m.ref).filter((u): u is Npc => !isFoeUnit(u)));
   return true;
 }
@@ -505,19 +505,20 @@ export function applyOther(e: FoeEnd, foe: Foe, many: boolean): boolean {
 /** 숲의 왕 판의 결과 */
 export function applyForestKing(over: Outcome | null, foe: Foe) {
   switch (over) {
-    case 'win':
+    case 'win': {
       G.foes = G.foes.filter((x) => x !== foe);
       if (G.sel === foe) G.sel = null;
-      grantHuntedForestCore();
+      const core = grantHuntedForestCore();
       forestKingFell();
       forestKingWon();
-      playSfx('coin');
-      log('숲의 왕이 무너진다. 이끼 낀 갑옷 속에서 주먹만 한 핵이 굴러 나온다. 다른 핵보다 무겁고, 아직 따뜻하다.');
+      if (core) playSfx('coin');
+      log(core ? '숲의 왕이 무너진다. 이끼 낀 갑옷 속에서 주먹만 한 핵이 굴러 나온다. 다른 핵보다 무겁고, 아직 따뜻하다.' : '숲의 왕이 무너진다.');
       break;
+    }
     case 'subdued':
       foe.provoked = false;
       foe.sleep = Math.max(foe.sleep || 0, 120);
-      log('숲의 왕이 무릎을 꿇고 쓰러진다. 돌 틈으로 숨만 오간다. 핵은 몸속에 그대로 있다.');
+      log('숲의 왕이 무릎을 꿇고 쓰러진다. 돌 틈으로 숨만 오간다.');
       break;
     case 'calm':
       foe.provoked = false;

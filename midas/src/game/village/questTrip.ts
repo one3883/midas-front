@@ -18,6 +18,7 @@ import { POSTS } from '../map/southwestPosts';
 import { P } from '../player/player';
 import { playSfx } from '../ui/sfx';
 import { isDowned, isInjured } from '../units/body';
+import { STORY } from '../rules/storySwitch';
 import { FOREST_KING_NAME, forestKingFell, forestKingOf } from '../units/forestKing';
 import { postCells } from '../units/postZones';
 import { postManned } from './southwestPosts';
@@ -250,7 +251,7 @@ function finish(d: number) {
       G.foes = G.foes.filter((f) => f !== fk);
     }
     forestKingFell();
-    (G.partyCore ??= { held: 0, stocked: 0 }).held++;
+    if (STORY.scholar) (G.partyCore ??= { held: 0, stocked: 0 }).held++;
     rememberFight(trip);
     return;
   }

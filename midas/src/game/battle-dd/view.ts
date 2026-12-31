@@ -235,7 +235,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
       case 'rescue': {
         // 싸우던 자리의 배경 위에 구하러 온 사람이 내지르는 그림을 겹친다
         const helper = b.heroes.find((u) => u.id === e.id);
-        const card = el('dd-rescue', `<img src="${helper && skillUrls(helper.profile).shoveOff || ''}" alt=""><div>${e.say.map((t) => `<p>${T(t)}</p>`).join('')}<button>${T('[임시] 함께 싸운다')}</button></div>`);
+        const card = el('dd-rescue', `<img src="${helper && skillUrls(helper.profile).shoveOff || ''}" alt=""><div>${e.say.map((t) => `<p>${T(t)}</p>`).join('')}<button>${T('함께 싸운다')}</button></div>`);
         card.style.backgroundImage = $('.dd-bg').style.backgroundImage;
         stage.append(card);
         playSfx('transform');
@@ -593,7 +593,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
       const calm = won && !Object.keys(b.slain).length;
       const text = !up ? (won ? '동료들이 이겼다' : '쓰러졌다') : calm ? '싸움이 그쳤다' : won ? '이겼다' : '빠져나왔다';
       const own = opts.world.ending?.(b);
-      const card = el('dd-end', `<div><h2>${T(own?.title ?? text)}</h2>${own ? `<p>${T(own.note)}</p>` : ''}<button>${canRetry(b) ? T('[임시] 다시 일어선다') : '돌아가기'}</button></div>`);
+      const card = el('dd-end', `<div><h2>${T(own?.title ?? text)}</h2>${own ? `<p>${T(own.note)}</p>` : ''}<button>${canRetry(b) ? T('다시 일어선다') : '돌아가기'}</button></div>`);
       card.querySelector('button')!.addEventListener('click', () => {
         if (closed) return;
         if (!retry(b)) { opts.world!.onDone(b); return; }

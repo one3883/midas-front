@@ -4,7 +4,7 @@ import { eventRandom, seedEvents } from '../src/game/core/random';
 import { G } from '../src/game/core/state';
 import type { FamilyRelic, Foe, Npc, Thought } from '../src/game/core/types';
 import { initVillage } from '../src/game/initVillage';
-import { B, houses, lordH, parentsH, wizardH } from '../src/game/map/map';
+import { B, houses, lordH, parentsH, smithyH, wizardH } from '../src/game/map/map';
 import { P } from '../src/game/player/player';
 import { setupPrologue } from '../src/game/prologue/ch4';
 import { relicsOf } from '../src/game/rules/relicLore';
@@ -26,6 +26,8 @@ const memory = new Map<string, string>();
 Object.assign(globalThis, { localStorage: {
   getItem: (k: string) => memory.get(k) ?? null, setItem: (k: string, v: string) => memory.set(k, v), removeItem: (k: string) => memory.delete(k),
 } });
+/** 식구가 그 가게까지 들고 온 것으로 친다. 걸어가는 길은 test-body-haul이 본다 */
+const bring = (r: FamilyRelic, shop = smithyH) => { if (r.state.kind === 'body') [r.state.x, r.state.y] = shop.floors[0]; };
 const at = (d: number, t = 23 * 60) => { G.mins = d * 1440 + t; };
 const cash = () => G.money + B.reduce((sum, h) => sum + h.money, 0) + G.npcs.reduce((sum, n) => sum + (n.purse ?? 0), 0);
 const thought = (kind: Thought['kind'], targetId: number, day: number): Thought => {
@@ -193,6 +195,7 @@ for (const [why, money, hunger, sad, crafted, changes] of [
   craftRelics(currentSmith);
   assert.equal(G.familyRelics[0].state.kind, 'body', '가공비를 치르지 않은 몸은 만들지 않는다');
   G.familyRelics[0].paid = true;
+  bring(G.familyRelics[0]);
   saveGame();
   loadGame();
   const beforeSale = cash(), homeBeforeSale = h.money, exported = G.econStats.exported;
@@ -258,6 +261,7 @@ for (const [why, money, hunger, sad, crafted, changes] of [
   h.hunger = 0;
   h.money = 20;
   item.paid = true;
+  bring(item);
   craftRelics(smith);
   assert.ok(item.state.kind === 'held' && item.state.holderId === helper.id);
   assert.ok(helper.wornRelics?.includes(item.relicId!));

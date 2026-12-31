@@ -44,7 +44,7 @@ const beginSale = (part: string) => {
 const storeVault = generalStore.money, lordVault = lordH.money;
 lordH.money = BODY_SALE_PRICE - 1;
 beginSale('왼팔');
-assert.match(storeSnapshot().msg, /돈이 없어/);
+assert.match(storeSnapshot().msg, /치를 돈이 없다/);
 assert.equal(G.money, 0);
 assert.deepEqual([generalStore.money, lordH.money], [storeVault, BODY_SALE_PRICE - 1]);
 assert.ok(P.body.왼팔.hp > 0);

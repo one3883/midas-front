@@ -464,7 +464,7 @@ function makeMerchantSellEntries(n: Npc, isCaravan: boolean): ShopEntry[] {
   for (const b of sellableBodies()) {
     entries.push({
       key: `sell:body:${b.grade}`,
-      icon: 'rawWhole',
+      icon: rawIcon(true, true),
       name: b.name,
       unit: '구',
       price: b.price,
@@ -927,8 +927,8 @@ export function openBakeryInnStore(n: Npc, initialTab: 'buy' | 'deliver' = 'buy'
 
 /** 대장장이·재봉사 공방 거래 아이콘 상점 */
 /** 잡화점에서 산 재료를 유물로 만든다 (village/relicTrade.ts) */
-const forgeEntries = (smith: Npc): ShopEntry[] => playerRaws().map(({ key, whole, name, fee }) => ({
-  key: `forge:${key}`, icon: rawIcon(whole), name, price: fee,
+const forgeEntries = (smith: Npc): ShopEntry[] => playerRaws().map(({ key, whole, twisted, name, fee }) => ({
+  key: `forge:${key}`, icon: rawIcon(whole, twisted), name, price: fee,
   desc: '가공비를 치르면 그 자리에서 유물로 만든다. 무엇이 나올지는 만들어 봐야 안다.',
   countLabel: `${fee}`, maxQty: G.money >= fee ? 1 : 0, actionLabel: '맡기기',
   disabledReason: G.money < fee ? `돈이 모자란다 (${fee}닢 필요)` : undefined,
@@ -959,20 +959,20 @@ const ownsTool = (id: SmithTool) =>
   || G.placedChests.some((box) => (box.items[id] ?? 0) > 0);
 
 function toolPurchaseIssue(id: SmithTool): string | undefined {
-  if (ownsTool(id)) return '[임시] 이미 가지고 있거나 강화를 맡긴 도구';
+  if (ownsTool(id)) return '이미 있거나 강화를 맡긴 도구다';
   if (G.money < TOOL_PRICES[id]) return `돈이 모자란다 (${TOOL_PRICES[id]}닢 필요)`;
-  if (!hasRoom(P.inv, id)) return '[임시] 도구를 넣을 칸이 필요하다';
+  if (!hasRoom(P.inv, id)) return '소지품에 빈칸이 없다';
 }
 
 export function buySmithTool(smith: Npc, id: SmithTool) {
   const issue = toolPurchaseIssue(id);
   if (issue) return { ok: false, msg: issue };
-  if (!receive(id)) return { ok: false, msg: '[임시] 도구를 넣을 칸이 필요하다' };
+  if (!receive(id)) return { ok: false, msg: '소지품에 빈칸이 없다' };
   const cost = TOOL_PRICES[id];
   G.money -= cost;
   smith.home.money += cost;
   smith.home.dailyEarned = (smith.home.dailyEarned ?? 0) + cost;
-  return { ok: true, msg: `[임시] ${ITEM_NAMES[id]} 구매 · ${cost}닢` };
+  return { ok: true, msg: `${ITEM_NAMES[id]} 구매 · ${cost}닢` };
 }
 
 function smithToolEntries(smith: Npc): ShopEntry[] {
@@ -1113,7 +1113,7 @@ export function openArtisanStore(n: Npc) {
   const tabs = isSmith
     ? [
         { id: 'buy', label: '무기·자물쇠', build: buildSmithGear },
-        { id: 'tools', label: '[임시] 도구', build: () => smithToolEntries(n) },
+        { id: 'tools', label: '도구', build: () => smithToolEntries(n) },
         { id: 'deliver', label: '재료 납품', build: buildDeliver },
         ...(playerRaws().length || wornOutRelics().length ? [{ id: 'forge', label: '유물 가공', build: () => [...forgeEntries(n), ...mendEntries(n)] }] : []),
       ]

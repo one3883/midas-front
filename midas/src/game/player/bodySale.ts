@@ -17,10 +17,10 @@ export function bodySaleOffered(keeper: Npc): boolean {
 }
 
 export function bodySaleIssue(keeper: Npc, part: SalePart): string | undefined {
-  if (!bodySaleOffered(keeper) || !BODY_SALE_PARTS.includes(part)) return '[임시] 여기서는 이 부위를 팔 수 없다';
-  if (P.body[part].hp <= 0 || P.body.trans[part]) return '[임시] 이미 잃었거나 굳은 부위는 팔 수 없다';
-  if (part !== '왼팔' && LEG_PARTS.some((leg) => P.body[leg].hp <= 0)) return '[임시] 남은 다리는 팔 수 없다';
-  if (lordH.money < BODY_SALE_PRICE) return '[임시] 지금은 몸값을 치를 돈이 없어 살 수 없다';
+  if (!bodySaleOffered(keeper) || !BODY_SALE_PARTS.includes(part)) return '여기서는 이 부위를 사지 않는다';
+  if (P.body[part].hp <= 0 || P.body.trans[part]) return '이미 잃었거나 굳은 부위는 팔 수 없다';
+  if (part !== '왼팔' && LEG_PARTS.some((leg) => P.body[leg].hp <= 0)) return '하나 남은 다리는 팔 수 없다';
+  if (lordH.money < BODY_SALE_PRICE) return '지금은 값을 치를 돈이 없다고 한다';
 }
 
 /** 확인한 부위만 금으로 굳혀 떼어 낸 결과를 한 번에 반영한다. 온몸과 마찬가지로 잡화점은 자리만 내고 값은 영주가 치른다 (village/relicTrade.ts lordBuys). */

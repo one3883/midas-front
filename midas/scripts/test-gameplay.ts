@@ -181,6 +181,7 @@ import { COOKIE, COOKIE_BATCH, RESPECT_COOKIES, feedCookie } from '../src/game/p
 import { sleepRunTick, sleepRunning, startSleepRun } from '../src/game/player/sleepRun';
 import { isClaraFriend, isClara } from '../src/game/prologue/appearance';
 import { chaseTalk, FRIEND_NAME, friendOf, goldNight, knightOf, setupPrologue } from '../src/game/prologue/ch4';
+import { STORY } from '../src/game/rules/storySwitch';
 import { PERSON_BOND, RESTORE_ORDERS, filledSlots as restoreFilled, restorePersonOptions, restoreTurn } from '../src/game/prologue/restore';
 import { MIND_POTION, SCHOLAR_EXPLAIN_AFTER, SCHOLAR_HOUSE, SCHOLAR_SAVINGS, scholarObjective, scholarOf, scholarTalk, scholarTurn, scholarUpkeep } from '../src/game/prologue/scholar';
 import { FOREST_KING_ANCHOR, FOREST_KING_CORE, FOREST_KING_RESPAWN, ensureForestKing, forestKingOf } from '../src/game/units/forestKing';
@@ -7671,6 +7672,8 @@ function holdTool(id: string) {
   G.paused = keep.paused; P.body.몸통.hp = keep.torso;
 }
 
+// 학자와 숲의 왕의 핵은 2026-12-31부터 빼 두었다. 여기부터 숲의 왕 묶음까지는 남겨 둔 대본이다 (빠진 상태는 test-story-cut)
+STORY.scholar = true;
 // 7장: 오른팔과 하룻밤을 지내면 성 밖에서 떠돌이 학자를 만난다. 학자는 영주 빈집을 사서 "떠돌이 학자의 집"에 든다
 {
   const keep = { story: P.story, arm: P.arm, x: P.x, y: P.y, gone: P.gone, form: P.form, paused: G.paused };
@@ -8101,6 +8104,8 @@ function holdTool(id: string) {
   P.story = keep.story; P.arm = keep.arm; P.x = keep.x; P.y = keep.y; P.gone = keep.gone; P.form = keep.form;
   G.paused = keep.paused;
 }
+
+STORY.scholar = false;
 
 /** (x, y) 가까운 집 밖 칸: 바깥 지도에서 건물 안이 아닌 다닐 수 있는 칸 (클라라 부모는 주인공이 집 밖에 나서야 온다) */
 function outdoorSpotNear(x0: number, y0: number): [number, number] {
@@ -12401,9 +12406,12 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
     kid.bond = 100;
     kid.key = null;
     assert.equal(inviteBlockReason(kid), null);
-    // 학자는 오른팔이 살을 갉은 뒤 낮에 성 밖에서 만난다. 이야기는 거기서 이어진다
+    // 학자 이야기는 빼 두었다 (2026-12-31 사용자 결정): 성 밖에 나가도 만나지 않는다
     P.arm!.bites = 1;
     [P.x, P.y] = [137, 195];
+    hiddenLifeTurn(d0 + 1, 10 * 60);
+    assert.ok(!scholarOf() && G.scholarStage === 0);
+    STORY.scholar = true; // 여기부터 이 묶음 끝까지는 남겨 둔 대본이다
     hiddenLifeTurn(d0 + 1, 10 * 60);
     const met = scholarOf()!;
     assert.ok(met?.plead && G.scholarStage === 1, '학자가 다가온다');
@@ -12576,6 +12584,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   drainDialog();
 
   P.story = 'free';
+  STORY.scholar = false;
 }
 
 // 67. 약을 먹인 뒤에도 안내 나레이션이 없다 + 첫 제작법 [제작] 안내 한 줄
@@ -15323,7 +15332,9 @@ console.log('TEST SUITE PASSED:', {
   const curSeason = Math.floor(endSeasonDay / SEASON_DAYS);
   G.restore = { order: 0, given: [5, 5, 0, 3], since: curSeason };
   G.mins = endSeasonDay * 1440 + 23 * 60 + 50;
+  STORY.scholar = true;
   runWake('도적');
+  STORY.scholar = false;
   for (let k = 0; k < 10 && dialogOpen(); k++) dialogKey('Enter');
   assert.equal(G.restore?.late, 1, '계절 끝 밤을 세계 턴으로 지나며 restoreTurn이 빠져나가지 않고 실행된다');
 
@@ -17091,7 +17102,7 @@ assert.deepEqual([2, 3, 4, 6, 8].map(denseFor), [2, 3, 2, 2, 2], '보통 창에�
     place(bedAt, full, 0);
     sleep();
     assert.equal(sleepRunning(), false, '아침까지 떨어질 양 이하라면 잠들지 못한다');
-    assert.match(logLines.at(-1)!.t, /배부름이 부족/);
+    assert.match(logLines.at(-1)!.t, /아침이 오기 전에 오른팔에게 먹힌다/);
   }
   place(bedAt, 6, 0);
   sleep();

@@ -114,7 +114,7 @@ export function sleep() {
   const duration = wakeAt - start;
   // 시계가 홀수 분에서 시작한 저장도 2분 턴을 끝까지 돌고 깬다.
   if (P.arm && P.full <= armFullLoss(Math.ceil(duration / 2) * 2)) {
-    log('[임시] 아침까지 버틸 배부름이 부족해 잠들 수 없다');
+    log('이대로 자면 아침이 오기 전에 오른팔에게 먹힌다. 먼저 먹어야 한다.');
     return;
   }
   const bedHour = hourOf();
@@ -141,7 +141,7 @@ export function sleep() {
       gainStamina(Math.max(0, Math.min(rest.target - P.stamina, recoveryAt(rest.slept) - before)), '');
       P.sleepRest = hungry ? rest : undefined;
     } else P.stamina = Math.max(P.stamina, amt);
-    if (hungry) log('[임시] 허기에 깼다. 잠든 만큼 기력을 되찾았다');
+    if (hungry) log('허기에 잠이 깼다. 잔 만큼은 기력이 돌아왔다.');
     else {
       const reasons = savedRest?.why ?? why;
       log(reasons.length ? `아침이다. ${reasons.join(', ')}. 기력이 다 차지 않았다.` : '아침이다. 개운하다.');

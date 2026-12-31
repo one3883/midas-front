@@ -33,6 +33,7 @@ import { migrateLimbs } from './player/limbs';
 import { P, PROLOGUE_NAME } from './player/player';
 import { RELICS, ownedRelics } from './player/relics';
 import { renameOldNote, restoreSchool, saveSchool } from './prologue/ch3';
+import { clearScholarStory } from './prologue/scholar';
 import { render } from './render/render';
 import { clearPersonCache } from './render/sprites';
 import { closeEnding } from './ui/endings';
@@ -664,6 +665,7 @@ export function loadGame() {
     delete P.arm.hunger;
     P.hunger = 0;
   }
+  clearScholarStory([P.home?.chest, P.home?.hidden, ...G.placedChests].filter((b) => !!b)); // 빼 둔 학자 이야기 (rules/storySwitch.ts)
   P.murders ??= 0;
   P.hiddenMurders ??= 0;
   P.bounty ??= 0;

@@ -2,7 +2,7 @@
 //
 // - 늘 같은 자리(FOREST_KING_ANCHOR)에 있고 바위산을 내려오지 않는다. 우연(chance·rpick)을 쓰지 않는다.
 // - 꼭대기에 올라와 눈에 들어오면 덤빈다(units/awareness.ts checkDiscovery가 '발견'으로 전투를 연다).
-// - 쓰러뜨리면 고유 물건 '숲의 왕의 핵'이 나온다(combat/combat.ts, combat/fieldCombat.ts).
+// - 고유 물건 '숲의 왕의 핵'은 2026-12-31부터 나오지 않는다(rules/storySwitch.ts STORY.scholar).
 // - 쓰러지고 FOREST_KING_RESPAWN일 뒤 새벽에 다시 자리를 잡는다(village/events.ts → ensureForestKing).
 // - 황무지 뒤틀린 자 규칙(달아남·새로 나타남·길 위 유인·사냥꾼 표적)에서는 빠진다.
 import { G } from '../core/state';
@@ -12,6 +12,7 @@ import { epass } from '../map/map';
 import { D8, cheb } from '../map/path';
 import { addStoryItem } from '../player/inventory';
 import { P } from '../player/player';
+import { STORY } from '../rules/storySwitch';
 import { face } from './awareness';
 import { MAT_COLOR } from './people';
 import { foeFightTurn, partyFights } from './questFight';
@@ -19,9 +20,12 @@ import { foeFightTurn, partyFights } from './questFight';
 export const FOREST_KING_NAME = '숲의 왕';
 export const FOREST_KING_CORE = 'forestKingCore';
 
-export function grantHuntedForestCore() {
+/** 주인공이 쓰러뜨렸다. 핵을 얻었으면 true. 핵은 이야기를 다시 짜는 동안 나오지 않는다 (rules/storySwitch.ts) */
+export function grantHuntedForestCore(): boolean {
+  if (!STORY.scholar) return false;
   addStoryItem(P.inv, FOREST_KING_CORE);
   (G.partyCore ??= { held: 0, stocked: 0 }).playerSource = 'hunted';
+  return true;
 }
 /** 바위산 꼭대기 (안쪽 x 37..61, y 205..211, 계단은 아래쪽 x 46..47). 사용자가 정한 자리다 (2026-12-28) */
 export const FOREST_KING_ANCHOR: Pos = [44, 207];

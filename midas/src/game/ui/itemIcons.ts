@@ -139,14 +139,16 @@ function logIcon(id: string): { im: HTMLCanvasElement | HTMLImageElement; sx: nu
 
 /** 굳은 팔과 굳은 몸: 사용자 그림을 묶은 32×32 여덟 칸 (scripts/pack-body-icons.mjs). 위 줄은 팔, 아래 줄은 온몸이고,
  * 오른쪽으로 갈수록 밝은 네 칸을 오가며 천천히 빛난다 */
-const BODY_ICONS = ['rawArm', 'rawWhole'], GLOW = [0, 1, 2, 3, 2, 1], GLOW_MS = 220;
-let bodySheet: HTMLImageElement | undefined;
+const BODY_ICONS = ['rawArm', 'rawWhole', 'rawTwisted'], GLOW = [0, 1, 2, 3, 2, 1], GLOW_MS = 220;
+/** 지금 밝기 칸 0~3. 땅에 놓인 굳은 몸도 같이 쓴다 (render/sprites.ts twistedCorpseImg) */
+export const glowStep = () => GLOW[Math.floor(performance.now() / GLOW_MS) % GLOW.length];
+let bodySheet: HTMLImageElement | undefined, twistedIcon: HTMLImageElement | undefined;
+const publicImage = (src: string) => Object.assign(new Image(), { src });
 function drawBodyIcon(id: string, x: number, y: number) {
-  if (!bodySheet) {
-    bodySheet = new Image();
-    bodySheet.src = '/body-materials.png';
-  }
-  if (bodySheet.complete && bodySheet.naturalWidth) ctx.drawImage(bodySheet, GLOW[Math.floor(performance.now() / GLOW_MS) % GLOW.length] * 32, BODY_ICONS.indexOf(id) * 32, 32, 32, Math.round(x) - 4, Math.round(y) - 4, 16, 16);
+  // 뒤틀린 자의 굳은 몸은 누운 몸이고 파일이 따로다 (scripts/pack-twisted-body.mjs)
+  const twisted = id === 'rawTwisted';
+  const im = twisted ? (twistedIcon ??= publicImage('/twisted-body.png')) : (bodySheet ??= publicImage('/body-materials.png'));
+  if (im.complete && im.naturalWidth) ctx.drawImage(im, glowStep() * 32, twisted ? 0 : BODY_ICONS.indexOf(id) * 32, 32, 32, Math.round(x) - 4, Math.round(y) - 4, 16, 16);
 }
 
 /** 이 아이템에 대응하는 Minifantasy 스프라이트 이름 (없으면 undefined) */

@@ -14,6 +14,7 @@ import { POSTS } from '../src/game/map/southwestPosts';
 import { hardUp } from '../src/game/rules/hardship';
 import { addItem, countItem } from '../src/game/player/inventory';
 import { P } from '../src/game/player/player';
+import { STORY } from '../src/game/rules/storySwitch';
 import { loadGame, saveGame } from '../src/game/save';
 import { dialogKey, dialogOpen, frontChoiceLabels, frontText } from '../src/game/ui/choice';
 import { logLines } from '../src/game/ui/log';
@@ -108,6 +109,8 @@ let deliveryWinFight: import('../src/game/core/types').PartyFight;
   assert.ok(sawWin && sawLose, '이긴 판과 진 판을 모두 확인했다');
 }
 
+// 핵은 2026-12-31부터 빼 두었다. 여기부터는 남겨 둔 핵 배달·거래를 켜고 본다 (빠진 상태는 test-story-cut)
+STORY.scholar = true;
 // 4) 숲의 왕을 이긴 날의 핵은 실제 이동과 거래를 거친다.
 {
   initVillage();

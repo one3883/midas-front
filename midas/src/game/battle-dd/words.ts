@@ -119,7 +119,7 @@ export function skillText(s: Skill): string[] {
   if (s.el) out.push(s.el === 'spark' ? `전기${shockOf(s) ? ` (젖은 상대에게 피해 +${shockOf(s)}%)` : ''}` : EL[s.el]);
   out.push(...s.fx.map(fxText));
   if (s.step) out.push(`${Math.abs(s.step)}칸 ${s.step < 0 ? '앞으로' : '뒤로'}`);
-  if (s.jet) out.push(T(`[임시] 두 차례 잇달아 분사하면 점토가 갈라진다 (${buffText(CRACK.buff)}, 체력 -${CRACK.hurt}%)`));
+  if (s.jet) out.push(T(`두 차례 잇달아 분사하면 점토가 갈라진다 (${buffText(CRACK.buff)}, 체력 -${CRACK.hurt}%)`));
   if (s.all) out.push('한꺼번에');
   if (s.random) out.push('아무에게나');
   if (s.free) out.push('차례를 쓰지 않음');

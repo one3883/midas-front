@@ -22,7 +22,7 @@ import { B, bidA, vari } from '../map/map';
 import { P } from '../player/player';
 import { isClara, isClaraFriend, storyAppearance } from '../prologue/appearance';
 import { spriteRegion } from '../ui/assets';
-import { itemSpriteName } from '../ui/itemIcons';
+import { glowStep, itemSpriteName } from '../ui/itemIcons';
 import { HERO_CELL, HERO_IDLE_N, HERO_TALL, HERO_WALK_N, HERO_X, HERO_Y, heroSheet } from './heroArt';
 import { hardUp } from '../rules/hardship';
 import { chatPartner } from '../units/chat';
@@ -895,24 +895,29 @@ export function corpseImg(o: { id: number; name?: string; job: string; lookJob?:
   return null;
 }
 
-/** 죽은 뒤틀린 자의 몸: 재질 갑옷은 썩지 않고 빛만 바랜다 */
-export function twistedCorpseImg(mat: string | undefined, col: RGB | undefined): HTMLCanvasElement {
-  const key = `tw|${mat}`;
+const glowSheets = new Map<string, HTMLImageElement>();
+/** 굳은 몸 (64×64). 사람 몸 그대로이고, 썩지 않고 천천히 빛난다. w×h 네 칸짜리 그림에서 step째 칸을 (x, y)에 놓는다
+ * (scripts/pack-twisted-body.mjs). 불러오기 전에는 null */
+function glowBody(file: string, step: number, x: number, y: number, w: number, h: number): HTMLCanvasElement | null {
+  const key = `${file}|${step}`;
   const hit = corpseCache.get(key);
   if (hit) return hit;
-  const a = foeSprite({ kind: 'tw', sleep: 0, mat, color: col });
-  const [c, g] = a?.beast ? canvas(64, 64) : canvas(FR, FR);
-  if (a?.beast) { // 옆으로 눕힌다. 사람 시신(manaPeople.ts lyingPic)과 같은 64×64 칸이다
-    const { w, h } = a.beast;
-    g.translate(32, 34);
-    g.rotate(Math.PI / 2);
-    g.drawImage(a.idle, w, 0, w, h, Math.round(-w / 2), Math.round(-h / 2), w, h);
-    g.resetTransform();
-  } else if (a) g.drawImage(a.idle, 0, 0, FR, FR, 0, 0, FR, FR);
-  const out = darken(c, 0.55);
-  if (a) corpseCache.set(key, out);
-  return out;
+  let sheet = glowSheets.get(file);
+  if (!sheet) {
+    sheet = new Image();
+    sheet.src = `/${file}.png`;
+    glowSheets.set(file, sheet);
+  }
+  if (!sheet.complete || !sheet.naturalWidth) return null;
+  const [c, g] = canvas(64, 64);
+  g.drawImage(sheet, step * w, 0, w, h, x, y, w, h);
+  corpseCache.set(key, c);
+  return c;
 }
+/** 죽은 뒤틀린 자의 누운 몸. 들고 있을 때는 밝기 칸(step)을 하나로 둔다 */
+export const twistedCorpseImg = (step = glowStep()) => glowBody('twisted-corpse', step, 10, 20, 44, 28);
+/** 스스로 온몸을 바꾼 사람의 웅크린 몸 */
+export const devotedBodyImg = (step = glowStep()) => glowBody('devoted-corpse', step, 16, 14, 32, 32);
 
 // ───────── 적 ─────────
 /** 적 그림에 필요한 정보 */

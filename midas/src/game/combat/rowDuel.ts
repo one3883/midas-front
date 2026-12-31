@@ -391,8 +391,8 @@ export function scriptEnding(row: RowDuel): { title: string; note: string } | nu
   const s = row.script;
   const b = row.battle;
   if (s?.unbeatable && b.outcome === 'lose') return { title: '혼자서는 이길 수 없었다', note: s.unbeatable.text };
-  if (canRetry(b)) return { title: '[임시] 쓰러졌다', note: '[임시] 구하러 온 동창이 앞을 막고 서 있다. 다시 일어선다' };
-  if (b.broke && b.outcome === 'lose') return { title: '[임시] 쓰러졌다', note: '[임시] 뒤틀린 동창에게 맞고 정신을 잃는다' };
+  if (canRetry(b)) return { title: '쓰러졌다', note: '구하러 온 동창이 앞을 막고 서 있다. 아직 끝나지 않았다.' };
+  if (b.broke && b.outcome === 'lose') return { title: '쓰러졌다', note: '뒤틀린 동창의 팔이 머리 위로 떨어진다. 그 뒤로는 기억이 없다.' };
   if (s?.surviveText && b.ranOut) return { title: '끝까지 버텨 냈다', note: s.surviveText };
   return null;
 }

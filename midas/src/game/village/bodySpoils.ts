@@ -4,7 +4,7 @@
 //   마을 사람이었던 자     몸이 그 자리에 남고(map/corpses.ts), 가져갈지 두고 갈지 고른다. 가져가면 식구가 묻을 몸이 없다
 //
 //
-// 주민도 같은 몸을 얻는다(takeSpoilsAs). 이웃이었던 몸은 야망이 의리보다 큰 사람만 가져간다. 판 돈은 저녁에 집 돈이 된다.
+// 주민도 같은 몸을 얻는다(takeSpoilsAs). 이웃이었던 몸은 야망이 의리보다 큰 사람만 가져간다. 들고 잡화점까지 걸어가 팔아야 돈이 된다(village/bodyHaul.ts).
 //
 // 고르기 전에는 몸이 땅에 놓여 있는 것으로 친다. 그래서 창이 떠 있는 채로 저장하고 나가도 몸은 두고 간 것이 될 뿐 사라지지 않는다.
 // 금·은 몸도 가져갈 수 있다. 두고 가면 전처럼 연방이 거둔다. 숲의 왕은 여기 오지 않는다(핵이 나온다).
@@ -47,7 +47,7 @@ export function takeSpoils(f: Foe): string {
     tellCollect(corpse);
     return '';
   }
-  choose(`[임시] ${f.origin}의 ${bodyName(grade)}. 가져가면 식구가 묻을 몸이 없다`, [
+  choose(`${f.origin}의 ${bodyName(grade)}. 가져가면 식구에게는 묻을 몸이 남지 않는다.`, [
     {
       label: '가져간다',
       fn: () => {
@@ -65,23 +65,24 @@ export function takeSpoils(f: Foe): string {
 /**
  * 주민이 쓰러뜨린 뒤틀린 자의 몸. 가져갔으면 true.
  * 이름 모를 몸은 누구나 가져간다. 이웃이었던 몸은 야망이 의리보다 큰 사람만 가져가고(familyDevotion.ts가 식구를 떠미는 사람을 고르는 식과 같다),
- * 제 식구의 몸은 누구도 팔지 않는다. 두고 가면 식구나 경비병이 묻고, 금·은 몸은 연방이 거둔다.
+ * 제 식구의 몸은 누구도 팔지 않는다. 한 사람은 한 구만 들 수 있어서, 이미 들고 있으면 두고 간다. 두고 가면 식구나 경비병이 묻고, 금·은 몸은 연방이 거둔다.
  */
 export function takeSpoilsAs(f: Foe, by: Npc): boolean {
-  const corpse = f.origin ? dropTwistedCorpse(f) : undefined;
+  const corpse = f.origin ? dropTwistedCorpse(f) : undefined, full = !!by.bodies?.length || !!by.haul?.held;
   if (corpse) {
-    if (by.home === f.originHome || by.tr.야망 <= by.tr.의리) {
+    if (full || by.home === f.originHome || by.tr.야망 <= by.tr.의리) {
       tellCollect(corpse);
       return false;
     }
     G.corpses = G.corpses.filter((c) => c !== corpse);
-    rumor(`[임시] ${f.origin}의 굳은 몸은 ${J(by.name, '이', '가')} 가져갔대. 식구가 묻을 몸도 없대`);
+    rumor(`${f.origin}의 굳은 몸은 ${J(by.name, '이', '가')} 가져갔대. 식구한테는 묻을 몸도 없대`);
   }
-  (by.bodies ??= []).push(bodyGradeOf(f));
+  if (full) return false;
+  by.bodies = [bodyGradeOf(f)];
   return true;
 }
 
-/** 이 사람이 가져온 굳은 몸을 모두 판 값. 주인공이 상인에게 파는 값과 같다 (village/economy.ts settle) */
+/** 이 사람이 가져온 굳은 몸을 모두 판 값. 주인공이 상인에게 파는 값과 같다 (village/bodyHaul.ts) */
 export function cashBodies(n: Npc): number {
   const got = (n.bodies ?? []).reduce((sum, grade) => sum + (BODY_SELL[grade] ?? 0), 0);
   delete n.bodies;

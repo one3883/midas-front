@@ -228,8 +228,8 @@ export interface FamilyRelic {
     | { kind: 'vault'; makerId: number }; // 회관 던전의 유물 방 (village/hallDungeon.ts)
 }
 
-/** 영주 물건으로 잡화점에 놓였다. 재료(raw)를 산 사람이 있으면 owner(-1 = 주인공)이고 대장장이 손을 기다린다 */
-export type OnSale = { kind: 'raw'; at: number; owner?: number } | { kind: 'shelf'; at: number };
+/** 영주 물건으로 잡화점에 놓였다. 재료(raw)를 산 사람이 있으면 owner(-1 = 주인공)이고 대장장이 손을 기다린다. brought = 산 주민이 대장간에 가져다 놓았다 */
+export type OnSale = { kind: 'raw'; at: number; owner?: number; brought?: true } | { kind: 'shelf'; at: number };
 /** 굳은 몸의 등급. 스스로 온몸을 바꾼 몸은 늘 영웅이고, 뒤틀린 자의 몸은 강함을 따른다 (2026-12-30 사용자 결정) */
 export type BodyGrade = '일반' | '희귀' | '영웅' | '전설';
 /** 식구의 몸이 아닌 진열품: 팔, 뒤틀린 자의 굳은 몸, 처음부터 있던 유물, 주인을 잃은 유물 */
@@ -591,7 +591,8 @@ export interface Npc {
   y: number;
   body: Body;
   knots: number; // 옛 저장에서 아직 집 돈이 되지 않은 핵. 이제는 늘지 않는다
-  bodies?: BodyGrade[]; // 쓰러뜨리고 가져온 뒤틀린 자의 굳은 몸. 21시에 팔려 집 돈이 된다 (village/bodySpoils.ts)
+  bodies?: BodyGrade[]; // 쓰러뜨리고 가져온 뒤틀린 자의 굳은 몸. 들고 잡화점까지 가야 집 돈이 된다 (village/bodyHaul.ts)
+  haul?: { relic: number; held?: true }; // 온몸을 바꾼 이의 몸(FamilyRelic.origin.id)을 옮기는 일을 맡았다. held = 들고 있다 (village/bodyHaul.ts)
   met: boolean; // 플레이어가 이름을 아는지
   bond?: number; // 플레이어와의 인연 (-50 ~ 100)
   attitude?: Attitude; // 주인공 일행을 대하는 태도 (없으면 중립)

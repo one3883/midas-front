@@ -33,6 +33,7 @@ import { drawFall, drawLeaves, drawSplashes, drawSummonedBolt } from './weather'
 import { drawFoal, drawHorse, idleShot, rideShot } from './manaHorse';
 import { tellerReady } from '../village/fortune';
 import { fallenInFight } from '../units/questFight';
+import { bodyWith, inArms } from '../village/bodyHaul';
 import { isSpent } from '../village/questCarry';
 import { flashNear, skyFlash } from '../village/questTrip';
 import { watchFoes } from '../village/southwestPosts';
@@ -75,7 +76,8 @@ import { actorGlow, actorTint, computeLight, cornerTint, drawLightMap, light, li
 import { stage, type StandShadow } from './stage';
 import { BASE_H, BASE_W, cam, ctx, resetView } from './screen';
 import { eyeOrigin, followed, watchCell, watching, watchPace } from '../ui/watchMode';
-import { type Anim, type BubbleContent, EMOTION_COORDS, ICONS, carriedImg, corpseImg, drawUnit, emotionFallbackImg, fishRippleImg, foeBubbleOf, foeSprite, livestockSprite, furnImg, groundItemImg, machineImg, npcBubbleOf, npcMoodOf, personSprite, playerMonsterSprite, playerSwimSprite, SIT_CUT, twistedCorpseImg } from './sprites';
+import { glowStep } from '../ui/itemIcons';
+import { type Anim, type BubbleContent, EMOTION_COORDS, ICONS, carriedImg, corpseImg, devotedBodyImg, drawUnit, emotionFallbackImg, fishRippleImg, foeBubbleOf, foeSprite, livestockSprite, furnImg, groundItemImg, machineImg, npcBubbleOf, npcMoodOf, personSprite, playerMonsterSprite, playerSwimSprite, SIT_CUT, twistedCorpseImg } from './sprites';
 import { isSeated, playerSeat, seatOf } from '../units/seats';
 import { dishCarriedBy, dishHeldBy, INN_MENU } from '../village/dishes';
 import { placeOf, supperCarriedBy, supperOf, tableOf } from '../village/supper';
@@ -438,22 +440,34 @@ export function render() {
     stage.castShadows(camX, camY, cols, rows, S, sun.dx, sun.dy, sun.alpha * (isWet(G.weather) || G.weather === '눈' ? 0.35 : 1), standingShadows(camX, camY, cols, rows));
   }
   // ── 1½) 쓰러져 있는 시체 (map/corpses.ts). 땅에 붙어 있으니 어둠보다 먼저 그린다 ──
+  /** 굳은 몸 둘레의 빛. 어두운 곳에서도 몸이 빛나 보인다 */
+  const bodyGlow = (X: number, Y: number) => stage.glow(0xffd890, 0.22 + 0.1 * glowStep(), X + S / 2, Y + S * 0.4, S * 4.5);
   for (const c of G.corpses) {
     if (c.carrier === PLAYER_CARRIER) continue;
     if (c.x < camX - 1 || c.y < camY - 1 || c.x > camX + cols || c.y > camY + rows + 1) continue;
-    const im = c.kind === 'twisted' ? twistedCorpseImg(c.mat, c.color) : corpseImg(c.look, rotOf(c));
+    const im = c.kind === 'twisted' ? twistedCorpseImg() : corpseImg(c.look, rotOf(c));
     if (!im) continue;
     const X = (c.x - camX) * S;
     const Y = (c.y - camY) * S;
     stage.image(im, X + S / 2 - 16 * z, Y + S - 22 * z, 32 * z, 32 * z);
+    if (c.kind === 'twisted') bodyGlow(X, Y);
   }
-  for (const relic of G.familyRelics) {
-    const body = relic.state;
-    if (body.kind !== 'body' || body.x < camX - 1 || body.y < camY - 1 || body.x > camX + cols || body.y > camY + rows + 1) continue;
+  // 땅에 놓인 굳은 몸: 온몸을 바꾼 이의 몸과, 옮기던 주민이 싸우거나 누워서 발치에 내려놓은 몸 (village/bodyHaul.ts)
+  const laid: { x: number; y: number; kind: 'devoted' | 'twisted' }[] = [];
+  for (const r of G.familyRelics) if (r.state.kind === 'body' && !G.npcs.some((n) => n.haul?.held && n.haul.relic === r.origin.id)) laid.push({ x: r.state.x, y: r.state.y, kind: 'devoted' });
+  for (const n of G.npcs) {
+    const kind = bodyWith(n);
+    if (kind && !inArms(n)) laid.push({ x: n.x, y: n.y, kind });
+  }
+  for (const body of laid) {
+    if (body.x < camX - 1 || body.y < camY - 1 || body.x > camX + cols || body.y > camY + rows + 1) continue;
     const room = roomSight(body.x, body.y);
     if (room.bid !== inside || room.rect !== warpRoom) continue;
-    const im = corpseImg(body.look, 0);
-    if (im) stage.image(im, (body.x - camX) * S + S / 2 - 16 * z, (body.y - camY) * S + S - 22 * z, 32 * z, 32 * z);
+    const im = body.kind === 'devoted' ? devotedBodyImg() : twistedCorpseImg();
+    if (!im) continue;
+    const X = (body.x - camX) * S, Y = (body.y - camY) * S;
+    stage.image(im, X + S / 2 - 16 * z, Y + S - 22 * z, 32 * z, 32 * z);
+    bodyGlow(X, Y);
   }
   // ── 1¾) 목수가 짓는 외양간. 새 그림은 다 지은 집이 아래에서부터 올라온다 (mana.ts manaBuilding) ──
   if (inside < 0 && SHEET.buildersBuilding) {
@@ -932,8 +946,9 @@ export function render() {
     const shove = blow ? Math.round(blow.push * side * S) : 0;
     const carriedCorpseObj = u === P && P.carryCorpse !== undefined ? corpseById(P.carryCorpse) : undefined;
     const carriedPerson = !carriedCorpseObj ? G.npcs.find((o) => o.carriedBy !== undefined && o.carriedBy === (u === P ? -1 : (u as Npc).id) && (u === P || (u as Npc).rescueId === o.id)) : undefined;
-    const carryBodyImg = carriedCorpseObj
-      ? (carriedCorpseObj.kind === 'twisted' ? twistedCorpseImg(carriedCorpseObj.mat, carriedCorpseObj.color) : corpseImg(carriedCorpseObj.look, rotOf(carriedCorpseObj)))
+    const hauled = bubble?.kind === 'npc' && inArms(bubble.ref) ? bodyWith(bubble.ref) : undefined;
+    const carryBodyImg = hauled ? (hauled === 'devoted' ? devotedBodyImg(2) : twistedCorpseImg(2)) : carriedCorpseObj
+      ? (carriedCorpseObj.kind === 'twisted' ? twistedCorpseImg(2) : corpseImg(carriedCorpseObj.look, rotOf(carriedCorpseObj)))
       : carriedPerson
         ? corpseImg(carriedPerson, 0)
         : null;

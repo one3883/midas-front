@@ -45,7 +45,7 @@ export function cookieOptions(): ChoiceOption[] {
   const opts: ChoiceOption[] = [];
   const n = countItem(P.inv, COOKIE);
   if ((P.arm.stage ?? 1) >= 4) opts.push({ label: '오른팔과 이야기한다', fn: armChat });
-  if (n > 0) opts.push({ label: `[임시] 구운 과자를 먹는다 (${n})`, fn: feedCookie });
+  if (n > 0) opts.push({ label: `구운 과자를 먹는다 (${n})`, fn: feedCookie });
   if (bakePlace()) {
     const c = cropTotal();
     opts.push({ label: `작물 ${COOKIE_CROPS}개로 과자를 굽는다 (가진 작물 ${c})`, disabled: c < COOKIE_CROPS, fn: bakeCookie });
@@ -97,8 +97,8 @@ function respect() {
   say('나레이션', '더듬지만 말이 이어진다. 묻고, 기다리고, 대답한다. 사람만큼 생각한다.');
   say('오른팔', '“나. 누구야?”');
   say('나레이션', `${J(arm.name, '이라고', '라고')} 말해 준다. 오른팔은 그 이름을 몇 번 따라 하다 고개를 젓는다. 모르는 이름이라고.`);
-  say('나레이션', '[임시] 과자를 나눠 먹은 오른팔과 짧게 대화할 수 있게 됐다 (존중 단계)');
-  log('[임시] 오른팔과 간단한 말을 주고받게 되었다');
+  say('나레이션', '옛 이름은 돌아오지 않았다. 그래도 이제 오른팔과 짧은 말은 나눌 수 있다.');
+  log('오른팔과 짧은 말을 주고받게 되었다');
 }
 
 const CHAT: [string, string?][] = [
@@ -106,7 +106,7 @@ const CHAT: [string, string?][] = [
   ['“과자. 내일도?”'],
   ['“밖. 추워. 여기. 좋아.”'],
   ['“나. 누구였어?”', '대답하지 못한다. 이름을 알려 줘도 돌아오지 않는다는 걸 둘 다 안다.'],
-  ['[임시] {p}에게 어깨가 아픈지 묻는 오른팔의 말', '[임시] 오른팔이 주인공의 몸 상태를 살핀다'],
+  ['“{p}. 어깨. 아파? 나. 무거워?”', '오른팔이 이어진 자리를 가만히 들여다본다. 괜찮다고 하자 그제야 고개를 돌린다.'],
   ['“잠. 같이.”', '오른팔이 내 가슴께에 몸을 붙이고 조용해진다.'],
 ];
 

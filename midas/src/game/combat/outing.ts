@@ -258,7 +258,7 @@ export function openFork() {
   give('도시락을 내가 먹는다', !hurtNow(P) && P.full >= TOO_FULL, (id) => {
     const hurt = hurtNow(P);
     healByLunch(P);
-    eat(CROPS[id].foodMeals * FULL_PER_MEAL, hurt ? '길가에 앉아 도시락을 먹었다. 아픈 데가 조금 가라앉는다.' : '[임시] 도시락을 먹었다');
+    eat(CROPS[id].foodMeals * FULL_PER_MEAL, hurt ? '길가에 앉아 도시락을 먹었다. 아픈 데가 조금 가라앉는다.' : '길가에 앉아 도시락을 먹었다.');
   });
   for (const n of matesHere())
     give(`도시락을 ${n.name}에게 준다`, !hurtNow(n), () => {

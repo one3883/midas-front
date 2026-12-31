@@ -234,6 +234,7 @@ const canActGuard = (n: Npc) =>
   !n.leavingWest &&
   (n.jailedUntil ?? 0) <= G.mins;
 const busyGuard = (n: Npc) =>
+  !!n.haul || !!n.bodies?.length || // 굳은 몸을 들고 있다 (village/bodyHaul.ts)
   n.corpse !== undefined ||
   n.inspectCorpse !== undefined ||
   n.follow ||

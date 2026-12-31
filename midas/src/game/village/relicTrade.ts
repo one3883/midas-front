@@ -14,7 +14,7 @@ import { G } from '../core/state';
 import { dayOf, hourOf } from '../core/time';
 import type { BodyGrade, Building, FamilyRelic, Npc, StoreRelic } from '../core/types';
 import { vaultRelics } from '../map/dungeonCrates';
-import { B, generalStore, houses, lordH } from '../map/map';
+import { B, bidA, generalStore, houses, I, lordH, smithyH } from '../map/map';
 import { P } from '../player/player';
 import { placeRelicQuietly } from '../player/relics';
 import { wornOutRelics } from '../player/relicUse';
@@ -56,6 +56,9 @@ export const relicObserver: { record?: (how: string, who?: string) => void } = {
 
 const shelf = (): StoreRelic[] => (G.storeRelics ??= firstShelf());
 const items = (): Item[] => [...G.familyRelics, ...shelf()];
+
+/** 식구의 몸이 이 건물 안에 놓여 있나. 문 앞은 아직 밖이다 */
+export const lyingIn = (r: FamilyRelic, b: Building) => r.state.kind === 'body' && bidA[I(r.state.x, r.state.y)] === b.id && !(r.state.x === b.door[0] && r.state.y === b.door[1]);
 
 /** 대장장이. 다쳤거나 갇혔으면 가공비를 받지 못한다 */
 const smithNow = () => G.npcs.find((n) => n.job === '대장장이' && canWorkNpc(n));
@@ -303,13 +306,20 @@ function lordBuys(r: FamilyRelic, h: Building, folk: Npc[]) {
   relicObserver.record?.('영주가 몸을 삼', shownPlace(h.name));
 }
 
+/** 들고 온 몸이 가게에 닿았다 (village/bodyHaul.ts). 대장간이면 대장장이 차례를 기다리고, 잡화점이면 영주가 산다 */
+export function bodyArrived(r: FamilyRelic) {
+  if (r.state.kind === 'raw') r.state.brought = true;
+  else if (!r.paid && lyingIn(r, generalStore)) lordBuys(r, B[r.homeId], family(B[r.homeId]));
+}
+
 /** 집이 한 시간에 한 걸음씩 가공비를 구한다. 부탁과 선투자는 낮에만 한다 */
 function raiseFee(r: FamilyRelic, d: number) {
   const h = B[r.homeId], folk = family(h);
   r.due ??= G.mins + RELIC_WAIT;
   const smith = smithNow();
   if (folk.length && smith && payFromHome(r, h, folk, smith)) return;
-  if (G.mins >= r.due) return lordBuys(r, h, folk);
+  // 식구가 잡화점까지 들고 가야 영주가 산다 (village/bodyHaul.ts). 식구가 끊겼으면 그 자리에서 영주 것이 된다
+  if (G.mins >= r.due) return folk.length && !lyingIn(r, generalStore) ? undefined : lordBuys(r, h, folk);
   if (!folk.length || !smith) return;
   const short = WHOLE.craft - h.money - pursesOf(folk), day = hourOf() >= 8 && hourOf() < 20;
   const unasked = folk.filter((n) => !r.asked?.includes(n.id) && !privateParticipant(n.id) && !isDowned(n.body) && !(n.jailedUntil && G.mins < n.jailedUntil));
@@ -329,12 +339,12 @@ function raiseFee(r: FamilyRelic, d: number) {
 }
 
 // ───────── 대장장이 ─────────
-/** 대장장이가 일하는 때: 값을 치른 것은 모두, 하루를 넘긴 영주의 재료는 영주 돈으로 가공한다 */
+/** 대장장이가 일하는 때: 값을 치르고 대장간에 들고 온 것은 모두, 하루를 넘긴 영주의 재료는 영주 돈으로 가공한다 */
 export function craftRelics(smith: Npc) {
   for (const r of items()) {
     const { state } = r;
     if (isBody(r) && state.kind === 'body') {
-      if (!r.paid) continue;
+      if (!r.paid || !lyingIn(r, smithyH)) continue;
       const { payer } = r, h = B[r.homeId];
       const buyer = payer === undefined ? undefined : payer === PLAYER_ID ? P : G.npcs.find((n) => n.id === payer);
       forge(r);
@@ -360,6 +370,7 @@ export function craftRelics(smith: Npc) {
       continue;
     }
     const owner = G.npcs.find((n) => n.id === state.owner);
+    if (owner && isBody(r) && !state.brought) continue; // 산 사람이 아직 들고 오지 않았다
     forge(r);
     if (isBody(r)) tellMade(r, smith);
     delete state.owner;
@@ -492,7 +503,7 @@ export function buyWare(key: string): Deal {
 
 /** 주인공이 사 두고 아직 맡기지 않은 재료 */
 export const playerRaws = () => items().filter((r) => r.state.kind === 'raw' && r.state.owner === PLAYER_ID)
-  .map((r) => ({ key: itemKey(r), whole: !!bodyGrade(r), name: rawName(r), fee: costOf(r).craft, fills: small(r) ? MEND.arm : MEND.whole, origin: rawOrigin(r) }));
+  .map((r) => ({ key: itemKey(r), whole: !!bodyGrade(r), twisted: !('origin' in r) && !!r.body, name: rawName(r), fee: costOf(r).craft, fills: small(r) ? MEND.arm : MEND.whole, origin: rawOrigin(r) }));
 
 function paySmith(smith: Npc, fee: number) {
   G.money -= fee;

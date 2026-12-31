@@ -155,7 +155,7 @@ for (const seed of [412, 7, 42]) {
   // 지면 그 순간부터 다시 한다
   for (let i = 0; i < 400 && !b.outcome; i++) pass(b);
   assert.ok(canRetry(b), '손을 놓고 있으면 진다');
-  assert.ok(scriptEnding(ROW)!.title.startsWith('[임시]'));
+  assert.ok(scriptEnding(ROW)!.title === '쓰러졌다');
   assert.ok(retry(b) && !b.outcome && b.heroes.includes(ROW.hero));
   assert.equal(b.events[0].t, 'round');
   assert.ok(b.events[0].snap.heroes.length === 2 && b.events[0].snap.heroes.some((u) => u.door && u.hp === 0));

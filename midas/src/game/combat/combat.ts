@@ -1233,11 +1233,11 @@ export function claimKills(kills: readonly Foe[]): string[] {
       }
     } else if (r.forestKing) {
       // 숲의 왕: 굳은 몸 대신 고유 물건 하나. 열흘 뒤 바위산에 다시 선다 (units/forestKing.ts)
-      grantHuntedForestCore();
+      const core = grantHuntedForestCore();
       forestKingFell();
       forestKingWon();
-      loot.push('숲의 왕의 핵');
-      log('숲의 왕이 무너진다. 이끼 낀 갑옷 속에서 주먹만 한 핵이 굴러 나온다. 다른 핵보다 무겁고, 아직 따뜻하다.');
+      if (core) loot.push('숲의 왕의 핵');
+      log(core ? '숲의 왕이 무너진다. 이끼 낀 갑옷 속에서 주먹만 한 핵이 굴러 나온다. 다른 핵보다 무겁고, 아직 따뜻하다.' : '숲의 왕이 무너진다.');
     } else {
       const body = takeSpoils(r); // 굳은 몸. 마을 사람이었으면 가져갈지 고르는 창이 뜬다
       if (body) loot.push(body);

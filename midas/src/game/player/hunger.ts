@@ -51,9 +51,9 @@ export function syncFullBandLog() {
 
 /** 오른팔과 함께 쓰는 배부름이 경고선을 내려가는 순간만 기록한다. */
 export function warnArmFull(before: number) {
-  if (before > 30 && P.full <= 30) log('[임시] 배부름 30 경고');
+  if (before > 30 && P.full <= 30) log('배가 고프다. 오른팔도 허기를 느끼는지 손끝을 꿈틀거린다.');
   if (before > ARM_LOW_FULL && P.full <= ARM_LOW_FULL) {
-    log('[임시] 배부름 10 경고');
+    log('오른팔이 내 살 냄새를 맡는다. 당장 먹지 않으면 내가 먹힌다.');
     if (G.sleeping) G.sleeping = false;
   }
 }
@@ -70,7 +70,7 @@ export function tickFull() {
     P.fullMinutes -= ARM_HUNGER_MINUTES;
     const before = P.full;
     P.full = Math.max(0, P.full - 1);
-    if (P.full <= 0) die('[임시] 오른팔에게 먹혀 죽었다');
+    if (P.full <= 0) die('굶주린 오른팔에게 먹혔다.');
     else warnArmFull(before);
     return;
   }

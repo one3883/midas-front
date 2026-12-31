@@ -26,10 +26,10 @@ export const tutorialHunting = () => { const t = G.questBoard?.taken; return tut
 /** 5장을 연 바로 뒤 (main.ts). [게임 시작]과 [테스트]가 같다 */
 export function startTutorial() {
   P.tutorial = 'on';
-  say('나레이션', '[임시] 배고픔이 0이 되면 오른팔에 먹혀 죽는다');
-  say('나레이션', '[임시] 먹을 것을 구하려면 농사를 짓거나 돈을 벌어야 한다. 도구가 없다');
-  say('나레이션', '[임시] 잡화점에 신체를 팔거나 여관에서 의뢰를 받아 돈을 번다');
-  say('나레이션', '[임시] 화살표를 따라 여관으로 가 보자');
+  say('나레이션', '오른팔은 나와 배부름을 나눠 쓴다. 배부름이 0이 되면 나는 오른팔에게 먹혀 죽는다.');
+  say('나레이션', '먹을 것을 구하려면 밭을 일구거나 돈을 벌어야 한다. 그런데 도구가 하나도 없다.');
+  say('나레이션', '돈을 벌 길은 둘이다. 잡화점에 내 몸을 팔거나, 여관에서 의뢰를 받거나.');
+  say('나레이션', '노란 화살표를 따라 여관부터 가 보자.');
 }
 
 /** 품삯을 받았다 (village/questBoard.ts collectPay) */
@@ -41,9 +41,9 @@ export function endTutorial() {
 export function tutorialEntry(): JournalGoal | null {
   if (!tutorialOn() || G.questBoard?.taken) return null;
   return {
-    id: 'tutorial', urgent: true, title: '[임시] 여관에서 토벌 맡기',
-    next: '[임시] 화살표를 따라 중앙 여관 게시판에서 [토벌]을 맡는다',
-    detail: '[임시] 돈이 급하면 잡화점에 신체를 팔 수도 있다',
+    id: 'tutorial', urgent: true, title: '여관에서 토벌 맡기',
+    next: '화살표를 따라 중앙 여관 게시판으로 가서 [토벌]을 맡는다',
+    detail: '돈이 급하면 잡화점에 신체를 팔 수도 있다. 판 부위는 돌아오지 않는다.',
   };
 }
 

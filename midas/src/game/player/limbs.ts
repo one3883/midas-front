@@ -60,9 +60,9 @@ export const LIMBS: Record<LimbId, Limb> = {
     desc: '단단한 나무를 깎아 가죽끈으로 묶은 의족이다. 재주는 없다. 걷는 데는 이걸로 족하다.',
   },
   woodArm: {
-    id: 'woodArm', name: '[임시] 나무 팔', slot: 'arm', price: 120,
-    use: '[임시] 자루를 쥐어 손일을 할 수 있다',
-    desc: '[임시] 나무로 만든 팔. 도구를 쥘 수 있다',
+    id: 'woodArm', name: '나무 팔', slot: 'arm', price: 120,
+    use: '괭이·낫 같은 도구를 쥘 수 있다',
+    desc: '단단한 나무를 깎아 만든 팔. 손가락을 구부려 놓아 자루를 끼워 쥔다. 재주는 없지만 손일은 한다.',
   },
   hookArm: {
     id: 'hookArm', name: '쇠갈고리 팔', slot: 'arm', price: 1000,
@@ -192,7 +192,7 @@ const WORN_OUT: Record<LimbId, string> = {
   ironLeg: '쇠받침이 닳아 덜컹거린다. 다리가 다시 무겁다.',
   springLeg: '용수철이 닳아 걸음을 붙잡는다.',
   woodLeg: '나무 의족이 닳아 갈라졌다. 더는 몸을 싣지 못한다.',
-  woodArm: '[임시] 나무 팔이 닳아 도구를 쥘 수 없다',
+  woodArm: '나무 팔이 닳아 손가락이 헐거워졌다. 도구를 쥐지 못한다.',
   hookArm: '갈고리 관절이 닳아 자루를 걸지 못한다.',
   shieldArm: '쇠판 이음새가 닳아 덜렁거린다.',
   crossbowArm: '시위 감개가 닳아 당겨지지 않는다.',
