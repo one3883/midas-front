@@ -34,7 +34,8 @@ import { wornFamilyRelic } from '../rules/familyRelics';
 import { gainStamina, MAX_STAMINA } from '../player/stamina';
 import { outingLunch, takeLunch } from './outing';
 import { bondAppealChance, bribeFoodChance, bribeSilverCost, scareChance, surrenderChance, type ScareMethod } from '../rules/combatPeace';
-import { armorBonus, equippedIn } from '../rules/weapons';
+import { RELIC_WEAPON_RANK, armorRank, expLevel, weaponRank } from '../rules/experience';
+import { equippedIn } from '../rules/weapons';
 import { paintItem } from '../ui/itemIcons';
 import { portraitUrl } from '../ui/portrait';
 import { log } from '../ui/log';
@@ -86,13 +87,12 @@ function withAce(p: Profile, n: Npc): Profile {
   const far = n.loner ? grown(HEROES.find((h) => h.key === 'guard')!, fullTier(levelOf(n))).skills.filter((s) => s.id === 'far') : [];
   return { ...p, turns: ACE.turns, hp: Math.round(p.hp * ACE.times), dmg: [lo, hi], skills: n.loner ? renamed([...far, ...p.skills], GREATSWORD) : p.skills };
 }
-/** 주인공의 무기 → 직업과 무기 등급. 묶인 친구의 팔이 움직이면 무기와 상관없이 미카의 싸움을 한다 */
-const WEAPON: Record<string, [string, number]> = {
-  staff: ['captain', 1], handAxe: ['hunter', 2], flail: ['captain', 2], longsword: ['knight', 3], spear: ['guard', 3], battleAxe: ['guard', 3], [SCYTHE]: ['guard', 3], greatsword: ['smith', 3],
+/** 주인공의 무기 → 직업. 등급은 벼린 만큼이다 (rules/experience.ts). 묶인 친구의 팔이 움직이면 무기와 상관없이 미카의 싸움을 한다 */
+const WEAPON: Record<string, string> = {
+  staff: 'captain', handAxe: 'hunter', flail: 'captain', longsword: 'knight', spear: 'guard', battleAxe: 'guard', [SCYTHE]: 'guard', greatsword: 'smith',
 };
-/** 주인공이 들 수 있는 가장 센 무기의 등급. 식구로 만든 유물이 빌린다 */
-const BEST_WEAPON = Math.max(...Object.values(WEAPON).map(([, rank]) => rank));
-const levelFor = (rank: number) => [0, 1, 2, 3, 4, 5, 6].find((l) => capOf(l) >= rank)!;
+/** 식구로 만든 유물이 빌리는 무기 등급 */
+const BEST_WEAPON = RELIC_WEAPON_RANK;
 
 const DOLPHIN: Record<string, string> = {
   thrust: '머리로 들이받기', far: '물살로 치기', shout: '높은 울음', gash: '이빨로 물기', break: '휘젓고 지나가기', fire: '숨 고르기', rend: '세게 물어뜯기',
@@ -265,12 +265,11 @@ function legacyRelicSkills(): Skill[] {
 /** 싸움 밖에서 쌓인 긴장. 들어서자마자 무너지지 않게 99까지만 들고 간다 */
 const startStress = () => Math.min(99, P.stress || 0);
 
-/** 손에 든 무기로 정하는 주인공의 직업과 세기 */
+/** 손에 든 무기가 직업을, 경험과 벼린 등급이 세기를 정한다. 경험이 허락하지 않는 등급은 힘이 나지 않는다 (growth.ts grown) */
 function playerJob(bare = false): { job: string; tier: Tier } {
-  const [job, weapon] = WEAPON[(!bare && equippedIn(P, 'weapon')) || ''] ?? ['scout', 0];
-  const armor = bare ? 0 : Math.min(4, armorBonus(P).armor);
-  const level = bare ? 0 : Math.max(levelFor(Math.max(weapon, armor)), P.stage >= 3 ? 3 : P.stage >= 2 ? 1 : 0);
-  return { job, tier: { level, weapon, armor, skill: capOf(level) } };
+  if (bare) return { job: 'scout', tier: fullTier(0) };
+  const held = equippedIn(P, 'weapon'), level = expLevel(P);
+  return { job: WEAPON[held ?? ''] ?? 'scout', tier: { level, weapon: weaponRank(P, held), armor: armorRank(P), skill: capOf(level) } };
 }
 
 /** 싸움에 들고 나가는 기술 수 (원작과 같다) */

@@ -32,7 +32,9 @@ import { panelOpen } from '../ui/panels';
 import { playSfx } from '../ui/sfx';
 import { grantHuntedForestCore, forestKingFell } from '../units/forestKing';
 import { postById, postSpec } from '../units/postZones';
+import { bodyGradeOf } from '../village/bodySpoils';
 import { forestKingWon, questWon, withClaim } from '../village/questBoard';
+import { gainExp } from '../rules/experience';
 import { postFought } from '../village/southwestPosts';
 import type { Unit } from '../units/awareness';
 import { attitudeOf, isFoeUnit } from '../units/awareness';
@@ -323,19 +325,29 @@ function finishRow() {
   // 품삯은 함께 나선 사람과 나누고, 라그나가 낀 싸움이면 마지막으로 죽인 사람이 다 갖는다 (village/questBoard.ts)
   const last = Object.entries(row.battle.slain).filter(([id]) => id.startsWith('foe')).at(-1)?.[1];
   const killer = row.mates.find((m) => m.unit.id === last)?.ref;
+  const grade = script ? 0 : twistedGrade(row.foes.map((s) => s.ref), rowEnds(row));
   withClaim({ mates: mates.filter((n) => n.follow), loner: mates.some((n) => n.loner), killer: killer && !isFoeUnit(killer) ? killer : null }, () => {
     applyRow(row);
     settleGratitude?.();
-    afterDuel(heroFell(row) ? 'lose' : row.battle.outcome, rowRounds(row), row.battle.broke ? '뒤틀린 자' : isFoeUnit(foe) ? foe.name : who(foe), mates, row.foes.map((s) => s.ref), rowEnds(row), !!row.battle.broke);
+    afterDuel(heroFell(row) ? 'lose' : row.battle.outcome, rowRounds(row), row.battle.broke ? '뒤틀린 자' : isFoeUnit(foe) ? foe.name : who(foe), mates, row.foes.map((s) => s.ref), rowEnds(row), !!row.battle.broke, grade);
   });
 }
 
+/** 이 싸움에서 쓰러뜨린 뒤틀린 자 가운데 가장 센 굳은 몸의 등급 (일반 1 ~ 전설 4). 없으면 0 */
+const GRADES = ['일반', '희귀', '영웅', '전설'];
+const twistedGrade = (foes: Unit[], ends: FoeEnd[]) => Math.max(0, ...foes.map((f, i) => (isFoeUnit(f) && duelFoeId(f) === 'twisted' && ends[i].over === 'win' && ends[i].mine !== false ? GRADES.indexOf(bodyGradeOf(f)) + 1 : 0)));
+
 /** 뒷정리: 흐른 시간·의원에서 깨어나기·오른팔·생포 처분·범인. ends는 foes와 같은 순서다. broke = 뒤틀린 동료가 적을 다 죽이고 주인공을 눕힌 판 */
-function afterDuel(over: Outcome | null, ticks: number, foeName: string, mates: Npc[], foes: Unit[], ends: FoeEnd[], broke: boolean) {
+function afterDuel(over: Outcome | null, ticks: number, foeName: string, mates: Npc[], foes: Unit[], ends: FoeEnd[], broke: boolean, grade: number) {
   // 주인공이 쓰러졌어도 적이 다 죽었으면 자리는 빈다 (뒤틀린 동창이 도적을 죽인 판)
   const cleared = over === 'win' || broke;
   postFought(foes.filter(isFoeUnit), cleared, foes.filter((f, i): f is Foe => isFoeUnit(f) && ends[i]?.over === 'calm'));
-  if (cleared) questWon(foes.find((f): f is Foe => isFoeUnit(f) && !!f.post)?.post); // 여관 게시판의 의뢰 (village/questBoard.ts)
+  const post = foes.find((f): f is Foe => isFoeUnit(f) && !!f.post)?.post;
+  const hired = cleared && questWon(post); // 여관 게시판의 의뢰 (village/questBoard.ts)
+  if (cleared && !hired) {
+    const got = gainExp(P, grade); // 의뢰로 이겼으면 품삯을 받을 때 쌓인다
+    if (got) log(got);
+  }
   // 싸우는 동안 흐른 시간: 지도 전투처럼 2분씩 세계 시계를 돌린다
   for (let i = 0; i < ticks; i++) combatClock();
   G.paused = false;

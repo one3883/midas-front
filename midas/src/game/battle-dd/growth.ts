@@ -1,5 +1,5 @@
 // 직업이 자라는 표. 숫자는 다키스트 던전 1의 heroes/·effects/ 자료 그대로다(기계로 옮겼다). 첫 값은 roster.ts의 값과 같다.
-// 의지 단계(0~6)가 저항과 강화 한도를 정하고, 무기·갑옷·기술은 그 한도 안에서 다섯 등급(0~4)이 있다.
+// 경험 단계(0~6, 원작의 의지)가 저항과 강화 한도를 정하고, 무기·갑옷·기술은 그 한도 안에서 다섯 등급(0~4)이 있다.
 import type { Profile } from './roster';
 
 export interface Tier { level: number; weapon: number; armor: number; skill: number }

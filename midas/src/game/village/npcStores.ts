@@ -26,7 +26,8 @@ import { LIVESTOCK_LABELS } from './households';
 import { LIVESTOCK_CAP, LIVESTOCK_PRICES, PLAYER_BARN_COST, buyLivestockForHouse, playerBarnState, sellLivestockFromHouse } from './livestock';
 import { LOCKPICK_PRICE, LOCK_PRICES, buyLock, buyLockpick } from './storage';
 import { receive } from '../player/pickup';
-import { GEAR, GEAR_IDS, SLOT_NAME, buyGear, ownsGear } from '../rules/weapons';
+import { GEAR, GEAR_IDS, SLOT_NAME, buyGear, ownsGear, storedGear } from '../rules/weapons';
+import { TEMPER, TEMPER_INGOTS, temperBlock, temperWeapon, temperable, weaponRank } from '../rules/experience';
 import { forestKingOf } from '../units/forestKing';
 
 /** 마을 공동 물품 재고 조회 */
@@ -950,6 +951,18 @@ export const mendEntries = (smith: Npc): ShopEntry[] => {
   }));
 };
 
+/** 지닌 무기마다 한 줄. 못 벼려도 줄은 보여 무엇이 모자란지 알린다 */
+export const temperEntries = (smith: Npc): ShopEntry[] => temperable(P).map((id): ShopEntry => {
+  const rank = weaponRank(P, id), next = TEMPER[rank], why = temperBlock(P, id) ?? undefined;
+  return {
+    key: `temper:${id}`, icon: id, name: ITEM_NAMES[id], price: next?.fee ?? 0,
+    desc: describeItem(id),
+    meta: next ? `${rank + 1}등급 → ${rank + 2}등급 · ${ITEM_NAMES[next.ingot]} ${countItem(P.inv, next.ingot)}/${TEMPER_INGOTS}개` : `${rank + 1}등급`,
+    countLabel: `${rank + 1}`, maxQty: why ? 0 : 1, actionLabel: '벼리기', disabledReason: why,
+    onTrade: () => temperWeapon(P, smith, id),
+  };
+});
+
 const TOOL_PRICES = { sickle: 5, hoe: 5, wateringCan: 5, axe: 10, pickaxe: 10 } as const;
 type SmithTool = keyof typeof TOOL_PRICES;
 
@@ -1097,7 +1110,7 @@ export function openArtisanStore(n: Npc) {
           unit: g.unit,
           price: g.price,
           desc: describeItem(id),
-          meta: worn ? `${SLOT_NAME[g.slot]} 칸에 입는 중` : has ? '가방에 있다' : `${SLOT_NAME[g.slot]} 칸${g.hands === 2 ? ' · 양손' : g.hands === 1 ? ' · 한손' : ''}`,
+          meta: worn ? `${SLOT_NAME[g.slot]} 칸에 입는 중` : has ? (storedGear(P, id) ? '보관함에 있다' : '가방에 있다') : `${SLOT_NAME[g.slot]} 칸${g.hands === 2 ? ' · 양손' : g.hands === 1 ? ' · 한손' : ''}`,
           badge: worn ? '입음' : has ? '보유' : undefined,
           countLabel: `${g.price}`,
           maxQty: !has && G.money >= g.price ? 1 : 0,
@@ -1114,6 +1127,7 @@ export function openArtisanStore(n: Npc) {
     ? [
         { id: 'buy', label: '무기·자물쇠', build: buildSmithGear },
         { id: 'tools', label: '도구', build: () => smithToolEntries(n) },
+        ...(temperable(P).length ? [{ id: 'temper', label: '무기 벼리기', build: () => temperEntries(n) }] : []),
         { id: 'deliver', label: '재료 납품', build: buildDeliver },
         ...(playerRaws().length || wornOutRelics().length ? [{ id: 'forge', label: '유물 가공', build: () => [...forgeEntries(n), ...mendEntries(n)] }] : []),
       ]

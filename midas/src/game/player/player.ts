@@ -37,6 +37,7 @@ export function initPlayer() {
     matKind: null,
     stage: 1,
     skill: 0,
+    exp: { level: 0, have: 0 },
     form: 'human',
     pilgrim: false,
     nameless: false,

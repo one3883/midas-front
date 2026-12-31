@@ -13,6 +13,7 @@ import { drawGameRelicIcon } from './gameRelicIcons';
 import { ITEM_NAMES } from '../player/inventory';
 import { P } from '../player/player';
 import { gearInfo, spareGear, GEAR_SLOTS, SLOT_NAME, armorSummary, equipGear, equippedIn, unequipGear, type GearSlot } from '../rules/weapons';
+import { expLevel, expLine, gradeLine, weaponRank } from '../rules/experience';
 import { ctx } from '../render/screen';
 import { corners, nine } from './assets';
 import { choose } from './choice';
@@ -48,7 +49,9 @@ export function drawGearStrip(x: number, y: number): number {
     });
   });
   text(armorSummary(P), x, y + S + 12, 7, INK);
-  const row = y + S + 24;
+  text(`경험 ${expLine(P)}${expLevel(P) > 1 ? ` · 난이도 ${expLevel(P)}부터 쌓임` : ''}`, x, y + S + 23, 7, INK);
+  text(gradeLine(P), x, y + S + 34, 7, INK);
+  const row = y + S + 46;
   for (let slot = 0; slot < SLOTS; slot++) {
     const sx = x + slot * GAP;
     const relic = P.wornRelics?.[slot];
@@ -61,7 +64,7 @@ export function drawGearStrip(x: number, y: number): number {
   }
   text('장신구', x + SLOTS * GAP, row + 5, 7, INK);
   button('row-skills', x + SLOTS * GAP + 30, row + 1, '싸움 기술', openSkillPanel);
-  return 2 * S + 28;
+  return 2 * S + 50;
 }
 
 export function openWornSlot(slot: number) {
@@ -94,17 +97,18 @@ export function openGearSlot(slot: GearSlot) {
     if (r.ok) playSfx('click');
   };
   const own = spareGear(P, slot);
+  const named = (id: string) => (slot === 'weapon' ? `${ITEM_NAMES[id]} ${weaponRank(P, id) + 1}등급` : ITEM_NAMES[id]);
   const opts = [
     {
       label: cur ? `[벗기] ${ITEM_NAMES[cur]}` : slot === 'weapon' ? '[벗기] (지금 단검)' : '[벗기] (비어 있다)',
       fn: () => report(unequipGear(P, slot, !!CB)),
     },
     ...own.map((id) => ({
-      label: `${ITEM_NAMES[id]}${gearInfo(id)?.hands === 2 ? ' (양손)' : ''}`,
+      label: `${named(id)}${gearInfo(id)?.hands === 2 ? ' (양손)' : ''}`,
       fn: () => report(equipGear(P, id, !!CB)),
     })),
     { label: '그만둔다', fn: () => {} },
   ];
-  const head = cur ? `${SLOT_NAME[slot]} 칸: ${ITEM_NAMES[cur]}` : `${SLOT_NAME[slot]} 칸: ${slot === 'weapon' ? '단검' : '비어 있다'}`;
+  const head = cur ? `${SLOT_NAME[slot]} 칸: ${named(cur)}` : `${SLOT_NAME[slot]} 칸: ${slot === 'weapon' ? '단검' : '비어 있다'}`;
   choose(own.length ? head : `${head}. 가방에 넣을 만한 것이 없다.`, opts);
 }

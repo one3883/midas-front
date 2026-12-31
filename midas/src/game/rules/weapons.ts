@@ -104,8 +104,10 @@ const takeOff = (g: Gear) => (g.slot === 'weapon' || g.slot === 'shield' ? '내�
 /** 지금 그 칸에 든 것 (없으면 undefined) */
 export const equippedIn = (p: Player, slot: GearSlot): string | undefined => gearOf(p)[slot] || undefined;
 
-/** 가방이나 장비 칸에 있다 */
-export const ownsGear = (p: Player, id: string) => countItem(p.inv, id) > 0 || Object.values(gearOf(p)).includes(id);
+/** 우리 집 궤짝이나 놓아 둔 상자에 있다 */
+export const storedGear = (p: Player, id: string) => [p.home?.chest, p.home?.hidden, ...G.placedChests].some((box) => (box?.items[id] ?? 0) > 0);
+/** 가방·장비 칸·보관함 가운데 어디든 있다. 벼린 등급이 무기 종류마다 하나라 같은 무기를 둘 갖지 않는다 */
+export const ownsGear = (p: Player, id: string) => countItem(p.inv, id) > 0 || Object.values(gearOf(p)).includes(id) || storedGear(p, id);
 
 /** 양손 무기를 들고 있다 */
 export const twoHanded = (p: Player) => gearInfo(equippedIn(p, 'weapon'))?.hands === 2;
@@ -196,5 +198,6 @@ export function buyGear(actor: Player, npc: Npc, id: string): { ok: boolean; msg
   npc.home.money += g.price;
   npc.home.dailyEarned = (npc.home.dailyEarned ?? 0) + g.price;
   addItem(actor.inv, id, 1);
+  if (actor.weaponTier) delete actor.weaponTier[id]; // 잃어버리고 새로 산 무기는 다시 1등급이다
   return { ok: true, msg: `${g.price}닢을 치르고 ${J(name, '을', '를')} 받았다. [내 정보] 장비 칸에서 들거나 입는다.` };
 }

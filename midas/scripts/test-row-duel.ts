@@ -1,6 +1,7 @@
 // 마을 싸움을 대열 전투로 여는 이음새 테스트 (src/game/combat/rowDuel.ts, docs/combat.md 10장).
 // 세계 → 판 → 세계가 맞는지, 말 걸기와 생포가 살아 있는지, 혼자서도 해 볼 만한지 본다.
 import assert from 'node:assert/strict';
+import { carryOldGrowth } from '../src/game/rules/experience';
 import { STORY } from '../src/game/rules/storySwitch';
 import { act, actor, autoAct, canFlee, drain, unitOf, type Battle } from '../src/game/battle-dd/engine';
 import { FOES as ROW_FOES } from '../src/game/battle-dd/monsters';
@@ -324,6 +325,7 @@ const tally = (n: number, make: () => RowDuel) => { let wins = 0; for (let s = 0
   for (const p of [...POSTS, ...ETERNAL_POSTS].filter((q) => q.gate)) {
     const rate = [{ weapon: 'spear' }, { weapon: 'greatsword', head: 'plateHelm', body: 'plateArmor', feet: 'plateBoots' }].map((g) => {
       P.gear = g;
+      carryOldGrowth(P); // 경험이 생기기 전과 같은 세기 (경험 3단계, 무기 4등급. 판금은 5단계에서 5등급)
       return tally(100, () => { const f = p.foes.map((_, i) => makePostFoe(p, i)); return makeRowDuel(f[0], f.slice(1), [crew.mate, crew.guard], null); });
     });
     console.log(`${p.name} 창 ${rate[0]}% · 대검과 판금 ${rate[1]}%`);

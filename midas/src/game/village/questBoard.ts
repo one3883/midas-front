@@ -16,6 +16,7 @@ import type { Npc, Pos } from '../core/types';
 import { ETERNAL_POSTS } from '../map/eternalPosts';
 import { B, lordH } from '../map/map';
 import { POSTS, type Post } from '../map/southwestPosts';
+import { gainExp } from '../rules/experience';
 import { P } from '../player/player';
 import { TUTORIAL_POST, endTutorial, tutorialOn, tutorialQuest } from '../prologue/tutorial';
 import { log } from '../ui/log';
@@ -184,6 +185,12 @@ const mateShare = (t: Taken) => Math.floor(t.pay / ((t.with?.length ?? 0) + 1));
 /** 주인공 몫: 나간 사람 수로 똑같이 나누고 남은 닢까지 */
 export const playerShare = (t: Taken) => t.pay - mateShare(t) * (t.with?.length ?? 0);
 
+/** 품삯을 받을 때 난이도만큼 경험이 쌓인다 (rules/experience.ts) */
+function learn(id: string) {
+  const got = gainExp(P, questOf(id)?.skulls ?? 0);
+  if (got) log(got);
+}
+
 /** 이긴 의뢰의 품삯을 받는다. 제 몫으로 받은 닢을 돌려준다 */
 export function collectPay(): number {
   const t = G.questBoard?.taken;
@@ -193,6 +200,7 @@ export function collectPay(): number {
   for (const m of t.with ?? []) payShare(m.id, m.home, share);
   lordH.dailySpent = (lordH.dailySpent ?? 0) + t.pay;
   if (tutorialQuest(t.id)) endTutorial();
+  learn(t.id);
   G.questBoard = null;
   return mine;
 }
@@ -207,8 +215,8 @@ export function dropQuest(): boolean {
   return true;
 }
 
-/** 주인공이 그 자리의 싸움에서 이겼다 (combat/duel.ts, combat/combat.ts) */
-export function questWon(id: string | undefined) {
+/** 주인공이 그 자리의 싸움에서 이겼다 (combat/duel.ts, combat/combat.ts). 주인공이나 라그나가 맡은 의뢰였으면 true */
+export function questWon(id: string | undefined): boolean {
   const t = G.questBoard?.taken, mine = !!t && !t.won && t.id === id;
   const lone = CLAIM?.loner && G.loneTrip?.day === dayOf() && G.loneTrip.id === id && !G.loneTrip.result ? G.loneTrip : null;
   if (lone) { // 라그나가 맡은 자리에서 함께 싸웠다. 떼어 둔 품삯은 마지막으로 죽인 사람이 받는다
@@ -220,18 +228,20 @@ export function questWon(id: string | undefined) {
     else {
       G.money += coins;
       log(`마지막 숨통을 끊은 것은 이쪽이다. 라그나가 의뢰 품삯 ${coins}닢을 던져 준다.`);
+      learn(lone.id);
     }
   }
-  if (!mine) return;
+  if (!mine) return !!lone;
   if (CLAIM?.loner && CLAIM.killer) {
     hand(CLAIM.killer, t.pay);
     lordH.dailySpent = (lordH.dailySpent ?? 0) + t.pay;
     G.questBoard = null;
-    return;
+    return true;
   }
   t.won = true;
   if (CLAIM && !CLAIM.loner && CLAIM.mates.length && !tutorialQuest(t.id)) t.with = CLAIM.mates.map((n) => ({ id: n.id, home: B.indexOf(n.home) }));
   log(`맡은 의뢰를 마쳤다. 중앙 여관 게시판에서 품삯 ${playerShare(t)}닢을 받을 수 있다.`);
+  return true;
 }
 function hand(n: Npc, coins: number) {
   payShare(n.id, B.indexOf(n.home), coins);
