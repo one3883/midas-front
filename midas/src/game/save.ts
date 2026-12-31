@@ -34,7 +34,7 @@ import { HOTBAR_SLOTS, INV_LAYOUT, addStoryItem, countItem, padHotbar, relicMark
 import { carryOldGrowth, carryOldSkill } from './rules/experience';
 import { retireOldGear } from './rules/weapons';
 import { trimWorn } from './rules/gameRelics';
-import { restMisfits, swapRetired } from './village/oldRelics';
+import { formsToGear, restMisfits, swapRetired } from './village/oldRelics';
 import { migrateLimbs } from './player/limbs';
 import { P, PROLOGUE_NAME } from './player/player';
 import { RELICS, ownedRelics } from './player/relics';
@@ -695,6 +695,7 @@ export function loadGame() {
   P.fishSkill ??= 0;
   const refund = retireOldGear(P); // 투구·장화·방패가 있던 판
   for (const c of [P, ...G.npcs]) trimWorn(c); // 장신구 칸이 둘이던 판
+  formsToGear(); // 온몸 유물이 모양과 장신구를 함께 갖던 판
   swapRetired(); // 게임에서 뺀 장신구를 지닌 판
   restMisfits(); // 직업 전용을 가리지 않던 판
   if (!P.exp) carryOldGrowth(P); // 경험이 생기기 전에 저장한 판은 하던 세기를 그대로 옮긴다

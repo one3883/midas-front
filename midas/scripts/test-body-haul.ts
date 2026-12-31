@@ -53,8 +53,8 @@ function setup() {
 const inside = (u: { x: number; y: number }, b: typeof smithyH) => workFloors(b).some(([x, y]) => x === u.x && y === u.y);
 const devoted = (h: typeof smithyH, look: Npc, more: Partial<FamilyRelic> = {}): FamilyRelic => {
   const r: FamilyRelic = {
-    origin: { id: 9001, name: '옛 식구', day: 5 }, homeId: h.id, grade: '영웅', form: 'sword', habit: 'loyal', grudges: [], grievance: 'blocked',
-    silentKin: [], protectedKin: [], state: { kind: 'body', x: h.floors[0][0], y: h.floors[0][1], look }, ...more,
+    origin: { id: 9001, name: '옛 식구', day: 5 }, homeId: h.id, grade: '영웅', habit: 'loyal', grudges: [], grievance: 'blocked',
+    state: { kind: 'body', x: h.floors[0][0], y: h.floors[0][1], look }, ...more,
   };
   G.familyRelics.push(r);
   return r;

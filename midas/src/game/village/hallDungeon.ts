@@ -16,7 +16,7 @@ import { P, pMonster } from '../player/player';
 import { equipRelic } from '../player/relics';
 import { log } from '../ui/log';
 import { takeVault } from './relicTrade';
-import { COLD } from '../rules/familyRelics';
+import { COLD } from '../rules/relicArms';
 import { crateEmpty, VAULT, vaultRelics } from '../map/dungeonCrates';
 import { playSfx } from '../ui/sfx';
 import { canSee } from '../units/awareness';

@@ -39,7 +39,8 @@ import { GOLD, INK, clip, shortPrice, text, textWidth } from './text';
 import { receive } from '../player/pickup';
 import { FOREST_KING_CORE } from '../units/forestKing';
 import { buyPartyCores } from '../village/questCore';
-import { FORM_NAME } from '../rules/familyRelics';
+import { armDur, isPlate, relicArmName } from '../rules/relicArms';
+import { RELIC_MAX } from '../rules/relicWear';
 import { buyWare, ownsWare, rawName, sellToStore, storeBodies, type Ware, wares } from '../village/relicTrade';
 import { originOf, rawOrigin } from '../rules/relicOrigin';
 import { bodyGrade } from '../player/bodyCarry';
@@ -106,6 +107,8 @@ function seeShopEntry(icon: string | undefined) {
 
 export const storeOpen = () => store.open;
 
+/** 다시 연 가게에 결과를 한 줄 띄운다 */
+export const storeSays = (msg: string) => { store.msg = msg; };
 export function closeStore() {
   if (!store.open) return;
   store.open = false;
@@ -320,13 +323,14 @@ const makeBodySellEntries = (): ShopEntry[] => storeBodies().map((b) => {
 /** 영주가 내놓은 유물과 재료 (village/relicTrade.ts). 누구였고 어쩌다 생겼는지도 적는다 (2026-12-29 사용자 결정) */
 function relicEntries(list: Ware[]): ShopEntry[] {
   return list.map((w): ShopEntry => {
-    const r = w.raw ? undefined : gameRelic(w.item.relicId!)!;
+    const { gear } = w.item, r = w.raw || gear ? undefined : gameRelic(w.item.relicId!)!;
     const whole = 'origin' in w.item || !!w.item.body, owned = ownsWare(w), { price } = w;
     return {
-      key: `relic:${w.key}`, icon: r?.id ?? rawIcon(whole, !('origin' in w.item) && !!w.item.body), name: r?.name ?? rawName(w.item), price: price ?? null,
+      key: `relic:${w.key}`, icon: gear?.of ?? r?.id ?? rawIcon(whole, !('origin' in w.item) && !!w.item.body), name: gear ? relicArmName(gear) : r?.name ?? rawName(w.item), price: price ?? null,
       desc: (r ? [r.lines.filter((l) => !l.idle).map((l) => l.text).join(' · '), relicJobName(r.id) && `쓰는 사람: ${relicJobName(r.id)}`, originOf(r.id)]
+        : gear ? [isPlate(gear) ? '[임시] 장신구를 하나 더 끼울 수 있다.' : '[임시] 재질 갑옷을 뚫는다. 버릇이 남아 있다.', rawOrigin('origin' in w.item ? w.item : gear)]
         : [rawOrigin(w.item), '대장장이에게 맡기면 유물이 되거나, 닳은 유물을 되살린다. 하루가 지나면 영주가 가져간다.']).filter(Boolean).join('\n'),
-      meta: r ? ('origin' in w.item ? `${w.grade} · ${FORM_NAME[w.item.form]}` : w.grade) : `재료 · 가공비 ${w.fee}닢`,
+      meta: gear ? `${w.grade} · ${gear.rank + 1}등급 · 내구도 ${armDur(gear)}/${RELIC_MAX}` : r ? w.grade : `재료 · 가공비 ${w.fee}닢`,
       badge: price === undefined ? '팔지 않음' : owned ? '보유' : undefined,
       countLabel: price === undefined ? '-' : `${price}`,
       maxQty: price !== undefined && !owned && G.money >= price ? 1 : 0,

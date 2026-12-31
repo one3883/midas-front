@@ -7,7 +7,7 @@ import { seedEvents } from '../src/game/core/random';
 import type { Foe } from '../src/game/core/types';
 import { RELICS } from '../src/game/player/relics';
 import { materialLines, materialLore, materialPower } from '../src/game/rules/materials';
-import { heldFamilyRelic } from '../src/game/combat/familyArms';
+import { armsOf } from '../src/game/rules/relicArms';
 import { RELIC_LORE, relicLines, relicsOf } from '../src/game/rules/relicLore';
 import { hasItemIcon } from '../src/game/ui/itemIcons';
 import { closeRecord, openRecord, recordKey, recordOpen, recordTabs } from '../src/game/ui/recordPanel';
@@ -53,7 +53,7 @@ for (const r of RELIC_LORE) {
   if (RELICS[r.id]) assert.deepEqual([r.name, r.grade], [RELICS[r.id].name, RELICS[r.id].grade]);
   assert.equal(relicLines(r).length, 3);
 }
-for (const n of G.npcs) if (n.item) assert.equal(relicsOf(n).length, heldFamilyRelic(n) ? 2 : 1, `${n.name}: ${n.item}`); // 사무엘은 어머니의 검도 쥐고 있다
+for (const n of G.npcs) if (n.item) assert.equal(relicsOf(n).length, 1 + armsOf(n).length, `${n.name}: ${n.item}`); // 사무엘은 어머니의 검도 쥐고 있다
 const foe = (more: Partial<Foe>): Foe => ({ kind: 'dog', name: '들개', x: 0, y: 0, hp: 1, max: 1, armor: 0, dmg: 1, hit: 1, sleep: 0, aggr: true, sight: 5, desc: '', ...more });
 assert.deepEqual(recordTabs(foe({})).map((t) => t.id), ['info']);
 assert.deepEqual(recordTabs(foe({ kind: 'tw', mat: '뼈' })).map((t) => t.id), ['info', 'mat']);

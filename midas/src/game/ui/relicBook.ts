@@ -5,8 +5,6 @@ import { RELICS } from '../player/relics';
 import { GAME_RELICS, gameRelic, relicJobName, type GameRelic } from '../rules/gameRelics';
 import { originOf } from '../rules/relicOrigin';
 import { RELIC_LORE } from '../rules/relicLore';
-import { chronicleById } from '../village/chronicleStore';
-import { knowsByName } from '../village/chronicleText';
 import { drawGameRelicIcon, drawRelicPlaceholder, whenRelicIconsLoad } from './gameRelicIcons';
 import { describeItem } from './bagPanel';
 import { drawOn } from '../render/screen';
@@ -14,12 +12,6 @@ import { hasPixelIcon, pixelIcon } from './pixelIcons';
 import { relicArtImage } from './relicArt';
 import './relicBook.css';
 
-const FORMS = {
-  sword: { name: '검', icon: 'greatsword' },
-  shield: { name: '방패', icon: 'plateShield' },
-  bow: { name: '활', icon: 'bow' },
-  scythe: { name: '낫', icon: 'sickle' },
-};
 /** 부를 때 만든다. 유물 표(player/relics.ts)가 이 파일보다 늦게 준비될 수 있다 */
 const legacy = () => Object.entries(RELICS).filter(([id]) => !gameRelic(id)).map(([id, r]) => {
   const lore = RELIC_LORE.find((x) => x.id === id);
@@ -39,14 +31,6 @@ export function relicBookEntries(): Entry[] {
   const other = RELIC_LORE.filter((r) => !Object.hasOwn(RELICS, r.id))
     .map((r) => ({ ...r, icon: r.id, lines: [{ text: r.line }], desc: r.tale, owned: () => 0 }));
   const special: Entry[] = [...legacy(), can, ...other].map(({ owned, ...r }) => ({ ...r, known: !!(P.tester || owned() || hasSeen(r.id)) }));
-  for (const [form, r] of Object.entries(FORMS)) {
-    const known = G.familyRelics.some((item) => {
-      if (item.form !== form || item.state.kind === 'body' || item.state.kind === 'raw') return false;
-      const event = chronicleById(item.deathId ?? item.causeId);
-      return !!event && knowsByName(event);
-    });
-    special.push({ ...r, id: 'family:' + form, grade: '영웅', lines: [], desc: '', known: !!P.tester || known || hasSeen('family:' + form) });
-  }
   return [...GAME_RELICS.map((r) => ({ ...r, known: !!(P.tester || P.relicBag?.includes(r.id) || hasSeen(r.id)) })), ...special];
 }
 

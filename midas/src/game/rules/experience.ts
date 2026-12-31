@@ -12,6 +12,7 @@ import { ITEM_NAMES, countItem, removeItem } from '../player/inventory';
 import { SCYTHE } from './gameRelics';
 import { ARMOR, gearDur, mendGear, rankNow } from './gearWear';
 import { ARM } from './relicPrices';
+import { relicWorn } from './relicArms';
 import { RELIC_MAX } from './relicWear';
 import { GEAR, GEAR_IDS, armorBonus, equippedIn, ownsGear } from './weapons';
 
@@ -53,14 +54,15 @@ export function expLine(p: { exp?: Exp }): string {
 
 /** 경험이 생기기 전의 무기 등급. 옛 저장을 옮길 때와, 벼릴 수 없는 유물 무기에 쓴다 */
 const OLD_RANK: Record<string, number> = { staff: 1, handAxe: 2, flail: 2, longsword: 3, spear: 3, battleAxe: 3, greatsword: 3, [SCYTHE]: 3 };
-/** 파는 무기 가운데 가장 센 것의 옛 등급. 식구로 만든 유물이 빌린다 */
+/** 파는 무기 가운데 가장 센 것의 옛 등급. 종류를 고르지 못하던 때의 식구 유물이 이 세기로 싸웠다 (village/oldRelics.ts) */
 export const RELIC_WEAPON_RANK = Math.max(...Object.values(OLD_RANK));
 /** 무기와 갑옷의 등급. 벼리지 않았으면 처음 등급이다 (갑옷은 weapons.ts GEAR의 stats.armor) */
 export const weaponRank = (p: Player, id?: string) => (!id ? 0 : GEAR[id] ? p.weaponTier?.[id] ?? GEAR[id].stats?.armor ?? 0 : OLD_RANK[id] ?? 0);
 export const armorRank = (p: Player) => Math.min(4, armorBonus(p).armor);
 /** 지금 싸울 때 내는 등급. 내구도가 다하면 한 등급 낮다 (gearWear.ts) */
 export const weaponRankNow = (p: Player, id?: string) => (id && GEAR[id] ? rankNow(p, id, weaponRank(p, id)) : weaponRank(p, id));
-export const armorRankNow = (p: Player) => rankNow(p, ARMOR, armorRank(p));
+/** 유물 갑옷은 내구도가 다해도 등급이 그대로다. 끼운 장신구만 멎는다 (relicArms.ts) */
+export const armorRankNow = (p: Player) => (relicWorn(p, 'body') ? armorRank(p) : rankNow(p, ARMOR, armorRank(p)));
 /** 그 등급이 힘을 내는 가장 낮은 경험 단계 */
 export const levelForRank = (rank: number) => [0, 1, 2, 3, 4, 5, 6].find((l) => capOf(l) >= rank)!;
 
@@ -68,7 +70,7 @@ export const levelForRank = (rank: number) => [0, 1, 2, 3, 4, 5, 6].find((l) => 
 export function gradeLine(p: Player): string {
   const cap = capOf(expLevel(p));
   const one = (name: string, rank: number) => (rank <= cap ? `${name} ${rank + 1}등급` : `${name} ${rank + 1}등급 중 ${cap + 1}등급 (경험 ${levelForRank(rank)}단계 필요)`);
-  return `${one('무기', weaponRankNow(p, equippedIn(p, 'weapon')))} · ${one('갑옷', armorRankNow(p))}`;
+  return `${one('무기', relicWorn(p, 'weapon')?.rank ?? weaponRankNow(p, equippedIn(p, 'weapon')))} · ${one('갑옷', armorRankNow(p))}`;
 }
 
 // ───────── 무기와 갑옷 벼리기 ─────────
@@ -111,9 +113,9 @@ export function temperWeapon(p: Player, smith: Npc, id: string): { ok: boolean; 
 /** 한 번 고칠 때 드는 주괴 수. 수수료는 굳은 팔 가공비를, 채우는 양은 굳은 팔 하나를 빌렸다 */
 export const REPAIR = { ingots: 1, fee: ARM.craft } as const;
 /** 그 등급으로 벼릴 때 쓴 주괴로 고친다 */
-export const repairIngot = (p: Player, id: string) => TEMPER[Math.max(0, (id === ARMOR ? armorRank(p) : weaponRank(p, id)) - 1)].ingot;
+export const repairIngot = (p: Player, id: string) => TEMPER[Math.max(0, weaponRank(p, id === ARMOR ? equippedIn(p, 'body') : id) - 1)].ingot;
 /** 닳아서 고칠 수 있는 것: 지닌 무기와 입은 갑옷 */
-export const repairable = (p: Player) => [...temperable(p).filter((id) => GEAR[id].slot === 'weapon'), ...(armorRank(p) > 0 ? [ARMOR] : [])].filter((id) => gearDur(p, id) < RELIC_MAX);
+export const repairable = (p: Player) => [...temperable(p).filter((id) => GEAR[id].slot === 'weapon'), ...(equippedIn(p, 'body') ? [ARMOR] : [])].filter((id) => gearDur(p, id) < RELIC_MAX);
 export const gearName = (id: string) => (id === ARMOR ? '갑옷' : ITEM_NAMES[id]);
 export function repairBlock(p: Player, id: string): string | null {
   if (!repairable(p).includes(id)) return '고칠 데가 없다';

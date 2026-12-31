@@ -2,7 +2,6 @@ import { PLAYER_ID } from '../src/game/units/thoughts';
 import assert from 'node:assert/strict';
 import { setTimeout as wait } from 'node:timers/promises';
 import { canFlee, act, actor, autoAct, drain, resumeBattle, type Outcome } from '../src/game/battle-dd/engine';
-import { HEIRLOOM } from '../src/game/battle-dd/heirloom';
 import { defaultMelee } from '../src/game/combat/attacks';
 import { CB, checkEnd, combatSides, earlyAllyOnly, hit, JOIN_RANGE, startCombat } from '../src/game/combat/combat';
 import { duelOpen, joinFieldDuel } from '../src/game/combat/duel';
@@ -126,7 +125,7 @@ assert.equal(withoutJoining(true), withoutJoining(false));
   const engine = fight.engine, [hunterUnit] = engine.heroes, [foeUnit] = engine.foes;
   Object.assign(hunterUnit, { hp: 1, door: true, stress: 51, mark: 2, savedBy: undefined });
   hunterUnit.dots.push({ kind: 'bleed', n: 1, turns: 2 });
-  hunterUnit.used[HEIRLOOM] = 1;
+  hunterUnit.used['arm:x'] = 1;
   hunterUnit.buffs.push({ buff: { stunRes: 5 }, turns: 2, from: 'skill' });
   const state = (u: typeof hunterUnit) => JSON.stringify([u.id, u.hp, u.stress, u.door, u.dots, u.used, u.buffs, u.mark]);
   const before = [state(hunterUnit), state(foeUnit), engine.rng];
@@ -164,29 +163,30 @@ assert.equal(withoutJoining(true), withoutJoining(false));
 {
   const { crew: [guard], foes: [foe] } = fixture(['경비병'], 1, false);
   const relic: FamilyRelic = {
-    origin: { id: -10, name: '시험', day: dayOf() }, homeId: guardH.id, grade: '영웅', form: 'sword', habit: 'loyal',
-    grudges: [], grievance: 'family', silentKin: [], protectedKin: [],
+    origin: { id: -10, name: '시험', day: dayOf() }, homeId: guardH.id, grade: '영웅', habit: 'loyal',
+    grudges: [], grievance: 'family', gear: { key: 'arm:body:-10', of: 'spear', grade: '영웅', rank: 3 },
     state: { kind: 'held', makerId: guard.id, holderId: guard.id },
   };
   G.familyRelics.push(relic);
   fieldEngage(guard, foe);
   const field = foeFieldBattle(foe)!;
   const [unit] = field.engine.heroes;
-  unit.used[HEIRLOOM] = 1;
+  const K = 'arm:arm:body:-10';
+  unit.used[K] = 1;
   nextRound();
-  const uses = unit.used[HEIRLOOM];
+  const uses = unit.used[K];
   assert.ok(uses >= 1);
-  assert.equal(relic.dur, RELIC_MAX - RELIC_WEAR * uses);
+  assert.equal(relic.gear!.dur, RELIC_MAX - RELIC_WEAR * uses);
   hurtBody(guard.body, 0.1);
   const body = structuredClone(guard.body);
   const hp = unit.hp, mins = G.mins, stamina = P.stamina;
   joinFight(guard);
   assert.ok(unit.hp < hp);
   assert.equal(opened.mates[0].from, unit.hp / unit.max);
-  unit.used[HEIRLOOM]++;
+  unit.used[K]++;
   finish('fled', 1);
   assert.deepEqual(guard.body, body);
-  assert.equal(relic.dur, RELIC_MAX - RELIC_WEAR * (uses + 1));
+  assert.equal(relic.gear!.dur, RELIC_MAX - RELIC_WEAR * (uses + 1));
   assert.equal(G.mins, mins + 2);
   assert.equal(P.stamina, stamina - Math.round(MAX_STAMINA * 2 / 100));
   assert.deepEqual(lostParts(guard.body), []);

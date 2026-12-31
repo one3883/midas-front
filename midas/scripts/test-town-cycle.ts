@@ -31,8 +31,8 @@ function start(seed: number) {
   start(412);
   const h = house('창고지기의 집'), shop = house('대장간') ?? house('의원');
   const relic = (id: number, state: FamilyRelic['state']): FamilyRelic => ({
-    origin: { id, name: '옛 식구', day: 1 }, homeId: h.id, grade: '영웅', form: 'sword', habit: 'loyal',
-    grudges: [], grievance: 'blocked', silentKin: [], protectedKin: [], state,
+    origin: { id, name: '옛 식구', day: 1 }, homeId: h.id, grade: '영웅', habit: 'loyal',
+    grudges: [], grievance: 'blocked', state,
   });
   const keeper = G.npcs.find((n) => n.home === house('농가'))!;
   G.familyRelics = [relic(9001, { kind: 'home', makerId: 1 }), relic(9002, { kind: 'held', makerId: 1, holderId: 9003 }),

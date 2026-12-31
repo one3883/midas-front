@@ -96,7 +96,7 @@ export interface PartyTrip {
 }
 
 /** 철의 기사와 계약한 사람들이 돌린 판의 결과 (village/knightTrip.ts). after 0 = 숨이 끊어졌다 */
-export interface KnightFight { seed: number; won: boolean; rounds: number; /** 시작할 때 적의 체력 (구경할 때 다시 돌린다). 옛 저장에는 없다 */ foeFrom?: { slot: number; ratio: number }[]; crew: { id: number; from: number; after: number; /** 쥔 유물이 쓴 힘 */ relic?: number; /** 죽음의 문턱에서 치료해 준 일행 id */ savedBy?: number }[] }
+export interface KnightFight { seed: number; won: boolean; rounds: number; /** 시작할 때 적의 체력 (구경할 때 다시 돌린다). 옛 저장에는 없다 */ foeFrom?: { slot: number; ratio: number }[]; crew: { id: number; from: number; after: number; /** 쥔 유물 무기로 친 횟수 */ relic?: number; /** 유물 갑옷이 맞은 횟수 */ knocks?: number; /** 죽음의 문턱에서 치료해 준 일행 id */ savedBy?: number }[] }
 /** 철의 기사와 계약한 사람들의 오늘 의뢰. crew의 첫째가 철의 기사이고 spots는 그 순서로 서는 칸이다. arrive·back = 닿는 때와 돌아서는 때 (그날 몇 분째) */
 export interface KnightTrip {
   day: number; id: string; pay: number; crew: number[]; spots: Pos[]; arrive: number; back: number;
@@ -188,15 +188,17 @@ export interface FamilyRelic {
   homeId: number;
   /** 전설은 가공할 때 쉰에 하나 나온다 (village/relicTrade.ts) */
   grade: '영웅' | '전설';
-  form: 'sword' | 'shield' | 'bow' | 'scythe';
+  /** 유물을 고르지 못하던 때의 모양. 옛 저장에만 있다 (village/oldRelics.ts가 gear로 옮긴다) */
+  form?: 'sword' | 'shield' | 'bow' | 'scythe';
   /** 겁쟁이 · 욕심쟁이 · 헌신 · 원한 (battle-dd/heirloom.ts) */
   habit: 'cautious' | 'ambitious' | 'loyal' | 'grudge';
   relation?: { kind: 'grudge' | 'gratitude'; targets: number[] };
   /** 사지로 몰아넣은 상대. 관계 버릇과 별도로 굳힌다 */
   grudges: number[];
   grievance: 'family' | 'contract' | 'blocked' | 'familyAndContract';
-  silentKin: number[];
-  protectedKin: number[];
+  /** 없앤 규칙 (2026-12-31 사용자 결정). 옛 저장에만 있고 읽지 않는다 */
+  silentKin?: number[];
+  protectedKin?: number[];
   /** 온몸을 바꾼 그 일의 연대기 번호. 식구의 슬픔(grief)이 같은 번호를 가진다. causeId는 가공·판매 때 다음 일로 바뀐다 */
   deathId?: number;
   causeId?: number;
@@ -207,8 +209,12 @@ export interface FamilyRelic {
   dur?: number;
   /** 쥐려다 손을 다친 사람 */
   burned?: number[];
-  /** 가공할 때 정한 유물 종류 (rules/gameRelics.ts). 아직 몸이거나 옛 저장의 유물이면 없다 */
+  /** 장신구로 만들었으면 그 종류 (rules/gameRelics.ts). 아직 몸이거나 무기·갑옷이면 없다 */
   relicId?: string;
+  /** 무기나 갑옷으로 만들었으면 그것. 누가 지녀도 여기 그대로 있다 (rules/relicArms.ts armsOf) */
+  gear?: RelicArm;
+  /** 주인공이 가공비를 치르며 고른 쓰임: 'trinket' · 'plateArmor' · 무기 종류 */
+  order?: string;
   /** 집이 가공비를 구할 수 있는 마지막 시각. 넘기면 영주가 산다 */
   due?: number;
   /** 가공비를 치렀다. payer는 대신 낸 사람(-1 = 주인공), 없으면 그 집이다 */
@@ -233,8 +239,11 @@ export interface FamilyRelic {
 export type OnSale = { kind: 'raw'; at: number; owner?: number; brought?: true; spot?: Pos } | { kind: 'shelf'; at: number };
 /** 굳은 몸의 등급. 스스로 온몸을 바꾼 몸은 늘 영웅이고, 뒤틀린 자의 몸은 강함을 따른다 (2026-12-30 사용자 결정) */
 export type BodyGrade = '일반' | '희귀' | '영웅' | '전설';
-/** 굳은 몸으로 만든 유물 무기 하나. of = 본뜬 무기 id, rank = 0~4 (rules/relicArms.ts) */
-export interface RelicArm { key: string; of: string; grade: BodyGrade; rank: number; dur?: number; why?: RelicWhy }
+/** 몸이 되기 전 그 사람의 버릇과 원한. 유물 무기로 만들었을 때만 힘을 낸다 (battle-dd/heirloom.ts).
+ * hates = 날이 피를 내는 상대, refuses = 이 무기를 쥘 수 없는 사람 */
+export interface RelicSoul { habit: FamilyRelic['habit']; hates?: number[]; refuses: number[] }
+/** 굳은 몸으로 만든 유물 무기나 갑옷 하나. of = 무기 종류나 'plateArmor', rank = 0~4, trinket = 갑옷에 끼운 장신구 (rules/relicArms.ts) */
+export interface RelicArm { key: string; of: string; grade: BodyGrade; rank: number; dur?: number; why?: RelicWhy; soul?: RelicSoul; trinket?: string }
 /** 식구의 몸이 아닌 진열품: 팔, 뒤틀린 자의 굳은 몸, 처음부터 있던 유물, 주인을 잃은 유물 */
 export interface StoreRelic {
   key: string;
@@ -242,7 +251,11 @@ export interface StoreRelic {
   seed: number;
   /** 뒤틀린 자의 굳은 몸이면 그 등급. 없으면 팔이다 */
   body?: BodyGrade;
+  /** 뒤틀린 그 사람의 버릇. 옛 저장의 몸에는 없다 */
+  soul?: RelicSoul;
   relicId?: string;
+  /** 무기나 갑옷으로 만들어 진열했다. 팔리면 산 사람의 relicArms로 옮긴다 */
+  gear?: RelicArm;
   /** 가공하면 G.relicOrigins로 옮긴다. 처음부터 있던 유물에는 없다 */
   why?: RelicWhy;
   /** 팔을 판 일의 연대기 번호 */
@@ -595,6 +608,8 @@ export interface Npc {
   body: Body;
   knots: number; // 옛 저장에서 아직 집 돈이 되지 않은 핵. 이제는 늘지 않는다
   bodies?: BodyGrade[]; // 쓰러뜨리고 가져온 뒤틀린 자의 굳은 몸. 들고 잡화점까지 가야 집 돈이 된다 (village/bodyHaul.ts)
+  bodySoul?: RelicSoul; // 그 몸에 남은 버릇
+  relicArms?: RelicArm[]; // 지닌 유물 무기와 갑옷 (식구의 몸으로 만든 것은 FamilyRelic.gear에 있다: rules/relicArms.ts armsOf)
   bodyWhy?: RelicWhy; // 들고 있는 굳은 몸이 누구였나 (이름을 알 때만)
   haul?: { relic: number | string; held?: true }; // 온몸을 바꾼 이의 몸(FamilyRelic.origin.id)이나 잡화점에서 산 뒤틀린 자의 몸(StoreRelic.key)을 옮기는 일을 맡았다. held = 들고 있다 (village/bodyHaul.ts)
   met: boolean; // 플레이어가 이름을 아는지
@@ -862,7 +877,8 @@ export interface Player {
   exp?: { level: number; have: number }; // 싸움 경험: 단계(0~6)와 다음 단계까지 모은 것 (rules/experience.ts). 없는 옛 저장은 하던 세기에 맞춰 채운다
   skillTier?: number; // 훈련받은 기술 등급 0~4 (rules/experience.ts). 없는 옛 저장은 경험 단계에 맞춰 채운다
   gearDur?: Record<string, number>; // 파는 무기(id마다)와 갑옷('armor' 하나)의 남은 내구도. 없으면 가득 (rules/gearWear.ts)
-  relicArms?: RelicArm[]; // 굳은 몸으로 만든 유물 무기 (rules/relicArms.ts)
+  relicArms?: RelicArm[]; // 굳은 몸으로 만든 유물 무기와 갑옷 (rules/relicArms.ts)
+  relicWorn?: { weapon?: string; body?: string }; // 장비 칸에 든 유물의 열쇠. 칸에 든 보통 장비보다 앞선다
   weaponTier?: Record<string, number>; // 벼린 무기와 갑옷의 등급: id → 0~4. 없으면 처음 등급(무기 0, 판금 갑옷 2) (rules/experience.ts)
   rowSkills?: Record<string, string[]>; // 대열 전투에 들고 나갈 기술: 직업 열쇠 → 고른 기술 id. 없으면 자동 (combat/rowDuel.ts)
   rowOrder?: number[]; // 대열 전투에서 함께 다니는 사람들이 서는 순서, 앞부터. 주민 id이고 주인공은 PLAYER_ID. 없으면 자동 (combat/rowDuel.ts)
@@ -929,6 +945,7 @@ export interface Foe {
   nameless?: boolean;
   origin?: string; // 마을 사람이 뒤틀렸다면 그 이름
   originHome?: Building | null;
+  soul?: RelicSoul; // 뒤틀리던 순간의 버릇과 원한 (village/familyDevotion.ts twistedSoul)
   originJob?: string; // 뒤틀리기 전의 일 (옛 저장에는 없다)
   bodyGrade?: BodyGrade; // 굳은 몸의 등급을 따로 정했을 때만 (village/bodySpoils.ts)
   born?: number;

@@ -92,8 +92,8 @@ function setup(size = 1) {
   for (const n of G.npcs) { n.purse = 0; n.thoughts = []; n.key = null; n.want = undefined; }
   for (const n of folk) { n.mat = '화강암'; [n.x, n.y] = h.floors[0]; n.tr = { ...n.tr, 의리: 90, 자기보호: 10 }; }
   const relic: FamilyRelic = {
-    origin: { id: 9001, name: '옛 식구', day: 5 }, homeId: h.id, grade: '영웅', form: 'sword', habit: 'loyal', grudges: [], grievance: 'blocked',
-    silentKin: [], protectedKin: [], state: { kind: 'body', x: h.floors[0][0], y: h.floors[0][1], look: folk[0] },
+    origin: { id: 9001, name: '옛 식구', day: 5 }, homeId: h.id, grade: '영웅', habit: 'loyal', grudges: [], grievance: 'blocked',
+    state: { kind: 'body', x: h.floors[0][0], y: h.floors[0][1], look: folk[0] },
   };
   G.familyRelics.push(relic);
   const smith = G.npcs.find((n) => n.job === '대장장이')!;
@@ -244,7 +244,7 @@ function rich(n: Npc, money: number) {
   const tab = storeSnapshot();
   assert.ok(tab.open);
 
-  for (const mine of [true, false]) {
+  for (const mine of ['trinket', 'plateArmor', 'spear', undefined]) {
     const c = setup();
     G.money = 100;
     P.relicBag = [];
@@ -256,7 +256,9 @@ function rich(n: Npc, money: number) {
     bring(c.relic);
     craftRelics(c.smith);
     assert.equal(c.relic.state.kind, mine ? 'held' : 'shelf');
-    assert.equal(P.relicBag!.length, mine ? 1 : 0);
+    assert.equal(P.relicBag!.length, mine === 'trinket' ? 1 : 0);
+    if (mine) assert.equal(c.relic.gear?.of, mine === 'trinket' ? undefined : mine);
+    if (mine === 'spear') assert.deepEqual(c.relic.gear!.soul, { habit: 'loyal', refuses: [] });
   }
 }
 
@@ -316,8 +318,8 @@ function rich(n: Npc, money: number) {
   for (let seed = 0; seed < 300; seed++) {
     G.gameSeed = seed;
     const make = (paid: boolean): FamilyRelic => ({
-      origin: { id: 9001, name: '옛 식구', day: 1 }, homeId: lordH.id, grade: '영웅', form: 'sword', habit: 'loyal', grudges: [], grievance: 'blocked',
-      silentKin: [], protectedKin: [], ...(paid && { paid: true, payer: -101 }), state: paid ? { kind: 'body', x: smithyH.floors[0][0], y: smithyH.floors[0][1], look: G.npcs[0] } : { kind: 'home', makerId: 1, homeId: lordH.id },
+      origin: { id: 9001, name: '옛 식구', day: 1 }, homeId: lordH.id, grade: '영웅', habit: 'loyal', grudges: [], grievance: 'blocked',
+      ...(paid && { paid: true, payer: -101 }), state: paid ? { kind: 'body', x: smithyH.floors[0][0], y: smithyH.floors[0][1], look: G.npcs[0] } : { kind: 'home', makerId: 1, homeId: lordH.id },
     });
     G.familyRelics = [make(false)];
     settleRelics();
@@ -344,10 +346,11 @@ function rich(n: Npc, money: number) {
   assert.equal(room, VAULT);
   G.hallDungeon = { dead: [], taken: [room] };
   assert.ok(!crateEmpty(room), '비운 궤짝에도 새 유물이 들어온다');
-  relic.protectedKin = [1];
-  assert.deepEqual(takeVault(), [], '다른 사람을 따르는 유물은 그 자리에 남는다');
+  const gear = { key: 'arm:body:9001', of: 'longsword', grade: '전설' as const, rank: 4, soul: { habit: 'grudge' as const, refuses: [PLAYER_ID] } };
+  Object.assign(relic, { gear, relicId: undefined });
+  assert.deepEqual(takeVault(), [], '원한이 남은 무기는 그 자리에 남는다');
   assert.ok(!crateEmpty(room));
-  relic.protectedKin = [];
+  Object.assign(relic, { gear: undefined, relicId: id });
   assert.deepEqual(takeVault(), [gameRelic(id)!.name]);
   assert.ok(P.relicBag!.includes(id) && crateEmpty(room) && !vaultRelics().length);
 }
@@ -477,12 +480,12 @@ console.log('유물이 도는 길: 가공비·이웃·선투자·팔·영주·�
   const n = roamers.find((x) => houses.includes(x.home) && !x.wornRelics?.length)!;
   G.npcs = G.npcs.filter((x) => x === n || !isRoamer(x));
   rich(n, 1000);
-  Object.assign(relic, { relicId: GAME_RELICS.find((r) => r.grade === '영웅' && r.gear?.who === '')!.id, dur: 0, state: { kind: 'held', makerId: 1, holderId: n.id } });
+  Object.assign(relic, { gear: { key: 'arm:body:9001', of: 'plateArmor', grade: '영웅', rank: 2, dur: 0 }, state: { kind: 'held', makerId: 1, holderId: n.id } });
   G.storeRelics = [{ key: 'arm:1', seed: 1, state: { kind: 'raw', at: G.mins } }];
   at(5, 18);
   const total = cash(), before = n.home.money;
   shopForRelics(5);
-  assert.deepEqual([relic.dur, n.home.money, cash(), G.storeRelics.length], [50, before - 20, total, 0]);
+  assert.deepEqual([relic.gear!.dur, n.home.money, cash(), G.storeRelics.length], [50, before - 20, total, 0]);
 }
 console.log('유물 내구도: 능력치·닳기·대장간·주민 확인');
 
@@ -584,6 +587,39 @@ console.log('굳은 몸: 등급·가공·되살리기·가방·저장 확인');
   spareBody()!.use();
   assert.equal(spareBody(), undefined);
   assert.equal(playerRaws().length, 1);
+}
+// 버릇: 이웃은 뒤틀리던 순간의 것이 몸으로, 이름 모를 자는 원한을 뺀 셋 가운데 하나가 남고 윗사람들의 손만 거부한다
+{
+  setup();
+  G.storeRelics = [];
+  G.corpses = [];
+  const home = houses.find((h) => h !== P.home)!;
+  const tw = (o: Partial<Foe>) => ({ kind: 'tw', name: '뒤틀린 자', mat: '쇠', x: P.x, y: P.y, hp: 0, max: 70, armor: 3, dmg: 6, hit: 0.5, sleep: 0, aggr: true, sight: 6, desc: '', ...o }) as Foe;
+  const soul = { habit: 'grudge' as const, hates: [5], refuses: [5] };
+  claimKills([tw({ origin: '시험 이웃', originHome: home, originJob: '농부', born: 3 * 1440, soul })]);
+  dialogKey('1');
+  assert.deepEqual(G.storeRelics.at(-1)!.soul, soul);
+  claimKills([tw({})]);
+  const wild = G.storeRelics.at(-1)!.soul!;
+  assert.ok(wild.habit !== 'grudge' && !wild.hates && !wild.refuses.includes(PLAYER_ID) && wild.refuses.includes(family(lordH)[0].id));
+}
+// 유물 무기와 갑옷도 물려받는다. 끼운 장신구는 가방에 있던 것이라 따로 간다
+{
+  const { roamers } = setup();
+  G.familyRelics = [];
+  const n = roamers.find((m) => m.life && family(m.home).filter((k) => k !== m && isRoamer(k)).length)!;
+  const plate = { key: 'arm:p', of: 'plateArmor', grade: '희귀' as const, rank: 1, trinket: 'x' };
+  n.relicArms = [plate];
+  for (const k of family(n.home)) k.name = `품일꾼 ${k.id}`;
+  npcDie(n, '시험으로');
+  const heirs = family(n.home).filter((k) => k.relicArms?.length);
+  assert.deepEqual([heirs.length, heirs[0].relicArms![0].key, heirs[0].relicArms![0].trinket], [1, 'arm:p', undefined]);
+  for (const k of [...family(n.home)]) npcDie(k, '시험으로');
+  assert.deepEqual(wares().map((w) => [w.raw, w.item.gear?.key]), [[false, 'arm:p']]);
+  G.money = 1000;
+  assert.ok(buyWare(wares()[0].key).ok);
+  assert.deepEqual([P.relicArms?.map((a) => a.key), wares().length], [['arm:p'], 0]);
+  P.relicArms = undefined;
 }
 console.log('굳은 몸: 얻기·고르기·팔기·영감 확인');
 // ── 주인공은 굳은 몸을 가방에 넣지 않고 한 구씩 들고 간다 (2026-12-31 사용자 결정) ──

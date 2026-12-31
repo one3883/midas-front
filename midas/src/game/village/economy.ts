@@ -59,7 +59,7 @@ import { awareOf } from './awareness';
 import { transferMoney } from './tradeEconomy';
 import { reopenOldWound } from './oldWounds';
 import { DESPERATE_HUNGER, hardUp, WASTING_COLD, WASTING_HUNGER } from '../rules/hardship';
-import { finishWholeBody } from './familyDevotion';
+import { finishWholeBody, twistedSoul } from './familyDevotion';
 import { paceOf } from './storyteller';
 
 export const INJURY_FEE = 2;
@@ -872,13 +872,14 @@ export function stepTheft(n: Npc, stepTo: (npc: Npc, cell: number) => void, wake
 }
 
 /** 마을 사람이 뒤틀린다 (배고픔 변환 실패 또는 여관 난동 우발 폭주). 식구가 플레이어에게 도움을 청한다 */
-export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome' | { wholeBody: true; aggr: boolean; /** 마을 밖, 주인공 눈앞에서 일어났다. 식구가 숨기지 못한다 */ away?: true } = 'desperate'): Foe {
+export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome' | { wholeBody: true; aggr: boolean; /** 떠민 사람들 */ whole?: NonNullable<Npc['transforming']>['wholeBody']; /** 마을 밖, 주인공 눈앞에서 일어났다. 식구가 숨기지 못한다 */ away?: true } = 'desperate'): Foe {
   if (!G.monthRun && seen(a.x, a.y)) playSfx('twist_roar');
   const h = a.home;
   const m = plainMat(a.mat); // '전기 (2단계)'의 꼬리말은 갑옷 재질이 아니다
   const c = MAT_COLOR[m] || [200, 200, 200];
   const hn = houseName(h);
   h.lastName = hn;
+  const soul = twistedSoul(a, typeof reason === 'object' ? reason.whole : undefined); // 뒤틀리는 순간의 버릇과 원한
   removeNpc(a);
   noteRecent({ kind: 'twistedSeen' });
   // 무너져서 뒤틀린 경우(여관·집): 쌓인 괴로움을 못 이겨 팔을 굳히려다 빛 속에서 제어를 놓친다.
@@ -891,7 +892,7 @@ export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome'
   const pos = isTantrum || wholeBody ? [a.x, a.y] : indoor(a.x, a.y) ? [h.door[0], h.door[1] + 1] : [a.x, a.y];
   const f: Foe = {
     kind: 'tw', name: '뒤틀린 자', mat: m, x: pos[0], y: pos[1], ...TWISTED_BODY, hit: 0.5, color: c, sleep: 0,
-    aggr: wholeBody ? wholeBody.aggr : isTantrum ? true : chance(DESPERATE_AGGRESSION), sight: 6, slow: true, origin: a.name, originHome: h, originJob: a.job, born: G.mins, needTier: 0,
+    aggr: wholeBody ? wholeBody.aggr : isTantrum ? true : chance(DESPERATE_AGGRESSION), sight: 6, slow: true, origin: a.name, originHome: h, originJob: a.job, born: G.mins, soul, needTier: 0,
     desc: wholeBody ? '온몸을 바꾸다 뒤틀린 사람이다.' : isTantrum
       ? `${placeName}에서 쌓인 괴로움을 못 이겨 팔을 굳히려다 신경 제어를 놓친 ${a.name}. ${J(m, '이', '가')} 팔과 가슴을 덮었다.`
       : `어제까지 ${J(a.job, '이었던', '였던')} ${a.name}. ${J(m, '이', '가')} 왼팔에서부터 뒤틀려 온몸을 덮었다.`,

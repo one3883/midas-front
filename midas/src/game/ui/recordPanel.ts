@@ -3,7 +3,7 @@
 // 플레이어가 세계를 들여다보는 메타 창이므로 열고 닫아도 행동·턴·대화 기억을 건드리지 않는다.
 
 import { fightLine } from '../combat/rowDuel';
-import { noteRelic } from '../rules/gameRelics';
+import { gameRelic, noteRelic } from '../rules/gameRelics';
 import { CB } from '../combat/combat';
 import { duelFighter } from '../combat/duel';
 import { G } from '../core/state';
@@ -24,7 +24,7 @@ import { npcWorkSummary } from '../village/farmEconomy';
 import { traitText } from '../units/relations';
 import { MAT_COLOR } from '../units/people';
 import { materialLines, materialLore, plainMat } from '../rules/materials';
-import { relicLines, relicsOf } from '../rules/relicLore';
+import { RELIC_LORE, relicLines, relicsOf } from '../rules/relicLore';
 import { COPING_TEXT, copingOf, griefLabel } from '../units/coping';
 import { isConfidant } from '../village/confidants';
 import { knownTasteLine } from '../village/gifts';
@@ -63,13 +63,7 @@ export function setRecordTab(to: RecordTab) {
   tab = to;
   page = 0;
   if (to !== 'relic' || !target || watching()) return;
-  for (const r of relicsOf(target)) if (!['greatsword', 'plateShield', 'bow', 'sickle'].includes(r.id)) noteRelic(P, r.id);
-  const holder = target;
-  if (!isFoeUnit(holder)) {
-    const family = G.familyRelics.find((r) => r.state.kind === 'held' && r.state.holderId === holder.id);
-    if (family) noteRelic(P, 'family:' + family.form);
-    if (family?.relicId) noteRelic(P, family.relicId);
-  }
+  for (const r of relicsOf(target)) if (gameRelic(r.id) || RELIC_LORE.some((x) => x.id === r.id)) noteRelic(P, r.id);
 }
 
 export const recordOpen = () => target !== null;

@@ -1,5 +1,6 @@
 import { TWISTED_BODY } from '../src/game/units/twistedBody';
 import assert from 'node:assert/strict';
+import { armsOf } from '../src/game/rules/relicArms';
 import { eventRandom, seedEvents } from '../src/game/core/random';
 import { G } from '../src/game/core/state';
 import type { FamilyRelic, Foe, Npc, Thought } from '../src/game/core/types';
@@ -225,6 +226,7 @@ for (const [why, money, hunger, sad, crafted, changes] of [
   assert.equal(eventRandom(), next);
   const twisted = G.foes.find((f: Foe) => f.origin === person.name)!;
   assert.ok(twisted && twisted.kind === 'tw' && twisted.max === TWISTED_BODY.max);
+  assert.ok(twisted.soul!.refuses.includes(presser.id), '떠민 사람은 뒤틀린 몸에서도 원한을 산다');
   assert.ok(G.npcs.includes(presser));
   assert.equal(G.familyRelics.length, 0);
 }
@@ -256,7 +258,7 @@ for (const [why, money, hunger, sad, crafted, changes] of [
   assert.equal(item.grievance, 'blocked');
   assert.deepEqual(item.grudges, G.npcs.filter((n) => n.home === wizardH || n.home === lordH).map((n) => n.id));
   assert.ok(!item.grudges.includes(teacherOf()!.id));
-  assert.deepEqual(item.relation, { kind: 'gratitude', targets: [helper.id] });
+  assert.equal(item.relation, undefined, '고마움은 유물에 남지 않는다');
   helper.home = h;
   h.hunger = 0;
   h.money = 20;
@@ -264,7 +266,7 @@ for (const [why, money, hunger, sad, crafted, changes] of [
   bring(item);
   craftRelics(smith);
   assert.ok(item.state.kind === 'held' && item.state.holderId === helper.id);
-  assert.ok(helper.wornRelics?.includes(item.relicId!));
+  assert.ok(item.gear ? armsOf(helper).includes(item.gear) : helper.wornRelics?.includes(item.relicId!));
   const whole = cash();
   settleRelics();
   assert.equal(cash(), whole);
@@ -277,7 +279,6 @@ for (const [why, money, hunger, sad, crafted, changes] of [
   const presets: [Partial<Npc['tr']>, FamilyRelic['habit']][] = [
     [{ 자기보호: 98 }, 'cautious'], [{ 야망: 98 }, 'ambitious'], [{ 의리: 98 }, 'loyal'],
   ];
-  const forms = new Set<string>();
   for (const [traits, habit] of presets) {
     const { person } = setup(false);
     person.tr.의리 = 50;
@@ -289,9 +290,7 @@ for (const [why, money, hunger, sad, crafted, changes] of [
     const relic = finish(person)!;
     assert.equal(relic.habit, habit);
     assert.equal(relic.relation, undefined);
-    forms.add(relic.form);
   }
-  assert.equal(forms.size, 1);
   const { person } = setup(false);
   const teacher = teacherOf()!;
   person.school = { kind: 'bond', n: 3, since: 1 };

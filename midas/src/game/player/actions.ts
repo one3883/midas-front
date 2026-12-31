@@ -92,7 +92,7 @@ import { type Delivery, carriedDowned, doctorOnDuty, dropCarriedDowned, inClinic
 import { PLAYER_DOWNED_FEE } from '../village/tradeEconomy';
 import { canChipIn, chipIn, dueTurnedDown, settleDue, wantLine } from '../village/wants';
 import { thankGiver } from '../village/traces';
-import { payFeeAsPlayer, spareBody, unpaidBody } from '../village/relicTrade';
+import { payFeeAsPlayer, playerUses, spareBody, unpaidBody } from '../village/relicTrade';
 import { WHOLE } from '../rules/relicPrices';
 import { LIFE_PRICE, DOWNED_DAYS, INJURY_FEE, canSponsorInjury, canSponsorWarmth, sponsorWarmth, treatInjury } from '../village/economy';
 import { BAG_FIRST, BAG_FULL_MSG, countItem, hasRoom, ITEM_NAMES } from './inventory';
@@ -1179,11 +1179,11 @@ function householdHelpOptions(n: Npc, given = () => {}, back = () => {}): Choice
   // 온몸을 바꾼 식구의 가공비. 값은 대장장이가 받는다. 유물을 누가 가질지 여기서 정한다 (village/relicTrade.ts)
   const body = unpaidBody(h);
   if (body) {
-    const pay = (mine: boolean) => () => {
-      const r = payFeeAsPlayer(body, mine);
+    const pay = (use?: string) => () => {
+      const r = payFeeAsPlayer(body, use);
       log(r.msg);
       if (!r.ok) return;
-      if (!mine) {
+      if (!use) {
         for (const m of family(h)) addBond(m, 15);
         const text = `${J(P.name, '이', '가')} ${n.name}네 식구를 유물로 만들 돈을 대신 치렀다.`;
         recordPlayerBond(n, text, undefined, true);
@@ -1194,8 +1194,8 @@ function householdHelpOptions(n: Npc, given = () => {}, back = () => {}): Choice
     };
     const poor = G.money < WHOLE.craft;
     opts.push(
-      { label: `가공비를 대신 내준다 (${WHOLE.craft}닢, 유물은 이 집 것)`, disabled: poor, fn: pay(false) },
-      { label: `가공비를 내고 유물을 받는다 (${WHOLE.craft}닢)`, disabled: poor, fn: pay(true) },
+      { label: `가공비를 대신 내준다 (${WHOLE.craft}닢, 유물은 이 집 것)`, disabled: poor, fn: pay() },
+      { label: `가공비를 내고 유물을 받는다 (${WHOLE.craft}닢)`, disabled: poor, fn: () => choose('무엇으로 만들까?', [...playerUses(body).map((u) => ({ label: u.name, disabled: !!u.blocked, fn: pay(u.use) })), { label: '그만둔다', fn: () => {} }], n) },
     );
   }
   if (h.hunger >= 2 || loss) {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { act, actor, armLeft, autoAct, damageRange, skillsOf, targetsOf, whyNot, type Battle, type Unit } from '../src/game/battle-dd/engine';
 import { applyRow, makeRowDuel } from '../src/game/combat/rowDuel';
 import { G } from '../src/game/core/state';
-import type { BodyGrade, Foe, RelicArm } from '../src/game/core/types';
+import type { BodyGrade, Foe, RelicArm, RelicSoul } from '../src/game/core/types';
 import { initVillage } from '../src/game/initVillage';
 import { addItem, countItem } from '../src/game/player/inventory';
 import { P } from '../src/game/player/player';
@@ -11,12 +11,15 @@ import { wornOutRelics } from '../src/game/player/relicUse';
 import { armorRankNow, repairGear, repairable, temperWeapon, weaponRank, weaponRankNow } from '../src/game/rules/experience';
 import { GAME_RELICS, SCYTHE, receiveGameRelic } from '../src/game/rules/gameRelics';
 import { ARMOR, gearDur } from '../src/game/rules/gearWear';
-import { armDur, rollArmRank } from '../src/game/rules/relicArms';
+import { ARM_KINDS, armDur, PLATE, relicWorn, rollArmRank, setOf } from '../src/game/rules/relicArms';
 import { relicDur } from '../src/game/rules/relicWear';
 import { buyGear, equipGear } from '../src/game/rules/weapons';
 import { loadGame, saveGame } from '../src/game/save';
-import { forgeEntries, repairEntries, temperEntries } from '../src/game/village/npcStores';
-import { forgeArmForPlayer, mendForPlayer } from '../src/game/village/relicTrade';
+import { dialogKey, dialogOpen, pickChoice } from '../src/game/ui/choice';
+import { openGearSlot } from '../src/game/ui/gearPanel';
+import { closeStore, storeSnapshot } from '../src/game/ui/storePanel';
+import { forgeEntries, openArtisanStore, repairEntries, temperEntries } from '../src/game/village/npcStores';
+import { forgeForPlayer, mendForPlayer, usesOf } from '../src/game/village/relicTrade';
 
 const storage = new Map<string, string>();
 (globalThis as Record<string, unknown>).localStorage = { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => { storage.set(k, v); }, removeItem: (k: string) => { storage.delete(k); } };
@@ -35,16 +38,32 @@ const blow = (b: Battle, u: Unit) => skillsOf(u).find((s) => s.side === 'enemy' 
 const rolls = (g: BodyGrade) => [...new Set(Array.from({ length: 300 }, (_, i) => rollArmRank(g, i, 3)))].sort();
 assert.deepEqual([rolls('일반'), rolls('희귀'), rolls('영웅'), rolls('전설')], [[0, 1, 2, 3, 4], [0, 1, 2, 3, 4], [2, 3, 4], [2, 3, 4]]);
 
-// 2. 보통 무기를 들고 있어야 맡길 수 있고, 그 무기와 같은 종류가 나오며 몸은 없어진다
+// 2. 굳은 몸으로 무기 여덟·갑옷·장신구 가운데 하나를 고른다. 굳은 팔은 장신구만 된다. 몸은 없어진다
 const key = raw('twisted:test', '영웅');
-assert.ok(!forgeArmForPlayer(smith, key).ok);
-assert.ok(forgeEntries(smith).find((e) => e.key.startsWith('arm:'))!.disabledReason);
+assert.deepEqual(usesOf(key).map((u) => u.use), [PLATE, 'trinket', ...ARM_KINDS]);
+G.storeRelics!.push({ key: 'arm:0', seed: 2, state: { kind: 'raw', at: G.mins, owner: -1 } });
+assert.deepEqual(usesOf('arm:0').map((u) => u.use), ['trinket']);
+assert.ok(!forgeForPlayer(smith, 'arm:0', 'longsword').ok);
+G.storeRelics = G.storeRelics!.filter((r) => r.key !== 'arm:0');
+assert.equal(forgeEntries(smith).length, 1, '몸 하나에 한 줄');
+// 이웃이었던 몸은 버릇이 무기로 옮겨 가고, 원한을 산 손은 무기로 만들지도 못한다
+const soul = { habit: 'grudge', hates: [7], refuses: [-1] } as RelicSoul;
+Object.assign(G.storeRelics!.find((r) => r.key === key)!, { soul });
+assert.ok(!forgeForPlayer(smith, key, 'longsword').ok && usesOf(key).filter((u) => u.blocked).length === ARM_KINDS.length);
+soul.refuses = [];
 assert.ok(buyGear(P, smith, 'longsword').ok && equipGear(P, 'longsword').ok);
-const entry = forgeEntries(smith).find((e) => e.key.startsWith('arm:'))!, till = smith.home.money;
-assert.ok(entry.onTrade(1).ok);
+const till = smith.home.money;
+assert.ok(forgeForPlayer(smith, key, 'longsword').ok);
 const arm = P.relicArms![0];
 assert.deepEqual([P.relicArms!.length, arm.of, arm.grade, armDur(arm), smith.home.money - till], [1, 'longsword', '영웅', 100, 30]);
+assert.deepEqual(arm.soul, soul);
+delete arm.soul; // 아래는 버릇 없이 뚫는 힘과 내구도만 본다
 assert.ok(!G.storeRelics!.some((r) => r.key === key), '몸은 재료로 쓰여 없어진다');
+const suit = raw('twisted:suit', '일반');
+Object.assign(G.storeRelics!.find((r) => r.key === suit)!, { soul });
+assert.ok(forgeForPlayer(smith, suit, PLATE).ok);
+assert.deepEqual([P.relicArms![1].of, P.relicArms![1].soul], [PLATE, undefined], '갑옷에는 버릇이 없다');
+P.relicArms!.pop();
 
 // 3. 싸움 중에 차례를 쓰지 않고 바꿔 쥐고, 유물 무기만 재질 갑옷을 뚫는다
 arm.rank = 0;
@@ -172,6 +191,30 @@ P.gearDur = { [ARMOR]: 5 };
   const was = G.money;
   saveGame(); loadGame();
   assert.deepEqual([G.money - was, armorRankNow(P), P.weaponTier?.plateArmor], [80, 0, undefined]);
+}
+// 10. 화면: 대장간 줄을 누르면 쓰임을 고르고, 가게가 다시 열린다. 장비 칸에서 입고 장신구를 끼운다
+{
+  const smithy = G.npcs.find((n) => n.job === '대장장이')!, [a] = GAME_RELICS.filter((r) => r.gear?.who === '').map((r) => r.id);
+  P.relicArms = P.relicWorn = P.wornRelics = undefined; P.relicBag = [a]; P.gear = undefined; G.money = 100; G.storeRelics = [];
+  const body = raw('twisted:ui', '희귀');
+  P.carryBody = body;
+  openArtisanStore(smithy, 'forge');
+  const line = storeSnapshot().entries.find((e) => e.key === `forge:${body}`)!;
+  line.onTrade(1);
+  assert.ok(!storeSnapshot().open && dialogOpen());
+  assert.ok(pickChoice('갑옷'));
+  assert.ok(storeSnapshot().open && !storeSnapshot().entries.some((e) => e.key === `forge:${body}`));
+  closeStore();
+  const [plate] = P.relicArms! as RelicArm[];
+  assert.equal(plate.of, PLATE);
+  openGearSlot('body'); dialogKey('2'); dialogKey('1'); // 유물 갑옷 → 입는다
+  assert.equal(relicWorn(P, 'body'), plate);
+  openGearSlot('body'); dialogKey('2'); dialogKey('2'); dialogKey('1'); // 장신구 끼우기 → 첫 장신구
+  assert.equal(plate.trinket, a);
+  saveGame(); loadGame();
+  assert.deepEqual([relicWorn(P, 'body')?.trinket, setOf(relicWorn(P, 'body'))], [a, a]);
+  openGearSlot('body'); dialogKey('1'); // 벗기
+  assert.equal(relicWorn(P, 'body'), undefined);
 }
 console.log('gear wear ok');
 process.exit(0);

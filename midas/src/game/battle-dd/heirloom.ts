@@ -1,11 +1,10 @@
-// 온몸을 바꾼 사람으로 만든 유물의 기벽 넷 (docs/relic-economy-plan.md 3단계, 2026-12-29 사용자 결정).
-// 유물은 한 판에 정해진 횟수만큼 쓰는 기술 하나다. 기벽은 쥔 사람이 시키지 않아도 저절로 일어난다.
-// 화면은 기벽의 이름과 조건을 설명하지 않고, 일어난 순간의 한마디만 보인다.
+// 유물 무기에 남은 버릇 넷 (docs/gear-village-plan.md 5단계, 2026-12-31 사용자 결정).
+// 온몸을 바꾼 사람과 뒤틀린 자의 버릇이 같다. 쥐고 있는 동안에만, 쥔 사람이 시키지 않아도 저절로 일어난다.
+// 화면은 버릇의 이름과 조건을 설명하지 않고, 일어난 순간의 한마디만 보인다.
 // 이 파일은 세계를 모르고 판의 사람만 본다. 세계와 잇는 곳은 combat/familyArms.ts다.
 import type { Unit } from './engine';
 import type { Fx } from './roster';
 
-export const HEIRLOOM = 'heirloom';
 /** 욕심쟁이가 냄새를 맡는 체력 (사용자 결정) */
 const BLOOD = 0.25;
 export const QUIRK_SAY = {
@@ -32,11 +31,11 @@ export function heirloomScare(t: Unit, by: Unit, aimed = false) {
   if (t.side !== by.side && fresh(t, 'cautious') && (aimed || by.max > t.max)) t.quirk = 'due';
 }
 /** 욕심쟁이: 닿는 적 가운데 다 죽어 가는 적. 가장 덜 남은 적부터 */
-export const heirloomPrey = (u: Unit, reach: readonly Unit[]): Unit | undefined => (fresh(u, 'ambitious')
-  ? reach.filter((t) => !t.corpse && t.hp / t.max < BLOOD).sort((x, y) => x.hp - y.hp)[0] : undefined);
+export const heirloomPrey = (u: Unit, reach: readonly Unit[]): Unit[] => (fresh(u, 'ambitious')
+  ? reach.filter((t) => !t.corpse && t.hp / t.max < BLOOD).sort((x, y) => x.hp - y.hp) : []);
 /** 원한: 이 상대를 보면 날이 피를 낸다 */
 export const heirloomHates = (u: Unit, t: Unit) => u.profile.heirloom?.habit === 'grudge' && t.profile.person !== undefined && !!u.profile.heirloom.hates?.includes(t.profile.person);
 /** 헌신: 동료 대신 몸을 던질 수 있나 */
 export const heirloomWilling = (u: Unit) => fresh(u, 'loyal');
-/** 헌신: 몸을 던진 뒤에는 그 싸움 동안 힘이 꺼진다 */
+/** 헌신: 몸을 던진 뒤에는 그 싸움 동안 재질 갑옷을 뚫는 힘이 꺼진다 */
 export const heirloomSpent = (u: Unit) => u.profile.heirloom?.habit === 'loyal' && u.quirk === 'done';

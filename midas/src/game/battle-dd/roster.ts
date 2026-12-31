@@ -3,6 +3,7 @@
 // 먼저 똑같이 해 보고 재미를 본 뒤 다듬는다). 이름·그림·문장은 우리 것이다. `base`는 어느 직업의 수치인지 적은 개발용 표시로 화면에 나오지 않는다.
 
 import type { Heirloom } from './heirloom';
+import type { Arm } from './engine';
 import type { Trinket } from './gear';
 export type DotKind = 'bleed' | 'blight' | 'burn' | 'dread';
 /** 기술의 속성 (elements.ts). 물은 fx의 wet로 적는다 */
@@ -209,7 +210,11 @@ export interface Profile {
   lethalGuard?: true;
   /** 숨이 끊어질 동료 앞에 끼어들 때 하는 말 */
   guardSay?: string;
-  /** 쥔 식구 유물의 기벽 (heirloom.ts) */
+  /** 주민이 골라 쥐는 무기: 제 보통 무기와 유물 무기. 기술은 fresh·spent에서 같은 번호를 찾아 쓴다 (combat/familyArms.ts) */
+  arms?: ProfileArm[];
+  /** 유물 갑옷: 이만큼 맞으면 끼운 장신구(번호)가 멎는다 */
+  plate?: { hits: number; trinket?: string };
+  /** 쥔 유물 무기의 버릇 (heirloom.ts) */
   heirloom?: Heirloom;
   /** 적으로 선 마을 사람의 번호. 유물의 원한이 본다 */
   person?: number;
@@ -220,6 +225,8 @@ export interface Profile {
   thirst?: true;
   skills: Skill[];
 }
+
+export type ProfileArm = Omit<Arm, 'fresh' | 'spent'> & { fresh: Profile; spent: Profile };
 
 // ── 짧게 적는 도우미 ──
 const R = (s: string) => [...s].map(Number);

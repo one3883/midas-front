@@ -12,6 +12,7 @@ import type { Npc, Player } from '../core/types';
 import { BAG_FULL_MSG, ITEM_NAMES, addItem, countItem, hasRoom, removeItem } from '../player/inventory';
 import { SCYTHE } from './gameRelics';
 import { ARMOR } from './gearWear';
+import { dropRelic, relicWorn } from './relicArms';
 
 /** 무기 하나, 갑옷 하나 (2026-12-31 사용자 결정). 장신구 칸은 유물이라 rules/gameRelics.ts에 있다 */
 export type GearSlot = 'weapon' | 'body';
@@ -121,8 +122,10 @@ export function weaponAttacks(p: Player, arms: number, ad = 0): GearAttack[] | n
   return g.attacks.map((a) => ({ ...a, dmg: [Math.max(1, a.dmg[0] + ad), Math.max(2, a.dmg[1] + ad)] as [number, number] }));
 }
 
-/** 입은 갑옷이 바꾸는 값 (없으면 모두 0) */
+/** 입은 갑옷이 바꾸는 값 (없으면 모두 0). 유물 갑옷은 판금 갑옷과 같고 등급만 제 것이다 */
 export function armorBonus(p: Player): GearStats {
+  const relic = relicWorn(p, 'body');
+  if (relic) return { ...GEAR.plateArmor.stats!, armor: relic.rank };
   const id = equippedIn(p, 'body') ?? '', s = GEAR[id]?.stats;
   return s ? { ...s, armor: p.weaponTier?.[id] ?? s.armor } : { armor: 0, dodge: 0, moveMax: 0 };
 }
@@ -151,6 +154,7 @@ export function equipGear(p: Player, id: string, inCombat = false): { ok: boolea
   if (cur && !putBack(inv, cur)) return { ok: false, msg: BAG_FULL_MSG };
   p.inv.splice(0, p.inv.length, ...inv);
   p.gear = { ...gearOf(p), [g.slot]: id };
+  dropRelic(p, g.slot);
   const extra = cur ? ` ${J(ITEM_NAMES[cur], '은', '는')} 가방에 넣었다.` : '';
   return { ok: true, msg: `${J(name, '을', '를')} ${putOn(g)}.${extra}` };
 }

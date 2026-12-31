@@ -3,15 +3,14 @@ import { hash01 } from '../core/random';
 import { lot01 } from '../core/lot';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
-import type { Building, FamilyRelic, Npc, RelicWhy, WholePressure } from '../core/types';
-import { houses, indoor, lordH, parentsH, roomSight, wizardH, insideHome } from '../map/map';
+import type { Building, FamilyRelic, Npc, RelicSoul, RelicWhy, WholePressure } from '../core/types';
+import { houses, indoor, lordH, parentsH, wizardH, insideHome } from '../map/map';
 import { P } from '../player/player';
 import { isClara } from '../prologue/appearance';
-import { accepts, armsFit, COLD } from '../rules/familyRelics';
+import { armAccepts, COLD, isPlate, rollArmRank } from '../rules/relicArms';
 import { DIRE_HUNGER, HARD_HUNGER } from '../rules/hardship';
 import { shownPlace } from '../rules/shownNames';
 import { log, quietly } from '../ui/log';
-import { canSee } from '../units/awareness';
 import { isDowned } from '../units/body';
 import { BREAK_DISTRESS } from '../units/coping';
 import { isCrafted } from '../units/crafted';
@@ -24,12 +23,10 @@ import { addNpcLog } from './farmEconomy';
 import { hasSchoolRoute, isBonded, teacherOf } from './knightSchool';
 import { ensureNpcRel, getNpcRelScore, REFUSAL_RELATION_LOSS } from './lifeStories';
 import { isPartyMember } from './questParty';
-import { REPAY_THRESHOLD } from './repay';
 import { rumor } from './rumor';
 import { REVENGE_THRESHOLD } from './socialDrama';
 import { isRoamer } from './venture';
 
-export const forms = ['sword', 'shield', 'bow', 'scythe'] as const;
 /** 마음먹고 나서 몸을 바꾸기까지의 날. 그 사이 돈·끼니·위로가 닿으면 그만둔다 */
 const TALK_DAYS = 2;
 /** 돈이 없거나, 굶었거나, 마음이 무너졌거나. 하나만 해당돼도 온몸을 바꾸려 든다 (2026-12-29 사용자 결정) */
@@ -43,7 +40,8 @@ export function participant(n: Npc): boolean {
     n.backDay === undefined && !isDowned(n.body) && !(n.jailedUntil && G.mins < n.jailedUntil);
 }
 
-const upperFolk = () => G.npcs.filter((m) => m.home === lordH || m.home === wizardH).map((m) => m.id);
+/** 마을 회관과 마법사 저택 사람들. 떠민 사람이 없는 원한은 이들에게 간다 */
+export const upperFolk = () => G.npcs.filter((m) => m.home === lordH || m.home === wizardH).map((m) => m.id);
 /** 마을 사람이 아닌 이의 번호. 주민 번호와 -1(주인공)·-2(상대 없음)를 피한다 */
 const MOTHER_ID = -100;
 export const NO_ONE = -101;
@@ -216,38 +214,37 @@ function habitOf(n: Npc, d: number, relation: FamilyRelic['relation']): FamilyRe
 
 function relationOf(n: Npc, grudges: number[], d: number): FamilyRelic['relation'] {
   const hated = grudges.filter((id) => feelings(n, id, d).sum <= REVENGE_THRESHOLD);
-  if (hated.length) return { kind: 'grudge', targets: hated };
-  const helpers = [...new Set((n.thoughts ?? []).filter((t) => t.kind === 'helped').map((t) => t.targetId))]
-    .filter((id) => feelings(n, id, d).helped >= REPAY_THRESHOLD);
-  return helpers.length ? { kind: 'gratitude', targets: helpers } : undefined;
+  return hated.length ? { kind: 'grudge', targets: hated } : undefined;
+}
+
+type Whole = NonNullable<NonNullable<Npc['transforming']>['wholeBody']>;
+/** 몸을 바꾸는 순간의 성격과 관계. 떠민 사람이 있으면 그 사람들, 없으면 윗사람들이 원한을 산다 */
+function lastSelf(n: Npc, whole: Whole | undefined, d: number) {
+  const pressured = [...new Set([...(whole?.pressers ?? []), ...(whole?.teacherId === undefined ? [] : [whole.teacherId])])];
+  const grudges = pressured.length ? pressured : upperFolk();
+  const relation = relationOf(n, grudges, d);
+  return { pressured, grudges, relation, habit: habitOf(n, d, relation) };
+}
+/** 뒤틀리는 사람의 버릇. 온몸을 바꾼 사람과 같은 규칙이다 (economy.ts twistNpc) */
+export function twistedSoul(n: Npc, whole?: Whole): RelicSoul {
+  const { habit, relation, grudges } = lastSelf(n, whole, dayOf());
+  return { habit, ...(relation && { hates: relation.targets }), refuses: grudges };
 }
 
 /** 성향·관계를 읽는 마지막 순간. 가공 뒤에는 원래 주민의 값이 바뀌어도 그대로다. */
-export function finishWholeBody(n: Npc, tf: NonNullable<Npc['transforming']>, whole: NonNullable<NonNullable<Npc['transforming']>['wholeBody']>) {
+export function finishWholeBody(n: Npc, tf: NonNullable<Npc['transforming']>, whole: Whole) {
   if (!G.npcs.includes(n) || isDowned(n.body)) return;
   const d = dayOf();
   if (tf.fail) {
-    twistNpc(n, { wholeBody: true, aggr: hash01(d, n.id, G.gameSeed ?? 0) < DESPERATE_AGGRESSION });
+    twistNpc(n, { wholeBody: true, whole, aggr: hash01(d, n.id, G.gameSeed ?? 0) < DESPERATE_AGGRESSION });
     return;
   }
 
   const h = n.home;
   const kin = family(h).filter((m) => m !== n);
-  const pressured = [...new Set([...whole.pressers, ...(whole.teacherId === undefined ? [] : [whole.teacherId])])];
-  const grudges = pressured.length ? pressured : upperFolk();
+  const { pressured, grudges, relation, habit } = lastSelf(n, whole, d);
   const grievance = whole.teacherId !== undefined ? (whole.pressers.length ? 'familyAndContract' : 'contract') :
     whole.pressers.length ? 'family' : 'blocked';
-  const protectedKin = whole.pressers.length
-    ? kin.filter((m) => !grudges.includes(m.id) && feelings(n, m.id, d).helped >= REPAY_THRESHOLD).map((m) => m.id)
-    : [];
-  const room = roomSight(n.x, n.y);
-  const silentKin = kin.filter((m) => {
-    const same = roomSight(m.x, m.y);
-    return !grudges.includes(m.id) && !protectedKin.includes(m.id) && room.bid === same.bid && room.rect === same.rect && canSee(m, n);
-  }).map((m) => m.id);
-  const form = forms[Math.floor(hash01(G.gameSeed ?? 0, n.id, d) * forms.length)];
-  const relation = relationOf(n, grudges, d);
-  const habit = habitOf(n, d, relation);
   const cause = findHouseChronicle(h.id, 'wholePressure', 'hunger')?.id;
   const pressers = kin.filter((m) => whole.pressers.includes(m.id)).map((m) => m.name);
   const after = lostKin(n, d)?.origin.name;
@@ -257,10 +254,10 @@ export function finishWholeBody(n: Npc, tf: NonNullable<Npc['transforming']>, wh
     `${J(n.name, '이', '가')} 온몸을 바꾸고 그 자리에 멎었다.`,
     `${shownPlace(h.name)}에서 빛이 샜고, 그 뒤로 소식이 끊긴 식구가 있대.`,
     [n.id, ...pressured], cause);
-  entry.vars = { habit, form, grievance, grudges: grudges.join(','), relation: relation?.kind ?? '' };
+  entry.vars = { habit, grievance, grudges: grudges.join(','), relation: relation?.kind ?? '' };
   G.familyRelics.push({
-    origin: { id: n.id, name: n.name, day: d }, homeId: h.id, grade: '영웅', form, habit, why,
-    relation, grudges, grievance, protectedKin, silentKin, deathId: entry.id, causeId: entry.id,
+    origin: { id: n.id, name: n.name, day: d }, homeId: h.id, grade: '영웅', habit, why,
+    relation, grudges, grievance, deathId: entry.id, causeId: entry.id,
     state: { kind: 'body', x: n.x, y: n.y, look: { id: n.id, age: n.age, job: n.job, hair: n.hair, skin: n.skin, cloth: n.cloth } },
   });
   // 전신이 그 자리에 남으므로 매장 대상 시신을 따로 만들지 않는다.
@@ -270,14 +267,12 @@ export function finishWholeBody(n: Npc, tf: NonNullable<Npc['transforming']>, wh
   mournDeath(n, entry.id);
 }
 
-export function mayHold(n: Npc, relic: FamilyRelic): boolean {
-  return isRoamer(n) && !isDowned(n.body) && accepts(relic, n.id) && armsFit(relic, n.body);
-}
-
-/** 원한을 산 식구가 쥐려 들면 힘을 내지 않고 손을 다치게 한다. 한 사람이 한 번만 겪는다 */
+/** 원한을 산 식구가 유물 무기를 쥐려 들면 힘을 내지 않고 손을 다치게 한다. 한 사람이 한 번만 겪는다 */
 export function burnHands(relic: FamilyRelic, folk: Npc[]) {
+  const { gear } = relic;
+  if (!gear || isPlate(gear)) return;
   for (const n of folk) {
-    if (!isRoamer(n) || isDowned(n.body) || !relic.grudges.includes(n.id) || relic.burned?.includes(n.id)) continue;
+    if (!isRoamer(n) || isDowned(n.body) || armAccepts(gear, n.id) || relic.burned?.includes(n.id)) continue;
     const arm = (['오른팔', '왼팔'] as const).find((a) => n.body[a].hp > 1 && !n.body.trans?.[a]);
     if (!arm) continue;
     n.body[arm].hp--; // 가장 작은 상처 한 점
@@ -292,8 +287,8 @@ export function addSamuelSword() {
   const n = G.npcs.find((m) => m.name === SAMUEL && isRoamer(m));
   if (!n) return;
   G.familyRelics.push({
-    origin: { id: MOTHER_ID, name: `${SAMUEL}의 어머니`, day: 0 }, homeId: n.home.id, grade: '영웅', form: 'sword', habit: 'loyal',
-    grudges: upperFolk(), grievance: 'blocked', protectedKin: [], silentKin: [],
+    origin: { id: MOTHER_ID, name: `${SAMUEL}의 어머니`, day: 0 }, homeId: n.home.id, grade: '영웅', habit: 'loyal', grudges: upperFolk(), grievance: 'blocked',
+    gear: { key: `arm:body:${MOTHER_ID}`, of: 'longsword', grade: '영웅', rank: rollArmRank('영웅', MOTHER_ID, 0), soul: { habit: 'loyal', refuses: upperFolk() } },
     state: { kind: 'held', makerId: NO_ONE, holderId: n.id },
   });
 }

@@ -135,8 +135,8 @@ export function trimWorn(carrier: Carrier) {
   if ((carrier.wornRelics?.length ?? 0) > WORN_SLOTS) carrier.wornRelics = carrier.wornRelics!.filter(Boolean).slice(0, WORN_SLOTS);
 }
 
-/** 싸움에서 힘을 내는 장신구. 직업이 맞지 않으면 낀 채로 쉰다 */
-export const battleRelicGear = (carrier: Carrier, jobs: readonly string[]) => [...new Set(carrier.wornRelics?.slice(0, WORN_SLOTS))]
+/** 싸움에서 힘을 내는 장신구. 직업이 맞지 않으면 낀 채로 쉰다. set = 유물 갑옷에 끼운 것 (rules/relicArms.ts) */
+export const battleRelicGear = (carrier: Carrier, jobs: readonly string[], set?: string) => [...new Set([...(carrier.wornRelics?.slice(0, WORN_SLOTS) ?? []), ...(set ? [set] : [])])]
   .flatMap((id) => {
     const gear = carrier.relicBag?.includes(id) && fitsJob(id, jobs) && gameRelic(id)?.gear;
     return gear ? [gear] : [];

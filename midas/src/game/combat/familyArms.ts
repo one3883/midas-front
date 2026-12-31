@@ -1,57 +1,51 @@
-// 식구로 만든 유물을 대열 전투에 들고 나간다 (docs/relic-economy-plan.md 3단계). 장신구 효과는 worldGear가 따로 넘긴다.
-// 새 수치를 두지 않는다: 역할과 기벽은 비슷한 직업의 기술을 빌리고, 세기는 주인공이 들 수 있는 가장 센 무기의 등급이다.
-// 기술은 싸움마다 처음 횟수로 다시 시작하고, 쓴 만큼 내구도가 닳는다. 다 닳으면 기술만 꺼지고 기벽은 남는다 (rules/relicWear.ts).
-import { fullTier, grown } from '../battle-dd/growth';
-import { HEIRLOOM } from '../battle-dd/heirloom';
-import { HEROES, type Profile, type Skill } from '../battle-dd/roster';
-import { G } from '../core/state';
-import type { Body, FamilyRelic, Npc } from '../core/types';
-import { P } from '../player/player';
-import { accepts, armsFit, wornFamilyRelic } from '../rules/familyRelics';
-import { familyDur, usesLeft, wearFamily } from '../rules/relicWear';
-import { PLAYER_ID } from '../units/thoughts';
-import { WAND_CHARGES } from '../units/wand';
+// 유물 무기와 갑옷을 대열 전투에 들고 나간다 (docs/gear-village-plan.md 5단계). 장신구 효과는 worldGear가 따로 넘긴다.
+// 새 수치를 두지 않는다: 버릇이 내는 힘은 비슷한 직업의 기술을 빌리고, 세기는 그 유물의 등급이다. 경험이 허락하는 등급까지만 힘이 난다.
+// 다 닳으면 재질 갑옷을 뚫는 힘만 꺼지고 버릇은 남는다 (rules/relicArms.ts).
+import type { Unit } from '../battle-dd/engine';
+import { capOf, fullTier, grown, type Tier } from '../battle-dd/growth';
+import { HEROES, type Profile, type ProfileArm } from '../battle-dd/roster';
+import type { Npc, RelicArm } from '../core/types';
+import { armDur, JOB_ARM, kindName, npcArm, npcPlate, plateHits, relicArmName, setOf, wearArm } from '../rules/relicArms';
+import { RELIC_MAX, RELIC_WEAR, usesLeft } from '../rules/relicWear';
 
 type Lent = [job: string, skill: string];
-const FORMS: Record<FamilyRelic['form'], { from: Lent; name: string }> = {
-  sword: { from: ['smith', 'hammer'], name: '유물 검으로 베기' },
-  shield: { from: ['captain', 'ram'], name: '유물 방패로 밀치기' },
-  bow: { from: ['archer', 'snipe'], name: '유물 활로 쏘기' },
-  scythe: { from: ['frost', 'drag'], name: '낫을 걸어 끌어내기' },
-};
 /** 겁쟁이가 막는 힘, 원한이 내는 피 */
 const BRACE: Lent = ['captain', 'guard'], WOUND: Lent = ['guard', 'gash'];
-/** 살아서 도와준 사람이 쥐면 이만큼 더 버틴다 */
-const THANKS = 1.25;
+/** 닳지 않는 무기의 횟수. 저장에 적히므로 Infinity를 쓰지 않는다 */
+export const ENDLESS = 9999;
 
-export const heldFamilyRelic = (n: Npc) => G.familyRelics.find((r) => r.state.kind === 'held' && r.state.holderId === n.id);
-/** 쓸 수 있는 횟수. 고마움이 남은 유물은 그 사람 손에서 더 오래 버틴다 */
-export const relicCharges = (r: FamilyRelic, holderId: number) =>
-  (r.relation?.kind === 'gratitude' && r.relation.targets.includes(holderId) ? Math.round(WAND_CHARGES * THANKS) : WAND_CHARGES);
-
-function arm(p: Profile, relic: FamilyRelic | undefined, id: number, body: Body, rank: number): Profile {
-  if (!relic || !accepts(relic, id) || !armsFit(relic, body)) return p;
+/** 이 유물 무기를 쥐었을 때의 버릇. 버릇이 없는 무기면 undefined */
+export function habitOfArm(a: RelicArm, level: number): Profile['heirloom'] {
+  if (!a.soul) return undefined;
+  const rank = Math.min(a.rank, capOf(level));
   const tier = fullTier([0, 1, 2, 3, 4, 5, 6].find((l) => fullTier(l).weapon >= rank)!);
-  const borrow = ([job, skill]: Lent) => {
-    const lender = grown(HEROES.find((h) => h.key === job)!, tier);
-    return { lender, lent: lender.skills.find((s) => s.id === skill)! };
-  };
-  const { lender, lent } = borrow(FORMS[relic.form].from);
-  // 재질은 유물에 남지 않는다: 빌린 기술의 냉기는 뺀다
-  const skill: Skill = { ...lent, id: HEIRLOOM, name: FORMS[relic.form].name, el: undefined, power: true, range: [...lender.dmg], limit: Math.min(relicCharges(relic, id), usesLeft(familyDur(relic))) };
-  const heirloom: Profile['heirloom'] = {
-    habit: relic.habit, hates: relic.relation?.kind === 'grudge' ? relic.relation.targets : undefined,
-    brace: borrow(BRACE).lent.fx.find((f) => f.do === 'buff')!, wound: borrow(WOUND).lent.fx.find((f) => f.do === 'bleed')!,
-  };
-  return { ...p, heirloom, skills: skill.limit ? [skill, ...p.skills] : p.skills };
+  const lent = ([job, skill]: Lent, fx: 'buff' | 'bleed') => grown(HEROES.find((h) => h.key === job)!, tier).skills.find((s) => s.id === skill)!.fx.find((f) => f.do === fx)!;
+  return { habit: a.soul.habit, hates: a.soul.hates, brace: lent(BRACE, 'buff'), wound: lent(WOUND, 'bleed') };
 }
 
-/** 판에서 쓴 만큼 주민이 쥔 유물이 닳는다 */
-export function wearHeld(n: Npc, uses = 0) {
-  const relic = heldFamilyRelic(n);
-  if (relic) wearFamily(relic, uses);
+/**
+ * 주민의 판 자료. build = 무기 등급이 정해졌을 때의 몸.
+ * 유물 무기가 있으면 제 보통 무기와 둘을 들고 나가 골라 쥔다. 보통 무기는 닳지 않는다.
+ * 유물 갑옷은 끼운 장신구만 더한다. 갑옷 등급은 지금처럼 경험이 정한다
+ */
+export function withRelics(n: Npc, job: string, tier: Tier, build: (t: Tier) => Profile): Profile {
+  const plate = npcPlate(n), a = npcArm(n, job);
+  const plated = (p: Profile): Profile => (plate ? { ...p, plate: { hits: plateHits(plate), trinket: setOf(plate) } } : p);
+  const own = plated(build(tier));
+  if (!a) return own;
+  const spent: Profile = { ...plated(build({ ...tier, weapon: a.rank })), heirloom: habitOfArm(a, tier.level) };
+  const arms: ProfileArm[] = [
+    { id: 'own', item: JOB_ARM[job], name: kindName(JOB_ARM[job]), dur: RELIC_MAX, wear: 0, uses: ENDLESS, fresh: own, spent: own },
+    { id: a.key, item: a.of, name: relicArmName(a), dur: armDur(a), wear: RELIC_WEAR, uses: usesLeft(armDur(a)), fresh: { ...spent, power: true }, spent },
+  ];
+  return { ...own, arms };
 }
 
-/** 유물을 쥔 사람이면 기술 하나를 맨 앞에 더한다 */
-export const withFamilyRelic = (p: Profile, n: Npc, rank: number): Profile => arm(p, heldFamilyRelic(n), n.id, n.body, rank);
-export const withPlayerRelic = (p: Profile, rank: number): Profile => arm(p, wornFamilyRelic(), PLAYER_ID, P.body, rank);
+/** 이 판에서 유물 무기로 친 횟수 */
+export const armUses = (u: Pick<Unit, 'used'>) => Object.entries(u.used).reduce((sum, [id, n]) => sum + (id.startsWith('arm:') && id !== 'arm:own' ? n : 0), 0);
+/** 판에서 친 만큼, 맞은 만큼 주민의 유물이 닳는다. job = 싸운 직업 */
+export function wearHeld(n: Npc, job: string, uses = 0, knocks = 0) {
+  const a = npcArm(n, job), plate = npcPlate(n);
+  if (a) wearArm(a, uses);
+  if (plate) wearArm(plate, knocks);
+}

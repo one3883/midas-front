@@ -11,7 +11,7 @@ import { shockOf, trialOf } from './elements';
 import { lightOf, trinketOf, type Cond, type Trinket } from './gear';
 import { forgeOf, fullTier, grown, type Tier } from './growth';
 import { FOES, HOME, RUSHED, mashesOf, planOf, type Course } from './monsters';
-import { HEIRLOOM, heirloomHates, heirloomPrey, heirloomScare, heirloomSpent, heirloomWilling, QUIRK_SAY } from './heirloom';
+import { heirloomHates, heirloomPrey, heirloomScare, heirloomSpent, heirloomWilling, QUIRK_SAY } from './heirloom';
 import { buffSign } from './words';
 import { ARM_SKILL_COST, BETRAY, CRACK, HEROES, LONG, MINDS, type Buffs, type DotKind, type Fx, type Kind, type Mind, type Profile, type Skill, type Stat, type Want } from './roster';
 
@@ -63,10 +63,10 @@ export interface Unit {
   /** 이길 수 없는 적: 무엇에 맞아도 1만 다치고 쓰러지지 않는다 (대본 싸움) */
   tough: boolean;
   gear: Trinket[];
-  /** 고를 수 있는 무기와 지금 쥔 것의 차례. 마을 주인공만 있다 (combat/rowDuel.ts) */
+  /** 고를 수 있는 무기와 지금 쥔 것의 차례. 마을 주인공과 유물 무기를 지닌 주민만 있다 (combat/rowDuel.ts) */
   arms?: Arm[];
   arm?: number;
-  /** 맞아서 다친 횟수. 갑옷이 이만큼 닳는다. 마을 주인공만 센다 */
+  /** 맞아서 다친 횟수. 갑옷이 이만큼 닳는다. 마을 주인공과 유물 갑옷을 입은 주민만 센다 */
   knocks?: number;
   /** 장신구 조건이 보는 둘레. settle()이 바꿔 준다 */
   at: Around;
@@ -265,7 +265,17 @@ function weighted<T>(b: Dice, list: readonly T[], weight: (x: T) => number): T {
 }
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-export const mkUnit = (profile: Profile, side: Side, i: number, skills = profile.skills): Unit => ({
+export function mkUnit(profile: Profile, side: Side, i: number, skills = profile.skills): Unit {
+  const u = bareUnit(profile, side, i, skills);
+  if (profile.plate) u.knocks = 0;
+  if (profile.arms) {
+    const fit = (p: Profile): ArmForm => ({ profile: { ...profile, ...p, arms: undefined }, skills: skills.map((s) => p.skills.find((x) => x.id === s.id) ?? s) });
+    u.arms = profile.arms.map((a) => ({ ...a, fresh: fit(a.fresh), spent: fit(a.spent) }));
+    grip(u, u.arms.length - 1); // 유물이 맨 뒤다. 저절로 싸우는 사람은 제 차례에 다시 고른다 (autoAct)
+  }
+  return u;
+}
+const bareUnit = (profile: Profile, side: Side, i: number, skills: Skill[]): Unit => ({
   id: `${side}${i}`, side, hero: side === 'hero', profile, skills, hp: profile.hp, max: profile.hp, stress: 0, door: false, dots: [], buffs: [], stunned: false,
   mark: 0, wet: 0, drowsy: 0, asleep: false, hide: 0, riposte: 0, guard: null, mind: null, awake: false, corpse: 0, used: {}, freed: false,
   short: 0, heart: false, tough: false, gear: profile.worldGear ?? [], at: { light: 100, round: 0, ranks: [i + 1], foes: [], cheer: [], noHeal: false },
@@ -675,7 +685,6 @@ export function whyNot(b: Battle, u: Unit, s: Skill): string | null {
   const fullIssue = skillFullIssue(u, s);
   if (fullIssue) return fullIssue;
   if (s.free && u.freed) return '이번 차례에는 더 쓸 수 없다';
-  if (s.id === HEIRLOOM && heirloomSpent(u)) return '유물이 잠잠하다';
   if (!targetsOf(b, u, s).length) return '닿는 상대가 없다';
   return null;
 }
@@ -692,8 +701,10 @@ export function critChance(u: Unit, t: Unit, s: Skill): number {
   const extra = stat(t, 'critTaken') + (t.mark > 0 ? stat(t, 'critTakenMarked') : 0) + (s.vs && has(t, s.vs.on) ? s.vs.crit ?? 0 : 0);
   return clamp(stat(u, 'crit', s, t) + s.crit + extra, 0, 100);
 }
+/** 쥔 무기로 치는 기술인가. 아이템과 의수, 깨운 오른팔은 무기를 쓰지 않는다 */
+const weaponBlow = (s: Skill) => bites(s) && !s.item && !s.id.startsWith('use:') && s.mode !== 'awake';
 /** 재질 갑옷에 막히는 보통 무기인가. 방어가 벗겨진(strip) 몸은 막지 못한다 */
-const shelled = (u: Unit, t: Unit, s: Skill) => !!t.profile.foe?.shell && !t.bare && !s.power && !u.profile.power;
+const shelled = (u: Unit, t: Unit, s: Skill) => !!t.profile.foe?.shell && !t.bare && !s.power && (!u.profile.power || heirloomSpent(u));
 /** 갑옷에 막힌 무기는 피도 독도 남기지 못한다 */
 const soaked = (u: Unit, t: Unit, s: Skill, f: Fx) => (f.do === 'bleed' || f.do === 'blight' || f.do === 'burn') && shelled(u, t, s);
 export function damageRange(u: Unit, t: Unit, s: Skill): [number, number] {
@@ -757,11 +768,15 @@ function landStrike(b: Battle, u: Unit, t: Unit, s: Skill, dmg: number, crit: bo
   h.dmg = dmg;
   h.crit = crit;
   const wasCorpse = t.corpse > 0;
-  if (u.profile.thirst && !s.item && s.id !== HEIRLOOM && !wasCorpse && u.side !== t.side) {
+  if (u.profile.thirst && !s.item && !wasCorpse && u.side !== t.side) {
     const drunk = Math.min(dmg, t.tough ? 1 : t.hp);
     if (drunk > 0) { u.vigor = (u.vigor ?? 0) + drunk; u.drank = true; h.notes.push(`기력 +${drunk}`); }
   }
-  if (t.knocks !== undefined && dmg > 0 && u.side !== t.side) t.knocks++;
+  if (t.knocks !== undefined && dmg > 0 && u.side !== t.side) {
+    const { plate } = t.profile;
+    // 유물 갑옷의 힘이 다하면 거기 끼운 장신구가 그 자리에서 멎는다
+    if (++t.knocks === plate?.hits && plate.trinket) t.gear = t.gear.filter((g) => g.id !== plate.trinket);
+  }
   const killed = hurt(b, t, dmg, crit, u);
   const list: { u: Unit; n: number }[] = [];
   if (u.side === 'hero') {
@@ -779,7 +794,7 @@ function landStrike(b: Battle, u: Unit, t: Unit, s: Skill, dmg: number, crit: bo
     emit(b, { t: 'say', id: u.id, text: `칼이 주인도 벤다 (-${dmg})` });
     hurt(b, u, dmg);
   }
-  if (s.id === HEIRLOOM && !killed && here(b, t) && heirloomHates(u, t)) apply(b, u, t, u.profile.heirloom!.wound, h, crit);
+  if (weaponBlow(s) && !killed && here(b, t) && heirloomHates(u, t)) apply(b, u, t, u.profile.heirloom!.wound, h, crit);
   return h;
 }
 /** 제 차례에 스스로 붙인 힘은 이번 차례를 세지 않는다 */
@@ -940,6 +955,12 @@ function protect(b: Battle, by: Unit, who: Unit, turns: number) {
 function guardTarget(t: Unit, guard: Unit | undefined | null, struck: readonly Unit[]): Unit {
   return guard && !guard.corpse && !guard.stunned && !struck.includes(guard) ? guard : t;
 }
+/** 욕심쟁이가 뛰쳐나갈 한 방: 지금 쓸 수 있는 무기 기술 가운데 다 죽어 가는 적에게 닿고 가장 세게 치는 것 */
+function lungeOf(b: Battle, u: Unit): { s: Skill; t: Unit } | undefined {
+  return skillsOf(u).filter((s) => weaponBlow(s) && !whyNot(b, u, s))
+    .flatMap((s) => heirloomPrey(u, targetsOf(b, u, s)).slice(0, 1).map((t) => ({ s, t, v: damageRange(u, t, s)[1] })))
+    .sort((x, y) => x.t.hp - y.t.hp || y.v - x.v)[0];
+}
 function runSkill(b: Battle, u: Unit, s: Skill, target: Unit, pool = targetsOf(b, u, s)) {
   let list = s.all ? pool : [s.random ? pick(b, pool) : target];
   b.last = s.id;
@@ -961,7 +982,7 @@ function runSkill(b: Battle, u: Unit, s: Skill, target: Unit, pool = targetsOf(b
   b.hold = [];
   const hits = list.filter((t) => here(b, t)).map((t) => (s.side === 'enemy' ? strike(b, u, t, s, list) : help(b, u, t, s)));
   const arm = u.arms?.[u.arm ?? 0];
-  if (arm && bites(s) && !s.item && s.id !== HEIRLOOM && !s.id.startsWith('use:') && s.mode !== 'awake') {
+  if (arm && weaponBlow(s)) {
     u.used[armKey(arm)] = armUsed(u, arm) + 1;
     grip(u, u.arm ?? 0);
   }
@@ -1311,12 +1332,11 @@ function advance(b: Battle) {
       endTurn(b, u);
       continue;
     }
-    const lunge = u.charm ? undefined : u.skills.find((x) => x.id === HEIRLOOM);
-    const prey = lunge && !whyNot(b, u, lunge) && heirloomPrey(u, targetsOf(b, u, lunge));
-    if (prey) { // 욕심쟁이: 차례를 쓰지 않고 먼저 친다
+    const lunge = u.charm ? undefined : lungeOf(b, u);
+    if (lunge) { // 욕심쟁이: 차례를 쓰지 않고 먼저 친다
       u.quirk = 'done';
       emit(b, { t: 'say', id: u.id, text: QUIRK_SAY.ambitious });
-      runSkill(b, u, lunge, prey);
+      runSkill(b, u, lunge.s, lunge.t);
       if (checkEnd(b)) return;
       if (!here(b, u) || u.corpse || !b.turn) { b.turn = null; continue; }
     }

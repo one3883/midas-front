@@ -12,9 +12,9 @@ import { P } from '../player/player';
 import { equipRelic } from '../player/relics';
 import { deliverGoodToHouse, directDeliveryPrice, refreshVillageShortages, sellPrice, sellPriceTag, VILLAGE_CORE_PRICE } from '../rules/trade';
 import { describeItem } from '../ui/bagPanel';
-import { openCatalogStore, rawIcon, type ShopEntry } from '../ui/storePanel';
+import { closeStore, openCatalogStore, rawIcon, storeSays, type ShopEntry } from '../ui/storePanel';
 import { ARM, CARAVAN_PRICE } from '../rules/relicPrices';
-import { NO_MOLD, forgeArmForPlayer, forgeForPlayer, mendForPlayer, playerRaws, sellableBodies, sellBodies } from './relicTrade';
+import { TRINKET, forgeForPlayer, mendForPlayer, playerRaws, usesOf, sellableBodies, sellBodies } from './relicTrade';
 import { wornOutRelics } from '../player/relicUse';
 import { MEND, RELIC_MAX } from '../rules/relicWear';
 import { SELLABLE } from '../units/people';
@@ -27,7 +27,8 @@ import { LIVESTOCK_CAP, LIVESTOCK_PRICES, PLAYER_BARN_COST, buyLivestockForHouse
 import { LOCKPICK_PRICE, LOCK_PRICES, buyLock, buyLockpick } from './storage';
 import { receive } from '../player/pickup';
 import { GEAR, GEAR_IDS, SLOT_NAME, buyGear, ownsGear, storedGear } from '../rules/weapons';
-import { armMold } from '../rules/relicArms';
+import { playSfx } from '../ui/sfx';
+import { choose } from '../ui/choice';
 import { gearDur } from '../rules/gearWear';
 import { REPAIR, TEMPER, TEMPER_INGOTS, gearName, repairBlock, repairGear, repairIngot, repairable, temperBlock, temperWeapon, temperable, weaponRank } from '../rules/experience';
 import { forestKingOf } from '../units/forestKing';
@@ -932,20 +933,26 @@ export function openBakeryInnStore(n: Npc, initialTab: 'buy' | 'deliver' = 'buy'
 /** 잡화점에서 산 재료를 유물로 만든다 (village/relicTrade.ts) */
 export const forgeEntries = (smith: Npc): ShopEntry[] => playerRaws().flatMap(({ key, whole, twisted, name, fee }): ShopEntry[] => [{
   key: `forge:${key}`, icon: rawIcon(whole, twisted), name, price: fee,
-  desc: '가공비를 치르면 그 자리에서 유물로 만든다. 무엇이 나올지는 만들어 봐야 안다.',
+  desc: whole ? '[임시] 무기, 갑옷, 장신구 가운데 하나를 골라 유물로 만든다. 무기와 갑옷은 1~5등급이 나오고, 영웅 등급의 몸부터는 3등급 이상이다. 유물 무기는 재질 갑옷을 뚫고, 유물 갑옷에는 장신구를 하나 더 끼운다.'
+    : '가공비를 치르면 그 자리에서 유물로 만든다. 무엇이 나올지는 만들어 봐야 안다.',
   countLabel: `${fee}`, maxQty: G.money >= fee ? 1 : 0, actionLabel: '맡기기',
   disabledReason: G.money < fee ? `돈이 모자란다 (${fee}닢 필요)` : undefined,
-  onTrade: () => forgeForPlayer(smith, key),
-}, ...(twisted ? [armEntry(smith, key, name, fee)] : [])]);
-/** 같은 굳은 몸을 유물 무기로 맡기는 줄 */
-function armEntry(smith: Npc, key: string, name: string, fee: number): ShopEntry {
-  const of = armMold(P), why = !of ? NO_MOLD : G.money < fee ? `돈이 모자란다 (${fee}닢 필요)` : undefined;
-  return {
-    key: `arm:${key}`, icon: of ?? 'longsword', name: `${name} → 무기`, price: fee,
-    desc: `지금 든 무기와 같은 종류의 유물 무기로 만든다. 등급은 1~5 가운데 하나이고, 영웅 등급의 굳은 몸부터는 3등급 이상이 나온다. 재질 갑옷을 뚫는다.`,
-    meta: of && `유물 ${ITEM_NAMES[of]}`, countLabel: `${fee}`, maxQty: why ? 0 : 1, actionLabel: '맡기기', disabledReason: why,
-    onTrade: () => forgeArmForPlayer(smith, key),
-  };
+  onTrade: () => (whole ? askUse(smith, key, name) : forgeForPlayer(smith, key, TRINKET)),
+}]);
+/** 굳은 몸으로 무엇을 만들지 고른다. 원한이 남은 몸은 무기로 쥘 수 없다 */
+function askUse(smith: Npc, key: string, name: string): { ok: boolean; msg: string } {
+  const reopen = () => openArtisanStore(smith, 'forge');
+  closeStore();
+  choose(`${name}: 무엇으로 만들까?`, [
+    ...usesOf(key).map((u) => ({ label: u.blocked ? `${u.name} · ${u.blocked}` : u.name, disabled: !!u.blocked, fn: () => {
+      const r = forgeForPlayer(smith, key, u.use);
+      reopen();
+      storeSays(r.msg);
+      if (r.ok) playSfx('coin');
+    } })),
+    { label: '그만둔다', fn: reopen },
+  ], smith);
+  return { ok: false, msg: '' };
 }
 /** 닳은 무기와 갑옷마다 한 줄 */
 export const repairEntries = (smith: Npc): ShopEntry[] => repairable(P).map((id): ShopEntry => {
@@ -1023,7 +1030,7 @@ function smithToolEntries(smith: Npc): ShopEntry[] {
   });
 }
 
-export function openArtisanStore(n: Npc) {
+export function openArtisanStore(n: Npc, initialTab?: string) {
   const isSmith = n.job === '대장장이';
   const wants = isSmith ? (['hide', 'tool'] as const) : (['hide', 'wool'] as const);
 
@@ -1158,6 +1165,7 @@ export function openArtisanStore(n: Npc) {
     : [{ id: 'deliver', label: '재료 납품', build: buildDeliver }];
 
   openCatalogStore({
+    initialTab,
     title: isSmith ? '대장간 장부' : '직물점 장부',
     keeper: n,
     greeting: isSmith

@@ -3,6 +3,8 @@ import { fightKey } from '../combat/rowDuel';
 import { lot01 } from '../core/lot';
 import { G } from '../core/state';
 import { P } from '../player/player';
+import { PLATE } from '../rules/relicArms';
+import { RELIC_WEAPON_RANK } from '../rules/experience';
 import { fitsJob, GAME_RELICS, gameRelic, RELIC_SHEET } from '../rules/gameRelics';
 
 /**
@@ -32,6 +34,27 @@ export function swapRetired() {
   if (P.seenRelics) P.seenRelics = list(P.seenRelics).filter((id) => gameRelic(id) || !RELIC_SHEET.some((r) => r.id === id));
   for (const r of items) if (r.relicId) r.relicId = now(r.relicId);
   if (swap.size) G.relicOrigins = Object.fromEntries(Object.entries(G.relicOrigins).map(([id, why]) => [now(id), why]));
+}
+
+/**
+ * 온몸 유물이 모양(검·활·낫·방패)과 장신구를 함께 갖던 저장: 모양이 무기나 갑옷 하나가 된다. 싸우던 세기(4등급)와 내구도, 버릇은 그대로다.
+ * 함께 있던 장신구는 지닌 사람의 가방에 따로 남는다. 말리지 않은 식구와 고마운 식구를 가리던 규칙은 없앴으므로 원한만 옮긴다
+ */
+const OLD_FORM = { sword: 'longsword', bow: 'bow', scythe: 'spear', shield: PLATE } as const;
+export function formsToGear() {
+  for (const r of G.familyRelics) {
+    if (r.form && ['home', 'held', 'shelf', 'vault'].includes(r.state.kind)) {
+      const of = OLD_FORM[r.form];
+      r.gear = {
+        key: `arm:body:${r.origin.id}`, of, grade: r.grade, rank: RELIC_WEAPON_RANK, ...(r.dur !== undefined && { dur: r.dur }),
+        ...(of !== PLATE && { soul: { habit: r.habit, ...(r.relation?.kind === 'grudge' && { hates: r.relation.targets }), refuses: r.grudges } }),
+      };
+      if (r.relicId && r.why) G.relicOrigins[r.relicId] = r.why;
+      delete r.relicId;
+    }
+    delete r.form;
+    delete r.dur;
+  }
 }
 
 /** 직업이 맞지 않는 장신구를 낀 주민은 벗어 가방에 둔다. 비운 칸에는 가방 속 쓸 수 있는 것을 낀다. 주인공은 무기를 바꾸면 되므로 그대로 둔다 */

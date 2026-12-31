@@ -2,7 +2,6 @@ import {
   act, actor, autoAct, battleSnapshot, canFlee, drain, joinWorldBattle, leaveWorldBattle,
   mkUnit, newBattle, roll, RULES, startWorldRound, type Battle, type BattleEvent,
 } from '../battle-dd/engine';
-import { HEIRLOOM } from '../battle-dd/heirloom';
 import { J } from '../core/korean';
 import { hash01 } from '../core/random';
 import { G } from '../core/state';
@@ -22,9 +21,9 @@ import { isSpent } from '../village/questCarry';
 import { onTrip } from '../village/questParty';
 import { thankSaver } from '../village/traces';
 import { startFieldSwing, startSwing } from './effects';
-import { wearHeld } from './familyArms';
+import { armUses, wearHeld } from './familyArms';
 import { killFoe, reportFightSound } from './fieldCombat';
-import { bodyRatio, foeOf, joiningRank, makeJoinedRow, mateProfile, pickSkills, hurtBody, type FoeSlot, type Mate } from './rowDuel';
+import { bodyRatio, fightKey, foeOf, joiningRank, makeJoinedRow, mateProfile, pickSkills, hurtBody, type FoeSlot, type Mate } from './rowDuel';
 
 interface Member {
   unit: string;
@@ -33,7 +32,9 @@ interface Member {
   from: number;
   applied: number;
   worldHp: number;
+  /** 유물 무기로 친 횟수와 유물 갑옷이 맞은 횟수 가운데 이미 닳은 몫 */
   relic?: number;
+  knocks?: number;
   hitBy?: string;
 }
 
@@ -200,7 +201,7 @@ export function takeFieldBattle(b: FieldBattle, companions: Npc[]) {
     const ref = refOf(m), unit = units.find((u) => u.id === m.unit);
     if (!ref || !unit) return null;
     if ('kind' in ref) foes.push({ ref, unit });
-    else mates.push({ ref, unit, from: 0, wornUses: m.relic });
+    else mates.push({ ref, unit, from: 0, wornUses: m.relic, wornKnocks: m.knocks });
   }
   if (!foes.length || !mates.length) return null;
   readMapHealth(b);
@@ -254,9 +255,10 @@ function writeBack(b: FieldBattle, events: BattleEvent[]) {
       }
     } else {
       const lastUnit = u ?? events.findLast((e) => e.snap.heroes.some((u) => u.id === m.unit))?.snap.heroes.find((u) => u.id === m.unit);
-      const uses = lastUnit?.used[HEIRLOOM] ?? m.relic ?? 0;
-      wearHeld(ref, uses - (m.relic ?? 0));
+      const uses = lastUnit ? armUses(lastUnit) : m.relic ?? 0, knocks = lastUnit?.knocks ?? m.knocks ?? 0;
+      wearHeld(ref, fightKey(ref), uses - (m.relic ?? 0), knocks - (m.knocks ?? 0));
       if (uses) m.relic = uses;
+      if (knocks) m.knocks = knocks;
       const before = bodyRatio(ref.body);
       hurtBody(ref.body, m.from - (u ? Math.max(1, u.hp) / u.max : 0) - m.applied);
       const lost = before - bodyRatio(ref.body);

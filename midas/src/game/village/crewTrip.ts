@@ -5,9 +5,8 @@
 // 고르기는 날짜 해시, 싸움은 날짜와 자리로 만든 시드라 보든 안 보든 같다. 쉬운 것을 골라 주거나 승률을 맞추지 않는다.
 // 문턱에 선 사람이 있고 달아날 수 있으면 물러난다. 숨이 끊어진 사람은 정말 죽는다. 직접 만든 주민만 크게 다친 채 돌아온다(units/crafted.ts).
 import { actor, act, autoAct, canFlee, mkUnit, newBattle, type BattleEvent, type Outcome } from '../battle-dd/engine';
-import { HEIRLOOM } from '../battle-dd/heirloom';
-import { wearHeld } from '../combat/familyArms';
-import { bodyRatio, hurtBody, likes, mateProfile, pickSkills } from '../combat/rowDuel';
+import { armUses, wearHeld } from '../combat/familyArms';
+import { bodyRatio, fightKey, hurtBody, likes, mateProfile, pickSkills } from '../combat/rowDuel';
 import { G } from '../core/state';
 import type { Foe, KnightFight, KnightTrip, Npc } from '../core/types';
 import { lordH } from '../map/map';
@@ -70,7 +69,7 @@ function fightOut(seed: number, crew: readonly Fighter[], rawFoes: readonly Riva
     crew: crew.map((c, i) => {
       const u = all.find((x) => x.id === `hero${i}`)!;
       // 문턱(체력 0)에서 물러난 사람은 산 사람이다. 0은 숨이 끊어진 사람에게만 적는다
-      return { id: c.npc.id, from: c.from, after: b.heroes.includes(u) ? Math.max(1, u.hp) / u.max : 0, ...(u.used[HEIRLOOM] && { relic: u.used[HEIRLOOM] }), ...(u.savedBy && { savedBy: crew[Number(u.savedBy.slice(4))].npc.id }) };
+      return { id: c.npc.id, from: c.from, after: b.heroes.includes(u) ? Math.max(1, u.hp) / u.max : 0, ...(armUses(u) && { relic: armUses(u) }), ...(u.knocks && { knocks: u.knocks }), ...(u.savedBy && { savedBy: crew[Number(u.savedBy.slice(4))].npc.id }) };
     }),
   } };
 }
@@ -130,7 +129,7 @@ export function settleTrip(trip: KnightTrip, causeOf: (n: Npc) => string) {
   for (const c of trip.fight.crew) {
     const n = G.npcs.find((m) => m.id === c.id);
     if (!n) continue;
-    wearHeld(n, c.relic);
+    wearHeld(n, fightKey(n), c.relic, c.knocks);
     if (c.after > 0) {
       hurtBody(n.body, c.from - c.after);
       if (c.savedBy !== undefined) thankSaver(n, c.savedBy);
