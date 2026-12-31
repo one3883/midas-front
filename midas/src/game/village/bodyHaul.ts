@@ -10,7 +10,7 @@
 // 걸음은 units/npcAI.ts haulDuty, 그림은 render/render.ts.
 import { npcFieldBattle } from '../combat/fieldRow';
 import { G } from '../core/state';
-import type { Building, FamilyRelic, Npc, Pos } from '../core/types';
+import type { Building, FamilyRelic, Npc, Pos, StoreRelic } from '../core/types';
 import { B, bidA, generalStore, I, pass, smithyH, warpIn, workFloors } from '../map/map';
 import { canStep, cheb } from '../map/path';
 import { isDowned } from '../units/body';
@@ -22,12 +22,16 @@ import { addHouseLog, ensureHouseFields } from './farmEconomy';
 import { onTrip } from './questParty';
 import { bodyArrived, lyingIn } from './relicTrade';
 
-const relicById = (id: number | undefined) => (id === undefined ? undefined : G.familyRelics.find((r) => r.origin.id === id));
+type Item = FamilyRelic | StoreRelic;
+const idOf = (r: Item) => ('origin' in r ? r.origin.id : r.key);
+/** 옮길 수 있는 굳은 몸들. 굳은 팔은 작아서 들고 다니지 않는다 */
+const bodies = (): Item[] => [...G.familyRelics, ...(G.storeRelics ?? []).filter((r) => r.body)];
+const relicById = (id: number | string | undefined) => (id === undefined ? undefined : bodies().find((r) => idOf(r) === id));
 
 /** 이 몸이 지금 가야 할 가게. 이미 놓였거나 옮길 까닭이 없으면 undefined. 들고 있는 동안은 내려놓을 때까지 끝나지 않는다 */
-function goalOf(r: FamilyRelic, held = false): Building | undefined {
+function goalOf(r: Item, held = false): Building | undefined {
   const { state } = r;
-  if (state.kind === 'body') {
+  if ('origin' in r && state.kind === 'body') {
     const to = r.paid ? smithyH : r.due !== undefined && G.mins >= r.due ? generalStore : undefined;
     return to && (held || !lyingIn(r, to)) ? to : undefined;
   }
@@ -36,9 +40,10 @@ function goalOf(r: FamilyRelic, held = false): Building | undefined {
 
 const able = (n: Npc) => !isDowned(n.body) && !(n.jailedUntil && G.mins < n.jailedUntil);
 /** 들고 갈 만한 사람들 */
-function bearersOf(r: FamilyRelic, to: Building): Npc[] {
-  const only = r.state.kind === 'raw' ? r.state.owner : r.payer;
-  const own = (only !== undefined && G.npcs.some((n) => n.id === only) ? G.npcs.filter((n) => n.id === only) : family(B[r.homeId])).filter(able);
+function bearersOf(r: Item, to: Building): Npc[] {
+  const kin = 'origin' in r ? r : undefined; // 식구가 온몸을 바꾼 몸
+  const only = r.state.kind === 'raw' ? r.state.owner : kin?.payer;
+  const own = (only !== undefined && G.npcs.some((n) => n.id === only) ? G.npcs.filter((n) => n.id === only) : kin ? family(B[kin.homeId]) : []).filter(able);
   return own.length || r.state.kind === 'raw' ? own : family(to).filter(able);
 }
 
@@ -57,13 +62,13 @@ export function haulTurn(t: number, h: number) {
     if (n.haul.held && r.state.kind === 'body') [r.state.x, r.state.y] = [n.x, n.y];
   }
   if (t % 10 !== 0 || h < 6 || h >= 21) return;
-  for (const r of G.familyRelics) {
+  for (const r of bodies()) {
     const to = goalOf(r);
-    if (!to || G.npcs.some((n) => n.haul?.relic === r.origin.id)) continue;
+    if (!to || G.npcs.some((n) => n.haul?.relic === idOf(r))) continue;
     const at = r.state.kind === 'body' ? r.state : { x: generalStore.door[0], y: generalStore.door[1] };
     const n = bearersOf(r, to).filter((m) => !handsBusy(m) && !away(m, m.plan?.key ?? m.key) && m.key !== 'injuredRest' && m.key !== 'withdraw')
       .sort((a, b) => cheb(a, at) - cheb(b, at) || a.id - b.id)[0];
-    if (n) n.haul = { relic: r.origin.id };
+    if (n) n.haul = { relic: idOf(r) };
   }
 }
 
@@ -121,6 +126,6 @@ export function haulStep(n: Npc, planKey: string | null | undefined): HaulStep |
 }
 
 /** 지금 가지고 있는 굳은 몸: 온몸을 바꾼 사람의 웅크린 몸인가, 뒤틀린 자의 누운 몸인가 (그리기용) */
-export const bodyWith = (n: Npc): 'devoted' | 'twisted' | undefined => (n.haul?.held ? 'devoted' : n.bodies?.length ? 'twisted' : undefined);
+export const bodyWith = (n: Npc): 'devoted' | 'twisted' | undefined => (n.haul?.held ? (typeof n.haul.relic === 'string' ? 'twisted' : 'devoted') : n.bodies?.length ? 'twisted' : undefined);
 /** 두 팔로 들고 있나. 싸우거나 누워 있는 동안은 발치에 내려놓는다 */
 export const inArms = (n: Npc) => !isDowned(n.body) && !['fight', 'sleep', 'injuredRest', 'withdraw', 'hurt'].includes(n.key ?? '') && !npcFieldBattle(n);

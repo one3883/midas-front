@@ -13,6 +13,7 @@ import { MARBLE_BENCH_PAIRS } from '../map/townProps';
 import { cheb } from '../map/path';
 import { P, pMonster } from '../player/player';
 import { atSupperChair } from '../village/supper';
+import { ladenWith } from '../player/bodyCarry';
 
 /** 앉는 자리 하나: 앉는 칸, 바라볼 쪽, 탁자 건너편 의자 칸(탁자 양옆 의자만), 음식을 놓을 자리(여관만. render.ts drawFood 좌표), 그림을 옮길 점 [오른쪽, 위] */
 export interface Seat { pos: Pos; face: Pos; across?: Pos; plate?: Pos; shift?: readonly [number, number] }
@@ -71,7 +72,7 @@ export function acrossTable(a: Npc, b: Npc): boolean {
 
 /** 주인공이 앉은 여관 의자. 의자 칸에 서면 앉은 것이다 (뒤틀린 몸이거나 누군가를 업고 있으면 앉지 못한다) */
 export const playerSeat = (): Seat | undefined =>
-  !P || P.gone || G.dead || pMonster() || P.carryCorpse !== undefined || P.carryDowned !== undefined ? undefined : seatAt(P.x, P.y);
+  !P || P.gone || G.dead || pMonster() || ladenWith() ? undefined : seatAt(P.x, P.y);
 
 /** 자리는 이만큼 가까이 온 사람만 맡는다. 멀리서 걸어오는 사람 몫으로 비워 두면 빈 의자 앞에 사람이 서 있게 된다 */
 const CLAIM_RANGE = 12;

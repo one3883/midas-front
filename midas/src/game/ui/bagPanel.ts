@@ -23,7 +23,7 @@ import { family } from '../units/people';
 import { addBond } from '../units/relations';
 import { addStock, ensureHouseFields } from '../village/farmEconomy';
 import { GOODS } from '../village/goods';
-import { playerRaws, sellableBodies } from '../village/relicTrade';
+import { playerRaws } from '../village/relicTrade';
 import { FISH_MAP, OLD_BOOT_ID, RODS } from '../village/fishing';
 import { refusedWhy, sellPrice } from '../rules/trade';
 import { RECIPES, craft, craftRows } from '../rules/recipes';
@@ -242,7 +242,8 @@ function storeAtHome(it: Entry) {
 function entries(): Entry[] {
   const e: Entry[] = [{ id: 'money', name: '닢', n: G.money, desc: '' }, { id: 'dagger', name: '단검', n: 1, desc: '' }];
   if (G.pknots) e.push({ id: 'knot', name: '핵', n: G.pknots, desc: '' });
-  for (const name of new Set(playerRaws().map((r) => r.name))) e.push({ id: `raw:${name}`, name, n: rawsNamed(`raw:${name}`).length, desc: '' });
+  // 굳은 몸은 가방에 들어가지 않는다. 들고 다닌다 (player/bodyCarry.ts)
+  for (const name of new Set(playerRaws().filter((r) => !r.whole).map((r) => r.name))) e.push({ id: `raw:${name}`, name, n: rawsNamed(`raw:${name}`).length, desc: '' });
   for (const id of Object.keys(RELICS)) {
     const n = RELICS[id].count();
     if (n > 0) e.push({ id, name: RELICS[id].name, n, desc: '' });
@@ -408,8 +409,8 @@ export function drawBag(close: () => void, onTab?: (tab: GrimTab) => void) {
   const dy = gy + visRows * (S + GAP) + 5;
   const it = list.find((e) => e.id === picked);
   if (it) {
-    const p = it.id === 'money' ? null : sellableBodies().find((b) => `raw:${b.name}` === it.id)?.price ?? sellPrice(it.id);
-    const sale = it.id === 'money' ? '' : p !== null ? ` · ${it.id.startsWith('raw:') ? '장터 상인에게' : '잡화점에'} 넘기면 하나에 ${p}닢` : ` · ${refusedWhy(it.id) === '값을 쳐줄 수 없는 물건이다' ? '가게에 팔 수 없다' : refusedWhy(it.id)}`;
+    const p = it.id === 'money' ? null : sellPrice(it.id);
+    const sale = it.id === 'money' ? '' : p !== null ? ` · 잡화점에 넘기면 하나에 ${p}닢` : ` · ${refusedWhy(it.id) === '값을 쳐줄 수 없는 물건이다' ? '가게에 팔 수 없다' : refusedWhy(it.id)}`;
     const head = clip(`${it.name} ×${it.n}${sale}`, 9, W - 24);
     clipRect(x + 8, dy - 1, W - 16, Math.max(0, y + H - 24 - dy), () => {
       text(head, x + 12, dy, 9, GOLD);

@@ -1,6 +1,6 @@
 // 쓰러뜨린 뒤틀린 자에게서 얻는 굳은 몸 (2026-12-30 사용자 결정, docs/relic-economy-plan.md "굳은 몸의 등급").
 //
-//   이름 모를 뒤틀린 자   그 자리에서 바로 챙긴다
+//   이름 모를 뒤틀린 자   그 자리에서 바로 든다. 이미 무언가 들고 있으면 쓰러진 자리에 놓인다 (player/bodyCarry.ts)
 //   마을 사람이었던 자     몸이 그 자리에 남고(map/corpses.ts), 가져갈지 두고 갈지 고른다. 가져가면 식구가 묻을 몸이 없다
 //
 //
@@ -12,12 +12,12 @@ import { J } from '../core/korean';
 import { G } from '../core/state';
 import type { BodyGrade, Foe, Npc, RelicWhy } from '../core/types';
 import { dropTwistedCorpse, tellCollect } from '../map/corpses';
+import { bodyName } from '../player/bodyCarry';
 import { pMonster } from '../player/player';
-import { BODY_SELL } from '../rules/relicPrices';
 import { choose } from '../ui/choice';
 import { log } from '../ui/log';
 import { postSpec } from '../units/postZones';
-import { bodyName, gainBody } from './relicTrade';
+import { gainBody, stockBody } from './relicTrade';
 import { rumor } from './rumor';
 
 /** 강함 순서. 대열 전투에서 서는 원작 단계(A~D)를 그대로 읽는다: 자리를 지키는 보통 적은 A, 마을과 던전의 뒤틀린 자는 B(rowDuel.ts TWISTED) */
@@ -38,7 +38,7 @@ const whyOf = (f: Foe): RelicWhy | undefined => (f.origin
 export function takeSpoils(f: Foe): string {
   const grade = bodyGradeOf(f);
   if (!f.origin) {
-    gainBody(grade);
+    gainBody(grade, undefined, f);
     return bodyName(grade);
   }
   const corpse = dropTwistedCorpse(f);
@@ -53,7 +53,7 @@ export function takeSpoils(f: Foe): string {
       fn: () => {
         if (!G.corpses.includes(corpse)) return;
         G.corpses = G.corpses.filter((c) => c !== corpse);
-        gainBody(grade, whyOf(f));
+        gainBody(grade, whyOf(f), corpse);
         log(`얻은 것: ${bodyName(grade)}.`);
       },
     },
@@ -79,12 +79,14 @@ export function takeSpoilsAs(f: Foe, by: Npc): boolean {
   }
   if (full) return false;
   by.bodies = [bodyGradeOf(f)];
+  by.bodyWhy = whyOf(f);
   return true;
 }
 
-/** 이 사람이 가져온 굳은 몸을 모두 판 값. 주인공이 상인에게 파는 값과 같다 (village/bodyHaul.ts) */
+/** 이 사람이 가져온 굳은 몸을 모두 잡화점에 넘기고 받은 값. 주인공이 파는 값과 같고, 몸은 잡화점 재고가 된다 (village/bodyHaul.ts) */
 export function cashBodies(n: Npc): number {
-  const got = (n.bodies ?? []).reduce((sum, grade) => sum + (BODY_SELL[grade] ?? 0), 0);
+  const got = (n.bodies ?? []).reduce((sum, grade) => sum + stockBody(grade, n.bodyWhy), 0);
   delete n.bodies;
+  delete n.bodyWhy;
   return got;
 }

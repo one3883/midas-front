@@ -1131,18 +1131,6 @@ export function breath() {
   endTurn();
 }
 
-export function tryFlee() {
-  if (CB?.script?.noFlee) return; // 버튼도 없지만, 단축키로 불려도 막는다
-  const p = 0.6 - missingLegs(P) * 0.2;
-  if (chance(p)) {
-    blog('등을 돌려 달아난다.');
-    endCombat('flee');
-    return;
-  }
-  blog('달아나려 했지만 길이 막혔다.');
-  endTurn();
-}
-
 // ───────── 전투 끝 ─────────
 
 /** 전투가 끝났는지 보고, 끝났으면 정리한다. 플레이어가 걸은 뒤에도 부른다 (탈출 칸) */

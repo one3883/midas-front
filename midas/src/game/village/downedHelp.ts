@@ -30,6 +30,7 @@ import { isPartyMember } from './questParty';
 import { PLAYER_ID } from '../units/thoughts';
 import { thankBearer } from './traces';
 import { doctorTreatDowned, type DownedCare, PLAYER_DOWNED_FEE } from './tradeEconomy';
+import { ladenWith } from '../player/bodyCarry';
 
 /** 업혀 가는 사람의 carriedBy: 주인공이 업었다 */
 export const PLAYER_CARRIER = -1;
@@ -128,7 +129,7 @@ export const carriedDowned = (): Npc | undefined => {
 /** 주인공이 쓰러진 사람을 업는다. 안 되면 까닭을 돌려준다 */
 export function pickUpDowned(p: Npc): { ok: boolean; text: string } {
   if (pMonster()) return { ok: false, text: '뒤틀린 손으로는 사람을 업을 수 없다.' };
-  if (P.carryCorpse !== undefined || P.carryDowned !== undefined) return { ok: false, text: '이미 무언가를 지고 있다.' };
+  if (ladenWith()) return { ok: false, text: '이미 무언가를 지고 있다.' };
   if (!isDowned(p.body)) return { ok: false, text: `${J(who(p), '은', '는')} 이미 일어나 있다.` };
   if (p.carriedBy !== undefined) return { ok: false, text: '이미 누군가 업어 가고 있다.' };
   const r = rescuerOf(p);

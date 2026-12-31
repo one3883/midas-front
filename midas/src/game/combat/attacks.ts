@@ -68,7 +68,7 @@ export function playerRelicStrikes(): (Attack & { relic: string })[] {
 /** 공격 말고 플레이어만 하는 행동 */
 export interface SelfAction {
   n: string;
-  id: 'harden' | 'breath' | 'talk' | 'feed' | 'scare' | 'flee' | 'wait';
+  id: 'harden' | 'breath' | 'talk' | 'feed' | 'scare' | 'wait';
 }
 
 /** 이 전투원이 가진 공격들 */
@@ -256,7 +256,6 @@ export function playerSelfActions(): SelfAction[] {
       }
     }
   }
-  if (!CB?.script?.noFlee) s.push({ n: '도망치기', id: 'flee' }); // 대본 전투는 도망을 막을 수 있다
   s.push({ n: '차례 넘기기', id: 'wait' });
   return s;
 }

@@ -14,6 +14,7 @@ import { FARM_WORK_MS, farmBusy, farmWork } from './farmWork';
 import { noteHarvest } from '../prologue/cropGoal';
 import { P } from './player';
 import { armWorkExtra, armWorkMul } from './limbLoss';
+import { ladenWith } from './bodyCarry';
 
 function sowMenu(actor: Player, i: number) {
   const season = seasonOf(dayOf());
@@ -103,8 +104,9 @@ export function farmWorkTick() {
 
 export function workFarm(actor: Player, i: number) {
   if (CB || !heldItemId(actor)) return;
-  if (actor.carryCorpse !== undefined || actor.carryDowned !== undefined) {
-    log(actor.carryDowned !== undefined ? '사람을 업은 채로는 밭일을 할 수 없다.' : '시신을 든 채로는 밭일을 할 수 없다.');
+  const laden = ladenWith(actor);
+  if (laden) {
+    log(`${laden} 채로는 밭일을 할 수 없다.`);
     return;
   }
   const tool = actor.inv[actor.hand]?.id;

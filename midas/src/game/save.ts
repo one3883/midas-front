@@ -56,6 +56,8 @@ import { rumors, type Rumor } from './village/rumor';
 import { resetView, watching } from './ui/watchMode';
 import { linkEternal } from './village/eternal';
 import { restoreHallDungeon } from './village/hallDungeon';
+import { restoreBodies } from './player/bodyCarry';
+import { MOOD_JOBS } from './village/artisanMood';
 
 // v11: 지도를 320×240으로 줄이고 성 안·성 밖을 다시 배치했다.
 // v12: midas-map.png 구도(바이킹 영지·요정의 심연·가을빛 구릉·고대 단풍 숲·성벽 마을) + 워프 실내(Premade_Interior)로 재구성.
@@ -310,7 +312,8 @@ export function loadGame() {
   G.artisanStockSeeded = st.artisanStockSeeded === true;
   G.shortage = st.shortage ? { ...st.shortage } : {};
   G.crisis = st.crisis ? { ...st.crisis, goods: [...(st.crisis.goods ?? [])] } : null;
-  G.artisanMood = st.artisanMood ? { ...st.artisanMood } : null;
+  // 대장장이의 영감은 없앴다 (village/artisanMood.ts)
+  G.artisanMood = st.artisanMood && MOOD_JOBS.includes(st.artisanMood.job) ? { ...st.artisanMood } : null;
   G.craftedRelics = st.craftedRelics ? { ...st.craftedRelics } : {};
   G.wholePressure = st.wholePressure ?? {};
   G.familyRelics = st.familyRelics ?? [];
@@ -688,6 +691,7 @@ export function loadGame() {
   }
   for (const n of G.npcs) if (n.carriedBy === -1 && P.carryDowned !== n.id) n.carriedBy = undefined;
 
+  restoreBodies(); // 가방에 있던 옛 저장의 굳은 몸은 발치에 놓는다 (player/bodyCarry.ts)
   wagonTurn(); // 광장 짐수레와 말 우리의 말이 막는 칸을 불러온 세계에 맞춘다
   stableTurn();
   clearBarnLots(); // 새 축사 터에 놓아 둔 상자·작업대는 곁으로 옮긴다

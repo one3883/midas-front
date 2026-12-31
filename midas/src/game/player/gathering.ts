@@ -19,6 +19,7 @@ import { step } from '../world';
 import { FARM_WORK_MS, farmBusy, farmWork } from './farmWork';
 import { BAG_FULL_MSG, ITEM_NAMES, addItem, countItem, hasRoom, holding, removeItem } from './inventory';
 import { armWorkExtra, armWorkMul } from './limbLoss';
+import { ladenWith } from './bodyCarry';
 
 /** prices에 있는 것 가운데 지금 가진 것만 하나씩 떼어 낸 값표 (품목마다 따로 파는 메뉴용: 대장장이 광석·주괴) */
 export const sellableOne = (actor: Player, prices: Record<string, number>): Record<string, number>[] =>
@@ -142,8 +143,9 @@ export function tryGather(actor: Player): boolean {
   const target = gatherTargetAt(cell);
   if (!target) return false;
   if (CB || farmBusy()) return true;
-  if (actor.carryCorpse !== undefined || actor.carryDowned !== undefined) {
-    log(actor.carryDowned !== undefined ? '사람을 업은 채로는 손일을 할 수 없다.' : '시신을 든 채로는 손일을 할 수 없다.');
+  const laden = ladenWith(actor);
+  if (laden) {
+    log(`${laden} 채로는 손일을 할 수 없다.`);
     return true;
   }
   const check = applyGather(actor, cell, true);

@@ -239,14 +239,20 @@ const close = (s: { done: () => void }) => { s.done(); assert.equal(duelOpen(), 
   assert.ok(G.foes.includes(robber) && dialogOpen(), '생포 처분');
   closeAll();
 }
-// 달아나기
+// 주인공은 싸움에서 달아날 수 없다 (2026-12-31 사용자 결정). 막힌 시도는 차례도 쓰지 않는다
 {
   fresh();
   const bear = mk('bear', { name: '곰' });
   G.foes = [bear];
   const s = start(bear);
-  for (let i = 0; i < 200 && !s.row.battle.outcome; i++) { toHero(s.row.battle); act(s.row.battle, canFlee(s.row.battle) ? { kind: 'retreat' } : { kind: 'pass' }); }
-  if (s.row.battle.outcome === 'fled') { close(s); assert.ok(G.foes.includes(bear) && !bear.provoked); } else close(s);
+  const b = s.row.battle;
+  toHero(b);
+  const turn = b.turn, round = b.round;
+  assert.ok(!canFlee(b) && !act(b, { kind: 'retreat' }));
+  assert.ok(!b.outcome && b.turn === turn && b.round === round);
+  auto(b);
+  assert.notEqual(b.outcome, 'fled');
+  close(s);
 }
 // 주인공이 쓰러지면 의원에서 깨어난다. 동료가 이겼으면 전리품은 남고, 동료의 상처도 남는다
 {
@@ -474,7 +480,7 @@ for (const end of ['held', 'felled', 'down', 'fled'] as const) {
   const s = open!;
   const b = s.row.battle;
   assert.deepEqual(s.row.foes.map((f) => [f.unit.profile.name, f.unit.profile.art]), [['낯선 사내', 'scout-m-01'], ['낯선 사내', 'scout-m-02']]);
-  assert.ok(!b.talk && canFlee(b) && s.row.hero.skills.length === 4 && s.row.hero.skills.some((k) => k.name.includes('주먹질')));
+  assert.ok(!b.talk && !canFlee(b) && s.row.hero.skills.length === 4 && s.row.hero.skills.some((k) => k.name.includes('주먹질')));
   if (end === 'held') {
     for (let i = 0; i < 500 && !b.outcome; i++) { s.row.hero.hp = s.row.hero.max; if (actor(b)?.id === 'hero0') act(b, { kind: 'pass' }); else autoAct(b); }
     assert.ok(b.outcome === 'win' && b.ranOut && b.round === 5);

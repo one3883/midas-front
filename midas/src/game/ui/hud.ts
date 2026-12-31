@@ -73,6 +73,7 @@ import { WATCH_SPEEDS, canZoomEye, followed, leaveClose, lookingClose, openRoom,
 import { chronicleIdOf } from './watchNews';
 import { involvedLines } from '../village/chronicle';
 import { BTN_H, button, buttonWidth } from './widgets';
+import { bodyGrade, bodyName, carriedBody, ladenWith } from '../player/bodyCarry';
 
 const SHADOW = '#000000';
 /** 손가락으로 누르는 화면(휴대폰·태블릿)인가. 아니면(PC 마우스) 행동 버튼을 그리지 않고 키로 한다 */
@@ -395,7 +396,7 @@ export function drawHpBars() {
   // 사람을 머리 위로 든 이의 막대는 들린 몸을 가리므로 그리지 않고, 들린 사람의 막대만 그 위에 띄운다
   const lifted = G.npcs.filter((n) => n.carriedBy !== undefined);
   const bearing = new Set(lifted.map((n) => n.carriedBy));
-  if (!P.gone && !G.dead && hpOf(P) < 1 && P.carryCorpse === undefined && P.carryDowned === undefined) hpBar(P, true);
+  if (!P.gone && !G.dead && hpOf(P) < 1 && !ladenWith()) hpBar(P, true);
   for (const n of G.npcs) if (hpOf(n) < 1 && !bearing.has(n.id)) hpBar(n, attitudeOf(n) !== '적대', n.carriedBy === undefined ? undefined : n.carriedBy === PLAYER_CARRIER ? P : G.npcs.find((o) => o.id === n.carriedBy));
 }
 
@@ -674,11 +675,11 @@ function drawHotbar(x: number, y: number): number {
   }
   addHit('slot-bag', bx, y, S, S, openBag);
   // 손에 든 것의 이름 (줄 위에)
-  const carried = carriedCorpse();
+  const carried = carriedName();
   const relic = heldRelic();
   const held = heldItemId(P) && !slotEmpty(P.inv[P.hand]) ? P.inv[P.hand] : null;
   let name = '';
-  if (carried) name = `운반 중: ${corpseName(carried)}`;
+  if (carried) name = `운반 중: ${carried}`;
   else if (relic) name = `${RELICS[relic].name} (${RELICS[relic].grade})`;
   else if (held) name = (held.id === 'seed' ? '씨앗' : tieredName(P, held.id)) + (held.id === 'wateringCan' && !P.endlessCan ? ` ${P.canWater}/${CAN_CAPACITY}` : '');
   if (name) pillText(carried ? name : `${slotKey(P.hand)} ${name}`, x + 2, y - 16, 7, carried ? GOLD : INK);
@@ -755,14 +756,19 @@ function stairsHint(): string {
   return '';
 }
 
+/** 들고 있는 시신이나 굳은 몸의 이름. 없으면 빈 글 */
+function carriedName(): string {
+  const corpse = carriedCorpse(), body = carriedBody();
+  return corpse ? corpseName(corpse) : body ? bodyName(bodyGrade(body)!) : '';
+}
+
 /** 핫바 모양을 바꾸는 값 모두: 물건과 수, 유물의 남은 횟수, 고른 칸, 물뿌리개 물, 연장 단계, 업은 시신 */
 function hotbarKey(): string {
   const inv = P.inv.map((it) => {
     const relic = relicOfSlot(it);
     return `${it?.id}:${it?.n}${relic ? `:${RELICS[relic]?.count()}` : ''}`;
   }).join(',');
-  const carried = carriedCorpse();
-  return `${inv}|${P.hand}|${P.canWater}|${P.endlessCan}|${JSON.stringify(P.toolTier)}|${carried ? corpseName(carried) : ''}`;
+  return `${inv}|${P.hand}|${P.canWater}|${P.endlessCan}|${JSON.stringify(P.toolTier)}|${carriedName()}`;
 }
 
 /** 아래 띠(세로 단추·핫바·행동 버튼) 높이. 세로 단추 다섯과 가장 높이 뜨는 계단 안내까지 들어간다 */
@@ -828,7 +834,7 @@ function farmActionLabel(): string {
   const debris = fieldDebris[tile[farmTarget(P)]];
   const relic = heldRelic();
   // 유물을 들었으면 그 유물의 쓰기 버튼, 시신을 들고 있으면 묻기/태우기/내려놓기 버튼, 호숫가면 낚시 버튼
-  const carryLabel = corpseActionLabel() ?? downedActionLabel();
+  const carryLabel = corpseActionLabel() ?? downedActionLabel() ?? (carriedBody() ? '굳은 몸 내려놓기' : null);
   const fishLabel = fishingActive()
     ? fishing.phase === 'bite'
       ? '당겨!'

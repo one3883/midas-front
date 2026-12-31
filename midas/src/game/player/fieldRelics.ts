@@ -19,6 +19,7 @@ import { step } from '../world';
 import { cancelFishing, fishingActive } from './fishingMini';
 import { P, pMonster } from './player';
 import { markDailyRelicUse, relicReady } from './relicUse';
+import { ladenWith } from './bodyCarry';
 
 /** 꺼지지 않는 심지를 지금 켤 수 있나. 남의 집에는 도움 대화에서 켠다 (player/actions.ts householdHelpOptions) */
 export const WICK = 'use:wick';
@@ -29,7 +30,7 @@ export const lightWick = (h: typeof P.home) => wickReady() && canSponsorWarmth(h
 /** 지도를 접지 못하는 까닭 */
 function cannotFold(): string | undefined {
   if (inDungeon(P.x, P.y) || eternalAt(P.x, P.y)) return '땅속 깊은 곳에서는 지도가 접히지 않는다.';
-  if (P.carryCorpse !== undefined || P.carryDowned !== undefined) return '누군가를 짊어진 채로는 지도를 접을 수 없다.';
+  if (ladenWith()) return '누군가를 짊어진 채로는 지도를 접을 수 없다.';
   if (P.jailedUntil > G.mins || pMonster() || flashback() || P.onDeck || P.skyFrom) return '지금은 지도가 접히지 않는다.';
   if (bidA[I(P.x, P.y)] === P.home.id) return '이미 집이다.';
 }

@@ -87,6 +87,7 @@ import { SHEET } from './world';
 import { BLOW_SIZE, blowPic } from './blowArt';
 import { CHIMNEYS, puffs, smoking } from './chimneys';
 import { drawFightMark } from './fightMark'; // 맨 뒤에 둔다: 앞에 두면 파일을 부르는 순서가 바뀌어 게임이 안 뜬다
+import { carriedBody, lyingBodies } from '../player/bodyCarry';
 
 
 /** 소품을 칸 아래 가운데에 맞춰 세운다 (칸보다 크면 위·양옆으로 넘친다) */
@@ -455,6 +456,7 @@ export function render() {
   // 땅에 놓인 굳은 몸: 온몸을 바꾼 이의 몸과, 옮기던 주민이 싸우거나 누워서 발치에 내려놓은 몸 (village/bodyHaul.ts)
   const laid: { x: number; y: number; kind: 'devoted' | 'twisted' }[] = [];
   for (const r of G.familyRelics) if (r.state.kind === 'body' && !G.npcs.some((n) => n.haul?.held && n.haul.relic === r.origin.id)) laid.push({ x: r.state.x, y: r.state.y, kind: 'devoted' });
+  for (const b of lyingBodies()) laid.push({ x: b.x, y: b.y, kind: 'origin' in b.r ? 'devoted' : 'twisted' }); // 주인공이 두고 온 몸 (player/bodyCarry.ts)
   for (const n of G.npcs) {
     const kind = bodyWith(n);
     if (kind && !inArms(n)) laid.push({ x: n.x, y: n.y, kind });
@@ -946,7 +948,8 @@ export function render() {
     const shove = blow ? Math.round(blow.push * side * S) : 0;
     const carriedCorpseObj = u === P && P.carryCorpse !== undefined ? corpseById(P.carryCorpse) : undefined;
     const carriedPerson = !carriedCorpseObj ? G.npcs.find((o) => o.carriedBy !== undefined && o.carriedBy === (u === P ? -1 : (u as Npc).id) && (u === P || (u as Npc).rescueId === o.id)) : undefined;
-    const hauled = bubble?.kind === 'npc' && inArms(bubble.ref) ? bodyWith(bubble.ref) : undefined;
+    const mine = u === P ? carriedBody() : undefined;
+    const hauled = mine ? ('origin' in mine ? 'devoted' : 'twisted') : bubble?.kind === 'npc' && inArms(bubble.ref) ? bodyWith(bubble.ref) : undefined;
     const carryBodyImg = hauled ? (hauled === 'devoted' ? devotedBodyImg(2) : twistedCorpseImg(2)) : carriedCorpseObj
       ? (carriedCorpseObj.kind === 'twisted' ? twistedCorpseImg(2) : corpseImg(carriedCorpseObj.look, rotOf(carriedCorpseObj)))
       : carriedPerson

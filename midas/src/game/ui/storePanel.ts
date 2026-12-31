@@ -7,7 +7,7 @@ import { G } from '../core/state';
 import { dayOf, seasonOf } from '../core/time';
 import type { Npc } from '../core/types';
 import { CROPS, CROP_IDS, WHEAT_ID, inSeason } from '../map/crops';
-import { generalStore } from '../map/map';
+import { generalStore, lordH } from '../map/map';
 import { BAG_FULL_MSG, ITEM_NAMES, bagUsed, BAG_SLOTS, countItem, hasRoom } from '../player/inventory';
 import { RELICS } from '../player/relics';
 import { P } from '../player/player';
@@ -40,8 +40,9 @@ import { receive } from '../player/pickup';
 import { FOREST_KING_CORE } from '../units/forestKing';
 import { buyPartyCores } from '../village/questCore';
 import { FORM_NAME } from '../rules/familyRelics';
-import { buyWare, ownsWare, rawName, wares } from '../village/relicTrade';
+import { buyWare, ownsWare, rawName, sellToStore, storeBodies, type Ware, wares } from '../village/relicTrade';
 import { originOf, rawOrigin } from '../rules/relicOrigin';
+import { bodyGrade } from '../player/bodyCarry';
 
 const PARCH_TITLE = '#5c1e0c';
 const PARCH_INK = '#2c180c';
@@ -304,9 +305,21 @@ function makeGeneralSellEntries(): ShopEntry[] {
 
 /** 아직 가공하지 않은 몸의 그림 (itemIcons.ts BODY_ICONS) */
 export const rawIcon = (whole: boolean, twisted: boolean) => (twisted ? 'rawTwisted' : whole ? 'rawWhole' : 'rawArm');
+/** 잡화점에 놓인 재료. 굳은 몸이 맨 앞이다 (2026-12-31 사용자 결정) */
+const makeRawEntries = () => relicEntries(wares().filter((w) => w.raw).sort((a, b) => Number(!!bodyGrade(b.item)) - Number(!!bodyGrade(a.item))));
+/** 들고 있거나 곁에 내려놓은 굳은 몸을 잡화점에 넘긴다 */
+const makeBodySellEntries = (): ShopEntry[] => storeBodies().map((b) => {
+  const maxQty = Math.min(b.n, Math.floor(lordH.money / b.price));
+  return {
+    key: `sell:body:${b.key}`, icon: rawIcon(true, b.twisted), name: b.name, unit: '구', price: b.price, desc: b.origin,
+    meta: `보유 ${b.n}구`, countLabel: `×${b.n}`, maxQty, bulkStep: 5, bulkLabel: '전부', actionLabel: '팔기',
+    disabledReason: maxQty < 1 ? `영주 금고가 모자란다 (보유 ${lordH.money}닢)` : undefined,
+    onTrade: (q) => sellToStore(b.key, q),
+  };
+});
 /** 영주가 내놓은 유물과 재료 (village/relicTrade.ts). 누구였고 어쩌다 생겼는지도 적는다 (2026-12-29 사용자 결정) */
-function makeRelicEntries(): ShopEntry[] {
-  return wares().map((w): ShopEntry => {
+function relicEntries(list: Ware[]): ShopEntry[] {
+  return list.map((w): ShopEntry => {
     const r = w.raw ? undefined : gameRelic(w.item.relicId!)!;
     const whole = 'origin' in w.item || !!w.item.body, owned = ownsWare(w), { price } = w;
     return {
@@ -333,12 +346,12 @@ export function openStore(n: Npc, greeting: string, initialTab?: string) {
     vaultLabel: () => (store.tab === 'body' ? '' : `금고 ${generalStore.money}닢`), // 신체 값은 가게 돈이 아니다 (player/bodySale.ts)
     initialTab,
     tabs: [
-      { id: 'buy', label: '사기', build: () => makeGeneralBuyEntries(1, false) },
-      { id: 'relic', label: '유물', build: makeRelicEntries },
+      { id: 'buy', label: '사기', build: () => [...makeRawEntries(), ...makeGeneralBuyEntries(1, false)] },
+      { id: 'relic', label: '유물', build: () => relicEntries(wares().filter((w) => !w.raw)) },
       {
         id: 'sell',
         label: '팔기',
-        build: makeGeneralSellEntries,
+        build: () => [...makeBodySellEntries(), ...makeGeneralSellEntries()],
         bulkAll: () => {
           const sellable = bagLines(P).filter((l) => l.isCrop && l.price !== null);
           if (!sellable.length) return null;

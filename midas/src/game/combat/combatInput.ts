@@ -22,7 +22,7 @@ import { render } from '../render/render';
 import { playSfx } from '../ui/sfx';
 import { walkPath } from './ai';
 import { type Attack, attacksOf, defaultMelee, glowingNear, playerSelfActions } from './attacks';
-import { CB, beginCharge, blog, breath, checkEnd, cutGlowing, doAttack, endTurn, fighterAt, harden, isPlayerTurn, needsCharge, opponents, tryFlee, type Fighter } from './combat';
+import { CB, beginCharge, blog, breath, checkEnd, cutGlowing, doAttack, endTurn, fighterAt, harden, isPlayerTurn, needsCharge, opponents, type Fighter } from './combat';
 import { inRange, pathTo, reachable, unitAt, walkable } from './grid';
 import { SLAM_R, armStrike, dashLine, dashTargets } from './rightArm';
 import { springCombatStep } from '../player/limbs';
@@ -333,7 +333,6 @@ export function chooseAction(key: string) {
     else if (self.id === 'talk') openCombatTalkMenu();
     else if (self.id === 'feed') openFeedWildlifeMenu();
     else if (self.id === 'scare') openScareWildlifeMenu();
-    else if (self.id === 'flee') tryFlee();
     else {
       blog('차례를 넘긴다.');
       endTurn();

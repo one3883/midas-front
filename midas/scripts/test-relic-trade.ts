@@ -5,7 +5,9 @@ import { POSTS } from '../src/game/map/southwestPosts';
 import { dialogKey } from '../src/game/ui/choice';
 import { originOf } from '../src/game/rules/relicOrigin';
 import { bodyGradeOf } from '../src/game/village/bodySpoils';
-import { gainBody, sellableBodies, sellBodies, spareBody } from '../src/game/village/relicTrade';
+import { startArtisanMood, stepArtisanMoodMorning } from '../src/game/village/artisanMood';
+import { BODY_SELL, bodyShelfPrice } from '../src/game/rules/relicPrices';
+import { gainBody, sellableBodies, sellBodies, sellToStore, spareBody, storeBodies } from '../src/game/village/relicTrade';
 import assert from 'node:assert/strict';
 import { eventRandom, seedEvents } from '../src/game/core/random';
 import { G } from '../src/game/core/state';
@@ -13,7 +15,11 @@ import type { FamilyRelic, Foe, Npc, StoreRelic } from '../src/game/core/types';
 import { initVillage } from '../src/game/initVillage';
 import { B, generalStore, houses, lordH, smithyH } from '../src/game/map/map';
 import { WHEAT_ID } from '../src/game/map/crops';
+import { dropCarriedCorpse } from '../src/game/map/corpses';
+import { bodyGrade, bodyNearP, carriedBody, itemKey, ladenWith, layBody, liftBody, lyingBodies, ownBodies } from '../src/game/player/bodyCarry';
 import { P } from '../src/game/player/player';
+import { canSleep, sleep } from '../src/game/player/stamina';
+import { pickUpDowned } from '../src/game/village/downedHelp';
 import { setupPrologue } from '../src/game/prologue/ch4';
 import { SCYTHE, GAME_RELICS, gameRelic } from '../src/game/rules/gameRelics';
 import { GEAR } from '../src/game/rules/weapons';
@@ -427,6 +433,7 @@ console.log('유물이 도는 길: 가공비·이웃·선투자·팔·영주·�
   assert.ok(tab().every((e) => e.maxQty === 0) && tab().length === 2, '재료가 없어도 무엇이 필요한지 보인다');
   G.storeRelics = [{ key: 'arm:1', seed: 1, state: { kind: 'raw', at: G.mins, owner: PLAYER_ID } }];
   relic.state = { kind: 'raw', at: G.mins, owner: PLAYER_ID };
+  P.carryBody = 'body:9001'; // 굳은 몸은 들고 가야 맡길 수 있다
   const total = cash();
   assert.ok(mendForPlayer(smith, 'excalibur', 'arm:1').ok);
   assert.equal(playerDur('excalibur'), 50);
@@ -466,6 +473,7 @@ console.log('유물 내구도: 능력치·닳기·대장간·주민 확인');
       P.relicBag = [SCYTHE];
       G.money = 30;
       G.storeRelics = [body(grade, seed)];
+      P.carryBody = G.storeRelics[0].key;
       assert.deepEqual(playerRaws().map((r) => [r.name, r.whole, r.fee]), [[`굳은 몸 (${grade})`, true, grade === '일반' ? 5 : 30]]);
       assert.ok(forgeForPlayer(smith, G.storeRelics[0].key).ok);
       assert.equal(gameRelic(P.relicBag![1])!.grade, grade);
@@ -478,10 +486,11 @@ console.log('유물 내구도: 능력치·닳기·대장간·주민 확인');
     G.money = 30;
     P.relicDur = { wand: 0 };
     G.storeRelics = [body(grade, 1)];
+    P.carryBody = G.storeRelics[0].key;
     assert.ok(mendForPlayer(smith, 'wand', G.storeRelics[0].key).ok);
     assert.equal(playerDur('wand'), grade === '일반' ? 50 : RELIC_MAX);
   }
-  // 스스로 온몸을 바꾼 주민은 영웅이다. 이름이 같은 것끼리 가방 한 칸, 대장간 한 줄이다. 저장해도 남는다
+  // 스스로 온몸을 바꾼 주민은 영웅이다. 이름이 같은 것끼리 대장간 한 줄이다. 가방에 든 채 저장된 옛 기록의 몸은 발치에 놓인다
   relic.state = { kind: 'raw', at: G.mins, owner: PLAYER_ID };
   G.storeRelics = [body('일반', 1), body('일반', 2), body('영웅', 3), { key: 'arm:1', seed: 1, state: { kind: 'raw', at: G.mins, owner: PLAYER_ID } }];
   P.relicDur = { wand: 0 };
@@ -552,3 +561,143 @@ console.log('굳은 몸: 등급·가공·되살리기·가방·저장 확인');
   assert.equal(playerRaws().length, 1);
 }
 console.log('굳은 몸: 얻기·고르기·팔기·영감 확인');
+// ── 주인공은 굳은 몸을 가방에 넣지 않고 한 구씩 들고 간다 (2026-12-31 사용자 결정) ──
+{
+  const { relic, smith } = setup();
+  G.storeRelics = [];
+  G.corpses = [];
+  G.foes = [];
+  P.carryBody = undefined;
+  P.horse = undefined;
+  G.paused = false;
+  const [hx, hy] = [P.x, P.y];
+  gainBody('일반');
+  const [low] = ownBodies();
+  assert.equal(carriedBody(), low, '빈손이면 바로 든다');
+  assert.equal(ladenWith(), '굳은 몸을 든');
+  gainBody('영웅', undefined, { x: hx, y: hy });
+  assert.equal(carriedBody(), low, '한 번에 한 구만 든다');
+  assert.deepEqual(lyingBodies().map((b) => [b.r.body, b.x, b.y]), [['영웅', hx, hy]], '나머지는 쓰러진 자리에 놓인다');
+  // 들고 있거나 곁에 둔 몸만 쓴다. 멀리 두고 온 몸은 팔지도 맡기지도 못한다
+  const names = () => playerRaws().map((r) => r.name).sort();
+  assert.deepEqual(names(), ['굳은 몸 (영웅)', '굳은 몸 (일반)']);
+  const far = houses.find((h) => h !== P.home)!.floors[0];
+  [P.x, P.y] = far;
+  assert.deepEqual(names(), ['굳은 몸 (일반)']);
+  assert.ok(!sellBodies('영웅', 1).ok);
+  G.money = 1000;
+  assert.ok(!forgeForPlayer(smith, itemKey(lyingBodies()[0].r)).ok);
+  // 손이 차 있으면 잠·낚시·사람 업기가 막히고, 내려놓으면 발치에 남는다
+  [P.x, P.y] = P.home.floors[0];
+  P.gone = false;
+  G.mins = 6 * 1440 + 22 * 60;
+  assert.ok(canSleep());
+  const before = G.mins;
+  sleep();
+  assert.equal(G.mins, before, '들고는 잠들지 못한다');
+  assert.ok(!pickUpDowned(G.npcs[0]).ok);
+  assert.ok(layBody());
+  assert.equal(carriedBody(), undefined);
+  assert.equal(bodyNearP(), low);
+  assert.ok(!layBody(), '빈손이면 내려놓을 것이 없다');
+  // 다시 든 채로 저장해도 이어진다. 놓아둔 몸도 제자리에 있다
+  assert.ok(liftBody(low));
+  assert.equal(lyingBodies().length, 1);
+  assert.ok(!liftBody(lyingBodies()[0].r), '두 구는 못 든다');
+  saveGame();
+  loadGame();
+  assert.equal(bodyGrade(carriedBody()!), '일반');
+  assert.deepEqual(lyingBodies().map((b) => [b.x, b.y]), [[hx, hy]]);
+  // 싸움이 나거나 쓰러지면 시신처럼 내려놓는다
+  dropCarriedCorpse(true);
+  assert.equal(carriedBody(), undefined);
+  assert.equal(lyingBodies().length, 2);
+  // 팔면 빈손이 된다
+  assert.ok(liftBody(bodyNearP()!));
+  assert.ok(sellBodies('일반', 1).ok);
+  assert.equal(ladenWith(), undefined);
+  // 잡화점에서 산 몸도 들고 나온다. 굳은 팔은 손을 차지하지 않는다
+  G.familyRelics.find((r) => r.origin.id === relic.origin.id)!.state = { kind: 'raw', at: G.mins };
+  G.storeRelics!.push({ key: 'arm:9', seed: 9, state: { kind: 'raw', at: G.mins } });
+  G.money = 1000;
+  assert.ok(buyWare('arm:9').ok);
+  assert.equal(ladenWith(), undefined);
+  assert.ok(buyWare(`body:${relic.origin.id}`).ok);
+  assert.equal(itemKey(carriedBody()!), `body:${relic.origin.id}`);
+  // 가방에 들어 있던 옛 저장의 몸은 발치에 놓인다
+  P.carryBody = undefined;
+  for (const r of ownBodies()) if (r.state.kind === 'raw') delete r.state.spot;
+  saveGame();
+  loadGame();
+  assert.equal(lyingBodies().length, ownBodies().length);
+  assert.equal(new Set(lyingBodies().map((b) => `${b.x},${b.y}`)).size, ownBodies().length, '겹쳐 놓지 않는다');
+  assert.ok(lyingBodies().every((b) => Math.max(Math.abs(b.x - P.x), Math.abs(b.y - P.y)) <= 1));
+}
+console.log('굳은 몸: 들고 걷기·내려놓기·곁의 몸만 쓰기 확인');
+
+// ── 잡화점에서도 굳은 몸을 사고판다. 판 몸은 잡화점 재고로 먼저 놓이고, 하루 뒤 유물이 된다 (2026-12-31 사용자 결정) ──
+{
+  const { relic, smith } = setup();
+  G.storeRelics = [{ key: 'arm:1', seed: 1, state: { kind: 'raw', at: G.mins } }];
+  P.carryBody = undefined;
+  P.gone = false;
+  G.money = 0;
+  lordH.money = 1000;
+  const tab = (id: string) => { openStore(smith, '', id); return storeSnapshot().entries; };
+  gainBody('희귀', { name: '시험 이웃', job: '농부', house: '', day: 3, hunger: 0, twisted: true });
+  const sell = tab('sell')[0];
+  assert.deepEqual([sell.name, sell.price, sell.maxQty], ['굳은 몸 (희귀)', 75, 1], '팔기 탭 맨 앞에 있다');
+  assert.ok(sell.onTrade(1).ok);
+  assert.deepEqual([G.money, lordH.money, ladenWith()], [75, 925, undefined], '영주가 값을 치르고 손이 빈다');
+  const stock = tab('buy').slice(0, 2);
+  assert.deepEqual(stock.map((e) => [e.name, e.price]), [['굳은 몸 (희귀)', 112], ['굳은 팔', 15]], '사기 탭 맨 앞에 굳은 몸이 놓인다');
+  assert.ok(stock[0].desc.includes('시험 이웃'), '누구였는지 적는다');
+  assert.ok(!tab('relic').some((e) => e.name.startsWith('굳은')), '유물 탭에는 다 만든 것만 있다');
+  // 다시 산다. 되팔아 남길 수 없다
+  G.money = 112;
+  assert.ok(tab('buy')[0].onTrade(1).ok);
+  assert.equal(ladenWith(), '굳은 몸을 든');
+  assert.equal(G.money, 0);
+  for (const g of ['일반', '희귀', '영웅'] as const) assert.ok(bodyShelfPrice(g)! >= BODY_SELL[g]!, `${g} 산 값이 판 값보다 싸지 않다`);
+  assert.ok(tab('sell')[0].onTrade(1).ok);
+  // 하루가 지나면 대장장이가 같은 등급의 유물로 만들어 진열한다
+  const body = G.storeRelics!.find((r) => r.body)!;
+  craftRelics(smith);
+  assert.equal(body.state.kind, 'raw', '먼저 재료로 하루 놓인다');
+  G.mins += 1440;
+  craftRelics(smith);
+  assert.equal(body.state.kind, 'shelf');
+  assert.equal(gameRelic(body.relicId!)!.grade, '희귀');
+  // 식구가 온몸을 바꾼 몸은 영주가 집에서 사들이는 값에 되판다. 전설은 사 주지 않는다
+  relic.state = { kind: 'raw', at: G.mins, owner: PLAYER_ID };
+  P.carryBody = 'body:9001';
+  assert.deepEqual(storeBodies().map((b) => [b.name, b.price]), [['굳은 몸 (영웅)', 40]]);
+  gainBody('전설');
+  assert.equal(storeBodies().length, 1);
+  // 영주 금고가 비면 팔지 못하고 몸은 그대로다
+  lordH.money = 39;
+  assert.equal(tab('sell')[0].maxQty, 0);
+  assert.ok(!sellToStore('devoted:영웅', 1).ok);
+  assert.equal(ladenWith(), '굳은 몸을 든');
+  lordH.money = 40;
+  assert.ok(sellToStore('devoted:영웅', 1).ok);
+  assert.ok(wares().some((w) => w.key === 'body:9001' && w.price === 60));
+}
+console.log('잡화점: 굳은 몸 사고팔기·재고·하루 뒤 가공 확인');
+
+// ── 대장장이에게는 영감이 찾아오지 않는다 (2026-12-31 사용자 결정) ──
+{
+  const { smith } = setup();
+  for (const n of G.npcs) if (n.job === '재봉사' || n === smith) n.tr.야망 = 90;
+  for (let d = 20; d < 60; d++) {
+    G.artisanMood = null;
+    G.lastMoodDay = -99;
+    stepArtisanMoodMorning(d);
+    assert.notEqual((G.artisanMood as { job: string } | null)?.job, '대장장이');
+  }
+  startArtisanMood(smith, 60);
+  saveGame();
+  loadGame();
+  assert.equal(G.artisanMood, null, '옛 저장에 남은 대장장이의 영감은 불러올 때 걷는다');
+}
+console.log('대장장이 영감 없앰 확인');

@@ -22,6 +22,7 @@ import { isPrecious } from '../rules/materials';
 import { inDungeon } from './secretWall';
 import { dayOf, hourOf } from '../core/time';
 import type { Corpse, Foe, Npc } from '../core/types';
+import { carriedBody, layBody } from '../player/bodyCarry';
 import { P, pMonster } from '../player/player';
 import { spendStamina } from '../player/stamina';
 import { armWorkExtra } from '../player/limbLoss';
@@ -449,7 +450,9 @@ export function syncCarriedCorpse() {
   c.y = P.y;
 }
 
+/** 들고 있던 것을 내려놓는다. 굳은 몸도 함께 (player/bodyCarry.ts) */
 export function dropCarriedCorpse(quiet = false): boolean {
+  if (layBody(quiet)) return true;
   const c = carriedCorpse();
   if (!c) {
     P.carryCorpse = undefined;
@@ -472,6 +475,10 @@ export function pickUpCorpse(c: Corpse): boolean {
   }
   if (P.carryCorpse !== undefined) {
     log('이미 다른 시신을 들고 있다.');
+    return false;
+  }
+  if (carriedBody()) {
+    log('이미 무언가를 지고 있다.');
     return false;
   }
   if (c.plan === 'collect') {

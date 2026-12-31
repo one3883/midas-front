@@ -20,6 +20,7 @@ import { staminaCap } from './limbLoss';
 import { P, pMonster } from './player';
 import { hiding } from '../prologue/ch6';
 import { flashback } from '../prologue/ch1';
+import { ladenWith } from './bodyCarry';
 
 export const MAX_STAMINA = 100;
 
@@ -105,8 +106,9 @@ function restAmount(bedHour: number, bedFull: number, wakeDay: number): { amt: n
 /** 잠자기 (화면 아래 '잠자기' 버튼) */
 export function sleep() {
   if (!canSleep()) return;
-  if (P.carryCorpse !== undefined || P.carryDowned !== undefined) {
-    log(P.carryDowned !== undefined ? '사람을 업은 채로 잠들 수 없다. 먼저 내려놓자.' : '시신을 든 채로 잠들 수 없다. 먼저 내려놓자.');
+  const laden = ladenWith();
+  if (laden) {
+    log(`${laden} 채로 잠들 수 없다. 먼저 내려놓자.`);
     return;
   }
   const start = G.mins;

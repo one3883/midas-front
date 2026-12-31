@@ -1,5 +1,5 @@
 // 장인 변환 충동(기분 이상) → 직업별 맞춤 전설 유물 제작 상태 머신.
-//   - 대장장이(대장간 smithyH) → 엑스칼리버 (excalibur)
+//   - 대장장이(대장간 smithyH) → 엑스칼리버 (excalibur). 이제 저절로 생기지 않는다(2026-12-31 사용자 결정, MOOD_JOBS). 옛 저장의 성검은 그대로 쓴다
 //   - 재봉사(직물점 tailorShopH) → 하늘을 나는 옷 (skyCloak)
 //
 // 4단계 흐름:
@@ -52,7 +52,10 @@ export function moodBlockedDoor(b: Building | undefined): Npc | undefined {
   return artisanOfMood(G.artisanMood);
 }
 
-/** 09:00 장인 충동 발동 판정 (대장장이·재봉사 대상) */
+/** 영감이 저절로 찾아오는 장인. 대장장이는 뺐다 (2026-12-31 사용자 결정) */
+export const MOOD_JOBS: readonly string[] = ['재봉사'];
+
+/** 09:00 장인 충동 발동 판정 */
 export function stepArtisanMoodMorning(d: number) {
   if (G.artisanMood || d < 3) return;
   const elapsed = d - G.lastMoodDay;
@@ -60,7 +63,7 @@ export function stepArtisanMoodMorning(d: number) {
 
   const eligible = G.npcs.filter(
     (n) =>
-      (n.job === '대장장이' || n.job === '재봉사') &&
+      MOOD_JOBS.includes(n.job) &&
       !n.fugitive &&
       !n.leaving &&
       !n.leavingWest &&

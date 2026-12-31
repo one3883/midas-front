@@ -113,6 +113,7 @@ import { equipped } from './relics';
 import { relicAwake } from '../rules/relicWear';
 import { asleepLine, relicReady, markDailyRelicUse } from './relicUse';
 import { receive } from './pickup';
+import { bodyNearP, ladenWith, liftBody } from './bodyCarry';
 
 export { LOCKPICK_PRICE, buyLock, buyLockpick };
 
@@ -133,7 +134,7 @@ export function animalHandWork(done: boolean) {
 }
 
 /** 호수에 헤엄쳐 들어갈 수 있는지 (뒤틀린 갑옷 몸은 가라앉고, 시체를 진 채로는 못 헤엄친다) */
-const canSwim = () => !pMonster() && P.carryCorpse === undefined && P.carryDowned === undefined;
+const canSwim = () => !pMonster() && !ladenWith();
 
 /** 이 물 칸으로 헤엄쳐 갈 수 있는지. 성 안 개울과 호수에는 들어가지 못한다. 이미 그 물에 있던 옛 기록은 걸어 나올 수 있다 */
 const swimTo = (x: number, y: number) => inLake(x, y) && canSwim() && (!moatCells.has(I(x, y)) || inLake(P.x, P.y));
@@ -352,7 +353,7 @@ function stepMs(dx: number, dy: number) {
   const diag = dx !== 0 && dy !== 0 ? Math.SQRT2 : 1;
   const cloakBoost = P.skyCloak && equipped('skyCloak') ? 0.85 : 1;
   const carryCorpse = P.carryCorpse !== undefined ? corpseById(P.carryCorpse) : undefined;
-  const carryMul = carryCorpse ? (carryCorpse.kind === 'twisted' ? 2 : 1.5) : P.carryDowned !== undefined ? 1.5 : 1; // 사람을 업어도 1.5배
+  const carryMul = carryCorpse ? (carryCorpse.kind === 'twisted' ? 2 : 1.5) : ladenWith() ? 1.5 : 1; // 사람을 업거나 굳은 몸을 들어도 1.5배 (주민과 같다)
   const paved = pavedAt(P.x, P.y) ? PAVED_STEP : 1;
   return PLAYER_STEP_MS * creatorStepMul() * diag * cloakBoost * paved * Math.min(4, legMul * tired * carryMul);
 }
@@ -763,6 +764,7 @@ export function talk() {
   if (!c.length) {
     // 곁에 시체가 있으면 살펴본다 (map/corpses.ts)
     const cp = corpseNearP();
+    const body = ladenWith() ? undefined : bodyNearP(); // 땅에 놓인 굳은 몸 (player/bodyCarry.ts)
     const sign = signNear(P);
     const storageNear = nearAnyStorage();
     // 곁(한 칸)에 놓아 둔 나무 상자 (player/placeables.ts)
@@ -771,7 +773,8 @@ export function talk() {
     // 곁(한 칸)에 놓아 둔 작업대·용광로
     let machine: ReturnType<typeof placedMachineAt>;
     for (let dy = -1; dy <= 1 && !machine; dy++) for (let dx = -1; dx <= 1 && !machine; dx++) machine = placedMachineAt(I(P.x + dx, P.y + dy));
-    if (cp) corpseMenu(cp, act);
+    if (body) liftBody(body);
+    else if (cp) corpseMenu(cp, act);
     else if (nearCrematorium()) log('연고 없는 시신을 태우는 소각로다. 시신을 들고 오면 여기서 태울 수 있다.');
     else if (sign) readSign(sign); // 길 팻말 (village/wayfinding.ts)
     else if (storageNear) openAnyStorageMenu(storageNear);
@@ -1502,7 +1505,7 @@ function openDownedMenu(n: Npc) {
   const left = n.downSince !== undefined ? DOWNED_DAYS - (dayOf() - n.downSince) : DOWNED_DAYS;
   const hint = left <= 1 ? '오늘을 넘기기 어려워 보인다.' : '오래 버티지는 못할 것 같다.';
   const where = inClinic(n) ? ' 의원 바닥에 눕혀져 의원을 기다린다.' : ' 의원만이 일으킬 수 있다.';
-  const busyCarry = P.carryCorpse !== undefined || P.carryDowned !== undefined || pMonster();
+  const busyCarry = !!ladenWith() || pMonster();
   choose(`${J(who(n), '이', '가')} 바닥에 쓰러져 있다. 숨은 붙어 있지만 눈을 뜨지 못한다. ${hint}${where}`, [
     {
       label: inClinic(n) ? '다시 업는다' : '업고 의원으로 간다',

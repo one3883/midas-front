@@ -14,6 +14,7 @@ import { CB } from '../combat/combat';
 import { P, pMonster } from '../player/player';
 import { log } from '../ui/log';
 import { addHouseLog } from './farmEconomy';
+import { ladenWith } from '../player/bodyCarry';
 
 /** 말 한 마리 값 (닢) */
 export const HORSE_PRICE = 180;
@@ -48,7 +49,7 @@ export const riding = (): boolean => {
   const h = P.horse;
   return !!h?.riding && h.x === P.x && h.y === P.y && !CB && canRide();
 };
-const canRide = () => !pMonster() && !P.gone && P.carryCorpse === undefined && P.carryDowned === undefined && !indoor(P.x, P.y) && tile[I(P.x, P.y)] !== LAKE;
+const canRide = () => !pMonster() && !P.gone && !ladenWith() && !indoor(P.x, P.y) && tile[I(P.x, P.y)] !== LAKE;
 
 /** 여관 주인에게서 말을 산다 */
 export function buyHorse(v: number, seller: Npc): { ok: boolean; msg: string } {

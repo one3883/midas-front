@@ -155,6 +155,8 @@ export interface Battle {
   turn: string | null;
   outcome: Outcome | null;
   retreats: number;
+  /** 물러날 수 없는 판. 주인공이 낀 세계의 싸움은 모두 그렇다 (2026-12-31 사용자 결정) */
+  noRetreat?: true;
   /** 시간 끌기: 적이 얼마 안 남았는데 때리지 않고 보낸 라운드 */
   stall: number;
   /** 지난 라운드에도 벌이 빠른 적만 남아 있었다 */
@@ -338,7 +340,7 @@ function emit(b: Battle, e: EventBody) {
 }
 export const drain = (b: Battle) => b.events.splice(0);
 
-export function newBattle(seed: number, party: Unit[], foes: readonly (string | Profile)[], opts: { surprise?: boolean; light?: number; heroHp?: Readonly<Record<string, number>>; course?: Course; talk?: Talk; script?: Script; /** 적마다 남은 체력 비율 */ foeHp?: number[]; worldRounds?: true } = {}): Battle {
+export function newBattle(seed: number, party: Unit[], foes: readonly (string | Profile)[], opts: { surprise?: boolean; light?: number; heroHp?: Readonly<Record<string, number>>; course?: Course; talk?: Talk; script?: Script; /** 적마다 남은 체력 비율 */ foeHp?: number[]; worldRounds?: true; noRetreat?: true } = {}): Battle {
   const b: Battle = {
     rng: seed | 0, heroes: party, foes: [], round: 0, queue: [], turn: null, outcome: null,
     retreats: 0, stall: 0, rushed: false, attacks: 0, course: opts.course ?? null, uproar: false, surprised: null, light: opts.light ?? 100, events: [], hold: null,
@@ -346,6 +348,7 @@ export function newBattle(seed: number, party: Unit[], foes: readonly (string | 
     talk: opts.talk ?? null, left: {}, slain: {}, script: opts.script ?? null, ranOut: false,
   };
   if (opts.worldRounds) b.worldRounds = true;
+  if (opts.noRetreat) b.noRetreat = true;
   for (const u of party) Object.assign(u, { acts: 0, now: 0, charm: null, stuck: null, pinned: 0, jetAt: undefined } satisfies Partial<Unit>);
   for (const k of foes) enlist(b, typeof k === 'string' ? FOES[k] : k, b.foes.length);
   // 체력을 함께 쓰는 적은 모두의 체력을 합쳐 하나로 쓴다
@@ -1469,8 +1472,8 @@ function bonus(b: Battle, at: NonNullable<Want['at']>) {
   checkEnd(b);
 }
 
-/** 기습당한 첫 라운드와, 달아날 수 없는 대본 싸움에서는 물러날 수 없다 */
-export const canFlee = (b: Battle) => !b.script?.noFlee && !(b.round === 1 && b.surprised === 'hero');
+/** 주인공이 낀 세계의 싸움, 달아날 수 없는 대본 싸움, 기습당한 첫 라운드에는 물러날 수 없다. 주민끼리의 싸움과 시험판은 물러난다 */
+export const canFlee = (b: Battle) => !b.noRetreat && !b.script?.noFlee && !(b.round === 1 && b.surprised === 'hero');
 
 // ── 플레이어 행동 ─────────────────────────────────────────
 export function moveTargets(b: Battle, u: Unit): Unit[] {

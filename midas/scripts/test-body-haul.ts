@@ -12,7 +12,8 @@ import { loadGame, saveGame } from '../src/game/save';
 import { stepNpc } from '../src/game/units/npcAI';
 import { family } from '../src/game/units/people';
 import { bodyWith, haulTurn, inArms } from '../src/game/village/bodyHaul';
-import { craftRelics, stepRelicTrade } from '../src/game/village/relicTrade';
+import { openStore, storeSnapshot } from '../src/game/ui/storePanel';
+import { craftRelics, stepRelicTrade, tradeArm } from '../src/game/village/relicTrade';
 import { isRoamer } from '../src/game/village/venture';
 
 const memory = new Map<string, string>();
@@ -70,7 +71,7 @@ function walk(who: Npc[], done: () => boolean, each?: () => void) {
 {
   setup();
   let n = G.npcs.find((m) => m.job === '경비병')!;
-  const money = n.home.money;
+  const money = n.home.money, vault = lordH.money;
   const foe = (): Foe => ({ kind: 'tw', mat: '철', x: n.x, y: n.y, hp: 0, max: 9, body: undefined } as unknown as Foe);
   killFoe(foe(), n);
   assert.deepEqual(n.bodies, ['희귀']);
@@ -88,6 +89,8 @@ function walk(who: Npc[], done: () => boolean, each?: () => void) {
   const took = walk([n], () => !n.bodies);
   assert.ok(took > 3 && inside(n, generalStore), '잡화점까지 걸어갔다');
   assert.equal(n.home.money, money + 75);
+  assert.equal(lordH.money, vault - 75, '값은 영주가 치른다');
+  assert.deepEqual(G.storeRelics!.map((r) => [r.body, r.state.kind, (r.state as { owner?: number }).owner]), [['희귀', 'raw', undefined]], '판 몸은 잡화점 재고가 된다');
   assert.equal(bodyWith(n), undefined);
 }
 
@@ -116,7 +119,7 @@ function walk(who: Npc[], done: () => boolean, each?: () => void) {
 
 // 가공비를 끝내 못 구하면 잡화점까지 들고 가서 넘긴다. 닿기 전에는 돈을 받지 못한다
 {
-  const { h, folk } = setup();
+  const { h, folk, smith } = setup();
   for (const b of houses) if (b !== lordH) b.money = 0;
   for (const n of G.npcs) n.purse = 0;
   const r = devoted(h, folk[0], { due: G.mins });
@@ -124,6 +127,19 @@ function walk(who: Npc[], done: () => boolean, each?: () => void) {
   assert.equal(r.state.kind, 'body');
   walk(folk, () => r.state.kind === 'raw', () => { if (r.state.kind === 'body') assert.equal(h.money, 0); });
   assert.equal(h.money, 40);
+  // 돈이 없어 대장간에 가지 못한 몸은 유물이 되기 전에 잡화점 재고로 먼저 들어온다 (2026-12-31 사용자 결정)
+  const arm = tradeArm(folk[0]).item; // 가공비가 있으면 바로 유물이 된다. 여기서는 몸을 판 40닢이 있다
+  assert.ok(arm.relicId);
+  h.money = 0;
+  const poorArm = tradeArm(folk[1]).item;
+  assert.equal(poorArm.relicId, undefined, '돈이 없으면 팔도 재료로 넘긴다');
+  const buy = () => { openStore(smith, '', 'buy'); return storeSnapshot().entries.map((e) => [e.key, e.name]); };
+  assert.deepEqual(buy().slice(0, 2).map(([, name]) => name), ['굳은 몸 (영웅)', '굳은 팔'], '사기 탭 맨 앞에 있다');
+  craftRelics(smith);
+  assert.equal(r.state.kind, 'raw', '그날은 대장장이가 가져가지 않는다');
+  G.mins += 1440;
+  craftRelics(smith);
+  assert.equal(r.state.kind, 'shelf', '하루가 지나야 유물이 된다');
 }
 
 // 외곽 주민이 산 굳은 몸은 산 사람이 잡화점에서 들고 대장간에 가져간 뒤에 가공된다. 옮길 식구가 없으면 대장장이가 가지러 온다
@@ -138,6 +154,18 @@ function walk(who: Npc[], done: () => boolean, each?: () => void) {
   assert.ok(lifted && inside(buyer, smithyH));
   craftRelics(smith);
   assert.notEqual(r.state.kind, 'raw');
+
+  // 뒤틀린 자의 몸도 산 사람이 들고 간다
+  setup();
+  const again = G.npcs.find((n) => n.id === buyer.id)!, body = { key: 'twisted:1:0', seed: 1, body: '희귀' as const, state: { kind: 'raw' as const, at: G.mins, owner: again.id } };
+  G.storeRelics = [body];
+  craftRelics(smith);
+  assert.equal(G.storeRelics[0]?.relicId, undefined, '들고 오기 전에는 가공하지 못한다');
+  let kind: string | undefined;
+  walk([again], () => !!(body.state as { brought?: true }).brought, () => { if (again.haul?.held) kind = bodyWith(again); });
+  assert.equal(kind, 'twisted');
+  craftRelics(smith);
+  assert.ok(body.state.kind !== 'raw' || !G.storeRelics.includes(body));
 
   const b = setup();
   G.npcs = G.npcs.filter((n) => n.home !== b.h);

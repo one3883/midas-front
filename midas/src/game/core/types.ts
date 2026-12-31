@@ -228,8 +228,9 @@ export interface FamilyRelic {
     | { kind: 'vault'; makerId: number }; // 회관 던전의 유물 방 (village/hallDungeon.ts)
 }
 
-/** 영주 물건으로 잡화점에 놓였다. 재료(raw)를 산 사람이 있으면 owner(-1 = 주인공)이고 대장장이 손을 기다린다. brought = 산 주민이 대장간에 가져다 놓았다 */
-export type OnSale = { kind: 'raw'; at: number; owner?: number; brought?: true } | { kind: 'shelf'; at: number };
+/** spot = 주인공 것인 굳은 몸이 놓인 칸. 들고 있으면 없다 (player/bodyCarry.ts).
+ * 영주 물건으로 잡화점에 놓였다. 재료(raw)를 산 사람이 있으면 owner(-1 = 주인공)이고 대장장이 손을 기다린다. brought = 산 주민이 대장간에 가져다 놓았다 */
+export type OnSale = { kind: 'raw'; at: number; owner?: number; brought?: true; spot?: Pos } | { kind: 'shelf'; at: number };
 /** 굳은 몸의 등급. 스스로 온몸을 바꾼 몸은 늘 영웅이고, 뒤틀린 자의 몸은 강함을 따른다 (2026-12-30 사용자 결정) */
 export type BodyGrade = '일반' | '희귀' | '영웅' | '전설';
 /** 식구의 몸이 아닌 진열품: 팔, 뒤틀린 자의 굳은 몸, 처음부터 있던 유물, 주인을 잃은 유물 */
@@ -592,7 +593,8 @@ export interface Npc {
   body: Body;
   knots: number; // 옛 저장에서 아직 집 돈이 되지 않은 핵. 이제는 늘지 않는다
   bodies?: BodyGrade[]; // 쓰러뜨리고 가져온 뒤틀린 자의 굳은 몸. 들고 잡화점까지 가야 집 돈이 된다 (village/bodyHaul.ts)
-  haul?: { relic: number; held?: true }; // 온몸을 바꾼 이의 몸(FamilyRelic.origin.id)을 옮기는 일을 맡았다. held = 들고 있다 (village/bodyHaul.ts)
+  bodyWhy?: RelicWhy; // 들고 있는 굳은 몸이 누구였나 (이름을 알 때만)
+  haul?: { relic: number | string; held?: true }; // 온몸을 바꾼 이의 몸(FamilyRelic.origin.id)이나 잡화점에서 산 뒤틀린 자의 몸(StoreRelic.key)을 옮기는 일을 맡았다. held = 들고 있다 (village/bodyHaul.ts)
   met: boolean; // 플레이어가 이름을 아는지
   bond?: number; // 플레이어와의 인연 (-50 ~ 100)
   attitude?: Attitude; // 주인공 일행을 대하는 태도 (없으면 중립)
@@ -849,6 +851,7 @@ export interface Player {
   gear?: { weapon?: string; head?: string; body?: string; feet?: string; shield?: string }; // 입은 장비 (rules/weapons.ts). 없으면 단검·맨몸. 입은 물건은 inv에 없다
   knownArtisanShortages?: Record<number, MaterialGroup[]>; // 장인에게 직접 들은 품귀 (주민 id별)
   matParts?: string[]; // 주민에게서 구한 변환 재질 조각 목록
+  carryBody?: string; // 지금 들고 있는 굳은 몸 (player/bodyCarry.ts). 옛 저장에는 없다
   carryCorpse?: number; // 지금 들고 나르는 시체 번호 (map/corpses.ts)
   /** 여관에서 산 말 (village/horses.ts). v = 털빛, x·y = 선 칸, day = 마지막으로 집에 돌아온 날. 옛 저장에는 없다 */
   horse?: { v: number; x: number; y: number; day: number; riding?: true };

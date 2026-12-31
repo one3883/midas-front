@@ -511,7 +511,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     const btn = (attr: string, name: string, note: string, cls = '') => `<button ${attr} class="${cls}"><b>${T(name)}</b><span>${T(note)}</span></button>`;
     const list = deeds().map((o) => btn(`data-offer="${o.id}"`, o.name, o.why ?? [`${Math.round(o.chance * 100)}%`, o.note].filter(Boolean).join(' · '), `${o.why ? 'off' : ''}${choice?.kind === 'offer' && !choice.item && choice.id === o.id ? ' on' : ''}`));
     if (u && canOffer()) list.push(btn('data-do="gentle"', '힘 조절', `${isGentle(u) ? '켜짐' : '꺼짐'} · 피해 -30%, 죽이지 않고 사로잡는다`, isGentle(u) ? 'on' : ''));
-    list.push(btn(`data-do="retreat" ${u && canFlee(b) ? '' : 'disabled'}`, '후퇴', canFlee(b) ? '싸움을 버리고 달아난다' : '지금은 물러설 틈이 없다'));
+    if (!b.noRetreat) list.push(btn(`data-do="retreat" ${u && canFlee(b) ? '' : 'disabled'}`, '후퇴', canFlee(b) ? '싸움을 버리고 달아난다' : '지금은 물러설 틈이 없다'));
     return list.join('');
   }
   function offerText(c: Extract<Choice, { kind: 'offer' }>, valid: Unit[]): string {

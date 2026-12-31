@@ -335,6 +335,7 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
   const slots: FoeSlot[] = [];
   const spent: RowDuel['spent'] = { silver: 0, foods: [], bracelet: 0, relics: [], scares: {} };
   const battle = newBattle((Math.imul(G.mins | 0, 2654435761) ^ G.tick) | 0, party, foes.map((f) => f.p), {
+    noRetreat: true, // 달아나는 길은 나중에 유물로 따로 만든다
     light: lightNow(),
     heroHp: Object.fromEntries(crew.map((c, i) => [`hero${i}`, c.from])),
     // 의뢰 자리의 적과 숲의 왕도 지금 체력으로 맞는다 (상처 규칙: 더디게 아무는 적만 상처가 남는다)
@@ -369,6 +370,7 @@ export function makeJoinedRow(battle: Battle, mates: Mate[], foes: FoeSlot[], co
   const spent: RowDuel['spent'] = { silver: 0, foods: [], bracelet: 0, relics: [], scares: {} };
   battle.talk = talkOf(foes, spent, hero.id);
   delete battle.worldRounds;
+  battle.noRetreat = true;
   battle.events = [{ t: 'round', snap: battleSnapshot(battle) }];
   return { battle, hero, from: hero.hp / hero.max, stress, friendArm: player.friendArm, foes, mates, spent, joinedAfter: battle.round };
 }

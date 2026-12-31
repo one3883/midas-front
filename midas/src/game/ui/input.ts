@@ -71,6 +71,7 @@ import { tryGather } from '../player/gathering';
 import { gatherTargetAt } from '../rules/gathering';
 import { duelOpen } from '../combat/duel';
 import { fightWatchOpen } from './fightWatch';
+import { carriedBody, ladenWith, layBody, liftBody, lyingBodies } from '../player/bodyCarry';
 
 const KEYS: Record<string, [number, number]> = {
   ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
@@ -323,6 +324,7 @@ export function farmButton() {
     putDownCarried(); // 업은 사람 내려놓기 · 의원 1층이면 눕히기 (village/downedHelp.ts)
     return;
   }
+  if (layBody()) return; // 들고 있던 굳은 몸을 내려놓는다 (player/bodyCarry.ts)
   if (horseLabel()) return horseAction(); // 말에 타거나 내린다 (village/horses.ts)
   if (dineLabel() !== null) return openInnMenu(); // 여관 의자에 앉아 있다 (village/playerDining.ts)
   if (tile[I(P.x, P.y)] === LAKE) {
@@ -426,6 +428,14 @@ function tapMap(bx: number, by: number) {
     else walkTo(() => stone.to, ready, step);
     return;
   }
+  // 땅에 놓인 굳은 몸을 누르면 곁으로 걸어가 든다 (player/bodyCarry.ts)
+  const body = lyingBodies().find((b) => b.x === x && b.y === y);
+  if (body && !carriedBody()) {
+    const lift = () => { if (lyingBodies().some((b) => b.r === body.r)) liftBody(body.r); };
+    if (cheb(body, P) <= 1) lift();
+    else walkTo(() => [x, y], () => cheb(body, P) <= 1, lift);
+    return;
+  }
   // 시체를 누르면 곁으로 걸어가 살펴본다 (map/corpses.ts)
   const cp = corpseAt(x, y);
   if (cp && cp.carrier === undefined) {
@@ -457,7 +467,7 @@ function tapMap(bx: number, by: number) {
   }
   if (fishing.phase === 'reel') return;
   // 호수·강 수면 타일을 눌렀고 낚싯대가 있으면 물가로 걸어가 낚시를 시작한다
-  if ((tile[I(x, y)] === LAKE || tile[I(x, y)] === RIVER) && tile[I(P.x, P.y)] !== LAKE && !pMonster() && P.carryCorpse === undefined && bestRodOf(P)) {
+  if ((tile[I(x, y)] === LAKE || tile[I(x, y)] === RIVER) && tile[I(P.x, P.y)] !== LAKE && !pMonster() && !ladenWith() && bestRodOf(P)) {
     const faceAndFish = () => {
       P.facing = [Math.sign(x - P.x), Math.sign(y - P.y)];
       startFishing();
