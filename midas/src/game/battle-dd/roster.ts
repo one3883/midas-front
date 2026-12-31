@@ -48,7 +48,7 @@ export interface Fx {
   /** 빗나가도 일어난다 */
   always?: boolean;
 }
-export const ARM_WAKE_COST = 5;
+export const ARM_WAKE_COST = 10;
 
 export interface Skill {
   /** 본게임 아이템 칸으로만 꺼낸다 */

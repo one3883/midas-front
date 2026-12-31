@@ -16,7 +16,7 @@ import type { Body, Foe, Npc, PartName } from '../core/types';
 import { plainMat } from '../rules/materials';
 import '../battle-dd/battle-dd.css';
 import { battleSnapshot, canRetry, joinWorldBattle, mkUnit, newBattle, resumeBattle, type BagItem, type Battle, type Offer, type Rescue, type Script, type Talk, type Unit as Fighter } from '../battle-dd/engine';
-import { capOf, forgeOf, fullTier, grown, type Tier } from '../battle-dd/growth';
+import { TOP_LEVEL, capOf, forgeOf, fullTier, grown, type Tier } from '../battle-dd/growth';
 import { FOES as ROW_FOES } from '../battle-dd/monsters';
 import { ARM_WAKE_COST, HEROES, LONG, type Profile, type Skill } from '../battle-dd/roster';
 import { mountBattle, type Kit } from '../battle-dd/view';
@@ -264,17 +264,62 @@ function legacyRelicSkills(): Skill[] {
 /** 싸움 밖에서 쌓인 긴장. 들어서자마자 무너지지 않게 99까지만 들고 간다 */
 const startStress = () => Math.min(99, P.stress || 0);
 
+/** 손에 든 무기로 정하는 주인공의 직업과 세기 */
+function playerJob(bare = false): { job: string; tier: Tier } {
+  const [job, weapon] = WEAPON[(!bare && equippedIn(P, 'weapon')) || ''] ?? ['scout', 0];
+  const armor = bare ? 0 : Math.min(4, armorBonus(P).armor);
+  const level = bare ? 0 : Math.max(levelFor(Math.max(weapon, armor)), P.stage >= 3 ? 3 : P.stage >= 2 ? 1 : 0);
+  return { job, tier: { level, weapon, armor, skill: capOf(level) } };
+}
+
+/** 싸움에 들고 나가는 기술 수 (원작과 같다) */
+export const ROW_SKILLS = 4;
+/** 주인공이 그 직업에서 골라 둔 기술 id. 이제 없는 기술은 버리고, 남은 것이 없으면 자동이다 */
+const chosenSkills = (job: string, all: Skill[]): string[] =>
+  (P.rowSkills?.[job] ?? []).filter((id) => all.some((s) => s.id === id)).slice(0, ROW_SKILLS);
+
+/** 싸움 기술 창(ui/skillPanel.ts)이 보여 줄 것. 자동이면 혼자 나설 때(1번 칸) 들고 나가는 넷이다 */
+export function rowLoadout(): { job: string; jobName: string; profile: Profile; picked: string[]; auto: boolean } {
+  const { job, tier } = playerJob();
+  const profile = heroOf(job, tier, pname(), undefined);
+  const mine = chosenSkills(job, profile.skills);
+  return { job, jobName: HEROES.find((h) => h.key === job)!.name, profile, auto: !mine.length, picked: mine.length ? mine : pickSkills(profile, 1).map((s) => s.id) };
+}
+/** 기술 하나를 넣거나 뺀다. 넷이 찼을 때 더 넣거나 마지막 하나를 빼지는 못한다 */
+export function toggleRowSkill(id: string): boolean {
+  const { job, profile, picked } = rowLoadout();
+  const on = picked.includes(id);
+  if (on ? picked.length <= 1 : picked.length >= ROW_SKILLS || !profile.skills.some((s) => s.id === id)) return false;
+  P.rowSkills = { ...P.rowSkills, [job]: on ? picked.filter((x) => x !== id) : [...picked, id] };
+  return true;
+}
+/** 지금 무기의 기술을 다시 자동으로 고르게 한다 */
+export function resetRowSkills() {
+  const { job } = rowLoadout();
+  if (P.rowSkills) P.rowSkills = Object.fromEntries(Object.entries(P.rowSkills).filter(([k]) => k !== job));
+}
+
+/**
+ * 무기로 싸우다 깨우는 오른팔 (2026-12-31 사용자 결정: 배부름을 10씩 쓰는 대신 세다).
+ * 새 수치는 짓지 않았다. 손에 든 무기와 상관없이 늘 미카의 마지막 등급(growth.ts)으로 친다
+ */
+const ARM_FORM = grown(HEROES.find((h) => h.key === 'mika')!, fullTier(TOP_LEVEL));
+const armForm = (own: Profile): Skill[] => ARM_FORM.skills.filter((s) => s.id === 'wake' || s.mode === 'awake')
+  .map((s) => (s.side === 'enemy' ? { ...s, range: [...ARM_FORM.dmg] as [number, number], crit: s.crit + ARM_FORM.crit - own.crit } : s));
+
 /** 처음 나서는 판과 이어받는 판에서 주인공이 들고 나오는 몸과 기술 */
 function playerForRow(foes: Unit[], script?: DuelScript) {
   const bare = !!script?.bareHands;
   const friendArm = !!P.arm && !bare;
-  // 대본 싸움은 보는 눈과 상관없이 정해진 대로 싸운다
+  // 대본 싸움은 보는 눈과 상관없이 정해진 대로 오른팔로만 싸운다. 그 밖에는 무기로 싸우고, 감출 자리가 아니면 오른팔을 깨울 수 있다
   const armUp = !!P.arm && !bare && (!!script || !armHidden(foes));
-  const [job, weapon] = WEAPON[(!bare && equippedIn(P, 'weapon')) || ''] ?? ['scout', 0];
-  const armor = bare ? 0 : Math.min(4, armorBonus(P).armor);
-  const level = bare ? 0 : Math.max(levelFor(Math.max(weapon, armor)), P.stage >= 3 ? 3 : P.stage >= 2 ? 1 : 0);
-  const self = heroOf(armUp ? 'mika' : job, { level, weapon, armor, skill: capOf(level) }, pname(), P.gender === 'F' ? 'heroine' : 'mika');
-  // 무기 단계가 오른팔 기술의 세기에도 들어가므로(heroOf) 낫의 갈증도 함께 따라간다
+  const armOnly = armUp && !!script;
+  const { job, tier } = playerJob(bare);
+  const base = heroOf(armOnly ? 'mika' : job, tier, pname(), P.gender === 'F' ? 'heroine' : 'mika');
+  // 골라 둔 기술이 있으면 그것만 남긴다. 서는 칸도 남은 기술로 셈한다 (likes)
+  const mineIds = armOnly || bare ? [] : chosenSkills(job, base.skills);
+  const self = mineIds.length ? { ...base, skills: base.skills.filter((s) => mineIds.includes(s.id)) } : base;
+  // 낫의 갈증은 오른팔이 깨어 있는 동안에도 따라간다
   const scythe = !bare && equippedIn(P, 'weapon') === SCYTHE;
   const me = bare ? { ...self, skills: renamed(self.skills.filter((s) => s.id in BARE), BARE) } : scythe ? { ...self, thirst: true as const } : self;
 
@@ -283,7 +328,10 @@ function playerForRow(foes: Unit[], script?: DuelScript) {
   const from = bodyRatio(P.body, friendArm);
   const unit = (rank: number, id: number, stress: number) => {
     const extra = bare ? [] : [...mine.skills.filter((s) => s.id === HEIRLOOM), ...battleRelicSkills(P), ...legacyRelicSkills()];
-    const u = mkUnit(profile, 'hero', id, [...pickSkills(profile, rank), ...extra]);
+    const own = pickSkills(profile, rank);
+    // 팔이 깨어 있는 동안은 무기 기술 대신 오른팔 기술이 나온다
+    const kit = armUp && !armOnly ? [...own.map((s) => ({ ...s, mode: 'calm' as const })), ...armForm(profile)] : own;
+    const u = mkUnit(profile, 'hero', id, [...kit, ...extra]);
     const actor = P;
     Object.defineProperty(u, 'attackMul', { enumerable: true, get: () => leftArmAttackMul(actor) });
     if (armUp) u.full = P.full;

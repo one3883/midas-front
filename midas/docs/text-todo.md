@@ -24,6 +24,7 @@
 
 아래는 `[임시]` 없이 넣은 글이다. 어색하면 다시 쓴다.
 
+- (낱말) 싸움 기술 창 `ui/skillPanel.ts`: `싸움 기술`, `자동`, `자동으로 되돌리기`, `오른팔 깨우기 · 배부름 10` (2026-12-31)
 - (낱말만 바꾼 문장, 어색하면 다시 쓰기) 핵을 굳은 몸으로 바꾼 것: `data/dialogue/lines.json`의 상인 1·헌터 4, `data/dialogue/village.json twistedKilled` 2, `player/actions.ts` 헌터의 동행 대사, `village/lifeStories.ts` 헌터, `data/codex/relics.json` 헌터의 도끼, `player/transform.ts` 헌터에게 죽은 끝. 두고 간 금 몸 곁의 말(`map/corpses.ts pickUpCorpse`, `units/npcAI.ts`)도 고쳤다.
 - 라그나와 올리버의 대사 여섯, 라그나의 소문, 근육 2단계 설명은 사용자가 쓴 글이라 `[임시]`가 없다 (2026-12-29)
 - 다듬으면 좋은 글: 카스퍼의 재질이 밀랍에서 `잔재주를 부리는 가루`로 바뀌어 `materials.json`의 [원리]·[바꾸는 자리]와 `village/questPartyLines.ts` 대사 셋에서 밀랍만 가루로 고쳤다 (2026-12-28, `[임시]` 없음)

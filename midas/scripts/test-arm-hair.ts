@@ -1,7 +1,7 @@
 // 주인공의 오른팔(제트)과 샤를로트의 머리카락(뻗어 나가는 강철) 기술 (2026-12-29 사용자 설정, docs/combat.md 16장)
 import assert from 'node:assert/strict';
 import { act, damageRange, mkUnit, moveTargets, newBattle, skillsOf, targetsOf, whyNot, type Battle } from '../src/game/battle-dd/engine';
-import { fullTier } from '../src/game/battle-dd/growth';
+import { fullTier, grown } from '../src/game/battle-dd/growth';
 import { FOES } from '../src/game/battle-dd/monsters';
 import { CRACK, HEROES, type Profile, type Skill } from '../src/game/battle-dd/roster';
 import { skillText } from '../src/game/battle-dd/words';
@@ -111,25 +111,25 @@ for (const pinned of [false, true]) {
 { const { b, me } = fight(char, four(), 1); assert.ok(moveTargets(b, me).length); me.pinned = 1; assert.equal(moveTargets(b, me).length, 0); }
 
 // 공유 배부름은 그 판에서 두 번째 개방에도 적용되고 분사로는 줄지 않는다.
-for (const full of [5, 10, 11]) {
+for (const full of [10, 20, 21]) {
   const { b, me } = fight(mika, four());
   const wake = me.skills.find((s) => s.id === 'wake')!;
   me.full = full;
   next(b);
-  if (full === 5) {
+  if (full === 10) {
     assert.match(whyNot(b, me, wake)!, /배부름/);
     assert.equal(act(b, { kind: 'skill', skill: 'wake', target: me.id }), false);
-    assert.equal(me.full, 5);
+    assert.equal(me.full, 10);
     continue;
   }
   use(b, 'wake', me.id);
   use(b, 'smash', b.foes[0].id);
-  assert.equal(me.full, full - 5);
+  assert.equal(me.full, full - 10);
   next(b);
   use(b, 'sleep', me.id);
   act(b, { kind: 'pass' });
   next(b);
-  if (full === 10) {
+  if (full === 20) {
     assert.match(whyNot(b, me, wake)!, /배부름/);
     assert.equal(act(b, { kind: 'skill', skill: 'wake', target: me.id }), false);
   } else {
@@ -142,20 +142,43 @@ for (const full of [5, 10, 11]) {
 initVillage();
 const mk = (kind: Foe['kind'], mat?: string) => ({ kind, name: '적', x: 0, y: 0, hp: 12, max: 12, armor: 0, dmg: 3, hit: 0.5, sleep: 0, aggr: true, sight: 9, desc: '', facing: [0, 1], ...(mat && { mat, color: [90, 90, 90] }) }) as Foe;
 P.arm = { name: '클라라', hunger: 0 };
-const key = (f: Foe) => makeRowDuel(f, [], [], null).hero.profile.key;
+const armed = (f: Foe) => makeRowDuel(f, [], [], null).hero.skills.some((s) => s.id === 'wake');
 [P.x, P.y] = [137, 130];
 assert.ok(insideTownWalls(P.x, P.y) && armHidden([mk('dog')]) && !armHidden([mk('dog'), mk('tw', '점토')]));
-assert.notEqual(key(mk('dog')), 'mika');
-assert.equal(key(mk('tw', '점토')), 'mika');
+assert.ok(!armed(mk('dog')));
+assert.ok(armed(mk('tw', '점토')));
 assert.equal(makeRowDuel(mk('bandit'), [], [], null, {}).hero.profile.key, 'mika', '대본 싸움은 그대로');
 [P.x, P.y] = [137, 200];
-assert.equal(key(mk('dog')), 'mika');
+assert.ok(armed(mk('dog')));
+// 성 밖에서도 무기로 싸운다. 깨우면 무기 기술 대신 오른팔 기술이 나오고, 빈손이어도 마지막 등급의 세기다 (2026-12-31)
+{
+  const row = makeRowDuel(mk('dog'), [], [], null);
+  const { battle: b, hero } = row;
+  const own = skillsOf(hero).filter((s) => s.id !== 'wake');
+  assert.equal(hero.profile.key, 'scout');
+  assert.equal(own.length, 4);
+  hero.full = 30;
+  hero.profile.spd = 99;
+  next(b);
+  use(b, 'wake', hero.id);
+  assert.equal(hero.full, 20);
+  assert.deepEqual(skillsOf(hero).map((s) => s.id).sort(), ['back', 'claw', 'dash', 'rake', 'sleep', 'smash']);
+  const top = grown(mika, fullTier(6));
+  const smash = skillsOf(hero).find((s) => s.id === 'smash')!;
+  assert.deepEqual(smash.range, top.dmg);
+  assert.equal(smash.crit + hero.profile.crit, top.skills.find((s) => s.id === 'smash')!.crit + top.crit);
+  assert.ok(damageRange(hero, b.foes[0], smash)[1] > damageRange(hero, b.foes[0], own.find((s) => s.side === 'enemy')!)[1]);
+  act(b, { kind: 'pass' }); // 깨운 차례에는 바로 재우지 못한다
+  next(b);
+  use(b, 'sleep', hero.id);
+  assert.deepEqual(skillsOf(hero).filter((s) => s.id !== 'wake').map((s) => s.id), own.map((s) => s.id));
+}
 {
   const row = makeRowDuel(mk('dog'), [], [], null);
   const full = P.full;
   Object.assign(row.hero.used, { wake: 1, smash: 2, back: 1 });
   applyRow(row);
-  assert.equal(P.full, full - 5, '개방만 5를 쓰고 분사는 쓰지 않는다');
+  assert.equal(P.full, full - 10, '개방만 10을 쓰고 분사는 쓰지 않는다');
 }
 // 배고픈 오른팔도 기력 상한을 깎지 않는다.
 P.full = 10;

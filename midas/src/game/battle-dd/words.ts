@@ -126,6 +126,8 @@ export function skillText(s: Skill): string[] {
   if (s.limit) out.push(`한 싸움에 ${s.limit}번`);
   return out;
 }
+/** 기술을 고르는 카드 안: 이름, 칸 점, 명중·피해와 하는 일. 시험판 편성(setup.ts)과 본편 싸움 기술 창(ui/skillPanel.ts)이 함께 쓴다 */
+export const skillCard = (s: Skill): string => `<b>${T(s.name)}</b>${dots(s)}<span>${[...(s.side === 'enemy' ? [`명중 ${s.acc}`, s.dmg <= -100 ? '피해 없음' : `피해 ${s.dmg > 0 ? '+' : ''}${s.dmg}%`] : []), ...skillText(s)].join(' · ')}</span>`;
 /** 쓰는 칸 → 닿는 칸 점 그림 */
 export function dots(s: Skill): string {
   const row = (order: number[], on: number[], cls: string, all?: boolean) => order.map((n) => `<i class="${on.includes(n) ? `on ${cls}` : ''}"></i>`).join(all ? '<u></u>' : '');

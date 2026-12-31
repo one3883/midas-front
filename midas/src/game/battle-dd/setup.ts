@@ -6,7 +6,7 @@ import { TOP_LEVEL, capOf, fullTier, grown, levelFor, type Forge, type Tier } fr
 import { FOES, HOME, PLACES, leaderOf, mashesOf, placeOf, planOf, soloable, type Course } from './monsters';
 import { HEROES, type Profile } from './roster';
 import { trialOf } from './elements';
-import { T, dots, gearText, lightText, skillText } from './words';
+import { T, gearText, lightText, skillCard } from './words';
 
 const FIRST = ['knight', 'scout', 'herbalist', 'physician'];
 /** 칸 순서(1번이 맨 앞)대로. 빈칸은 null */
@@ -84,7 +84,7 @@ export function mountSetup(stage: HTMLElement, go: (picks: Pick[], light: number
       <div class="su-line">${[3, 2, 1, 0].map((i) => { const x = party[i]; return `<button data-slot="${i}" class="${x === shown ? 'on' : ''}"><small>${i + 1}번 칸${i === 0 ? ' (맨 앞)' : ''}</small>${x ? `<img src="${idleUrl(of(x))}" alt=""><b>${T(of(x).name)}</b>` : '<b>비었음</b>'}</button>`; }).join('')}
         <div class="su-do"><button data-do="toggle">${at >= 0 ? '빼기' : '넣기'}</button><button data-do="back" ${at < 0 || at === 3 ? 'disabled' : ''}>◀ 뒤로</button><button data-do="front" ${at <= 0 ? 'disabled' : ''}>앞으로 ▶</button><button data-do="place" class="wide">갈 곳: ${where()}</button><button data-do="light">불빛<br>${T(LIGHT_PICKS.find(([n]) => n === light)![1])}</button><button data-do="go" class="go" ${party.includes(null) ? 'disabled' : ''}>나선다</button></div></div>
       <div class="su-info"><div class="su-head"><h3>${T(h.name)}</h3>${Array.from({ length: SLOTS }, (_, i) => { const t = trinketOf(worn[h.key][i] ?? ''); return `<button data-do="gear" class="${t ? 'on' : ''}"><b>${t ? T(t.name) : '장신구 없음'}</b>${t ? `<span>${fxLine(t)}</span>` : ''}</button>`; }).join('')}</div><p>체력 <b>${h.hp}</b> · 피해 <b>${h.dmg[0]}~${h.dmg[1]}</b> · 회피 ${h.dodge} · 속도 ${h.spd} · 치명 ${h.crit}% · 이동 앞 ${h.move[0]} 뒤 ${h.move[1]} · 저항: 기절 ${r.stun} 중독 ${r.blight} 출혈 ${r.bleed} 이동 ${r.move} 약화 ${r.debuff}</p>
-        <div class="su-skills">${h.skills.map((s) => `<button data-skill="${s.id}" class="${mine.includes(s.id) ? 'on' : ''}" ${fixed ? 'disabled' : ''}><b>${T(s.name)}</b>${dots(s)}<span>${[...(s.side === 'enemy' ? [`명중 ${s.acc}`, s.dmg <= -100 ? '피해 없음' : `피해 ${s.dmg > 0 ? '+' : ''}${s.dmg}%`] : []), ...skillText(s)].join(' · ')}</span></button>`).join('')}</div>
+        <div class="su-skills">${h.skills.map((s) => `<button data-skill="${s.id}" class="${mine.includes(s.id) ? 'on' : ''}" ${fixed ? 'disabled' : ''}>${skillCard(s)}</button>`).join('')}</div>
         <div class="su-grow">${stepper('level', '의지', `${tier.level}단계`, tier.level, TOP_LEVEL)}${FORGES.map(([k, n]) => stepper(k, n, `${tier[k] + 1}/${capOf(tier.level) + 1}`, tier[k], capOf(tier.level))).join('')}<button data-do="even">네 사람 모두 의지 ${tier.level}단계로</button><button data-do="trial">속성 시험: ${trial ? '켜짐' : '꺼짐'}</button></div>
         <p class="su-hint">${fixed ? '오른팔이 잠들었을 때와 깨었을 때 쓰는 기술이 다르다. 모두 들고 나간다.' : `기술 ${mine.length}/${MAX}개. 눌러서 바꾼다.`}</p></div>${open === 'gear' ? gearSheet() : open === 'light' ? lightSheet() : open === 'place' ? placeSheet() : ''}`;
     const cards = box.querySelector('.su-cards');

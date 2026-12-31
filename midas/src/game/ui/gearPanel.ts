@@ -20,7 +20,9 @@ import { addHit } from './hits';
 import { drawItemIcon, hasItemIcon } from './itemIcons';
 import { log } from './log';
 import { playSfx } from './sfx';
+import { openSkillPanel } from './skillPanel';
 import { DIM, INK, text, textWidth } from './text';
+import { button } from './widgets';
 
 const S = 20; // 칸 크기
 const GAP = 34; // 칸 간격 (이름표 폭)
@@ -58,6 +60,7 @@ export function drawGearStrip(x: number, y: number): number {
     addHit(`worn-relic-${slot}`, sx - 3, row - 2, S + 6, S + 6, () => openWornSlot(slot));
   }
   text('장신구', x + SLOTS * GAP, row + 5, 7, INK);
+  button('row-skills', x + SLOTS * GAP + 30, row + 1, '싸움 기술', openSkillPanel);
   return 2 * S + 28;
 }
 

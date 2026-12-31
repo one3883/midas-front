@@ -431,7 +431,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     mind.textContent = u.mind ? T(u.mind.name) : '';
     $('.dd-stats').innerHTML = stats(u);
     const list = skillsOf(u).filter((s) => !s.item);
-    skills.classList.toggle('many', list.length > 4);
+    skills.classList.toggle('many', list.length > 5);
     if (watch) {
       skills.innerHTML = list.map((s) => `<span class="k-${s.side}${using?.id === u.id && using.skill === s.id ? ' on' : ''}">${icon(skillIcon(s))}<b>${T(s.name)}</b></span>`).join('');
       return;
