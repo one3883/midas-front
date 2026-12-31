@@ -4,7 +4,7 @@ import { lot01 } from '../core/lot';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Building, FamilyRelic, Npc, RelicWhy, WholePressure } from '../core/types';
-import { I, bidA, houses, indoor, lordH, parentsH, roomSight, wizardH } from '../map/map';
+import { houses, indoor, lordH, parentsH, roomSight, wizardH, insideHome } from '../map/map';
 import { P } from '../player/player';
 import { isClara } from '../prologue/appearance';
 import { accepts, armsFit, COLD } from '../rules/familyRelics';
@@ -105,7 +105,7 @@ function followsKin(n: Npc, d: number, teacher: Npc | undefined): FamilyRelic | 
 }
 
 /** 집에서 온몸을 바꾸기 시작할 수 있는 처지인가 */
-export const readyAtHome = (n: Npc, folk: Npc[]) => indoor(n.x, n.y) && bidA[I(n.x, n.y)] === n.home.id && !n.theft && !n.carry &&
+export const readyAtHome = (n: Npc, folk: Npc[]) => indoor(n.x, n.y) && insideHome(n.home, n.x, n.y) && !n.theft && !n.carry &&
   n.carriedBy === undefined && n.rescueId === undefined && !folk.some((m) => m.transforming);
 
 /** 이야기꾼이 부를 때 (village/storyBeat.ts): 온몸을 바꿀 수 있는 몸이고, 지금 집에 있나 */

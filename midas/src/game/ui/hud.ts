@@ -15,6 +15,7 @@ import { G } from '../core/state';
 import { dayOf, dayStr, hourOf, seasonOf, tempAt, type Season } from '../core/time';
 import type { Foe, LimbName, Person } from '../core/types';
 import { type Attack, attacksOf, playerSelfActions } from '../combat/attacks';
+import { fightLine } from '../combat/rowDuel';
 import { CB, type Fighter, isPlayerTurn } from '../combat/combat';
 import { aimKind, aimValid, canUse, cancelPending, chooseAction, confirmAim, currentAim } from '../combat/combatInput';
 import { B, I, OUTDOOR_H, W, bidA, stairWay, tile } from '../map/map';
@@ -474,6 +475,7 @@ function drawSelection() {
     ...(reason ? wrap(reason, 7, textW).slice(0, 5).map((s) => ({ s, c: REASON })) : []),
     ...wrap(isFoeUnit(u) ? u.desc : `지금: ${u.label ?? ''}`, 7, textW).slice(0, 2).map((s) => ({ s, c: INK })),
     ...(mat ? wrap(`재질: ${mat}`, 7, textW).slice(0, 2).map((s) => ({ s, c: GOLD })) : []),
+    ...(npc ? [{ s: `싸움: ${fightLine(npc)}`, c: DIM }] : []),
     ...(npc ? wrap(materialPower(npc.mat), 7, textW).slice(0, 2).map((s) => ({ s, c: DIM })) : []),
   ];
   const H = Math.max(21 + rows.length * 9, npc ? 21 + BODY_LEFT.h + 3 : 0);

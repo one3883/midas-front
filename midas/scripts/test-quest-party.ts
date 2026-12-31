@@ -232,7 +232,7 @@ assert.ok(innH && lodgeH);
   same('숙소를 집으로 적은 저장');
 }
 
-// 9) 실제로 세계를 돌려, 아침 7시부터 8시 20분까지 네 사람이 게시판 앞에 함께 있다
+// 9) 실제로 세계를 돌려, 나서기 전인 8시 10분과 8시 18분에 네 사람이 게시판 앞에 함께 있다
 for (const housed of [false, true]) {
   seedEvents(778); // 777은 카스퍼가 밀수로 잡혀가는 아침이다 (라그나가 생기며 난수 차례가 바뀌었다)
   initVillage();
@@ -249,7 +249,7 @@ for (const housed of [false, true]) {
   const there = () => four.filter((n) => spots.some(([x, y]) => Math.max(Math.abs(n.x - x), Math.abs(n.y - y)) <= 1));
   while (G.mins % 1440 < 500) {
     stepWorld();
-    if (G.mins % 1440 === 430 || G.mins % 1440 === 498) {
+    if (G.mins % 1440 === 490 || G.mins % 1440 === 498) { // 여관 문 앞에서 이야기하는 사람이 있으면 7시보다 늦게 닿는다. 8시 반에 나서기 전에는 모두 모인다
       assert.deepEqual(there().map((n) => n.name), four.map((n) => n.name), `${housed ? '집을 산 뒤' : '숙소에 묵을 때'} ${G.mins % 1440}분: 네 사람이 모두 모인다`);
       assert.equal(new Set(four.map((n) => `${n.x},${n.y}`)).size, 4, '겹쳐 서지 않는다');
     }

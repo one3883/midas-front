@@ -15,7 +15,7 @@ import { hourOf } from '../core/time';
 import type { Body, Foe, Npc, PartName } from '../core/types';
 import { plainMat } from '../rules/materials';
 import '../battle-dd/battle-dd.css';
-import { battleSnapshot, canRetry, joinWorldBattle, mkUnit, newBattle, resumeBattle, type BagItem, type Battle, type Offer, type Rescue, type Script, type Talk, type Unit as Fighter } from '../battle-dd/engine';
+import { battleSnapshot, canRetry, grip, joinWorldBattle, mkUnit, newBattle, resumeBattle, type BagItem, type Battle, type Offer, type Rescue, type Script, type Talk, type Arm, type ArmForm, type Unit as Fighter } from '../battle-dd/engine';
 import { TOP_LEVEL, forgeOf, fullTier, grown, type Tier } from '../battle-dd/growth';
 import { FOES as ROW_FOES } from '../battle-dd/monsters';
 import { HEROES, LONG, type Profile, type Skill } from '../battle-dd/roster';
@@ -28,13 +28,15 @@ import { creatorAttackMul, creatorOn } from '../player/creatorMode';
 import { ITEM_NAMES, countItem, removeItem } from '../player/inventory';
 import { P, pname } from '../player/player';
 import { RELICS, equipped, legendGear } from '../player/relics';
-import { spendRelic } from '../player/relicUse';
-import { relicAwake } from '../rules/relicWear';
+import { asleepText, spendRelic } from '../player/relicUse';
+import { RELIC_WEAR, relicAwake, relicDur, usesLeft } from '../rules/relicWear';
+import { ARMOR, gearDur, wearGear, worndown } from '../rules/gearWear';
+import { armDur, armsAtHand, relicArmName, wearArm } from '../rules/relicArms';
 import { wornFamilyRelic } from '../rules/familyRelics';
 import { gainStamina, MAX_STAMINA } from '../player/stamina';
 import { outingLunch, takeLunch } from './outing';
 import { bondAppealChance, bribeFoodChance, bribeSilverCost, scareChance, surrenderChance, type ScareMethod } from '../rules/combatPeace';
-import { RELIC_WEAPON_RANK, armorRank, expLevel, skillRank, weaponRank } from '../rules/experience';
+import { RELIC_WEAPON_RANK, armorRank, armorRankNow, expLevel, expLine, gearName, skillRank, weaponRank, weaponRankNow } from '../rules/experience';
 import { equippedIn } from '../rules/weapons';
 import { paintItem } from '../ui/itemIcons';
 import { portraitUrl } from '../ui/portrait';
@@ -69,6 +71,18 @@ const JOB: Record<string, string> = {
   teacherKnight: 'captain', official: 'merchant', stoneKeeper: 'herbalist', merchant: 'merchant', youth: 'scout', elder: 'herbalist',
   frostMage: 'frost', braceletMage: 'scout',
 };
+/** 이 사람의 대열 전투 직업. 새 판부터는 저마다 정해져 있고(village/townRoles.ts), 없으면 하는 일로 정한다 */
+export const fightKey = (n: Npc): string => n.fightJob ?? JOB[allyFighterKey(n)] ?? 'scout';
+const ODD_JOB = '괴인', BOLT_JOB = '번개 마법사', GLASS_JOB = '[임시] 유리 마법사';
+/** 주민 정보에 적는 싸움 직업과 경험 단계 */
+export const fightLine = (n: Npc): string => `${withOwnNames({ job: HEROES.find((h) => h.key === fightKey(n))!.name, skills: [] as Skill[] } as Profile, n).job} · 경험 ${n.exp?.have ? expLine(n) : `${levelOf(n)}단계`}`;
+/** 빌린 직업의 기술에 제 몸에 맞는 이름을 단다. 수치는 그대로다 */
+function withOwnNames(p: Profile, n: Npc): Profile {
+  if (n.odd) return { ...p, job: ODD_JOB, skills: renamed(p.skills, n.odd === 'tail' ? TAIL : CAP) };
+  if (n.fightJob !== 'frost' || /냉기|얼음/.test(n.mat)) return p;
+  if (/전기|번개/.test(n.mat)) return { ...p, job: BOLT_JOB, skills: thunder(p.skills) };
+  return { ...p, job: GLASS_JOB, skills: renamed(p.skills, GLASS).map((s) => ({ ...s, el: undefined })) };
+}
 /** 싸우는 일을 하는 사람이 처음부터 지닌 경험 단계. 나머지는 갓 나선 사람(0) */
 const TRAINED: Record<string, number> = { 기사: 3, 교사: 3, 경비대장: 3, 헌터: 2, '상단 호위': 2, 경비병: 1, '숲 사냥꾼': 1 };
 /** 이터널 던전 최종보스도 혼자 잡는 두 사람: 라그나와 경비대장 올리버 (2026-12-28 사용자 결정). 자리를 이어받은 다른 경비대장은 아니다 */
@@ -111,12 +125,12 @@ const captainArt = 'knight-m-01';
 const ownArt = (n: Npc) => (n.loner ? 'ragna' : isOliver(n) ? 'oliver' : undefined);
 const captainSword = (p: Profile): Profile => ({ ...p, skills: renamed(p.skills, { thrust: '칼 베기' }) });
 /** 무기 자체가 유물이거나 재질로만 싸우는 주민: 올리버의 검(대기 그림의 장검, 2026-12-31 사용자 결정)과 냉기 재질 */
-const strongArm = (n: Npc) => (isOliver(n) || allyFighterKey(n) === 'frostMage' ? { power: true as const } : {});
+const strongArm = (n: Npc) => (isOliver(n) || fightKey(n) === 'frost' ? { power: true as const } : {});
 export function mateProfile(n: Npc, art?: string): Profile {
   const tier = fullTier(levelOf(n));
   const captain = n === G.captain && n.job === '경비대장';
   const portrait = art ?? ownArt(n) ?? (captain ? captainArt : ownCast(n) ?? npcCastId(n));
-  const armed = withFamilyRelic(withCraft(withAce(heroOf(JOB[allyFighterKey(n)] ?? 'scout', tier, who(n), portrait), n), n, tier), n, BEST_WEAPON);
+  const armed = withFamilyRelic(withCraft(withOwnNames(withAce(heroOf(fightKey(n), tier, who(n), portrait), n), n), n, tier), n, BEST_WEAPON);
   const p = { ...armed, worldGear: battleRelicGear(n), ...strongArm(n) };
   if (captain) {
     const riposte = HEROES.find((h) => h.key === 'captain')!.riposte;
@@ -154,6 +168,12 @@ const LOOK: Partial<Record<FoeId, { base: string; art?: string; names?: Record<s
 };
 /** 지팡이 도적은 얼음 마법사의 기술을 번개로 부린다. 젖은 상대에게는 25% 더 아프다 (2026-12-28 사용자 결정) */
 const WAND = { freeze: '상처 지져 막기', shard: '지팡이로 지지기', hail: '번개 흩뿌리기', chill: '겁주는 속삭임', rime: '번개로 찍기', grip: '번개로 굳히기', drag: '번개로 끌기' };
+const thunder = (skills: Skill[]): Skill[] => renamed(skills, WAND).map((s) => (s.el ? { ...s, el: 'spark' as const, shock: 25 } : s));
+/** 냉기도 전기도 아닌 저택 사람: 재질을 모르므로 이름만 바꾸고 속성은 뗀다 */
+const GLASS = { freeze: '[임시] 상처 덮어 막기', shard: '[임시] 유리 손톱', hail: '[임시] 유리 조각 퍼붓기', chill: '[임시] 눈부신 빛', rime: '[임시] 유리로 찍기', grip: '[임시] 발밑 굳히기', drag: '[임시] 유리 줄로 끌기' };
+/** 약초꾼의 집 네 사람 (village/oddHouse.ts): 미카의 기술에 이름만 바꾼다 */
+const TAIL = { wake: '[임시] 꼬리 풀기', sleep: '[임시] 꼬리 감추기', bind: '[임시] 꼬리로 감기', spew: '[임시] 독니 뿜기', hold: '[임시] 숨 고르기', smash: '[임시] 꼬리로 내려치기', dash: '[임시] 미끄러져 덮치기', back: '[임시] 몸 틀어 빠지기', rake: '[임시] 꼬리로 휩쓸기', claw: '[임시] 있는 힘껏 조르기' };
+const CAP = { wake: '[임시] 갓 펼치기', sleep: '[임시] 갓 접기', bind: '[임시] 균사로 묶기', spew: '[임시] 포자 뿜기', hold: '[임시] 숨 고르기', smash: '[임시] 갓으로 들이받기', dash: '[임시] 머리로 밀치기', back: '[임시] 포자 뒤로 숨기', rake: '[임시] 타는 포자 흩뿌리기', claw: '[임시] 포자 한꺼번에 터뜨리기' };
 /** 뒤틀린 자는 재질과 상관없이 모두 원작 버섯 거인의 3레벨 수치로 싸운다. 재질은 그림만 가른다 (2026-12-31 사용자 결정) */
 const TWISTED = 'unclean_giant_B';
 /** 뒤틀린 자는 주민처럼 따져 보고 기술과 상대를 고른다 (2026-12-31 사용자 결정). 보스 자리는 부르기·표식 같은 저마다의 순서가 있어 원작 두뇌를 그대로 쓴다 */
@@ -194,7 +214,7 @@ export function foeOf(u: Unit, script?: DuelScript, i = 0, nth = 0): Profile {
   }
   if (!isFoeUnit(u)) {
     const captain = u === G.captain && u.job === '경비대장';
-    const p = withFamilyRelic(withCraft(withAce(rival(JOB[allyFighterKey(u)] ?? 'scout', levelOf(u), who(u), ownArt(u) ?? (captain ? captainArt : npcCastId(u))), u), u, fullTier(levelOf(u))), u, BEST_WEAPON);
+    const p = withFamilyRelic(withCraft(withOwnNames(withAce(rival(fightKey(u), levelOf(u), who(u), ownArt(u) ?? (captain ? captainArt : npcCastId(u))), u), u), u, fullTier(levelOf(u))), u, BEST_WEAPON);
     return { ...(captain ? captainSword(p) : p), person: u.id, worldGear: battleRelicGear(u), ...strongArm(u) };
   }
   // 남서 구역의 적: 수치는 원작 적, 이름과 그림은 우리 자료 (map/southwestPosts.ts)
@@ -210,7 +230,7 @@ export function foeOf(u: Unit, script?: DuelScript, i = 0, nth = 0): Profile {
     const [job, art] = BANDITS[nth % BANDITS.length];
     return rival(script?.foeJob?.[0] ?? job, script?.foeJob?.[1] ?? 0, u.name, art);
   }
-  if (info.id === 'wandBandit') { const p = rival('frost', 0, u.name, 'wandMage-m-01'); return { ...p, power: true, skills: renamed(p.skills, WAND).map((s) => (s.el ? { ...s, el: 'spark', shock: 25 } : s)) }; }
+  if (info.id === 'wandBandit') { const p = rival('frost', 0, u.name, 'wandMage-m-01'); return { ...p, power: true, skills: thunder(p.skills) }; }
   if (info.twisted) {
     const p = shell(sweeping(wise(ROW_FOES[TWISTED])));
     return { ...p, name: u.name, art: `twisted/${twistedArtKey(u.mat, info.twisted.family)}`, tint: 0, skills: renamed(p.skills, TWISTED_NAMES) };
@@ -286,7 +306,7 @@ const startStress = () => Math.min(99, P.stress || 0);
 function playerJob(bare = false): { job: string; tier: Tier } {
   if (bare) return { job: 'scout', tier: fullTier(0) };
   const held = equippedIn(P, 'weapon'), level = expLevel(P);
-  return { job: WEAPON[held ?? ''] ?? 'scout', tier: { level, weapon: weaponRank(P, held), armor: armorRank(P), skill: skillRank(P) } };
+  return { job: WEAPON[held ?? ''] ?? 'scout', tier: { level, weapon: weaponRankNow(P, held), armor: armorRankNow(P), skill: skillRank(P) } };
 }
 
 /** 싸움에 들고 나가는 기술 수 (원작과 같다) */
@@ -390,22 +410,41 @@ function playerForRow(foes: Unit[], script?: DuelScript) {
   const armUp = !!P.arm && !bare && (!!script || !armHidden(foes));
   const armOnly = armUp && !!script;
   const { job, tier } = playerJob(bare);
-  const base = heroOf(armOnly ? 'mika' : job, tier, pname(), P.gender === 'F' ? 'heroine' : 'mika');
-  // 골라 둔 기술이 있으면 그것만 남긴다. 서는 칸도 남은 기술로 셈한다 (likes)
-  const self = armOnly || bare ? base : withChosen(job, base);
   // 낫의 갈증은 오른팔이 깨어 있는 동안에도 따라간다
   const scythe = !bare && equippedIn(P, 'weapon') === SCYTHE;
-  const me = bare ? { ...self, skills: renamed(self.skills.filter((s) => s.id in BARE), BARE) } : scythe ? { ...self, thirst: true as const, power: true as const } : armOnly ? { ...self, power: true as const } : self;
-
-  const mine = bare ? me : withPlayerRelic(me, BEST_WEAPON);
-  const profile = { ...me, heirloom: mine.heirloom, worldGear: bare ? undefined : [...battleRelicGear(P), ...legendGear()] };
+  const gear = bare ? undefined : [...battleRelicGear(P), ...legendGear()];
+  /** 그 등급의 무기를 쥔 몸. live = 유물 무기의 힘이 살아 있다 */
+  const holding = (weapon: number, live: boolean) => {
+    const base = heroOf(armOnly ? 'mika' : job, { ...tier, weapon }, pname(), P.gender === 'F' ? 'heroine' : 'mika');
+    // 골라 둔 기술이 있으면 그것만 남긴다. 서는 칸도 남은 기술로 셈한다 (likes)
+    const self = armOnly || bare ? base : withChosen(job, base);
+    const me = bare ? { ...self, skills: renamed(self.skills.filter((s) => s.id in BARE), BARE) } : scythe && live ? { ...self, thirst: true as const, power: true as const } : armOnly || live ? { ...self, power: true as const } : self;
+    const mine = bare ? me : withPlayerRelic(me, BEST_WEAPON);
+    return { mine, profile: { ...me, heirloom: mine.heirloom, worldGear: gear } };
+  };
+  const held = bare || armOnly ? undefined : equippedIn(P, 'weapon');
+  const plain = holding(tier.weapon, scythe && relicAwake(P, SCYTHE)), { profile } = plain;
   const from = bodyRatio(P.body, friendArm);
   const unit = (rank: number, id: number, stress: number) => {
-    const extra = bare ? [] : [...mine.skills.filter((s) => s.id === HEIRLOOM), ...battleRelicSkills(P).map((s) => ({ ...s, power: true as const })), ...legacyRelicSkills()];
-    const own = pickSkills(profile, rank);
-    // 팔이 깨어 있는 동안은 무기 기술 대신 오른팔 기술이 나온다
-    const kit = armUp && !armOnly ? [...own.map((s) => ({ ...s, mode: 'calm' as const })), ...armForm(profile)] : own;
-    const u = mkUnit(profile, 'hero', id, [...kit, ...extra]);
+    const fit = ({ mine, profile }: ReturnType<typeof holding>): ArmForm => {
+      const extra = bare ? [] : [...mine.skills.filter((s) => s.id === HEIRLOOM), ...battleRelicSkills(P).map((s) => ({ ...s, power: true as const })), ...legacyRelicSkills()];
+      const own = pickSkills(profile, rank);
+      // 팔이 깨어 있는 동안은 무기 기술 대신 오른팔 기술이 나온다
+      const kit = armUp && !armOnly ? [...own.map((s) => ({ ...s, mode: 'calm' as const })), ...armForm(profile)] : own;
+      return { profile, skills: [...kit, ...extra] };
+    };
+    const arm = (key: string, item: string, name: string, dur: number, rank: number, relic: boolean): Arm => ({
+      id: key, item, name, dur, wear: creatorOn() ? 0 : RELIC_WEAR, uses: creatorOn() ? Infinity : usesLeft(dur),
+      fresh: fit(holding(rank, relic)), spent: fit(holding(relic ? rank : worndown(rank), false)),
+    });
+    const arms = !held ? [] : [
+      arm(held, held, ITEM_NAMES[held], scythe ? relicDur(P, SCYTHE) : gearDur(P, held), weaponRank(P, held), scythe),
+      ...armsAtHand(P).map((a) => arm(a.key, a.of, relicArmName(a), armDur(a), a.rank, true)),
+    ];
+    const first = arms.length ? arms[0].fresh : fit(plain);
+    const u = mkUnit(first.profile, 'hero', id, first.skills);
+    if (arms.length) { u.arms = arms; grip(u, 0); }
+    u.knocks = 0;
     const actor = P;
     Object.defineProperty(u, 'attackMul', { enumerable: true, get: () => leftArmAttackMul(actor) });
     if (armUp) u.full = P.full;
@@ -629,8 +668,9 @@ type RowView = (row: RowDuel, onDone: () => void) => { destroy: () => void };
 const kitOf = (row: RowDuel, id: string): Kit => {
   if (id !== row.hero.id || row.script?.bareHands) return {};
   const weapon = equippedIn(P, 'weapon');
-  const armor = equippedIn(P, 'body') ?? equippedIn(P, 'shield') ?? equippedIn(P, 'head') ?? equippedIn(P, 'feet');
-  return { weapon: weapon ? { id: weapon, name: ITEM_NAMES[weapon] } : { id: 'dagger', name: '단검' }, armor: armor ? { id: armor, name: ITEM_NAMES[armor] } : undefined };
+  const dur = armorRank(P) > 0 ? Math.max(0, gearDur(P, ARMOR) - (creatorOn() ? 0 : RELIC_WEAR * (row.hero.knocks ?? 0))) : undefined;
+  const armor = equippedIn(P, 'body');
+  return { weapon: weapon ? { id: weapon, name: ITEM_NAMES[weapon] } : { id: 'dagger', name: '단검' }, armor: armor ? { id: armor, name: ITEM_NAMES[armor], dur } : undefined };
 };
 const domView: RowView = (row, onDone) => {
   const el = document.createElement('div');
@@ -675,6 +715,14 @@ export function rowEnds(row: RowDuel): FoeEnd[] {
   });
 }
 
+const dullLine = (id: string) => `${gearName(id)}: 내구도 0/100 · 한 등급 낮아졌다. 대장간에서 고친다.`;
+/** 싸움 중에 쥔 무기가 때린 만큼 닳는다 */
+function wearWeapon(a: Arm, n: number) {
+  const relic = P.relicArms?.find((x) => x.key === a.id);
+  if (relic) { if (wearArm(relic, n)) log(asleepText(relicArmName(relic))); }
+  else if (a.id === SCYTHE) spendRelic(SCYTHE, n);
+  else if (wearGear(P, a.id, n)) log(dullLine(a.id));
+}
 /** 판에서 쓴 유물이 쓴 만큼 닳는다. 팔찌는 겁주기로 써도 공기포와 같은 자리(used)에 적힌다 */
 function wearUsed(row: RowDuel) {
   if (!creatorOn()) {
@@ -683,6 +731,8 @@ function wearUsed(row: RowDuel) {
       else if (id.startsWith('use:')) spendRelic(id, n);
     }
     for (const id of row.spent.relics) spendRelic(id);
+    for (const a of row.hero.arms ?? []) wearWeapon(a, row.hero.used[`arm:${a.id}`] ?? 0);
+    if (armorRank(P) > 0 && wearGear(P, ARMOR, row.hero.knocks ?? 0)) log(dullLine(ARMOR));
     const worn = row.hero.used[HEIRLOOM] ? wornFamilyRelic() : undefined;
     if (worn) spendRelic(worn.relicId!, row.hero.used[HEIRLOOM]);
   }

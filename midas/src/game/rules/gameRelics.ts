@@ -1,6 +1,6 @@
 ﻿import entries from '../../../data/codex/relics.json';
 import materials from '../../../data/codex/materials.json';
-import { isIdle, TRINKETS, SLOTS, type Trinket } from '../battle-dd/gear';
+import { isIdle, TRINKETS, type Trinket } from '../battle-dd/gear';
 import type { Fx, Skill } from '../battle-dd/roster';
 import { gearText, skillText } from '../battle-dd/words';
 import { relicAwake, type RelicOwner } from './relicWear';
@@ -79,6 +79,9 @@ export const GAME_RELICS: readonly GameRelic[] = [
 const byId = new Map(GAME_RELICS.map((r) => [r.id, r]));
 export const gameRelic = (id: string) => byId.get(id);
 
+/** 장신구를 끼우는 자리. 주민도 같다 (2026-12-31 사용자 결정). 시험판(battle-dd/gear.ts SLOTS)만 원작대로 둘이다 */
+export const WORN_SLOTS = 1;
+
 interface Carrier extends RelicOwner {
   relicBag?: string[];
   wornRelics?: string[];
@@ -98,7 +101,7 @@ export function receiveGameRelic(carrier: Carrier, id: string): boolean {
 }
 
 export function wearGameRelic(carrier: Carrier, id: string | null, slot: number): boolean {
-  if (!Number.isInteger(slot) || slot < 0 || slot >= SLOTS) return false;
+  if (!Number.isInteger(slot) || slot < 0 || slot >= WORN_SLOTS) return false;
   const worn = carrier.wornRelics ?? [];
   if (id !== null && (!gameRelic(id)?.gear || !carrier.relicBag?.includes(id) || worn.includes(id))) return false;
   worn[slot] = id ?? '';
@@ -106,7 +109,12 @@ export function wearGameRelic(carrier: Carrier, id: string | null, slot: number)
   return true;
 }
 
-export const battleRelicGear = (carrier: Carrier) => [...new Set(carrier.wornRelics?.slice(0, SLOTS))]
+/** 장신구 칸이 둘이던 저장: 앞에 낀 것만 남긴다. 벗은 것은 유물 가방에 그대로 있다 */
+export function trimWorn(carrier: Carrier) {
+  if ((carrier.wornRelics?.length ?? 0) > WORN_SLOTS) carrier.wornRelics = carrier.wornRelics!.filter(Boolean).slice(0, WORN_SLOTS);
+}
+
+export const battleRelicGear = (carrier: Carrier) => [...new Set(carrier.wornRelics?.slice(0, WORN_SLOTS))]
   .flatMap((id) => {
     const gear = carrier.relicBag?.includes(id) && gameRelic(id)?.gear;
     return gear ? [gear] : [];

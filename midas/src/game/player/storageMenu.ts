@@ -5,7 +5,7 @@ import { J } from '../core/korean';
 import { chance } from '../core/random';
 import { G } from '../core/state';
 import type { Building, ChoiceOption } from '../core/types';
-import { B, bidA, I, indoor, lordH } from '../map/map';
+import { homeAt, indoor, insideHome, lordH } from '../map/map';
 import { cheb } from '../map/path';
 import { choose } from '../ui/choice';
 import { log } from '../ui/log';
@@ -30,8 +30,7 @@ export interface StorageHit {
 /** 지금 주인공이 자기 집 곳간/궤짝, 또는 남의 집 금고(궤짝) 1칸 안에 서 있는가 */
 export function nearAnyStorage(): StorageHit | null {
   if (!indoor(P.x, P.y)) return null;
-  const bid = bidA[I(P.x, P.y)];
-  const h = bid >= 0 ? B[bid] : null;
+  const h = homeAt(P.x, P.y);
   if (!h) return null;
   const spots = houseSpots(h);
   const nearChest = cheb(P, { x: spots.chest[0], y: spots.chest[1] }) <= 1;
@@ -274,7 +273,7 @@ function openChestMenu(h: Building, nearPantry: boolean) {
 }
 
 function safeWitness(h: Building) {
-  return G.npcs.find((n) => n.key !== 'sleep' && (bidA[I(n.x, n.y)] === h.id || (cheb(n, P) <= 5 && canSee(n, P))));
+  return G.npcs.find((n) => n.key !== 'sleep' && (insideHome(h, n.x, n.y) || (cheb(n, P) <= 5 && canSee(n, P))));
 }
 
 function takeFromNpcSafe(h: Building, amt: number) {
@@ -310,7 +309,7 @@ function showNpcSafeMoney(h: Building) {
 }
 
 function wakeSleeperOnLock(h: Building, prob: number): boolean {
-  const sleepers = G.npcs.filter((n) => bidA[I(n.x, n.y)] === h.id && n.key === 'sleep');
+  const sleepers = G.npcs.filter((n) => insideHome(h, n.x, n.y) && n.key === 'sleep');
   if (!sleepers.length || !chance(prob)) return false;
   const n = sleepers[0];
   n.key = null;

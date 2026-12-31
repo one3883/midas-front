@@ -7,7 +7,7 @@
 // 한 번에 셋까지(대열 전투의 남은 칸 수). 화면 5장(코드 ch6)에서는 클라라의 반 친구가 동료가 된 뒤부터 부를 수 있고,
 // 그 친구도 셋 가운데 한 자리를 차지한다. [오늘은 여기까지 하자고 한다]로 돌려보낸다. 다음 날 다시 부르면 또 온다.
 //
-// 외곽을 도는 주민(venture.ts ROAMERS)은 저녁에 중앙 여관에서 [내일 같이 외곽에 가자고 한다]로 부른다(2026-12-28).
+// 외곽에 나설 수 있는 주민(venture.ts canVenture)은 저녁에 중앙 여관에서 [내일 같이 외곽에 가자고 한다]로 부른다(2026-12-28).
 // 이튿날 아침 7시부터 같은 길로 따라다니고, 성 밖에 나갔다가 마을에 돌아오거나 저녁 8시가 되면 헤어진다.
 // 새 chance()·rpick()을 쓰지 않는다.
 
@@ -24,7 +24,7 @@ import { say } from '../ui/choice';
 import { log } from '../ui/log';
 import { isDowned } from '../units/body';
 import { isPartyMember } from './questParty';
-import { isRoamer, refusal } from './venture';
+import { canVenture, refusal } from './venture';
 
 /** 함께 다니자고 할 수 있는 인연 ('아는 사이'부터, units/relations.ts bondLabel) */
 export const MATE_BOND = 10;
@@ -126,10 +126,10 @@ const NO = {
 };
 const storyReady = () => (P.story === 'ch6' ? G.claraStage >= 2 : P.story === 'main' || P.story === 'free');
 const inInn = (u: { x: number; y: number }) => bidA[I(u.x, u.y)] === innH.id;
-/** 저녁에 여관에 와 있는 외곽 도는 주민에게 내일 같이 가자고 물을 수 있나. 응할지는 venture.ts refusal이 정한다 */
+/** 저녁에 여관에 와 있는 주민에게 내일 같이 가자고 물을 수 있나. 응할지는 venture.ts refusal이 정한다 */
 function canAskVenture(n: Npc): boolean {
   const d = dayOf();
-  return isRoamer(n) && n.ventureDay !== d + 1 && !n.follow && !P.gone && !pMonster() && storyReady() && minuteOfDay() >= 18 * 60 && inInn(n) && inInn(P)
+  return canVenture(n) && n.ventureDay !== d + 1 && !n.follow && !P.gone && !pMonster() && storyReady() && minuteOfDay() >= 18 * 60 && inInn(n) && inInn(P)
     && G.npcs.filter((m) => m.ventureDay === d + 1).length < MATE_MAX;
 }
 
@@ -169,7 +169,7 @@ export function mateTurn(d: number, t: number) {
     if (!n.follow) continue;
     // 외곽에 가기로 한 사람: 성 밖에 나갔다가 마을에 돌아오면 헤어진다
     if (n.ventureDay === d && !indoor(P.x, P.y)) {
-      if (!insideTownWalls(P.x, P.y)) n.ventureOut = true;
+      if (!insideTownWalls(P.x, P.y)) n.ventureOut = n.roamed = true;
       else if (n.ventureOut) {
         stopFollowing(n);
         log(`마을에 돌아왔다. ${J(n.name, '이', '가')} 손을 들어 보이고 제 갈 길로 간다.`);

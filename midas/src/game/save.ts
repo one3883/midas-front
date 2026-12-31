@@ -4,6 +4,8 @@
 // 저장할 때는 번호로 바꾸고(hIdx) 불러올 때 다시 객체로 찾는다(hOf).
 // ※ 나중에 CLAUDE.md 계획대로 IndexedDB(Dexie)로 바꿀 자리.
 
+import { isCrafted } from './units/crafted';
+import { PLAIN_JOBS } from './village/extras';
 import { duelOpen } from './combat/duel';
 import { renameSavedText } from './rules/shownNames';
 import { FUGITIVE_JOB } from './village/visitors';
@@ -16,7 +18,7 @@ import { finishTurn } from './core/turn';
 import { dateStr, dayOf, hourOf } from './core/time';
 import { legacyThoughts } from './units/thoughts';
 import type { Building, Corpse, Foe, Npc, PendingGrave, Traits } from './core/types';
-import { abandonedFields, homePlotDebris, B, crematoriumSpot, fishHouse, guardH, lodgeH, pass, resetDynamicBuildings, VISIT, tile, wizardH } from './map/map';
+import { addInnLoft, houses, INN_LOFT, abandonedFields, homePlotDebris, B, crematoriumSpot, fishHouse, guardH, lodgeH, pass, resetDynamicBuildings, VISIT, tile, wizardH } from './map/map';
 import { resetDynamicFurniture } from './map/furniture';
 import { moveSavedRooms, roomRects } from './map/roomMoves';
 import { clearBarnLots } from './player/placeables';
@@ -30,6 +32,8 @@ import { CROP_IDS, WHEAT_ID, bigPlants, plantDry, plantKind, plantStage, restore
 import { crop, decals, farmSoil, fieldOwner, graves, type Decal } from './map/traces';
 import { HOTBAR_SLOTS, INV_LAYOUT, addStoryItem, countItem, padHotbar, relicMark, slotEmpty, startingInventory } from './player/inventory';
 import { carryOldGrowth, carryOldSkill } from './rules/experience';
+import { retireOldGear } from './rules/weapons';
+import { trimWorn } from './rules/gameRelics';
 import { migrateLimbs } from './player/limbs';
 import { P, PROLOGUE_NAME } from './player/player';
 import { RELICS, ownedRelics } from './player/relics';
@@ -136,6 +140,7 @@ export function saveGame() {
     st.bigPlants = [...bigPlants];
     st.graves = [...graves];
     st.decals = [...decals];
+    st.innLoft = houses.some((h) => h.name === INN_LOFT);
     st.houses = B.map((b) => ({
       money: b.money, hunger: b.hunger, noStone: b.noStone, coldNights: b.coldNights, lastName: b.lastName,
       hungerSince: b.hungerSince ?? null,
@@ -388,6 +393,7 @@ export function loadGame() {
   decals.clear();
   for (const [i, d] of st.decals as [number, Decal][]) decals.set(i, d);
   resetDynamicBuildings();
+  if (st.innLoft) addInnLoft(); // 축사보다 먼저 세워야 집 번호가 저장할 때와 같다
   resetDynamicFurniture();
   G.constructions = Array.isArray(st.constructions) ? (st.constructions as any[]).map((s) => ({ ...s, settlerIds: [...(s.settlerIds ?? [])] })) : [];
   G.nextSiteId ??= G.constructions.reduce((m, s) => Math.max(m, s.id + 1), 1);
@@ -572,6 +578,8 @@ export function loadGame() {
     n.body.왼팔.hp = n.body.왼팔.max;
     (n.body.trans ??= {}).왼팔 = true;
   }
+  // 서민 표시가 없던 판: 농사와 품을 팔던 이름뿐인 사람들이 서민이다. 이주민이 올 자리도 이 수로 센다 (village/townRoles.ts)
+  if (!G.npcs.some((n) => n.common)) for (const n of G.npcs) if (!n.outsider && PLAIN_JOBS.includes(n.job) && !isCrafted(n)) n.common = true;
   const residents = new Map(G.npcs.map((n) => [n.id, n]));
   const restoreRole = (record: any): Npc => residents.get(record.id) ?? de(record);
   G.pillar = restoreRole(st.pillar);
@@ -684,6 +692,8 @@ export function loadGame() {
   P.limbs = migrateLimbs(P.limbs);
   delete (P as { limb?: unknown }).limb;
   P.fishSkill ??= 0;
+  const refund = retireOldGear(P); // 투구·장화·방패가 있던 판
+  for (const c of [P, ...G.npcs]) trimWorn(c); // 장신구 칸이 둘이던 판
   if (!P.exp) carryOldGrowth(P); // 경험이 생기기 전에 저장한 판은 하던 세기를 그대로 옮긴다
   if (P.skillTier === undefined) carryOldSkill(P);
   P.knownRecipes ??= []; // 제작법이 생기기 전에 저장한 판
@@ -726,5 +736,6 @@ export function loadGame() {
   G.lastHour = Math.floor(hourOf());
   if (st.playerLife === undefined) baselinePlayerLife();
   log(`불러왔다. (${dateStr()})`);
+  if (refund) log(`[임시] 없어진 투구·장화·방패 값으로 ${refund}닢을 돌려받았다.`);
   render();
 }

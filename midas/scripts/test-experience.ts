@@ -87,7 +87,8 @@ assert.ok(buyGear(P, smith, 'greatsword').ok && weaponRank(P, 'greatsword') === 
 
 // 4. 갑옷은 경험이 허락하는 만큼만 힘이 나고, 까닭을 적는다. 유물 낫은 벼리지 못하고 경험 한도만 받는다
 at(0);
-P.gear = { weapon: 'greatsword', head: 'plateHelm', body: 'plateArmor', feet: 'plateBoots' };
+P.gear = { weapon: 'greatsword', body: 'plateArmor' };
+P.weaponTier = { ...P.weaponTier, plateArmor: 4 };
 assert.equal(hero().hp, base.hp);
 assert.ok(gradeLine(P).includes('갑옷 5등급 중 1등급 (경험 5단계 필요)'));
 at(5);
@@ -154,7 +155,8 @@ const teamFight = (foes: Foe[], mates: Npc[], won = true) => {
 };
 const exp = (n: Npc) => n.exp && [n.exp.level, n.exp.have];
 teamFight([dog()], [guard, farmer]);
-assert.deepEqual([exp(guard), exp(farmer)], [undefined, undefined]);
+assert.deepEqual([exp(guard), exp(farmer)], [[3, 0], [2, 0]]); // 새 판부터 시작 경험이 있다 (village/townRoles.ts)
+for (const n of [guard, farmer]) delete n.exp; // 시작 경험이 없는 사람(외지인·옛 저장)은 직업 단계에서 시작한다
 teamFight([twisted('희귀')], [guard, farmer, captain]);
 assert.deepEqual([exp(guard), exp(farmer), exp(captain), levelOf(captain)], [[1, 2], [0, 2], undefined, 5]);
 teamFight([twisted('희귀')], [farmer, ace]);
@@ -251,7 +253,8 @@ const old = (gear: typeof P.gear, stage = 1) => {
 assert.deepEqual(old(undefined), [0, 0]);
 assert.deepEqual(old({ weapon: 'staff' }), [1, 1]);
 assert.deepEqual(old({ weapon: 'greatsword' }), [3, 3]);
-assert.deepEqual(old({ weapon: 'greatsword', head: 'plateHelm', body: 'plateArmor', feet: 'plateBoots' }), [5, 3]);
+assert.deepEqual(old({ weapon: 'greatsword', head: 'plateHelm', body: 'plateArmor', feet: 'plateBoots' } as typeof P.gear), [5, 3]);
+assert.deepEqual([P.gear, P.weaponTier?.plateArmor], [{ weapon: 'greatsword', body: 'plateArmor' }, 4]);
 assert.deepEqual(old(undefined, 3), [3, 0]);
 P.gear = { weapon: 'staff' };
 addItem(P.inv, 'longsword', 1);

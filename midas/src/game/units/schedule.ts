@@ -6,11 +6,7 @@ import { pick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Npc, Plan, Pos } from '../core/types';
-import {
-  EXIT_E, EXIT_W, W, bakeryH, clinicH, moatShoreT, townPatrolT, depot, doorsOut, fieldT, fishHouse, forestT, gateT, generalStore, guardH, indoor, innH,
-  festivalJudgeT, fishingShoreT, lordH, marketT, squareT, millH, near, pass, patrolT, pillarField, pillarSide, porchArea, school, shopCounter, smithyH,
-  swHuntT, tailorShopH, wasteT, B, BARN_LOTS, bidA, I, lodgeH, homeFloors, homeSleepSpot, jailT, publicFloors, teachSpot, workFloors,
-} from '../map/map';
+import { EXIT_E, EXIT_W, HERB_NODES, W, inWalls, bakeryH, clinicH, moatShoreT, townPatrolT, depot, doorsOut, fieldT, fishHouse, forestT, gateT, generalStore, guardH, indoor, innH, festivalJudgeT, fishingShoreT, lordH, marketT, squareT, millH, near, pass, patrolT, pillarField, pillarSide, porchArea, school, shopCounter, smithyH, swHuntT, tailorShopH, wasteT, B, BARN_LOTS, bidA, I, lodgeH, homeFloors, homeSleepSpot, jailT, publicFloors, teachSpot, workFloors, INN_LOFT } from '../map/map';
 import { roadPath } from '../map/path';
 import { P } from '../player/player';
 import { SHOP_SHIFTS } from '../rules/shops';
@@ -35,6 +31,8 @@ import { supperPlanFor } from '../village/supper';
 import { abroadPlan } from '../village/comingOfAge';
 import { bondPlanFor, bondSpotOf, lessonPlanFor } from '../village/knightSchool';
 
+/** 성 안의 약초가 돋는 자리 */
+const townHerbs: Pos[] = HERB_NODES.filter((p) => inWalls(p.x, p.y)).map((p) => [p.x, p.y]);
 const SLEEP: Plan = { key: 'sleep', label: '잠을 잔다', zone: 'bed' };
 const NOON: Plan = { key: 'noon', label: '집에서 점심을 먹고 쉰다', zone: 'home' };
 /** 가게가 열려 있는 점심때: 가게를 비우지 않고 1층 가게 방에서 끼니를 때운다 (쉬는 시간 놀거리로 빠지지 않게 noon 키를 쓰지 않는다) */
@@ -51,7 +49,7 @@ export function bedOf(n: Npc): Pos | undefined {
 const lodgeRank = (n: Npc) => G.npcs.reduce((k, m) => k + (m.lodger && m.id < n.id ? 1 : 0), 0);
 /** 묵는 사람의 침대: 정거장 숙소부터 차고, 넘치면 중앙 여관 손님방에서 잔다 */
 function guestBeds(n: Npc): Pos[] {
-  const beds = [...(lodgeH?.beds ?? []), ...(innH.beds ?? [])];
+  const beds = [...(lodgeH?.beds ?? []), ...(innH.beds ?? []).slice(G.npcs.filter((m) => m.home.name === INN_LOFT).length)];
   return beds.length ? [beds[lodgeRank(n) % beds.length]] : lodgeH?.floors.length ? lodgeH.floors : marketT;
 }
 
@@ -143,6 +141,16 @@ function baseplan(n: Npc, h: number): Plan {
       if (h >= 14 && h < 18) return { key: 'forage2', label: '여관과 장터에 사냥감을 넘긴다', zone: 'market', wander: 1, duty: 1 };
       if (h >= 18 && h < 21) return { key: 'eve', label: '여관에서 이야기를 듣는다', zone: 'inn', wander: 1 };
       return SLEEP;
+    case '약초꾼': // 약초꾼의 집 네 사람 (village/oddHouse.ts). 장터에는 나오지 않는다
+      if (h >= 6 && h < 11) return { key: 'herb1', label: '[임시] 풀밭을 돌며 약초를 캔다', zone: 'herbs', wander: 1, free: 1 };
+      if (h >= 11 && h < 14) return NOON;
+      if (h >= 14 && h < 18) return { key: 'herb2', label: '[임시] 집에서 약초를 다듬는다', zone: 'home', wander: 1 };
+      return h >= 18 && h < 21 ? { key: 'rest', label: '집에서 쉰다', zone: 'home' } : SLEEP;
+    case '기사 견습': // 유디트 (village/townRoles.ts). 기사 일과를 따라 돌고 아침에 칼을 익힌다
+      if (h >= 7 && h < 11) return { key: 'patrol', label: '[임시] 마당에서 검을 휘두른다', zone: 'home', wander: 1 };
+      if (h >= 11 && h < 14) return NOON;
+      if (h >= 14 && h < 18) return { key: 'patrol', label: '[임시] 기사를 따라 마을을 돈다', zone: 'townPatrol', wander: 1, free: 1, duty: 1 };
+      return h >= 18 && h < 21 ? { key: 'rest', label: '집에서 쉰다', zone: 'home' } : SLEEP;
     case '의원':
       if (h >= 8 && h < 12) return { key: 'med1', label: '의원에서 약초를 달이고 환자를 본다', zone: 'clinic', wander: 1 };
       if (h >= 12 && h < 14) return shopNoon('clinic');
@@ -464,6 +472,7 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     // 쉬는 시간에 멀리 바라보는 자리: 성 안에서 걸어서 닿는 호숫가 (성 밖 강둑으로 나가지 않는다)
     moat: moatShoreT.length ? moatShoreT : squareT.length ? squareT : marketT,
     waste: wasteT,
+    herbs: townHerbs.length ? townHerbs : townPatrolT,
     forest: forestT.length ? forestT : wasteT,
     swHunt: swHuntT.length ? swHuntT : forestT.length ? forestT : wasteT,
     houses: doorsOut,

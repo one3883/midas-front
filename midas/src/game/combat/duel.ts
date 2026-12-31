@@ -205,8 +205,14 @@ const ALLY_JOB: Record<string, string> = {
   상인: 'merchant', '잡화점 주인': 'merchant', '잡화점 안주인': 'merchant', '무역주 상인': 'merchant', '외지 행상인': 'merchant',
   '다친 여행자': 'scout', 학생: 'youth', '잡화점 아들': 'youth', '현자 가문': 'youth', 현자: 'official',
 };
+/** 싸움 직업(Npc.fightJob, battle-dd/roster.ts의 key) → 대치 그림 키. 제 그림이 없는 직업은 가까운 그림을 빌린다. 괴인의 그림은 아직이다 */
+const FIGHT_CAST: Record<string, string> = {
+  scout: 'scout', physician: 'physician', knight: 'knight', captain: 'teacherKnight', guard: 'guard', hunter: 'hunter', smith: 'blacksmith', archer: 'forestHunter',
+  herbalist: 'physician', tailor: 'tailor', innkeeper: 'innkeeper', merchant: 'merchant', keeper: 'forestHunter', frost: 'frostMage', mika: 'youth',
+};
 /** 몸과 직업으로 정하는 싸움꾼 (찬 물건은 보지 않는다) */
 function allyBodyKey(n: Npc): string {
+  if (n.fightJob && !oldBody(n)) return FIGHT_CAST[n.fightJob];
   if (n.mat?.includes('냉기') || n.mat?.includes('얼음')) return 'frostMage';
   if (n.loner) return 'earthWorker'; // 철의 기사와 같은 앞줄 직업. 세기는 rowDuel.ts withAce
   if (oldBody(n)) return 'elder';

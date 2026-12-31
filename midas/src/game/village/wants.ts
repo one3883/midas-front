@@ -15,7 +15,7 @@ import { hash01 } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Building, Npc, Want } from '../core/types';
-import { B, I, VISIT, bidA, guardH, houses, lodgeH, lordH, parentsH, pillarH, wizardH } from '../map/map';
+import { B, VISIT, guardH, houses, lodgeH, lordH, parentsH, pillarH, wizardH, insideHome, INN_LOFT } from '../map/map';
 import { P } from '../player/player';
 import { HARD_HUNGER } from '../rules/hardship';
 import { LORD_HOUSE_PRICE } from '../rules/lodging';
@@ -227,7 +227,7 @@ function moveTo(n: Npc, h: Building) {
   h.money += old.money;
   old.money = 0;
   releaseHouseEconomy(old);
-  if (lordable(old)) backToLord(old);
+  if (lordable(old) && old.name !== INN_LOFT) backToLord(old);
 }
 
 /** 빈집이 영주에게 돌아간다. 새 식구가 옛 식구의 굶주림·냉골을 물려받지 않게 한다 */
@@ -247,14 +247,14 @@ function backToLord(h: Building) {
  */
 export function reclaimEmptyHouses() {
   for (const h of houses) {
-    if (h.lordOwned || !lordable(h) || family(h).length) continue;
-    if (G.foes.some((f) => indoor(f.x, f.y) && bidA[I(f.x, f.y)] === h.id)) continue;
+    if (h.lordOwned || !lordable(h) || (h.name === INN_LOFT && !h.money && !Object.keys(h.pantry ?? {}).length) || family(h).length) continue;
+    if (G.foes.some((f) => indoor(f.x, f.y) && insideHome(h, f.x, f.y))) continue;
     if (G.secrets.some((s) => s.kind === 'twistedKin' && s.status === 'hidden' && s.houseIdx === B.indexOf(h))) continue;
     lordH.money += h.money;
     h.money = 0;
     releaseHouseEconomy(h);
     passRelicsToLord(h);
-    backToLord(h);
+    if (h.name !== INN_LOFT) backToLord(h); // 여관 2층은 여관 것이라 팔 집이 되지 않는다
   }
 }
 

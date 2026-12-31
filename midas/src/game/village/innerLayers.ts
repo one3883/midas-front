@@ -10,7 +10,7 @@ import { chance, hash01, rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf, hourOf } from '../core/time';
 import type { Npc, NpcRel } from '../core/types';
-import { B, bidA, I } from '../map/map';
+import { insideHome } from '../map/map';
 import { cheb } from '../map/path';
 import { P } from '../player/player';
 import { choose, say } from '../ui/choice';
@@ -102,7 +102,7 @@ const byId = (id?: string) => DATA.secrets.find((e) => e.id === id);
 /** 주인공과 이 사람 말고 깨어 있는 사람이 가까이 없고, 그 사람 집 안이거나 밤이다 */
 export function isPrivateWith(n: Npc): boolean {
   if (G.npcs.some((m) => m !== n && m.key !== 'sleep' && cheb(m, P) <= PRIVATE_RANGE)) return false;
-  const inHome = n.home && bidA[I(P.x, P.y)] === B.indexOf(n.home);
+  const inHome = n.home && insideHome(n.home, P.x, P.y);
   const h = hourOf();
   return !!inHome || h >= 20 || h < 5;
 }

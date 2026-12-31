@@ -52,8 +52,8 @@ assert.equal(melanie.school?.kind, 'war');
 assert.equal(melanie.job, '학생', '배우는 동안은 직업을 받지 않는다');
 const bonded = () => G.npcs.filter((n) => n.school?.kind === 'bond').map((n) => n.name).sort();
 assert.deepEqual(bonded(), ['노라', '아리안', '엘로이즈', '이사벨', '타린'], '표에서 계산이 선 사람만 계약한다');
-assert.ok(G.npcs.every((n) => n.school?.kind !== 'paid'), '500닢 있는 집이 없다');
-assert.equal(coins(), total, '무료와 계약에는 돈이 들지 않는다');
+assert.deepEqual(G.npcs.filter((n) => n.school?.kind === 'paid').map((n) => n.name), ['마르코'], '500닢 있는 집은 5000닢으로 시작하는 의원뿐이다');
+assert.equal(coins(), total, '무료와 계약에는 돈이 들지 않고, 학비는 철의 기사 집으로 간다');
 assert.ok(G.chronicle.some((e) => e.kind === 'bondSigned' && e.who.includes(named('노라').id)), '계약이 연대기에 남는다');
 
 // 2) 계약하지 않는 사람: 기사 재질, 재질이 표와 다른 사람, 굶는 집, 외지인

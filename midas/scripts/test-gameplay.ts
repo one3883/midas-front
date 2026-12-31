@@ -39,7 +39,7 @@ import { die } from '../src/game/ui/endings';
 import { BEAR_CHASE_EXTRA, BEAR_DEN_RANGE, BEAR_WARN_DIST, SEARCH_MINS, SW_WILD_TARGETS, inSwDistrict, makeBear, makeMoose, makeSnake, makeSquirrel, spawnWildlife, seenLead, swBearDen, updateFoe, wandBandit } from '../src/game/units/foes';
 import { FIGHTERS, MATS, npcDie, syncFighterBody, who } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
-import { EXIT_W, W, B, I, bakeryH, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, firstOpenFloor, fishHouse, fishingShoreT, generalStore, homeFloors, homeRoom, houses, inBasin, INN_CHAIRS, innH, lakeShoreT, lordH, pass, school, shopCounter, tile } from '../src/game/map/map';
+import { EXIT_W, W, B, I, bakeryH, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, firstOpenFloor, fishHouse, fishingShoreT, generalStore, homeFloors, homeRoom, roomBid, houses, inBasin, INN_CHAIRS, innH, lakeShoreT, lordH, pass, school, shopCounter, tile } from '../src/game/map/map';
 import { ROAD, LAKE, RIVER, DOOR, FLOOR, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, GRAVE, HOME_FIELD, SOIL, STALL, STONE, TREE, WALL } from '../src/game/map/tiles';
 import { isExtra } from '../src/game/village/extras';
 import { activeCarpenter, rehomeFromGone, stepNomads } from '../src/game/village/construction';
@@ -747,7 +747,7 @@ claimKills([crisisBear]);
 assert.equal(G.crisis, null, '곰을 처치해 곰이 남아 있지 않으면 공급 위기가 즉시 해소되어야 함');
 
 // 11. 트라우마 누적·여관 난동·우발 뒤틀림 연쇄 검증
-const tHouse = houses.find((h) => h !== innH && h !== P.home && family(h).length >= 2)!;
+const tHouse = houses.find((h) => h !== innH && h !== P.home && family(h).length >= 2 && family(h).every((n) => n.common && n !== G.culprit))!; // 고정 인물은 죽지 않는다
 const [tVictim, tKin] = family(tHouse);
 tKin.trauma = 0;
 npcDie(tVictim, '실험용 사고로');
@@ -2361,7 +2361,7 @@ assert.ok(fishHouse, '낚시꾼의 집 건물이 존재해야 함');
 assert.equal(fishHouse.name, '낚시꾼의 집');
 const fisherFam = G.npcs.filter((n) => n.home === fishHouse);
 assert.equal(fisherFam.filter((n) => n.job === '낚시꾼').length, 2, '낚시꾼의 집에 낚시꾼 어른 2명이 새로 추가되어야 함');
-assert.equal(fisherFam.length, 4, '낚시꾼의 집은 네 식구다');
+assert.equal(fisherFam.length, 2, '낚시꾼의 집에는 낚시꾼 둘만 산다 (2026-12-31 마을 재편)');
 assert.ok(fisherFam.every((n) => n.age >= 20 && n.job !== '아이'), '게임에 아이는 없다');
 addItem(P.inv, RODS[0].id, 1);
 addItem(P.inv, 'bait', 2);
@@ -3060,6 +3060,8 @@ assert.equal(CB, null);
 const friendGuard = G.npcs.find((n) => n.job === '경비병')!;
 friendGuard.bond = 30;
 friendGuard.attitude = '적대';
+// 경비병은 이제 모두 초소에 함께 산다. 곁의 동료가 끼지 않게 멀리 두고 본다
+for (const n of G.npcs) if (n !== friendGuard && n.home === friendGuard.home) [n.x, n.y] = [1, 1];
 startCombat([friendGuard], '대화');
 const fgF = CB!.fighters.find((f) => f.ref === friendGuard)!;
 assert.equal(negotiateBond(fgF), true, '인연이 높은 NPC는 설득으로 무기를 거두어야 함');
@@ -3834,7 +3836,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   const morning = (dayOf() + 1) * 1440 + 6 * 60;
   patient.injuredUntil = morning + 2 * 1440;
   const residents = G.npcs;
-  G.npcs = residents.filter((n) => n !== doctor);
+  G.npcs = residents.filter((n) => n.job !== '의원'); // 의원 일가는 이제 모두 의원이다
   assert.equal(openPatientTalk(), ordinaryCount);
   leavePatientTalk(ordinaryCount);
   G.npcs = residents;
@@ -5402,7 +5404,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
       for (const [label, spot] of [['곳간', spots.pantry], ['궤짝', spots.chest]] as const) {
         const adjOpen = D8
           .map(([ox, oy]) => [spot[0] + ox, spot[1] + oy] as const)
-          .filter(([ax, ay]) => bidA[I(ax, ay)] === b.id && pass(ax, ay));
+          .filter(([ax, ay]) => bidA[I(ax, ay)] === roomBid(b) && pass(ax, ay));
         if (!adjOpen.some(([ax, ay]) => cheb({ x: ax, y: ay }, { x: spot[0], y: spot[1] }) <= 1 && bfs(entryX, entryY, ax, ay) !== null)) {
           indoorIssues.push(`${b.name} ${label}(${spot[0]},${spot[1]}) 인접 도달 불가 (door=${dx},${dy})`);
         }
@@ -5869,9 +5871,9 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   lordH.money = savedLord;
 }
 
-// 가게 일가가 가게로 옮겨 가며 비운 집 가운데 골목 서쪽 집(토벌대 몫)을 뺀 세 집은 영주 소유 빈집이고, 이주민이 영주에게 값을 치르고 산다
+// 가게 일가가 가게로 옮겨 가며 비운 집 가운데 골목 서쪽 집(토벌대 몫)을 뺀 두 집은 영주 소유 빈집이고, 이주민이 영주에게 값을 치르고 산다
 {
-  for (const name of ['재봉사 집', '남쪽 이층집', '약초꾼의 집']) {
+  for (const name of ['재봉사 집', '남쪽 이층집']) { // 약초꾼의 집에는 이제 네 사람이 산다 (village/oddHouse.ts)
     const h = houses.find((b) => b.name === name);
     assert.ok(h, `${name}이 집 목록에 있어야 함`);
     assert.ok(h!.lordOwned && !G.npcs.some((n) => n.home === h), `${name}은 아무도 살지 않는 영주 소유 빈집`);
@@ -8139,7 +8141,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
 // 대장장이 무기·방어구와 [내 정보] 장비 칸 (rules/weapons.ts): 사기, 입기·벗기, 전투 공격, 방어구, 저장, 숲의 왕 기대값
 {
   const smithW = G.npcs.find((n) => n.job === '대장장이' && !n.dead)!;
-  const keep = { inv: P.inv, money: G.money, story: P.story, form: P.form, gear: P.gear, body: JSON.parse(JSON.stringify(P.body)), smithMoney: smithW.home.money };
+  const keep = { inv: P.inv, money: G.money, story: P.story, form: P.form, gear: P.gear, tier: P.weaponTier, body: JSON.parse(JSON.stringify(P.body)), smithMoney: smithW.home.money };
   const freshInv = () => [{ id: 'hoe', n: 1 }, { id: 'wateringCan', n: 1 }, { id: 'sickle', n: 1 }, { id: 'seed', n: 4 }];
   const fillBag = () => {
     for (const id of Object.keys(ITEM_NAMES).filter((id) => !GEAR_IDS.includes(id) && !['hoe', 'wateringCan', 'sickle', 'seed'].includes(id))) {
@@ -8151,7 +8153,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   if (P.story === 'ch1' || P.story === 'ch2') P.story = 'ch6' as typeof P.story;
   P.inv = freshInv();
   P.gear = undefined;
-  assert.equal(GEAR_IDS.length, 11, '무기 일곱(나무 봉 포함)·방어구 넷');
+  assert.equal(GEAR_IDS.length, 8, '무기 일곱(나무 봉 포함)·갑옷 하나');
   for (const id of GEAR_IDS) assert.ok(ITEM_NAMES[id] && hasItemIcon(id), `${id}는 이름과 그림이 있어야 함`);
   for (const id of GEAR_IDS) assert.ok(!describeItem(id).includes('변환'), `${id} 설명에 '변환'이 없어야 함`);
 
@@ -8215,16 +8217,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.ok(unequipGear(P, 'weapon').ok, '자리가 있으면 벗어야 함');
   assert.ok(P.gear?.weapon === undefined && countItem(P.inv, 'longsword') === 1, '벗은 무기는 가방으로 돌아와야 함');
 
-  // 양손 무기와 방패
-  assert.ok(equipGear(P, 'longsword').ok && equipGear(P, 'plateShield').ok, '한손 무기일 때 방패를 들 수 있어야 함');
-  fillBag(); // 대검이 빠진 자리에는 롱소드가 들어가고, 방패를 넣을 데가 없다
-  const noRoom = equipGear(P, 'greatsword');
-  assert.ok(!noRoom.ok && P.gear?.shield === 'plateShield' && countItem(P.inv, 'greatsword') === 1, '가방이 차서 방패를 넣을 데가 없으면 대검을 들지 않아야 함');
-  P.inv = P.inv.slice(0, BAG_FIRST).concat(P.inv.slice(BAG_FIRST).filter((it) => GEAR_IDS.includes(it.id)));
   assert.ok(equipGear(P, 'greatsword').ok, '대검을 들 수 있어야 함');
-  assert.ok(P.gear?.shield === undefined && countItem(P.inv, 'plateShield') === 1, '대검을 들면 방패를 벗어 가방에 넣어야 함');
-  const shieldBlocked = equipGear(P, 'plateShield');
-  assert.ok(!shieldBlocked.ok && shieldBlocked.msg.includes('양손'), '대검을 든 채 방패를 들 수 없어야 함');
   // 양손 무기에 한 팔이면 단검, 두 팔이 없으면 물어뜯기
   assert.ok(names().includes('대검 내려치기') && names().includes('대검 휩쓸기'), '대검을 들면 내려치기·휩쓸기');
   P.body.왼팔.hp = 0;
@@ -8246,14 +8239,14 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   // 방어구: 입은 것만 더한다
   const bare = pF();
   assert.deepEqual(armorBonus(P), { armor: 0, dodge: 0, moveMax: 0 }, '가방에 있기만 한 방어구는 효과가 없어야 함');
-  for (const id of ['plateHelm', 'plateArmor', 'plateBoots']) assert.ok(equipGear(P, id).ok, `${id}를 입을 수 있어야 함`);
+  assert.ok(equipGear(P, 'plateArmor').ok, '흉갑을 입을 수 있어야 함');
+  assert.deepEqual(armorBonus(P), { armor: 2, dodge: -5, moveMax: -1 }, '산 흉갑: 갑옷 +2, 회피 −5, 이동 −1');
+  P.weaponTier = { ...P.weaponTier, plateArmor: 4 };
   const plated = pF();
-  assert.deepEqual(armorBonus(P), { armor: 4, dodge: -10, moveMax: -1 }, '투구+흉갑+장화: 갑옷 +4, 회피 −10, 이동 −1');
+  assert.deepEqual(armorBonus(P), { armor: 4, dodge: -5, moveMax: -1 }, '5등급으로 벼린 흉갑: 갑옷 +4');
   assert.equal(plated.armor, bare.armor + 4);
-  assert.equal(plated.dodge, Math.max(0, bare.dodge - 10));
+  assert.equal(plated.dodge, Math.max(0, bare.dodge - 5));
   assert.equal(plated.moveMax, Math.max(1, bare.moveMax - 1));
-  assert.ok(equipGear(P, 'plateShield').ok);
-  assert.equal(pF().dodge, Math.max(0, bare.dodge - 10) + 8, '방패를 들면 회피 +8');
   // 괴물 몸·프롤로그 1장에는 더하지 않는다
   P.form = 'twisted' as typeof P.form;
   assert.equal(mkFighter(P, 'p').armor, 2, '괴물 몸은 방어구를 더하지 않아야 함');
@@ -8297,15 +8290,16 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   P.inv = freshInv();
   P.gear = { weapon: 'longsword' };
   const inBare = incoming(pF());
+  P.weaponTier = undefined;
   P.gear = { weapon: 'longsword', body: 'plateArmor' };
   const inChest = incoming(pF());
-  P.gear = { weapon: 'longsword', head: 'plateHelm', body: 'plateArmor', feet: 'plateBoots', shield: 'plateShield' };
+  P.weaponTier = { plateArmor: 4 };
   const inFull = incoming(pF());
   const rounds = killRounds('longsword');
-  const report = `롱소드 ${rounds}차례, 몸통 기대 피해 맨몸 ${(rounds * inBare * torsoShare).toFixed(1)} / 흉갑 ${(rounds * inChest * torsoShare).toFixed(1)} / 다 입음 ${(rounds * inFull * torsoShare).toFixed(1)} (몸통 ${torsoHp})`;
+  const report = `롱소드 ${rounds}차례, 몸통 기대 피해 맨몸 ${(rounds * inBare * torsoShare).toFixed(1)} / 흉갑 ${(rounds * inChest * torsoShare).toFixed(1)} / 5등급 ${(rounds * inFull * torsoShare).toFixed(1)} (몸통 ${torsoHp})`;
   assert.ok(rounds * inChest * torsoShare < torsoHp, `롱소드 + 흉갑만 입어도 버틸 만해야 함: ${report}`);
   assert.ok(rounds * inBare * torsoShare >= torsoHp * 0.8, `롱소드 + 맨몸이면 위험해야 함: ${report}`);
-  assert.ok(inFull > 0, `다 입어도 숲의 왕 공격이 들어와야 함: ${report}`);
+  assert.ok(inFull > 0, `5등급 갑옷이어도 숲의 왕 공격이 들어와야 함: ${report}`);
   const others: Record<string, number> = {};
   for (const id of GEAR_IDS.filter((id) => GEAR[id].attacks)) others[id] = killRounds(id);
   const daggerBest = (Math.max(0, 85 - kingF.dodge) / 100) * avgAfter([3, 5], kingF.armor);
@@ -8318,6 +8312,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   P.form = keep.form;
   P.gear = keep.gear;
   P.body = keep.body;
+  P.weaponTier = keep.tier;
   smithW.home.money = keep.smithMoney;
 }
 
@@ -10571,7 +10566,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
 
   // 동료 합류 (3단계): 8칸 안 우리 편이 한 사람이면 2번 칸에 선다
   const guard = G.npcs.find((n) => n.job === '경비병')!;
-  Object.assign(guard, { age: 20, item: undefined, mat: '화강암' });
+  Object.assign(guard, { age: 20, item: undefined, mat: '화강암', fightJob: undefined }); // 싸움 직업이 없는 사람(외지인·옛 저장)은 하는 일로 정한다
   assert.equal(allyFighterKey(guard), 'guard', '경비병은 경비병 싸움꾼');
   assert.equal(allyFighterKey({ ...guard, job: '대장장이', age: 20, item: undefined, mat: '화강암' }), 'blacksmith');
   assert.equal(allyFighterKey({ ...guard, job: '농부', age: 424, item: undefined, mat: '화강암' }), 'elder', '늙은 몸은 늙은이 싸움꾼');
@@ -10981,7 +10976,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   for (const g of guards) { g.x = P.x + 30; g.y = P.y + 30; }
 
   // 4) 출연진 그림은 차림·재질·나이를 따른다
-  const cast = (over: Partial<Npc>) => npcCastId({ ...farmer, job: '농부', item: undefined, mat: '화강암', gender: 'M', ...over });
+  const cast = (over: Partial<Npc>) => npcCastId({ ...farmer, job: '농부', fightJob: undefined, item: undefined, mat: '화강암', gender: 'M', ...over });
   assert.ok(cast({ item: '바람통 팔찌' })?.startsWith('braceletMage-'), '팔찌를 차면 팔찌 마법사 그림');
   assert.ok(cast({ mat: '냉기' })?.startsWith('frostMage-'), '냉기 재질이면 냉기 마법사 그림');
   assert.ok(cast({ age: 200 })?.startsWith('farmer-'), '오래 산 사람도 젊은 그림');
@@ -16147,7 +16142,7 @@ console.log('TEST SUITE PASSED:', {
       for (const [n, x, y] of old.litter!) assert.ok(ATLAS[`in|${n}`] && plan.floor!.some(([a, b, w, h]) => x >= a && x < a + w && y >= b && y < b + h), `${name} ${n} ${x},${y}이 바닥 위에 있다`);
     }
     assert.equal(wornHome('농가'), false, '성 안 집은 비어도 낡지 않는다');
-    assert.equal(wornHome('약초꾼의 집'), false, '영주 소유 빈집도 세간이 멀쩡하다');
+    assert.equal(wornHome('재봉사 집'), false, '영주 소유 빈집도 세간이 멀쩡하다');
   }
   for (let k = 0; k < FOUNTAIN_FRAMES; k++) assert.ok(CUTS[`fountain${k}`], '분수 물줄기 장이 다 있다');
   const spots = Object.values(ATLAS), used = new Set<string>();
@@ -16572,7 +16567,7 @@ assert.deepEqual([2, 3, 4, 6, 8].map(denseFor), [2, 3, 2, 2, 2], '보통 창에�
     P.gone = true;
     watch.resetView();
     const camWas = { ...cam }, selWas = G.sel, n = G.npcs[0], at = { x: n.x, y: n.y };
-    for (const b of B.filter((o) => o.warp)) {
+    for (const b of B.filter((o) => o.warp && o.name !== '중앙 여관 2층')) {
       watch.openRoom(b.warp!.exit);
       assert.ok(watch.watchingRoom() && roomSight(...b.warp!.exit).rect === b.warp, `${b.name} 1층이 보인다`);
       const floors = watch.watchFloors();
@@ -16734,9 +16729,9 @@ assert.deepEqual([2, 3, 4, 6, 8].map(denseFor), [2, 3, 2, 2, 2], '보통 창에�
   }
 }
 
-// 가게 이어받기: 제자 → 배우자 → 다 큰 자식 → 그 기술을 가진 이주민. 연방 직위는 물려받지 않는다 (village/succession.ts)
+// 가게 이어받기: 제자 → 배우자 → 다 큰 자식. 연방 직위는 물려받지 않는다 (village/succession.ts)
 {
-  const { TRADES, heirOf, migrantTrade, stepSuccession } = await import('../src/game/village/succession');
+  const { TRADES, heirOf, stepSuccession } = await import('../src/game/village/succession');
   const { removeNpc } = await import('../src/game/units/people');
   initVillage();
   P.story = 'free';
@@ -16757,7 +16752,7 @@ assert.deepEqual([2, 3, 4, 6, 8].map(denseFor), [2, 3, 2, 2, 2], '보통 창에�
   stepSuccession();
   assert.equal(wife.job, '의수 장인', '제자가 없으면 배우자가 잇는다');
 
-  // 목수네: 다 큰 자식만 남으면 자식이, 식구가 끊기면 기술 가진 이주민이 잇는다
+  // 목수네: 다 큰 자식만 남으면 자식이 잇고, 식구가 끊기면 비어 있다
   const wood = houses.find((h) => h.name === '목수의 집')!;
   const trade = TRADES.find((t) => t.job === '목수 겸 수레공')!;
   const order = G.homeOrder;
@@ -16774,14 +16769,9 @@ assert.deepEqual([2, 3, 4, 6, 8].map(denseFor), [2, 3, 2, 2, 2], '보통 창에�
   G.students = G.students.filter((n) => n !== kid);
   removeNpc(kid);
   const plain = mkNpc('농부', VISIT_H, 30, { lodger: true, lodgeGroup: 9, purse: 3 });
-  const child = mkNpc('떠돌이', VISIT_H, 20, { lodger: true, lodgeGroup: 9 });
-  while (migrantTrade(plain) === trade.job) plain.id = G.nextId++;
   stepSuccession();
-  assert.equal(plain.job, '농부', '기술이 없는 이주민은 잇지 못한다');
-  while (migrantTrade(plain) !== trade.job) plain.id = G.nextId++;
-  stepSuccession();
-  assert.equal(plain.job, trade.job, '식구가 끊긴 가게는 기술 가진 이주민이 잇는다');
-  assert.ok(plain.home === wood && child.home === wood && !plain.lodger, '이주민 식구가 함께 들어온다');
+  assert.equal(plain.job, '농부', '이주민은 이제 서민으로만 온다. 가게를 잇지 않는다 (2026-12-31 사용자 결정)');
+  assert.ok(!G.npcs.some((n) => n.job === trade.job), '식구가 끊긴 가게는 비어 있다');
 
   const lord = holder('영주')!;
   removeNpc(lord);
@@ -16835,7 +16825,7 @@ assert.deepEqual([2, 3, 4, 6, 8].map(denseFor), [2, 3, 2, 2, 2], '보통 창에�
   P.story = 'free';
   const { EXTRA_ADULTS } = await import('../src/game/village/households');
   const laterNames = new Set(Object.values(EXTRA_ADULTS).flatMap((folk) => folk.map(([name]) => name)));
-  const baseNpcs = G.npcs.filter((n) => !n.partyRole && !n.loner && !laterNames.has(n.name));
+  const baseNpcs = G.npcs.filter((n) => !n.partyRole && !n.loner && !n.odd && !laterNames.has(n.name));
   const seer = baseNpcs.at(-1)!;
   assert.equal(seer.job, '점술사', '맨 뒤에 만들어 다른 사람의 번호를 밀지 않는다');
   assert.ok(baseNpcs.every((n) => n === seer || n.id < seer.id));

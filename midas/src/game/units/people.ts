@@ -6,7 +6,7 @@ import { R, hash01, pick, rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Building, Gender, GriefCause, Npc, Person } from '../core/types';
-import { B, firstOpenFloor, fishHouse, generalStore, houses, lodgeH, lordH, NEW_HOMES, parentsH, pass, pillarH, prostheticH, VISIT, wizardH } from '../map/map';
+import { B, firstOpenFloor, fishHouse, generalStore, addInnLoft, houses, lodgeH, lordH, NEW_HOMES, parentsH, pass, pillarH, prostheticH, VISIT, wizardH } from '../map/map';
 import { migrantPurse } from '../rules/lodging';
 import { LONER_LODGE_GROUP, LONER_MAT, LONER_NAME } from '../village/loner';
 import { PARTY_HOME_NAME, PARTY_LODGE_GROUP, PARTY_NAMES, PARTY_START_PURSE } from '../village/questParty';
@@ -14,8 +14,9 @@ import { addChronicle, findPersonalCause } from '../village/chronicle';
 import { addLifeMoment } from '../village/playerLife';
 import { digGrave } from '../map/traces';
 import { log } from '../ui/log';
-import { EXTRA_ADULTS, HOUSEHOLDS } from '../village/households';
+import { EXTRA_ADULTS, EXTRA_ORDER, HOUSEHOLDS } from '../village/households';
 import { initLifeStories, addHouseholdMembers } from '../village/lifeStories';
+import { furnishInnLoft, reshapeHomes } from '../village/townRoles';
 import { BANDAGE_EXTRA_DAYS, makeBody, markBandage, upgradeBody, type BodyTier } from './body';
 import { isCrafted } from './crafted';
 import { PLAYER_ID, rememberAlone } from './thoughts';
@@ -191,6 +192,9 @@ export function mk(job: string, home: Building, age: number, extra: Partial<Npc>
   return n;
 }
 
+/** 직접 정한 이름을 다른 사람에게 또 주지 않는다 */
+export const reserveName = (name: string) => { usedNames.add(name); };
+
 /** 이미 만든 사람의 성별을 정하고 이름도 맞춘다. 세계 난수를 쓰지 않아 뒤에 생기는 일이 달라지지 않는다 */
 export function settleGender(n: Npc, gender: Gender) {
   if (n.gender === gender) return;
@@ -297,7 +301,10 @@ export function initPeople() {
   addWizardFamily();
   addProstheticMaker();
   addCarpenterFamily();
+  reshapeHomes(); // 집마다 하는 일 (village/townRoles.ts)
   markLordHouses();
+  addInnLoft();
+  furnishInnLoft();
   initLifeStories();
 }
 
@@ -482,23 +489,19 @@ export function addQuestParty(): Npc[] {
 
 /** 새 판 전용. 원래 주민과 살해 사건을 만든 뒤 식구를 더한다. */
 export function addResidentAdults(): Building[] {
-  const expanded: Building[] = [];
-  for (const home of houses) {
-    const specs = EXTRA_ADULTS[home.name];
-    if (!specs) continue;
-    const members = specs.map(([name, gender, job]) => {
-      let k = 0;
-      const id = G.nextId;
-      const roll = (size: number) => Math.floor(hash01(412, id, ++k) * size);
-      usedNames.add(name);
-      const n = mk(job, home, 22 + roll(40), { name, gender }, roll);
-      dress(n, roll);
-      return n;
-    });
-    addHouseholdMembers(members);
-    expanded.push(home);
+  const folk = new Map<Building, Npc[]>();
+  const specs = houses.flatMap((home) => (EXTRA_ADULTS[home.name] ?? []).map(([name, gender, job]) => ({ home, name, gender, job })));
+  for (const { home, name, gender, job } of specs.sort((a, b) => EXTRA_ORDER.indexOf(a.name) - EXTRA_ORDER.indexOf(b.name))) {
+    let k = 0;
+    const id = G.nextId;
+    const roll = (size: number) => Math.floor(hash01(412, id, ++k) * size);
+    usedNames.add(name);
+    const n = mk(job, home, 22 + roll(40), { name, gender }, roll);
+    dress(n, roll);
+    folk.set(home, [...(folk.get(home) ?? []), n]);
   }
-  return expanded;
+  for (const members of folk.values()) addHouseholdMembers(members);
+  return [...folk.keys()];
 }
 
 /** 혼자 다니는 싸움꾼 라그나 (village/loner.ts). 토벌대처럼 맨 끝에 넣고 해시만 쓴다. 지갑은 다른 이주민처럼 시작한다 */
@@ -673,13 +676,22 @@ const HAIRS: [number, number, number][] = [[46, 32, 22], [24, 20, 18], [110, 58,
 const SKINS: [number, number, number][] = [[232, 196, 160], [214, 170, 128], [186, 140, 100], [150, 108, 76]];
 
 /** 머리색·피부색·(아이는) 옷 색을 정한다. 그림 그릴 때 쓴다 */
+/** 새 판을 짜며 일을 바꾼 사람의 처음 일 (village/townRoles.ts). 머리색을 뽑는 차례가 밀려 다른 사람의 겉모습까지 바뀌지 않게 이 일로 고른다 */
+const firstJob = new WeakMap<Npc, string>();
+export function rehire(n: Npc, job: string) {
+  if (n.job !== job) firstJob.set(n, n.job);
+  n.job = job;
+  syncFighterBody(n);
+}
+
 export function dress(n: Npc, roll?: (size: number) => number) {
   const pickColor = (colors: [number, number, number][]) => roll ? colors[roll(colors.length)] : rpick(colors);
+  const job = firstJob.get(n) ?? n.job;
   n.hair =
     isOliver(n) ? [...OLIVER_HAIR]
     : n.job === '현자' ? [236, 236, 228]
     : n.job === '기사' ? [168, 174, 188]
-    : n.job === '경비병' || n.job === '경비대장' ? [150, 156, 166]
+    : job === '경비병' || job === '경비대장' ? [150, 156, 166]
     : n.age > 360 ? [170, 166, 160] // 아무도 늙지 않는다. 연방이 서기 전 늙은 채 미다스를 받은 옛 세대만 머리가 희다
     : pickColor(HAIRS);
   n.skin = pickColor(SKINS);

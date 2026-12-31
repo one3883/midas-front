@@ -8,14 +8,13 @@
 // 구하는 차례: 집 돈·식구 지갑 → 식구마다 이웃 한 집에 부탁 → 외곽 주민이 대신 내고 유물을 가진다 → 식구가 팔을 판다.
 // 새 확률은 가공할 때의 등급뿐이다. 도와줄 마음·내줄 여유·팔을 팔 마음은 기존 부탁(plea.ts)과 온몸 바꾸기의 셈을 그대로 쓴다.
 // 세계 난수를 쓰지 않는다(lot01). 유물 하나는 늘 한 곳에만 있다: 식구의 몸은 FamilyRelic.state, 나머지는 G.storeRelics나 지닌 사람의 가방.
-import { SLOTS } from '../battle-dd/gear';
 import { J } from '../core/korean';
 import { lot01 } from '../core/lot';
 import { G } from '../core/state';
 import { dayOf, hourOf } from '../core/time';
-import type { BodyGrade, Building, FamilyRelic, Npc, StoreRelic } from '../core/types';
+import type { BodyGrade, Building, FamilyRelic, Npc, RelicArm, StoreRelic } from '../core/types';
 import { vaultRelics } from '../map/dungeonCrates';
-import { B, bidA, generalStore, houses, I, lordH, smithyH } from '../map/map';
+import { B, generalStore, houses, lordH, smithyH, insideHome } from '../map/map';
 import { bodyAtHand, bodyGrade, bodyName, itemKey, takeBody } from '../player/bodyCarry';
 import { P } from '../player/player';
 import { placeRelicQuietly } from '../player/relics';
@@ -23,7 +22,8 @@ import { wornOutRelics } from '../player/relicUse';
 import { accepts, bodyRelicOf, COLD, FORM_NAME } from '../rules/familyRelics';
 import { rawOrigin } from '../rules/relicOrigin';
 import { familyDur, MEND, mended, relicAwake } from '../rules/relicWear';
-import { GAME_RELICS, gameRelic, receiveGameRelic, SCYTHE, wearGameRelic } from '../rules/gameRelics';
+import { armMold, relicArmName, rollArmRank } from '../rules/relicArms';
+import { GAME_RELICS, gameRelic, receiveGameRelic, SCYTHE, WORN_SLOTS, wearGameRelic } from '../rules/gameRelics';
 import { ARM, BODY_SELL, bodyShelfPrice, buyback, FINISHED, FIRST_SHELF, LEGEND_WHOLE, RARE_ARM, RELIC_WAIT, WHOLE } from '../rules/relicPrices';
 import { shownPlace } from '../rules/shownNames';
 import { isDowned, lostParts } from '../units/body';
@@ -56,7 +56,7 @@ const shelf = (): StoreRelic[] => (G.storeRelics ??= firstShelf());
 const items = (): Item[] => [...G.familyRelics, ...shelf()];
 
 /** 식구의 몸이 이 건물 안에 놓여 있나. 문 앞은 아직 밖이다 */
-export const lyingIn = (r: FamilyRelic, b: Building) => r.state.kind === 'body' && bidA[I(r.state.x, r.state.y)] === b.id && !(r.state.x === b.door[0] && r.state.y === b.door[1]);
+export const lyingIn = (r: FamilyRelic, b: Building) => r.state.kind === 'body' && insideHome(b, r.state.x, r.state.y) && !(r.state.x === b.door[0] && r.state.y === b.door[1]);
 
 /** 대장장이. 다쳤거나 갇혔으면 가공비를 받지 못한다 */
 const smithNow = () => G.npcs.find((n) => n.job === '대장장이' && canWorkNpc(n));
@@ -111,17 +111,17 @@ function tellMade(r: FamilyRelic, smith: Npc) {
 }
 
 // ───────── 지니기 ─────────
-const slotsUsed = (n: Npc) => (n.wornRelics ?? []).slice(0, SLOTS).filter(Boolean).length;
+const slotsUsed = (n: Npc) => (n.wornRelics ?? []).slice(0, WORN_SLOTS).filter(Boolean).length;
 const holdsBody = (n: Npc) => G.familyRelics.some((r) => (r.state.kind === 'held' && r.state.holderId === n.id) || (r.payer === n.id && r.state.kind === 'body') || (r.state.kind === 'raw' && r.state.owner === n.id));
 const pendingArms = (n: Npc) => shelf().filter((r) => r.state.kind === 'raw' && r.state.owner === n.id).length;
-const hasSlot = (n: Npc) => slotsUsed(n) + pendingArms(n) + Number(G.familyRelics.some((r) => r.payer === n.id && r.state.kind === 'body') || G.familyRelics.some((r) => r.state.kind === 'raw' && r.state.owner === n.id)) < SLOTS;
+const hasSlot = (n: Npc) => slotsUsed(n) + pendingArms(n) + Number(G.familyRelics.some((r) => r.payer === n.id && r.state.kind === 'body') || G.familyRelics.some((r) => r.state.kind === 'raw' && r.state.owner === n.id)) < WORN_SLOTS;
 /** 이 사람이 이 유물을 지니고 싸울 수 있나 */
 const canCarry = (n: Npc, r: Item) => isRoamer(n) && !isDowned(n.body) && hasSlot(n) && (!r.relicId || !!gameRelic(r.relicId)?.gear) &&
   (!isBody(r) || (!holdsBody(n) && mayHold(n, r)));
 
 function wear(n: Npc, id: string) {
   if (!n.relicBag?.includes(id)) (n.relicBag ??= []).push(id);
-  const slot = Array.from({ length: SLOTS }, (_, k) => k).find((k) => !n.wornRelics?.[k]);
+  const slot = Array.from({ length: WORN_SLOTS }, (_, k) => k).find((k) => !n.wornRelics?.[k]);
   if (slot !== undefined) wearGameRelic(n, id, slot);
 }
 /** 유물이 이 사람 것이 된다 (주인공은 가방으로) */
@@ -560,6 +560,24 @@ export function forgeForPlayer(smith: Npc, key: string): Deal {
   return { ok: true, msg: `${fee}닢을 치르고 ${grade} 유물 ${J(name, '을', '를')} 받았다.` };
 }
 
+/** 뒤틀린 자의 굳은 몸을 유물 무기로 맡긴다. 지금 든 무기를 본뜬다 (rules/relicArms.ts) */
+export function forgeArmForPlayer(smith: Npc, key: string): Deal {
+  const r = items().find((x): x is StoreRelic => itemKey(x) === key && usable(x) && !isBody(x) && !!x.body);
+  if (!r) return { ok: false, msg: '맡길 재료가 없다.' };
+  const of = armMold(P);
+  if (!of) return { ok: false, msg: NO_MOLD };
+  if (!canWorkNpc(smith)) return { ok: false, msg: '대장장이가 일할 형편이 아니다.' };
+  const fee = costOf(r).craft;
+  if (G.money < fee) return poor(fee);
+  paySmith(smith, fee);
+  const arm: RelicArm = { key: `arm:${r.key}`, of, grade: r.body!, rank: rollArmRank(r.body!, r.seed, dayOf()), ...(r.why && { why: r.why }) };
+  consume(r);
+  (P.relicArms ??= []).push(arm);
+  relicObserver.record?.(`무기·${arm.grade}`);
+  return { ok: true, msg: `${fee}닢을 치르고 ${arm.rank + 1}등급 ${J(relicArmName(arm), '을', '를')} 받았다.` };
+}
+export const NO_MOLD = '본뜰 무기를 들고 있어야 한다.';
+
 /** 대장장이가 재료 하나로 주인공의 닳은 유물을 되살린다. 재료는 없어진다 */
 export function mendForPlayer(smith: Npc, relicId: string, key: string): Deal {
   const r = items().find((x) => itemKey(x) === key && usable(x));
@@ -571,8 +589,9 @@ export function mendForPlayer(smith: Npc, relicId: string, key: string): Deal {
   if (G.money < fee) return poor(fee);
   paySmith(smith, fee);
   consume(r);
-  const now = mended(relic.dur, !small(r)), body = bodyRelicOf(relicId);
-  if (body) body.dur = now;
+  const now = mended(relic.dur, !small(r)), body = bodyRelicOf(relicId), arm = P.relicArms?.find((a) => a.key === relicId);
+  if (arm) arm.dur = now;
+  else if (body) body.dur = now;
   else (P.relicDur ??= {})[relicId] = now;
   if (isBody(r)) {
     r.causeId = note(B[r.homeId], smith, 'familyRelicMade', `대장장이가 온몸을 바꾼 ${r.origin.name}의 몸을 다른 유물을 되살리는 데 썼다.`,

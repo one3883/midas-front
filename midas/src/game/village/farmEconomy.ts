@@ -5,7 +5,7 @@ import { G } from '../core/state';
 import { dayOf, isWet, seasonOf, type Season } from '../core/time';
 import type { Building, CarryBundle, LaborJob, Npc, Plan, Pos } from '../core/types';
 import { CROP_IDS, CROPS, WHEAT_ID, cropIdAt, isDead, isRipe, isWilted, plantKind } from '../map/crops';
-import { B, H, I, W, bidA, fieldT, generalStore, houses, indoor, innH, marketT, outsideOf, parentsH, tile } from '../map/map';
+import { B, H, I, W, fieldT, generalStore, houses, indoor, INN_LOFT, innH, marketT, outsideOf, parentsH, tile, insideHome } from '../map/map';
 import { cheb, roadPath } from '../map/path';
 import { FIELD, WELL } from '../map/tiles';
 import { BARE, TILLED, WATERED, farmSoil, fieldOwner } from '../map/traces';
@@ -21,7 +21,7 @@ import { closeSupper } from './supper';
 import { consumeEdibleGoodsForDinner, edibleGoodsMealsOf, formatGoodsStock, GOODS } from './goods';
 import { defaultLockOf } from './storage';
 import { noteDeed } from './fieldDeeds';
-import { boundNow } from './knightSchool';
+import { bondPlanFor, boundNow } from './knightSchool';
 
 export const PLOT_SIZE = 24;
 export const LABOR_RATE = 1; // 완료한 밭일 1칸당 품삯(닢)
@@ -131,8 +131,7 @@ function nearestMarketTile(x: number, y: number): number {
 }
 
 export function arrivedAtHouse(n: Npc, h: Building): boolean {
-  const idx = B.indexOf(h);
-  return cheb(n, { x: h.door[0], y: h.door[1] }) <= 1 || (indoor(n.x, n.y) && bidA[I(n.x, n.y)] === idx);
+  return cheb(n, { x: h.door[0], y: h.door[1] }) <= 1 || (indoor(n.x, n.y) && insideHome(h, n.x, n.y));
 }
 
 /** 이 집에 들어올 예정으로 이미 주민이 들고 오는 중인 식량 끼니 수 */
@@ -222,11 +221,11 @@ export function plotTilesOf(h: Building): number[] {
   return FIELD_CELLS.filter((i) => fieldOwner[i] === idx && tile[i] === FIELD);
 }
 
-/** 농가 하나에 인접한 주인 없는 FIELD 칸을 최대 PLOT_SIZE개 배정 */
-export function assignHousePlot(h: Building, size = PLOT_SIZE): number[] {
-  const idx = B.indexOf(h);
+/** 농가 하나에 인접한 주인 없는 FIELD 칸을 최대 PLOT_SIZE개 배정. owner를 주면 h 곁의 밭을 그 집이 더 맡는다 */
+export function assignHousePlot(h: Building, size = PLOT_SIZE, owner = h): number[] {
+  const idx = B.indexOf(owner);
   if (idx < 0) return [];
-  const existing = plotTilesOf(h);
+  const existing = owner === h ? plotTilesOf(h) : [];
   if (existing.length > 0) return existing;
 
   // 주인 없는 접근 가능 FIELD 후보 (아직 아무것도 심기지 않은 칸 우선, 부족하면 빈집이 남긴 칸 포함)
@@ -349,10 +348,12 @@ export function initEconomy() {
     stockStartingFood(h);
 
     const plotSize = spec?.plotSize ?? PLOT_SIZE;
-    if (plotSize > 0 && fam.some((n) => n.job === '농부')) {
-      const plot = assignHousePlot(h, plotSize);
+    if (plotSize > 0) {
+      // 농부가 없는 집의 밭은 여관 2층 농부들이 맡아 출근해 부친다 (2027-01-01 사용자 결정)
+      const tiller = fam.some((n) => n.job === '농부') ? h : spec ? houses.find((b) => b.name === INN_LOFT)! : null;
+      const plot = tiller ? assignHousePlot(h, plotSize, tiller) : [];
       if (plot.length) {
-        addStock(h.seeds!, CROPS[WHEAT_ID].seedItem, plot.length);
+        addStock(tiller!.seeds!, CROPS[WHEAT_ID].seedItem, plot.length);
       }
     }
   }
@@ -456,6 +457,7 @@ export function canWorkNpc(n: Npc): boolean {
   if (n.transforming || n.fugitive || n.leavingWest || n.leaving) return false;
   if (n.body.몸통.hp <= 6 || n.body.머리.hp <= 2 || lostParts(n.body).length >= 2) return false;
   if (n.corpse !== undefined || n.alarm || n.key === 'flee2' || n.key === 'fight') return false;
+  if (bondPlanFor(n, (G.mins % 1440) / 60)) return false; // 의뢰를 나가 있는 동안에는 마을 일을 하지 못한다
   if (withdrawnToday(n, dayOf())) return false; // 트라우마로 틀어박힌 날은 일을 안 나간다 (품삯 0)
   return true;
 }

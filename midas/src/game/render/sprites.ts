@@ -670,6 +670,7 @@ export interface SpriteSubject {
   gender?: 'M' | 'F';
   body?: Body;
   layers?: readonly string[];
+  odd?: Npc['odd'];
   plannedClassmate?: boolean;
   partyRole?: Npc['partyRole'];
   job: string;
@@ -780,7 +781,7 @@ function whoOf(s: SpriteSubject, isPlayer: boolean, job: string | undefined, loo
     gender: s.gender ?? (s.layers?.some((l) => /Hair_(Long|Bubble|PonyTail)/.test(l)) ? 'F' : 'M'), // 광장 가족은 성별 대신 옷 조각만 적혀 있다
     job: job ?? '', age: s.age, hair: s.hair, skin: s.skin, hard,
     role: isPlayer ? 'hero' : look === 'ironKnight' ? 'knight' : isClara(s as Npc) ? 'clara' : isClaraFriend(s) ? 'classmate' : undefined,
-    partyRole: isPlayer ? undefined : s.partyRole,
+    partyRole: isPlayer ? undefined : s.partyRole, odd: isPlayer ? undefined : s.odd,
   };
 }
 const personCache = new Map<string, Anim | null>();

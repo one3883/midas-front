@@ -1,9 +1,9 @@
 // 식구 유물이 누구 손에서 힘을 내나. 주민과 주인공이 같은 규칙을 쓴다.
-import { SLOTS } from '../battle-dd/gear';
 import { G } from '../core/state';
 import type { Body, FamilyRelic } from '../core/types';
 import { P } from '../player/player';
 import { PLAYER_ID } from '../units/thoughts';
+import { WORN_SLOTS } from './gameRelics';
 
 export const FORM_NAME: Record<FamilyRelic['form'], string> = { sword: '검', shield: '방패', bow: '활', scythe: '낫' };
 /** 유물이 손을 거부할 때 보이는 말 (2026-12-29 사용자 결정) */
@@ -22,6 +22,6 @@ export function armsFit(r: FamilyRelic, body: Body): boolean {
 /** 주인공이 지닌 이 번호의 식구 유물 */
 export const bodyRelicOf = (id: string): FamilyRelic | undefined =>
   G.familyRelics.find((r) => r.relicId === id && r.state.kind === 'held' && r.state.holderId === PLAYER_ID);
-/** 주인공이 지금 쓰는 식구 유물. 장신구 칸에 낀 것만 힘을 내고, 둘을 꼈으면 앞 칸의 것이다 */
-export const wornFamilyRelic = (): FamilyRelic | undefined => (P.wornRelics ?? []).slice(0, SLOTS)
+/** 주인공이 지금 쓰는 식구 유물. 장신구 칸에 낀 것만 힘을 낸다 */
+export const wornFamilyRelic = (): FamilyRelic | undefined => (P.wornRelics ?? []).slice(0, WORN_SLOTS)
   .flatMap((id) => (id && bodyRelicOf(id)) || [])[0];

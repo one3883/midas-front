@@ -44,6 +44,7 @@ import { lightWick, wickReady } from './fieldRelics';
 import { hushed, smallGame } from '../units/unnoticed';
 import { RIDE_STEP, carryRider, horseOffers, riding } from '../village/horses';
 import { LINES, talkLine } from '../units/dialogue';
+import { dodgeBody } from '../village/oddHouse';
 import { family, who } from '../units/people';
 import { type Unit, attitudeOf, checkDiscovery, isFoeUnit } from '../units/awareness';
 import { addBond } from '../units/relations';
@@ -1473,6 +1474,7 @@ function openNormalTalk(n: Npc, reportOpts: ChoiceOption[]) {
     ...secretOpts,
     ...(canAskNews(n) && !pMonster() ? [{ label: '요즘 별일 없는지 묻는다', fn: () => choose(`“${askNews(n)}”`, [{ label: '고개를 끄덕인다', fn: () => {} }], n) }] : []),
     ...((n.bond ?? 0) >= 20 && !pMonster() && wantLine(n) ? [{ label: '바라는 게 있는지 묻는다', fn: () => openWant(n) }] : []),
+    ...(n.odd && !pMonster() ? [{ label: '[임시] 몸에 대해 묻는다', fn: () => choose(`“${dodgeBody(n)}”`, [{ label: '고개를 끄덕인다', fn: () => {} }], n) }] : []),
     ...(canComfortToday(n) && !pMonster() ? [{ label: '위로한다', fn: () => openComfortMenu(n) }] : []),
     ...(() => {
       const ls = pMonster() ? { next: 0, ok: false } : layerState(n);

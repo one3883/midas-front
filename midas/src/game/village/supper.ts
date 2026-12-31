@@ -5,7 +5,7 @@
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Building, HomeSupper, Npc, Plan, Pos } from '../core/types';
-import { HOME_TABLES, I, bidA, houses, pass } from '../map/map';
+import { HOME_TABLES, I, houses, pass, insideHome } from '../map/map';
 
 /** 일찍 자는 사람(아이·강꾼)은 이때부터 자지 않고 저녁을 기다린다 */
 const EARLY = 19;
@@ -56,7 +56,7 @@ export function tableOf(h: Building): HomeTable | null {
   return made;
 }
 
-export const isHome = (n: Npc) => bidA[I(n.x, n.y)] === n.home.id;
+export const isHome = (n: Npc) => insideHome(n.home, n.x, n.y);
 export const supperOf = (h: Building): HomeSupper | undefined => G.suppers.find((s) => s.houseId === h.id && s.day === dayOf());
 /** 먼저 온 사람부터 기존 자리, 그 다음은 식탁 가까운 빈 바닥 칸을 맡는다. */
 export function placeOf(n: Npc): TablePlace | undefined {

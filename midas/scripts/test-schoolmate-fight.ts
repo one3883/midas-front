@@ -130,7 +130,9 @@ for (const seed of [412, 7, 42]) {
   startCombat([foes[0]], '발견');
   assert.ok(duelOpen());
   const b = ROW.battle;
-  assert.deepEqual(b.heroes.map((u) => u.id), ['hero1', 'hero0'], '동창이 1열, 주인공이 2열이고 다른 동료는 끼지 않는다');
+  // 첫 차례 전에 도적이 먼저 때려 자리가 밀릴 수 있어, 판을 연 순간의 순서를 본다
+  const opened = b.events.find((e) => e.t === 'round')!.snap!;
+  assert.deepEqual(opened.heroes.map((u) => u.id), ['hero1', 'hero0'], '동창이 1열, 주인공이 2열이고 다른 동료는 끼지 않는다');
   assert.equal(ROW.mates[0].ref, mate);
   assert.equal(b.foes.length, 4);
   assert.deepEqual(b.foes.map((u) => u.profile.key).sort(), ['brigand_cutthroat_B', 'brigand_cutthroat_B', 'brigand_fusilier_C', 'brigand_fusilier_C'], '길잡이의 도적은 여느 날보다 세다');

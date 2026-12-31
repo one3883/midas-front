@@ -204,7 +204,7 @@ function rich(n: Npc, money: number) {
   assert.deepEqual(wares().map((w) => [w.raw, w.price]), [[true, 60]]);
   hour(7, 8);
   assert.equal(relic.state.kind, 'raw', '아직 하루가 되지 않았다');
-  smith.injuredUntil = 9 * 1440;
+  for (const n of G.npcs) if (n.job === '대장장이') n.injuredUntil = 9 * 1440; // 대장장이는 둘이다
   hour(8, 8);
   assert.equal(relic.state.kind, 'raw', '대장장이가 다치면 기다린다');
   hour(9, 8);
@@ -259,7 +259,7 @@ function rich(n: Npc, money: number) {
   }
 }
 
-// 외곽 주민은 제 돈으로 두 개까지 산다. 죽으면 식구에게, 식구가 없으면 영주에게 간다
+// 외곽 주민은 제 돈으로 하나를 산다. 죽으면 식구에게, 식구가 없으면 영주에게 간다
 {
   const { roamers } = setup();
   G.familyRelics = [];
@@ -272,8 +272,8 @@ function rich(n: Npc, money: number) {
   G.npcs = G.npcs.filter((m) => !isRoamer(m) || m === n);
   const total = cash();
   for (let d = 5; d < 9; d++) { at(d, 17); rich(n, 200); shopForRelics(d); }
-  assert.equal(n.wornRelics!.filter(Boolean).length, 2);
-  assert.equal(wares().length, 1);
+  assert.equal(n.wornRelics!.filter(Boolean).length, 1);
+  assert.equal(wares().length, 2);
   assert.ok(cash() !== total); // rich()가 넣은 돈
   const heir = family(n.home).find((k) => k !== n)!, bag = [...n.relicBag!];
   for (const k of family(n.home)) k.name = `품일꾼 ${k.id}`; // 직접 만든 주민은 죽지 않는다 (units/crafted.ts)
@@ -342,7 +342,7 @@ function rich(n: Npc, money: number) {
   assert.ok(!find('smuggle:dew').onTrade(1).ok && !find('caravan:dew').onTrade(1).ok);
   assert.deepEqual([G.money, G.pdew], [4700, 1]);
   assert.deepEqual(Object.fromEntries(Object.values(GEAR).map((g) => [g.id, g.price])), {
-    staff: 30, handAxe: 90, flail: 105, longsword: 180, spear: 200, battleAxe: 210, greatsword: 250, plateHelm: 80, plateArmor: 180, plateBoots: 60, plateShield: 70,
+    staff: 30, handAxe: 90, flail: 105, longsword: 180, spear: 200, battleAxe: 210, greatsword: 250, plateArmor: 180,
   });
 }
 

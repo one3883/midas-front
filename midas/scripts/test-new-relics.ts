@@ -182,7 +182,7 @@ assert.ok(!spareGear(P, 'weapon').includes(SCYTHE) && JSON.stringify(P.inv) === 
   }
   assert.ok(done);
 }
-assert.equal(P.relicDur![SCYTHE], undefined, '무기라 닳지 않는다');
+assert.equal(P.relicDur?.[SCYTHE], 95, '때린 만큼 닳는다 (2026-12-31 사용자 결정: 모든 장비에 내구도)');
 // 기본 주인공(오른팔이 있는 몸)도 낫의 힘을 쓴다. 오른팔은 성 밖에서만 걷는다
 const inTownAt = [P.x, P.y];
 [P.x, P.y] = [137, 200];

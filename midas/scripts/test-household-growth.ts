@@ -19,21 +19,21 @@ import { newcomers } from '../src/game/village/visitors';
 
 const house = (name: string) => houses.find((h) => h.name === name)!;
 const counts = [
-  ['창고지기의 집', 7, 4, 0], ['강둑집', 7, 6, 12], ['남문 농가', 6, 14, 16], ['농가', 6, 16, 24],
-  ['골목 동쪽 집', 6, 22, 10], ['낚시꾼의 집', 4, 45, 0], ['과수원지기 집', 5, 45, 48], ['대장간', 5, 20, 12],
-  ['직물점', 5, 18, 0], ['방앗간', 4, 26, 12], ['의원', 4, 15, 0],
+  ['창고지기의 집', 7, 4, 0], ['강둑집', 7, 6, 0], ['남문 농가', 5, 14, 16], ['농가', 5, 16, 24], ['중앙 여관 2층', 9, 4, 70],
 ] as const;
+// 마을 재편(2026-12-31)이 바꾼 일. 되돌려 견주면 처음 사람들이 그대로인지 보인다
+const OLD_JOBS: Record<string, string> = { 로렌스: '농부', 이사벨: '농부', 아리안: '농부', 디트릭: '농부', 노라: '운반꾼', 마르코: '농사 품꾼', 갈리아: '농부', 유디트: '농부', 오필리아: '농부', 엘라: '농부' };
 
 seedEvents(412);
 initVillage();
 const originals = G.npcs.slice(0, 78);
 const added = G.npcs.slice(78);
 const newIds = new Set(added.map((n) => n.id));
-assert.equal(added.length, 20);
+assert.equal(added.length, 24, '품일꾼 스물과 약초꾼의 집 넷');
 assert.equal(new Set(G.npcs.map((n) => n.name)).size, G.npcs.length);
 assert.ok(added.every((n) => n.age > 20 && usedNames.has(n.name)));
-assert.deepEqual([G.culprit.id, G.culprit.name, eventRandom()], [20, '아리안', 0.20739025296643376]);
-const originalRows = originals.map(({ id, name, job, gender, tr, mat, hair, skin }) => ({ id, name, job, gender, tr, mat, hair, skin }));
+assert.deepEqual([G.culprit.id, G.culprit.name, eventRandom()], [16, '이사벨', 0.20739025296643376]);
+const originalRows = originals.map(({ id, name, job, gender, tr, mat, hair, skin }) => ({ id, name, job: OLD_JOBS[name] ?? job, gender, tr, mat, hair, skin }));
 // 올리버는 2026-12-29에 금발로 정했다. 바뀐 것이 그 하나뿐인지 보려고 전 머리색으로 돌려 견준다
 const oliver = originalRows.find((n) => n.name === '올리버')!;
 assert.deepEqual(oliver.hair, [210, 175, 80]);
@@ -49,6 +49,7 @@ for (const [name, count, money, plot] of counts) {
   assert.equal(h.money, money, name);
   assert.equal(plotTilesOf(h).length, plot, name);
   const foodDays = householdOf(h)?.foodDays ?? 5;
+  assert.ok(foodDays >= 5, `${name}: 어느 집이나 닷새 치는 있다`);
   assert.equal(h.pantry![WHEAT_ID], Math.ceil(dailyMealsOf(h) * foodDays / CROPS[WHEAT_ID].foodMeals), name);
   for (const [who, gender, job] of EXTRA_ADULTS[name]) {
     const n = folk.find((m) => m.name === who)!;
@@ -105,6 +106,7 @@ for (const vacant of [true, false]) {
   for (const h of houses) h.lordOwned = undefined;
   const empty = houses.find((h) => h.name === '재봉사 집')!;
   if (vacant) empty.lordOwned = true;
+  for (const n of G.npcs.filter((m) => m.common).slice(0, 6)) delete n.common; // 서민 자리가 여섯 넘게 비어 있다
   const before = new Set(G.npcs.map((n) => n.id));
   seedEvents(7);
   G.nextSettlers = 0; // 이주민이 오는 날

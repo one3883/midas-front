@@ -16,7 +16,7 @@ import { pixelFont } from './ttf-pixels.mjs';
 import { manaSamples } from './mana-samples.mjs';
 import { townArt } from './town-props-art.mjs';
 import { libraryArt } from './library-art.mjs';
-import { BOX, CELLS, FOLK, FOLK_ACT_COLS, FOLK_ACT_LIST, FOLK_ACTS, FOLK_COLS, FOLK_LIST, FX, FX_CELL, PACK_COLS, PARTS, RAMPS } from '../src/game/render/manaCells.ts';
+import { BOX, CELLS, cellHigh, FOLK, FOLK_ACT_COLS, FOLK_ACT_LIST, FOLK_ACTS, FOLK_COLS, FOLK_LIST, FX, FX_CELL, PACK_COLS, PARTS, RAMPS } from '../src/game/render/manaCells.ts';
 
 const { PNG } = pngjs;
 const SEED = join(resolve(import.meta.dirname, '..'), 'mana-seed');
@@ -34,14 +34,14 @@ const dot = (from, fx, fy, to, tx, ty) => {
 };
 mkdirSync(OUT, { recursive: true });
 
-for (const [name, { file, armor }] of Object.entries(PARTS)) {
-  const src = read(join(armor ? join(SEED, 'packs', 'Farmer Armor') : join(FARMER, 'farmer_base_sheets'), `${file}.png`));
-  const out = blank(PACK_COLS * BOX.w, Math.ceil(CELLS.length / PACK_COLS) * BOX.h);
+for (const [name, { file, armor, dir }] of Object.entries(PARTS)) {
+  const src = read(join(dir ? join(SEED, 'packs', dir) : armor ? join(SEED, 'packs', 'Farmer Armor') : join(FARMER, 'farmer_base_sheets'), `${file}.png`));
+  const high = cellHigh(name), out = blank(PACK_COLS * BOX.w, Math.ceil(CELLS.length / PACK_COLS) * high);
   CELLS.forEach((cell, k) => {
     for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
       const sx = (cell % 16) * 64 + x, sy = (cell >> 4) * 64 + y;
-      const inBox = x >= BOX.x && y >= BOX.y && x < BOX.x + BOX.w && y < BOX.y + BOX.h;
-      if (inBox) dot(src, sx, sy, out, (k % PACK_COLS) * BOX.w + x - BOX.x, Math.floor(k / PACK_COLS) * BOX.h + y - BOX.y);
+      const inBox = x >= BOX.x && y >= BOX.y && x < BOX.x + BOX.w && y < BOX.y + high;
+      if (inBox) dot(src, sx, sy, out, (k % PACK_COLS) * BOX.w + x - BOX.x, Math.floor(k / PACK_COLS) * high + y - BOX.y);
       else if (src.data[(sy * src.width + sx) * 4 + 3]) throw new Error(`${name} ${cell}번 칸이 BOX 밖(${x},${y})에도 그려져 있다`);
     }
   });

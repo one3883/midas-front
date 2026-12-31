@@ -9,7 +9,7 @@
 // 첫날 도적이 나오지 않고, 남의 집과 닫힌 가게에 아무 때나 들어가도 막히거나 쫓겨나지 않는다. 돈·힘은 보통 판과 같다. P.tester로 저장에 남는다.
 
 import { G } from '../core/state';
-import { GAME_RELICS, receiveGameRelic, wearGameRelic } from '../rules/gameRelics';
+import { GAME_RELICS, WORN_SLOTS, receiveGameRelic, wearGameRelic } from '../rules/gameRelics';
 import { GRADES } from '../codex/entry';
 import { lordH } from '../map/map';
 import { PARTS } from '../units/body';
@@ -48,7 +48,7 @@ export function enterTestMode() {
       state: { kind: 'held', makerId: PLAYER_ID, holderId: PLAYER_ID },
     });
   });
-  P.relicBag?.filter((id) => GAME_RELICS.find((r) => r.id === id)?.gear).slice(0, 2)
+  P.relicBag?.filter((id) => GAME_RELICS.find((r) => r.id === id)?.gear).slice(0, WORN_SLOTS)
     .forEach((id, slot) => wearGameRelic(P, id, slot));
 }
 

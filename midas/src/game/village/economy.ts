@@ -19,7 +19,7 @@ import { G, glowers } from '../core/state';
 import { dayOf, hourOf, seasonOf } from '../core/time';
 import { addThought, rememberAlone, THOUGHT_VALUES } from '../units/thoughts';
 import type { Building, Foe, Npc, Plan, Pos } from '../core/types';
-import { B, I, bidA, houses, indoor, innH, outsideOf, parentsH, pass, tile } from '../map/map';
+import { B, I, bidA, houses, indoor, innH, outsideOf, parentsH, pass, tile, insideHome } from '../map/map';
 import { hideSpot } from '../map/cellars';
 import { FLOOR } from '../map/tiles';
 import { D8, bfs, cheb } from '../map/path';
@@ -666,7 +666,7 @@ function adjacentSpotFor(b: Building, spot: Pos, from: { x: number; y: number })
   for (const [dx, dy] of D8) {
     const x = spot[0] + dx;
     const y = spot[1] + dy;
-    if (bidA[I(x, y)] === b.id && tile[I(x, y)] === FLOOR && pass(x, y)) cands.push([x, y]);
+    if (insideHome(b, x, y) && tile[I(x, y)] === FLOOR && pass(x, y)) cands.push([x, y]);
   }
   if (!cands.length) return [b.door[0], b.door[1] - 1];
   cands.sort((a, c) => (Math.abs(a[0] - from.x) + Math.abs(a[1] - from.y)) - (Math.abs(c[0] - from.x) + Math.abs(c[1] - from.y)));
@@ -694,7 +694,7 @@ export function stepTheft(n: Npc, stepTo: (npc: Npc, cell: number) => void, wake
     if (!th.target) th.target = hasPantryFood(v) ? 'pantry' : 'chest';
     const spots = houseSpots(v);
     const spot = th.target === 'chest' ? spots.chest : spots.pantry;
-    const atSpot = tile[I(n.x, n.y)] === FLOOR && bidA[I(n.x, n.y)] === th.victimIdx && cheb(n, { x: spot[0], y: spot[1] }) <= 1;
+    const atSpot = tile[I(n.x, n.y)] === FLOOR && insideHome(v, n.x, n.y) && cheb(n, { x: spot[0], y: spot[1] }) <= 1;
     if (!atSpot) {
       const targetPos = adjacentSpotFor(v, spot, n);
       if (!n.path.length) n.path = bfs(n.x, n.y, targetPos[0], targetPos[1]) ?? bfs(n.x, n.y, v.door[0], v.door[1]) ?? [];
@@ -704,7 +704,7 @@ export function stepTheft(n: Npc, stepTo: (npc: Npc, cell: number) => void, wake
         stepTo(n, n.path.shift()!);
         return true;
       }
-      const insideVictim = indoor(n.x, n.y) && bidA[I(n.x, n.y)] === th.victimIdx;
+      const insideVictim = indoor(n.x, n.y) && insideHome(v, n.x, n.y);
       if (!insideVictim && cheb(n, { x: v.door[0], y: v.door[1] }) > 1) {
         clearTheft(n);
         return false;
@@ -823,11 +823,10 @@ export function stepTheft(n: Npc, stepTo: (npc: Npc, cell: number) => void, wake
   n.key = 'stealReturn';
   n.label = itemNm ? `훔친 ${itemNm} 자루를 들고 집으로 돌아간다` : '훔친 돈을 들고 집으로 돌아간다';
 
-  const homeIdx = B.indexOf(n.home);
   const spots = houseSpots(n.home);
   const dest = th.cash ? spots.chest : spots.pantry;
   const homeSpot = adjacentSpotFor(n.home, dest, n);
-  const insideHomeFloor = tile[I(n.x, n.y)] === FLOOR && bidA[I(n.x, n.y)] === homeIdx;
+  const insideHomeFloor = tile[I(n.x, n.y)] === FLOOR && insideHome(n.home, n.x, n.y);
 
   if (!insideHomeFloor) {
     if (stepTowardHouseDoor(n, n.home, stepTo)) {

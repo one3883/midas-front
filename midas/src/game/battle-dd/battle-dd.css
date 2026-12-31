@@ -148,7 +148,9 @@
 .dd-bar { position: relative; display: flex; align-items: center; gap: .4cqw; height: 2.1cqh; margin-bottom: .3cqh; padding: 0 .4cqw; background: #120b0a; font: var(--f16); }
 .dd-bar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #8d1710, #3a0b08); transition: width .3s; } .dd-bar.st i { background: linear-gradient(90deg, #77716a, #35312d); }
 .dd-bar .dd-ico, .dd-bar span, .dd-bar b { position: relative; } .dd-bar .dd-ico { width: 1.6cqh; height: 1.6cqh; color: #ff4a3a; } .dd-bar b { margin-left: auto; } .dd-bar.hp b { color: #ff8274; }
-.dd-kit { display: flex; gap: .4cqw; } .dd-kit > div { width: 4.4cqw; display: flex; flex-direction: column; gap: .3cqh; }
+.dd-kit { display: flex; gap: .4cqw; } .dd-kit > :is(div, button) { width: 4.4cqw; display: flex; flex-direction: column; gap: .3cqh; }
+.dd-kit > button { padding: 0; border: 0; background: none; color: inherit; cursor: pointer; } .dd-kit > button span b { color: var(--gold); }
+.dd-kit em { font: var(--f14); font-style: normal; color: #b8ada0; } .dd-kit em.out { color: #d0503c; }
 .dd-kit small { display: flex; justify-content: center; align-items: center; gap: .3cqw; font: var(--f17); color: #b8ada0; } .dd-kit small .dd-ico { width: 1.9cqh; height: 1.9cqh; }
 .dd-kit span { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5cqh; background: linear-gradient(#1b1613, #0d0a08); border: .25cqh solid transparent; } .dd-kit span .dd-ico { color: #7d7063; }
 .dd-kit span b { font: var(--f14); line-height: 1.15; text-align: center; word-break: keep-all; } .dd-kit canvas { width: 5.4cqh; height: 5.4cqh; image-rendering: pixelated; }
@@ -257,7 +259,7 @@
   .dd-face { width: 11cqh; height: 11cqh; } .dd-name { width: 5.8cqw; } .dd-name b { font: var(--f25); } .dd-name span { font: var(--f22); }
   .dd-skills b, .dd-skills.many b { font: var(--f22); } .dd-skills button small { font: var(--f18); }
   .dd-low { grid-template-columns: 15cqw auto 1fr; } .dd-stats p { padding: 0 1cqw; font: var(--f21); line-height: 1.17; } .dd-stats:has(p:nth-of-type(7)) p { line-height: 1.12; } .dd-bar { font: var(--f21); height: 2.7cqh; }
-  .dd-kit ul { font: var(--f20); } .dd-kit > div { width: 5cqw; } .dd-kit small { font: var(--f20); } .dd-kit span b { font: var(--f20); }
+  .dd-kit ul { font: var(--f20); } .dd-kit > :is(div, button) { width: 5cqw; } .dd-kit em { font: var(--f20); } .dd-kit small { font: var(--f20); } .dd-kit span b { font: var(--f20); }
   .dd-desc { font: var(--f22); line-height: 1.25; } .dd-desc b { font: var(--f24); }
   .dd-it { min-height: 0; } .dd-it h3 { font: var(--f24); } .dd-it p { font: var(--f22); }
   .dd-box.bag b { font: var(--f20); } .dd-box.bag small { font: var(--f21); } .dd-box.bag canvas { width: 7cqh; height: 7cqh; }

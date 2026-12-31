@@ -5,7 +5,7 @@
 import { hash01 } from '../core/random';
 import type { QuestPartyRole, RGB } from '../core/types';
 import type { FieldDeed } from '../village/fieldDeeds';
-import { ACTS, BOX, CELLS, DYES, FOLK, FOLK_ACT_LIST, FOLK_ACTS, FOLK_COLS, FOLK_LIST, FX_CELL, PACK_COLS, PARTS, PEOPLE_FILES, RAMPS, sheetCells, type Act, type ActName, type FolkName, type PartName, type Shot } from './manaCells';
+import { ACTS, BOX, CELLS, DYES, FOLK, FOLK_ACT_LIST, FOLK_ACTS, FOLK_COLS, FOLK_LIST, FX_CELL, PACK_COLS, PARTS, PEOPLE_FILES, RAMPS, TALL, cellHigh, sheetCells, type Act, type ActName, type FolkName, type PartName, type Shot } from './manaCells';
 import type { Anim } from './sprites';
 import { nearLut, packRgb } from './colorLut';
 import { canvas } from './world';
@@ -14,7 +14,7 @@ import { canvas } from './world';
 /** 옷 조각 하나: 조각 이름, 색줄 번호, (색이 둘인 조각의) 둘째 색줄 번호, 망토 앞자락을 등 뒤로 넘기는가(openCloak) */
 export type Piece = readonly [part: PartName, tone: number, tone2?: number, drape?: 'open'];
 export type Look = { folk: FolkName; v: number } | { wear: readonly Piece[] };
-export interface Who { id: number; gender?: 'M' | 'F'; job: string; age?: number; hair?: RGB; skin?: RGB; role?: 'hero' | 'clara' | 'classmate' | 'knight'; partyRole?: QuestPartyRole; /** 굳은 팔·다리의 재질 색줄 */ hard?: { arms?: number; legs?: number } }
+export interface Who { id: number; gender?: 'M' | 'F'; job: string; age?: number; hair?: RGB; skin?: RGB; role?: 'hero' | 'clara' | 'classmate' | 'knight'; partyRole?: QuestPartyRole; /** 약초꾼의 집 사람의 붙은 몸 */ odd?: 'tail' | 'cap'; /** 굳은 팔·다리의 재질 색줄 */ hard?: { arms?: number; legs?: number } }
 
 /** 일터 옷. 상의·바지·신발 색은 3색줄, 모자·숄은 4색줄 번호 (mana-seed 원본 palettes) */
 interface Wear { top: number; legs: number; feet: number; tee?: boolean; over?: Piece; hat?: Piece; neck?: Piece; extra?: Piece; /** 정해 둔 머리 모양 */ hair?: { M?: PartName; F?: PartName }; /** 여자는 바지 대신 이 색 치마 */ skirt?: number }
@@ -130,6 +130,15 @@ const PARTY_WEAR: Record<QuestPartyRole, readonly Piece[]> = {
   wit: [['body', 0], ['boots', 32], ['pants', 33], ['shirt', 0], ['vest', 3], ['cloak', 18, 25], ['cloakBack', 18, 25], ['spiky1', INKY + 37]],
 };
 
+/** 약초꾼의 집 네 사람 (village/oddHouse.ts). 꼬리에는 바지와 신발을 입히지 않고, 버섯은 모자처럼 머리에 얹힌다 */
+const oddWear = ({ id, odd, hair, skin }: Who, women: boolean): Piece[] => {
+  const w = WEAR.약초꾼, top: Piece[] = [[women ? 'shirtF' : 'shirt', w.top], w.neck!];
+  const locks = (list: readonly PartName[]): Piece => { const style = pick(list, id, 5); return [style, hairTone(hair, id), style === 'topknot' ? 38 : undefined]; };
+  return odd === 'tail'
+    ? [['noLegs', skinTone(skin)], ['tail', [20, 5, 41][Math.abs(id) % 3], 28], ...top, ['vest', LEATHER], locks(women ? HAIR_F : HAIR_M)]
+    : [['body', skinTone(skin)], ['shoes', w.feet], ['pants', w.legs], ...top, w.over!, locks(TUCKED[women ? 'F' : 'M']), ['mushroom', 41, 28]];
+};
+
 /** 한 사람의 겉모습. 같은 사람은 늘 같은 차림이다 */
 export function lookOf(who: Who): Look {
   if (who.partyRole) return { wear: inOrder(PARTY_WEAR[who.partyRole]) };
@@ -146,6 +155,7 @@ export function lookOf(who: Who): Look {
   const women = who.gender === 'F';
   // 이주민 여자는 낡은 샌들과 헝클어진 머리다 (사용자 결정: 부자처럼 보이지 않게)
   if (job === '이주민' && women) return { wear: inOrder([['body', skinTone(who.skin)], ['sandals', BROWN], ['teeF', 26], ['skirt', BROWN], ['spiky2', hairTone(who.hair, id)]]) };
+  if (who.odd) return { wear: inOrder(oddWear(who, women)) };
   const field = job === '농부';
   const w: Wear = WEAR[job] ?? {
     top: pick(field ? FIELD_TOPS : TOWN_TOPS, id, 17), legs: pick(WORK_LEGS, id, 11), feet: pick(FEET, id, 13), tee: pick([true, false], id, 19),
@@ -243,14 +253,14 @@ function repaint(g: CanvasRenderingContext2D, w: number, h: number, dye: Readonl
  * 윗몸은 앉은 칸의 엉덩이 높이에 맞춰 옮긴다. 숫자는 BOX 안의 점이다. 옷 조각마다 똑같이 자르므로 바지·치마·신발도 이어진다
  */
 const DRINK = { cells: ACTS.barDrink.r!.map((x) => x.cell), sit: ACTS.chair.r![0].cell, dx: 3, dy: -3, waist: 37, hip: 43, leg: { x: 29, y: 32 } } as const;
-const packAt = (cell: number): [number, number] => { const k = CELLS.indexOf(cell); return [(k % PACK_COLS) * BOX.w, Math.floor(k / PACK_COLS) * BOX.h]; };
+const packAt = (cell: number, part: PartName): [number, number] => { const k = CELLS.indexOf(cell); return [(k % PACK_COLS) * BOX.w, Math.floor(k / PACK_COLS) * cellHigh(part)]; };
 function drinkSeated(part: PartName, cell: number): HTMLCanvasElement {
-  const { sit, dx, dy, waist, hip, leg } = DRINK, im = art.get(part)!, [sx, sy] = packAt(cell), [lx, ly] = packAt(sit);
+  const { sit, dx, dy, waist, hip, leg } = DRINK, im = art.get(part)!, [sx, sy] = packAt(cell, part), [lx, ly] = packAt(sit, part);
   const [c, g] = canvas(BOX.w, BOX.h), [l, lg] = canvas(BOX.w, BOX.h);
   const w = BOX.w - leg.x, h = BOX.h - leg.y;
   lg.drawImage(im, lx + leg.x, ly + leg.y, w, h, leg.x, leg.y, w, h);
   lg.globalCompositeOperation = 'destination-out'; // 무릎 앞으로 나온 팔은 바지에 가리지 않는다
-  lg.drawImage(art.get('body')!, sx, sy, BOX.w, waist, dx, dy, BOX.w, waist);
+  lg.drawImage(art.get('body')!, ...packAt(cell, 'body'), BOX.w, waist, dx, dy, BOX.w, waist);
   g.drawImage(im, sx, sy + waist, BOX.w, hip - waist, dx, waist + dy, BOX.w, hip - waist);
   g.drawImage(l, 0, 0);
   g.drawImage(im, sx, sy, BOX.w, waist, dx, dy, BOX.w, waist);
@@ -277,13 +287,13 @@ function openCloak(g: CanvasRenderingContext2D, body: HTMLCanvasElement, cells: 
 }
 /** 옷 조각들을 겹쳐 칸들을 한 줄로 늘어놓은 그림 */
 function compose(wear: readonly Piece[], cells: readonly number[]): HTMLCanvasElement {
-  const [c, g] = canvas(cells.length * BOX.w, BOX.h);
+  const [c, g] = canvas(cells.length * BOX.w, wear.some(([p]) => p === 'tail') ? TALL : BOX.h);
   const [t, tg] = canvas(c.width, c.height);
   for (const piece of wear) {
     tg.clearRect(0, 0, t.width, t.height);
     cells.forEach((cell, n) => {
       if (DRINK.cells.includes(cell)) return tg.drawImage(drinkSeated(piece[0], cell), n * BOX.w, 0);
-      tg.drawImage(art.get(piece[0])!, ...packAt(cell), BOX.w, BOX.h, n * BOX.w, 0, BOX.w, BOX.h);
+      tg.drawImage(art.get(piece[0])!, ...packAt(cell, piece[0]), BOX.w, cellHigh(piece[0]), n * BOX.w, 0, BOX.w, cellHigh(piece[0]));
     });
     if (piece[3] === 'open') openCloak(tg, compose(wear.filter(([p]) => p !== 'cloakBack' && PARTS[p].order < PARTS.cloak.order), cells), cells);
     repaint(tg, t.width, t.height, dyeOf(piece));
@@ -336,7 +346,7 @@ function sheetOf(doll: Doll, act: ActName): HTMLCanvasElement {
 /** 농부 그림에서 한 칸의 자리 */
 function frameOf(doll: Doll, act: ActName, cell: number): [HTMLCanvasElement, number, number, number, number] {
   const im = sheetOf(doll, act);
-  return 'folk' in doll.look ? [im, 0, 0, 32, 32] : [im, sheetCells(act).indexOf(cell) * BOX.w, 0, BOX.w, BOX.h];
+  return 'folk' in doll.look ? [im, 0, 0, 32, 32] : [im, sheetCells(act).indexOf(cell) * BOX.w, 0, BOX.w, im.height];
 }
 
 // ───────── 동작 고르기 ─────────

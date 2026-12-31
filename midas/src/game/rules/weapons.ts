@@ -11,10 +11,12 @@ import { J } from '../core/korean';
 import type { Npc, Player } from '../core/types';
 import { BAG_FULL_MSG, ITEM_NAMES, addItem, countItem, hasRoom, removeItem } from '../player/inventory';
 import { SCYTHE } from './gameRelics';
+import { ARMOR } from './gearWear';
 
-export type GearSlot = 'weapon' | 'head' | 'body' | 'feet' | 'shield';
-export const GEAR_SLOTS: GearSlot[] = ['weapon', 'head', 'body', 'feet', 'shield'];
-export const SLOT_NAME: Record<GearSlot, string> = { weapon: '무기', head: '머리', body: '몸', feet: '발', shield: '방패' };
+/** 무기 하나, 갑옷 하나 (2026-12-31 사용자 결정). 장신구 칸은 유물이라 rules/gameRelics.ts에 있다 */
+export type GearSlot = 'weapon' | 'body';
+export const GEAR_SLOTS: GearSlot[] = ['weapon', 'body'];
+export const SLOT_NAME: Record<GearSlot, string> = { weapon: '무기', body: '갑옷' };
 
 /** 전투 공격 한 줄 (combat/attacks.ts Attack 가운데 무기가 쓰는 부분) */
 export interface GearAttack {
@@ -75,10 +77,8 @@ export const GEAR: Record<string, Gear> = {
       { n: '대검 휩쓸기', range: 1, dmg: [7, 9], acc: 80, area: 'adjacent' },
     ],
   },
-  plateHelm: { id: 'plateHelm', slot: 'head', price: 80, unit: '개', stats: { armor: 1, dodge: -2, moveMax: 0 } },
+  // stats.armor가 처음 등급이기도 하다: 2 = 화면 3등급. 벼리면 오른 등급이 대신한다 (armorBonus)
   plateArmor: { id: 'plateArmor', slot: 'body', price: 180, unit: '벌', stats: { armor: 2, dodge: -5, moveMax: -1 } },
-  plateBoots: { id: 'plateBoots', slot: 'feet', price: 60, unit: '켤레', stats: { armor: 1, dodge: -3, moveMax: 0 } },
-  plateShield: { id: 'plateShield', slot: 'shield', price: 70, unit: '개', stats: { armor: 0, dodge: 8, moveMax: 0 } },
 };
 
 export const GEAR_IDS = Object.keys(GEAR);
@@ -98,19 +98,17 @@ export const spareGear = (p: Player, slot: GearSlot): string[] => [
 ];
 
 const gearOf = (p: Player) => p.gear ?? {};
-const putOn = (g: Gear) => (g.slot === 'weapon' ? '들었다' : g.slot === 'shield' ? '들었다' : '입었다');
-const takeOff = (g: Gear) => (g.slot === 'weapon' || g.slot === 'shield' ? '내려놓았다' : '벗었다');
+const putOn = (g: Gear) => (g.slot === 'weapon' ? '들었다' : '입었다');
+const takeOff = (g: Gear) => (g.slot === 'weapon' ? '내려놓았다' : '벗었다');
 
 /** 지금 그 칸에 든 것 (없으면 undefined) */
 export const equippedIn = (p: Player, slot: GearSlot): string | undefined => gearOf(p)[slot] || undefined;
 
+const boxesOf = (p: Player) => [p.home?.chest, p.home?.hidden, ...G.placedChests];
 /** 우리 집 궤짝이나 놓아 둔 상자에 있다 */
-export const storedGear = (p: Player, id: string) => [p.home?.chest, p.home?.hidden, ...G.placedChests].some((box) => (box?.items[id] ?? 0) > 0);
+export const storedGear = (p: Player, id: string) => boxesOf(p).some((box) => (box?.items[id] ?? 0) > 0);
 /** 가방·장비 칸·보관함 가운데 어디든 있다. 벼린 등급이 무기 종류마다 하나라 같은 무기를 둘 갖지 않는다 */
 export const ownsGear = (p: Player, id: string) => countItem(p.inv, id) > 0 || Object.values(gearOf(p)).includes(id) || storedGear(p, id);
-
-/** 양손 무기를 들고 있다 */
-export const twoHanded = (p: Player) => gearInfo(equippedIn(p, 'weapon'))?.hands === 2;
 
 /**
  * 든 무기의 공격. arms = 자유로운 팔 수, ad = 팔 감점(units/body.ts armDmg: 잃거나 굳힌 팔마다 −1).
@@ -123,29 +121,22 @@ export function weaponAttacks(p: Player, arms: number, ad = 0): GearAttack[] | n
   return g.attacks.map((a) => ({ ...a, dmg: [Math.max(1, a.dmg[0] + ad), Math.max(2, a.dmg[1] + ad)] as [number, number] }));
 }
 
-/** 입은 방어구가 바꾸는 값 (없으면 모두 0) */
+/** 입은 갑옷이 바꾸는 값 (없으면 모두 0) */
 export function armorBonus(p: Player): GearStats {
-  const b = { armor: 0, dodge: 0, moveMax: 0 };
-  for (const slot of GEAR_SLOTS) {
-    const s = GEAR[equippedIn(p, slot) ?? '']?.stats;
-    if (!s) continue;
-    b.armor += s.armor;
-    b.dodge += s.dodge;
-    b.moveMax += s.moveMax;
-  }
-  return b;
+  const id = equippedIn(p, 'body') ?? '', s = GEAR[id]?.stats;
+  return s ? { ...s, armor: p.weaponTier?.[id] ?? s.armor } : { armor: 0, dodge: 0, moveMax: 0 };
 }
 
-/** 합계 한 줄. 예: 갑옷 +3 · 회피 −7 · 이동 −1 */
+/** 합계 한 줄. 예: 갑옷 +3 · 회피 -7 · 이동 -1 (글꼴에 − 글자가 없어 -를 쓴다) */
 export function armorSummary(p: Player): string {
   const b = armorBonus(p);
-  const sign = (v: number) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0');
+  const sign = (v: number) => (v > 0 ? `+${v}` : v < 0 ? `-${-v}` : '0');
   return `갑옷 ${sign(b.armor)} · 회피 ${sign(b.dodge)} · 이동 ${sign(b.moveMax)}`;
 }
 
 /**
  * 가방의 장비를 입는다(든다). 그 칸에 있던 것은 가방으로 돌아온다(맞바꾸기라 가방이 차도 된다).
- * 양손 무기를 들면 방패를 벗는다. inCombat이면 바꾸지 않는다(부르는 쪽이 !!CB를 넘긴다)
+ * inCombat이면 바꾸지 않는다(부르는 쪽이 !!CB를 넘긴다)
  */
 export function equipGear(p: Player, id: string, inCombat = false): { ok: boolean; msg: string } {
   const g = gearInfo(id);
@@ -153,23 +144,14 @@ export function equipGear(p: Player, id: string, inCombat = false): { ok: boolea
   const name = ITEM_NAMES[id];
   if (inCombat) return { ok: false, msg: '싸우는 중에는 갈아입을 틈이 없다.' };
   if (isRelic(id) ? !p.relicBag?.includes(id) : countItem(p.inv, id) <= 0) return { ok: false, msg: `가방에 ${J(name, '이', '가')} 없다.` };
-  if (g.slot === 'shield' && twoHanded(p)) {
-    return { ok: false, msg: `양손 무기 ${J(ITEM_NAMES[equippedIn(p, 'weapon')!], '을', '를')} 든 채로는 방패를 들 수 없다.` };
-  }
   const cur = equippedIn(p, g.slot);
-  const dropShield = g.hands === 2 ? equippedIn(p, 'shield') : undefined;
   // 가방을 먼저 복사해 맞춰 보고, 다 들어가면 그때 바꾼다
   const inv = p.inv.map((it) => ({ ...it }));
   if (!isRelic(id)) removeItem(inv, id, 1);
   if (cur && !putBack(inv, cur)) return { ok: false, msg: BAG_FULL_MSG };
-  if (dropShield && !addItem(inv, dropShield, 1)) {
-    return { ok: false, msg: `가방이 가득 차서 ${J(ITEM_NAMES[dropShield], '을', '를')} 내려놓을 데가 없다. 양손 무기를 들려면 방패를 넣을 자리가 있어야 한다.` };
-  }
   p.inv.splice(0, p.inv.length, ...inv);
-  const gear = { ...gearOf(p), [g.slot]: id };
-  if (dropShield) delete gear.shield;
-  p.gear = gear;
-  const extra = dropShield ? ` ${J(ITEM_NAMES[dropShield], '은', '는')} 가방에 넣었다.` : cur ? ` ${J(ITEM_NAMES[cur], '은', '는')} 가방에 넣었다.` : '';
+  p.gear = { ...gearOf(p), [g.slot]: id };
+  const extra = cur ? ` ${J(ITEM_NAMES[cur], '은', '는')} 가방에 넣었다.` : '';
   return { ok: true, msg: `${J(name, '을', '를')} ${putOn(g)}.${extra}` };
 }
 
@@ -198,6 +180,32 @@ export function buyGear(actor: Player, npc: Npc, id: string): { ok: boolean; msg
   npc.home.money += g.price;
   npc.home.dailyEarned = (npc.home.dailyEarned ?? 0) + g.price;
   addItem(actor.inv, id, 1);
-  if (actor.weaponTier) delete actor.weaponTier[id]; // 잃어버리고 새로 산 무기는 다시 1등급이다
+  if (actor.weaponTier) delete actor.weaponTier[id]; // 잃어버리고 새로 산 것은 처음 등급이다
+  if (actor.gearDur) delete actor.gearDur[g.slot === 'body' ? ARMOR : id];
   return { ok: true, msg: `${g.price}닢을 치르고 ${J(name, '을', '를')} 받았다. [내 정보] 장비 칸에서 들거나 입는다.` };
+}
+
+// ───────── 옛 저장 ─────────
+
+/** 없앤 장비: 산 값과, 갑옷 등급에 보태던 만큼 (2026-12-31에 없앴다) */
+const GONE: Record<string, { price: number; armor: number }> = {
+  plateHelm: { price: 80, armor: 1 }, plateBoots: { price: 60, armor: 1 }, plateShield: { price: 70, armor: 0 },
+};
+/**
+ * 투구·장화·방패가 있던 저장을 옮긴다. 입은 것·가방·궤짝·상자에서 모두 거두고 산 값을 돌려준다(돌려준 돈, 없으면 0).
+ * 갑옷이 있으면 함께 내던 등급을 갑옷이 이어받는다. 거두고 나면 남는 것이 없어 다시 불러와도 한 번뿐이다
+ */
+export function retireOldGear(p: Player): number {
+  let paid = 0, extra = 0;
+  for (const [id, { price, armor }] of Object.entries(GONE)) {
+    let n = 0;
+    for (const [slot, worn] of Object.entries(gearOf(p))) if (worn === id) { Reflect.deleteProperty(p.gear!, slot); n++; }
+    while (removeItem(p.inv, id, 1)) n++;
+    for (const box of boxesOf(p)) if (box?.items[id]) { n += box.items[id]; delete box.items[id]; }
+    paid += price * n;
+    if (n) extra += armor;
+  }
+  if (extra && ownsGear(p, 'plateArmor')) p.weaponTier = { ...p.weaponTier, plateArmor: Math.min(4, GEAR.plateArmor.stats!.armor + extra) };
+  G.money += paid;
+  return paid;
 }

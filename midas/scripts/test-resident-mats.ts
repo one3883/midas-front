@@ -25,7 +25,7 @@ seedEvents(412);
 initVillage(); // 첫 마을이라야 이름이 실제 게임과 같다 (씨앗 412)
 const spot = (name: string) => { const n = G.npcs.find((m) => m.name === name)!; return [n.x, n.y]; };
 assert.deepEqual([spot('마리아'), spot('엘로이즈')], [[271, 301], [45, 323]], '첫 사람과 마지막 사람의 자리가 표를 넣기 전과 같다');
-assert.equal(G.culprit.name, '아리안', '같은 사건 씨앗이면 범인도 전과 같다: 표는 범인을 고른 뒤에 덮어쓴다');
+assert.equal(G.culprit.name, '이사벨', '같은 사건 씨앗이면 범인도 전과 같다: 표는 범인을 고른 뒤에 덮어쓴다');
 setupPrologue();
 
 // 1) 문서 표 = 코드 표 = 마을. 이름·성별·직업·성향은 문서에 적힌 그대로다

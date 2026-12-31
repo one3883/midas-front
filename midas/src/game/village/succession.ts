@@ -1,20 +1,17 @@
 // 가게 이어받기: 가게를 보던 사람이 마을에서 사라지면(죽음·뒤틀림·떠남) 누군가 그 일을 물려받는다 (2026-12-27).
 //
-// 차례: 배우던 제자 → 배우자(같은 집에서 가게를 거들던 어른) → 다 큰 자식 → 그 기술을 가진 이주민.
-// 아무도 없으면 가게는 빈 채로 남고, 새 이주민이 올 때마다 아침에 다시 본다.
+// 차례: 배우던 제자 → 배우자(같은 집에서 가게를 거들던 어른) → 다 큰 자식.
+// 아무도 없으면 가게는 빈 채로 남는다. 이주민은 서민으로만 오므로 가게를 잇지 않는다 (2026-12-31 사용자 결정).
 // "며칠 뒤에 이어받는다" 같은 일정은 두지 않는다. 아침마다 지금 마을에 있는 사람만 보고 정한다(docs/emergent-story.md).
-// 난수를 쓰지 않는다. 이주민의 기술은 hash01(사람 id)로 정해진다.
+// 난수를 쓰지 않는다.
 // 영주·경비대장 같은 연방 직위는 물려받지 못하므로 표에 없다 (세계관 22번).
 
 import { J } from '../core/korean';
-import { hash01 } from '../core/random';
 import { G } from '../core/state';
 import type { Building, Npc } from '../core/types';
 import { B, houses } from '../map/map';
 import { P } from '../player/player';
 import { log } from '../ui/log';
-import { family } from '../units/people';
-import { moveIntoShop } from './lodging';
 import { isPartyMember } from './questParty';
 import { addLifeEvent } from './lifeStories';
 import { rumor } from './rumor';
@@ -43,18 +40,9 @@ export const TRADES: Trade[] = [
 const TRADE_JOBS = new Set(TRADES.map((t) => t.job));
 /** 제 자리를 비우면 안 되는 사람: 연방 직위와 주 경비대 */
 const BOUND = new Set(['영주', '세금 실무자', '경비대장', '경비병', '교사', '기사']);
-/** 이주민 열에 넷은 가게 일 하나를 할 줄 안다 */
-const SKILLED = 0.4;
-
-/** 이 이주민이 할 줄 아는 가게 일. 없으면 undefined (늘 같은 답이 나온다) */
-export function migrantTrade(n: Npc): string | undefined {
-  if (hash01(n.id, 1, 977) >= SKILLED) return undefined;
-  return TRADES[Math.floor(hash01(n.id, 2, 977) * TRADES.length)].job;
-}
 
 const free = (n: Npc) => !n.outsider && !n.fugitive && !n.leaving && !n.follow && !isPartyMember(n) && n !== G.captain && n.backDay === undefined && !BOUND.has(n.job) && !TRADE_JOBS.has(n.job);
 const adult = (n: Npc) => n.job !== '학생' && n.age >= 20;
-const migrant = (n: Npc) => (!!n.lodger && n.lodgeGroup !== undefined) || !!n.nomad;
 
 /** 지금 이 일을 물려받을 사람. 없으면 undefined */
 export function heirOf(t: Trade, shop: Building): Npc | undefined {
@@ -64,16 +52,11 @@ export function heirOf(t: Trade, shop: Building): Npc | undefined {
   return all.find((n) => n.job === t.apprentice)
     ?? home.find((n) => n.job === t.spouse)
     ?? home.find((n) => !child(n))
-    ?? home.find(child)
-    // 이주민은 식구가 끊긴 가게에만 들어온다 (남은 식구가 사는 집을 빼앗지 않는다)
-    ?? (family(shop).length ? undefined : all.find((n) => migrant(n) && migrantTrade(n) === t.job));
+    ?? home.find(child);
 }
 
 /** 물려받는다: 직업을 바꾸고, 맡아 둔 일과 받을 빚을 새 주인에게 잇는다 */
 function takeOver(t: Trade, shop: Building, n: Npc) {
-  if (n.home !== shop && migrant(n)) {
-    moveIntoShop(shop, n.lodgeGroup === undefined ? [n] : G.npcs.filter((m) => m.lodgeGroup === n.lodgeGroup));
-  }
   const old = n.job;
   n.job = t.job;
   delete n.shift;

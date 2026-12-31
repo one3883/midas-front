@@ -11,7 +11,7 @@ import { isWet, type Season } from '../core/time';
 import { bigPlantOf, cropAt, cropIdAt, growthFrame, isDead, isWilted, plantStage } from '../map/crops';
 import { G } from '../core/state';
 import { P } from '../player/player';
-import { B, BIG_TREES, BOULDERS, dynamicGround, HALL_SECRET, HERB_NODES, I, LOGGING_TREES, OUTDOOR_H, H, W, pass, structBid, tile, warpRoom, type BigTreeKind, type FiberKind, type FlowerKind, type HerbKind, type LogTreeKind, type OreKind } from '../map/map';
+import { INN_LOFT, B, BIG_TREES, BOULDERS, dynamicGround, HALL_SECRET, HERB_NODES, I, LOGGING_TREES, OUTDOOR_H, H, W, pass, structBid, tile, warpRoom, type BigTreeKind, type FiberKind, type FlowerKind, type HerbKind, type LogTreeKind, type OreKind } from '../map/map';
 import { CREMATORY } from '../map/cellarRooms';
 import { F_BARREL, F_CHEST, F_SACK } from '../map/furniture';
 import { FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, HOME_FIELD, GRAVE, LAKE, RIVER, ROAD, STALL, STONE, TREE, WALL, WELL } from '../map/tiles';
@@ -401,7 +401,7 @@ export const manaRooms = () => rooms ??= Object.entries(MANA_ROOMS).flatMap(([na
   const local = ([x, y]: readonly number[]): Cell => [x - r.x, y - r.y];
   return [{
     x: r.x, y: r.y, w: r.w, h: r.h, up, pack, name, plan, ...floorOf(r, plan),
-    beds: B.flatMap((o) => o.beds ?? []).filter(([x, y]) => inside(r, x, y)).map(local),
+    beds: B.flatMap((o) => (o.name === INN_LOFT ? [] : o.beds ?? [])).filter(([x, y]) => inside(r, x, y)).map(local),
   }];
 });
 export const manaRoomAt = (x: number, y: number) => (manaOn ? manaRooms().find((r) => inside(r, x, y)) : undefined);

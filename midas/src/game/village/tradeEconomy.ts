@@ -17,9 +17,9 @@ import { lot01 } from '../core/lot';
 import { G } from '../core/state';
 import { dayOf, seasonOf } from '../core/time';
 import type { Building, Npc } from '../core/types';
-import { B, I, bidA, clinicH, generalStore, houses, innH, lordH, wizardH, workFloors } from '../map/map';
+import { B, I, bidA, clinicH, generalStore, houses, innH, lordH, wizardH, workFloors, insideHome } from '../map/map';
 import { CROPS, WHEAT_ID } from '../map/crops';
-import { ARTISAN_MATERIALS } from '../rules/gathering';
+import { ARTISAN_MATERIALS, GATHER_INFO, HERB_PRICES, herbsWithered } from '../rules/gathering';
 import { BANDAGE_EXTRA_DAYS, hurt, isDowned, markBandage, PARTS } from '../units/body';
 import { DAYOFF_JOBS, isDayOff, isRecklessTavernGoer, tavernCashReserve } from '../units/leisure';
 import { addTrauma, family, who } from '../units/people';
@@ -180,6 +180,33 @@ function stepForestHunters(d: number) {
     n.home.lastGoodsInfo = '사냥: 고기 1덩이 · 가죽 1장';
     addHouseLog(n.home, `${n.name}: 숲에서 고기 1덩이·가죽 1장 사냥`);
     addNpcLog(n, '숲에서 고기 1덩이·가죽 1장을 잡아 왔다');
+  }
+}
+
+/** 의원이 약초꾼에게서 하루에 사들이는 약초 값 (2027-01-01 사용자 결정) */
+const HERB_BUDGET = 12;
+/**
+ * 11:00 약초꾼이 캔 약초를 의원에 넘긴다. 값은 주인공이 팔 때와 같다. 의원은 하루 HERB_BUDGET닢어치까지 사고, 살림이 빠듯하면 사지 않는다.
+ * 겨울에는 시들어 못 캐고, 집에 식구 하루 몫이 남아 있으면 더 캐지 않는다
+ */
+function stepHerbalists(d: number) {
+  let budget = HERB_BUDGET;
+  const herb = 'herbHenbane', doc = G.npcs.find((n) => n.job === '의원' && canWorkToday(n, d));
+  for (const n of G.npcs) {
+    if (n.job !== '약초꾼' || n.outsider || !canWorkToday(n, d)) continue;
+    const full = GATHER_INFO.henbane.n * family(n.home).length;
+    if (!herbsWithered() && (n.home.goods?.[herb] ?? 0) < full) {
+      addGood(n.home, herb, GATHER_INFO.henbane.n);
+      G.econStats.craftedGoods += GATHER_INFO.henbane.n;
+      addNpcLog(n, `사리풀 ${GATHER_INFO.henbane.n}포기를 캐 왔다`);
+    }
+    const have = Math.min(n.home.goods?.[herb] ?? 0, GATHER_INFO.henbane.n, Math.floor(budget / HERB_PRICES[herb]));
+    if (!doc || !have || clinicSelfTight(doc)) continue;
+    const paid = transferMoney(doc.home, n.home, have * HERB_PRICES[herb], n), sold = Math.floor(paid / HERB_PRICES[herb]);
+    budget -= paid;
+    addGood(n.home, herb, -sold);
+    addGood(doc.home, herb, sold);
+    if (sold) addHouseLog(n.home, `${n.name}: 의원에 사리풀 ${sold}포기를 넘김 (+${paid}닢)`);
   }
 }
 
@@ -1082,7 +1109,7 @@ export function stepHomeBreakdowns(d: number) {
     if (traumaBand(n) < 3 || isDowned(n.body)) continue; // 쓰러져 누운 사람은 난동을 부리지 못한다
     if (n.job === '현자' || n.outsider || n.home.visitor) continue;
     if (n.tavernSlot?.startsWith(`${d}:`)) continue; // 오늘은 이미 여관에서 판정받았다
-    if (bidA[I(n.x, n.y)] !== B.indexOf(n.home)) continue;
+    if (!insideHome(n.home, n.x, n.y)) continue;
     handleBreakdown(n, breakdownOf(n, d), 'home');
   }
 }
@@ -1097,6 +1124,7 @@ export function stepTradeEconomy(d: number, t: number) {
     collectNpcLivestockMorning();
     stepInnKitchen(d);
   }
+  else if (t === 11 * 60) stepHerbalists(d);
   else if (t === 12 * 60) stepCarriersAndMerchants(d);
   else if (t === 13 * 60 + 30) stepCraftAndRepairs(d);
   else if (t === 14 * 60 + 30) stepEarthAndRiverWorkers(d);

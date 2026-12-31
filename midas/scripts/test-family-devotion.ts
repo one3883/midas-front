@@ -122,7 +122,7 @@ for (const [why, money, hunger, sad, crafted, changes] of [
   ['마음', 50, 0, true, false, true], ['없음', 50, 0, false, false, false], ['직접 만든 주민', 0, 6, true, true, false],
 ] as const) {
   const { h, person } = setup(false);
-  if (crafted) person.name = '브로디';
+  if (crafted) { person.name = '미라'; delete person.common; } // 서민은 재질표에 있어도 바꾼다
   assert.equal(isCrafted(person), crafted);
   h.money = money;
   h.hunger = hunger;

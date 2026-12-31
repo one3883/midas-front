@@ -11,6 +11,7 @@ import {
   clinicH,
   generalStore,
   houses,
+  inBox,
   innH,
   lordH,
   millH,
@@ -102,7 +103,7 @@ export interface HouseSpots {
   chest: Pos;
 }
 
-const spotCache = new Map<number, HouseSpots>();
+const spotCache = new WeakMap<Building, HouseSpots>();
 
 /** 음식 품목 정보 (곳간에 넣고 꺼낼 수 있는 작물·먹을 것) */
 export function foodInfoOf(id: string): { name: string; meals: number; unit: string; isGood: boolean } | null {
@@ -131,11 +132,11 @@ export function defaultLockOf(b: Building): 0 | 1 | 2 {
 
 /** 이 집의 곳간·궤짝 칸. furn을 훑어 정한다 (없으면 대체 가구·첫 바닥 칸 순서) */
 export function houseSpots(b: Building): HouseSpots {
-  const cached = spotCache.get(b.id);
+  const cached = spotCache.get(b);
   if (cached) return cached;
 
   const findFurn = (kinds: number[]): Pos | undefined =>
-    b.floors.find(([x, y]) => kinds.includes(furn[I(x, y)]));
+    b.floors.find(([x, y]) => kinds.includes(furn[I(x, y)]) && !(b === innH && inBox(b.upper, [x, y]))); // 여관 2층 것은 거기 사는 품꾼들의 것이다
 
   const pantry: Pos =
     findFurn([F_SACK, F_BARREL]) ??
@@ -146,7 +147,7 @@ export function houseSpots(b: Building): HouseSpots {
   const chest: Pos = findFurn([F_CHEST, F_WARDROBE]) ?? pantry;
 
   const spots: HouseSpots = { pantry, chest };
-  spotCache.set(b.id, spots);
+  spotCache.set(b, spots);
   return spots;
 }
 

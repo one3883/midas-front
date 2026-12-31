@@ -88,7 +88,7 @@ export const HOUSEHOLDS: HouseholdSpec[] = [
     tier: '하',
     plotSize: 12,
     initialMoney: 6,
-    foodDays: 3,
+    foodDays: 5,
     livestock: {},
     adults: [{ job: '농부' }, { job: '농부' }, { job: '운반꾼' }],
   },
@@ -152,8 +152,8 @@ export const HOUSEHOLDS: HouseholdSpec[] = [
     label: '의원 집',
     tier: '중하',
     plotSize: 0,
-    initialMoney: 15,
-    foodDays: 4,
+    initialMoney: 5000, // 약초를 날마다 사들인다 (2027-01-01 사용자 결정)
+    foodDays: 5,
     livestock: {},
     adults: [{ job: '의원', gender: 'F' }, { job: '농사 품꾼' }],
   },
@@ -163,7 +163,7 @@ export const HOUSEHOLDS: HouseholdSpec[] = [
     tier: '하',
     plotSize: 0,
     initialMoney: 4,
-    foodDays: 2,
+    foodDays: 5,
     livestock: {},
     adults: [{ job: '흙꾼' }, { job: '흙꾼' }],
   },
@@ -211,25 +211,34 @@ export const HOUSEHOLDS: HouseholdSpec[] = [
 
 /** 새 판에서 원래 주민 뒤에 더하는 어른들 (이름·성별·직업). 재질은 residentMats.ts. */
 export const EXTRA_ADULTS: Readonly<Record<string, readonly (readonly [string, Gender, string])[]>> = {
-  '창고지기의 집': [['오스카', 'M', '흙꾼'], ['창고지기네 테레사', 'F', '흙꾼'], ['에릭', 'M', '운반꾼'], ['밀라', 'F', '농사 품꾼']],
-  '강둑집': [['토마스', 'M', '흙꾼'], ['로사', 'F', '농부'], ['이반', 'M', '운반꾼']],
-  '남문 농가': [['한나', 'F', '농부'], ['노아', 'M', '흙꾼']],
-  '농가': [['시몬', 'M', '농부'], ['릴리', 'F', '농사 품꾼']],
-  '골목 동쪽 집': [['아델', 'F', '운반꾼'], ['루카', 'M', '흙꾼']],
-  '낚시꾼의 집': [['소피아', 'F', '운반꾼'], ['닐', 'M', '농사 품꾼']],
-  '과수원지기 집': [['베른', 'M', '농부']],
-  '대장간': [['엘사', 'F', '농사 품꾼']],
-  '직물점': [['카일', 'M', '운반꾼']],
-  '방앗간': [['모나', 'F', '운반꾼']],
-  '의원': [['에단', 'M', '흙꾼']],
+  '창고지기의 집': [['오스카', 'M', '흙꾼'], ['창고지기네 테레사', 'F', '흙꾼'], ['에릭', 'M', '흙꾼'], ['밀라', 'F', '흙꾼']],
+  '강둑집': [['토마스', 'M', '운반꾼'], ['로사', 'F', '운반꾼'], ['이반', 'M', '운반꾼']],
+  '남문 농가': [['한나', 'F', '농부'], ['노아', 'M', '농부']],
+  '농가': [['시몬', 'M', '농부'], ['릴리', 'F', '농부']],
+  // 가게 집들에 얹혀살던 아홉은 여관 2층에 살며 밭으로 출근하는 농부다 (2026-12-31·2027-01-01 사용자 결정)
+  '중앙 여관 2층': [['아델', 'F', '농부'], ['루카', 'M', '농부'], ['소피아', 'F', '농부'], ['닐', 'M', '농부'], ['베른', 'M', '농부'],
+    ['엘사', 'F', '농부'], ['카일', 'M', '농부'], ['모나', 'F', '농부'], ['에단', 'M', '농부']],
 };
+
+/** 약초꾼의 집 네 사람 (village/oddHouse.ts). 형편은 강둑집과 같다 */
+const ODD_HOME: HouseholdSpec = {
+  buildingName: '약초꾼의 집', label: '약초꾼의 집', tier: '하', plotSize: 0, initialMoney: 6, foodDays: 5, livestock: {}, adults: [],
+};
+
+/** 여관 2층 살림. 농부 없는 집들의 밭(plotSize)을 맡아 출근해 부친다 (farmEconomy.ts initEconomy). 학생이 없고 initPeople이 돌지 않게 따로 둔다. 돈과 먹을 것은 가장 가난한 창고지기의 집과 같다 */
+const INN_LOFT_HOME: HouseholdSpec = {
+  buildingName: '중앙 여관 2층', label: '여관 2층 농부들', tier: '하', plotSize: 0, initialMoney: 4, foodDays: 5, livestock: {}, adults: [],
+};
+
+/** 만드는 차례. 성향과 겉모습이 번호에서 나오므로, 사는 집을 옮겨도 차례는 그대로 둔다 */
+export const EXTRA_ORDER: readonly string[] = ['시몬', '릴리', '아델', '루카', '토마스', '로사', '이반', '베른', '한나', '노아', '오스카', '창고지기네 테레사', '에릭', '밀라', '에단', '모나', '카일', '소피아', '닐', '엘사'];
 
 /** 이주민의 식구 수를 고를 때 참조하는 서민 살림집. 가게나 관사는 제외한다. */
 export const SETTLER_HOUSEHOLDS = HOUSEHOLDS.filter((h) =>
-  ['창고지기의 집', '강둑집', '남문 농가', '농가', '골목 동쪽 집', '과수원지기 집'].includes(h.buildingName),
+  ['창고지기의 집', '강둑집', '남문 농가', '농가'].includes(h.buildingName),
 );
 
-const BY_NAME = new Map<string, HouseholdSpec>(HOUSEHOLDS.map((h) => [h.buildingName, h]));
+const BY_NAME = new Map<string, HouseholdSpec>([...HOUSEHOLDS, INN_LOFT_HOME, ODD_HOME].map((h) => [h.buildingName, h]));
 
 /** 건물에 연결된 16가구 정의를 돌려준다 (없으면 undefined) */
 export function householdOf(b: Building | null | undefined): HouseholdSpec | undefined {

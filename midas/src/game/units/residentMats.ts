@@ -57,6 +57,8 @@ export const RESIDENT_MATS: Readonly<Record<string, ResidentMat>> = {
   올리버: trained('빛', 2), 오필리아: trained('전기', 2), 엘라: one('물에 뜨는 돌'), 멜라니: student('폭약'),
   // 잡화점
   제롬: one('뼈'), 시빌: one('점토'), 세베린: one('진흙'),
+  // 약초꾼의 집 (재질은 임시)
+  네리사: one('이끼 낀 돌'), 오르벤: one('진흙'), 이졸라: one('소금'), 펜윅: one('연기'),
   // 낚시꾼의 집
   소피아: one('연기'), 닐: one('점토'),
   시릴: one('물에 젖지 않는 비늘'), 마야: one('석회석'),

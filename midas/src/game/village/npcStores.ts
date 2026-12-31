@@ -14,7 +14,7 @@ import { deliverGoodToHouse, directDeliveryPrice, refreshVillageShortages, sellP
 import { describeItem } from '../ui/bagPanel';
 import { openCatalogStore, rawIcon, type ShopEntry } from '../ui/storePanel';
 import { ARM, CARAVAN_PRICE } from '../rules/relicPrices';
-import { forgeForPlayer, mendForPlayer, playerRaws, sellableBodies, sellBodies } from './relicTrade';
+import { NO_MOLD, forgeArmForPlayer, forgeForPlayer, mendForPlayer, playerRaws, sellableBodies, sellBodies } from './relicTrade';
 import { wornOutRelics } from '../player/relicUse';
 import { MEND, RELIC_MAX } from '../rules/relicWear';
 import { SELLABLE } from '../units/people';
@@ -27,7 +27,9 @@ import { LIVESTOCK_CAP, LIVESTOCK_PRICES, PLAYER_BARN_COST, buyLivestockForHouse
 import { LOCKPICK_PRICE, LOCK_PRICES, buyLock, buyLockpick } from './storage';
 import { receive } from '../player/pickup';
 import { GEAR, GEAR_IDS, SLOT_NAME, buyGear, ownsGear, storedGear } from '../rules/weapons';
-import { TEMPER, TEMPER_INGOTS, temperBlock, temperWeapon, temperable, weaponRank } from '../rules/experience';
+import { armMold } from '../rules/relicArms';
+import { gearDur } from '../rules/gearWear';
+import { REPAIR, TEMPER, TEMPER_INGOTS, gearName, repairBlock, repairGear, repairIngot, repairable, temperBlock, temperWeapon, temperable, weaponRank } from '../rules/experience';
 import { forestKingOf } from '../units/forestKing';
 
 /** 마을 공동 물품 재고 조회 */
@@ -928,21 +930,42 @@ export function openBakeryInnStore(n: Npc, initialTab: 'buy' | 'deliver' = 'buy'
 
 /** 대장장이·재봉사 공방 거래 아이콘 상점 */
 /** 잡화점에서 산 재료를 유물로 만든다 (village/relicTrade.ts) */
-const forgeEntries = (smith: Npc): ShopEntry[] => playerRaws().map(({ key, whole, twisted, name, fee }) => ({
+export const forgeEntries = (smith: Npc): ShopEntry[] => playerRaws().flatMap(({ key, whole, twisted, name, fee }): ShopEntry[] => [{
   key: `forge:${key}`, icon: rawIcon(whole, twisted), name, price: fee,
   desc: '가공비를 치르면 그 자리에서 유물로 만든다. 무엇이 나올지는 만들어 봐야 안다.',
   countLabel: `${fee}`, maxQty: G.money >= fee ? 1 : 0, actionLabel: '맡기기',
   disabledReason: G.money < fee ? `돈이 모자란다 (${fee}닢 필요)` : undefined,
   onTrade: () => forgeForPlayer(smith, key),
-}));
+}, ...(twisted ? [armEntry(smith, key, name, fee)] : [])]);
+/** 같은 굳은 몸을 유물 무기로 맡기는 줄 */
+function armEntry(smith: Npc, key: string, name: string, fee: number): ShopEntry {
+  const of = armMold(P), why = !of ? NO_MOLD : G.money < fee ? `돈이 모자란다 (${fee}닢 필요)` : undefined;
+  return {
+    key: `arm:${key}`, icon: of ?? 'longsword', name: `${name} → 무기`, price: fee,
+    desc: `지금 든 무기와 같은 종류의 유물 무기로 만든다. 등급은 1~5 가운데 하나이고, 영웅 등급의 굳은 몸부터는 3등급 이상이 나온다. 재질 갑옷을 뚫는다.`,
+    meta: of && `유물 ${ITEM_NAMES[of]}`, countLabel: `${fee}`, maxQty: why ? 0 : 1, actionLabel: '맡기기', disabledReason: why,
+    onTrade: () => forgeArmForPlayer(smith, key),
+  };
+}
+/** 닳은 무기와 갑옷마다 한 줄 */
+export const repairEntries = (smith: Npc): ShopEntry[] => repairable(P).map((id): ShopEntry => {
+  const ingot = repairIngot(P, id), why = repairBlock(P, id) ?? undefined, dur = gearDur(P, id);
+  return {
+    key: `repair:${id}`, icon: id === 'armor' ? 'plateArmor' : id, name: gearName(id), price: REPAIR.fee,
+    desc: `주괴 하나로 내구도를 ${MEND.arm} 채운다. 내구도가 0이면 한 등급 낮은 것처럼 싸운다.`,
+    meta: `내구도 ${dur}/${RELIC_MAX} · ${ITEM_NAMES[ingot]} ${countItem(P.inv, ingot)}/${REPAIR.ingots}개`,
+    countLabel: `${dur}`, maxQty: why ? 0 : 1, actionLabel: '고치기', disabledReason: why,
+    onTrade: () => repairGear(P, smith, id),
+  };
+});
 /** 닳은 유물마다, 가진 재료의 종류마다 한 줄. 재료가 없어도 줄은 보여 무엇이 필요한지 알린다 */
 export const mendEntries = (smith: Npc): ShopEntry[] => {
   const raws = playerRaws();
   const kinds = raws.filter((r, i) => raws.findIndex((x) => x.name === r.name) === i);
-  return wornOutRelics().flatMap(({ id, name, dur }) => (kinds.length ? kinds : [undefined]).map((raw): ShopEntry => {
+  return wornOutRelics().flatMap(({ id, icon, name, dur }) => (kinds.length ? kinds : [undefined]).map((raw): ShopEntry => {
     const fee = raw?.fee ?? ARM.craft, why = !raw ? '굳은 팔이나 굳은 몸이 없다' : G.money < fee ? `돈이 모자란다 (${fee}닢 필요)` : undefined;
     return {
-      key: `mend:${id}:${raw?.key ?? ''}`, icon: id, name, price: fee,
+      key: `mend:${id}:${raw?.key ?? ''}`, icon, name, price: fee,
       desc: `굳은 팔이나 굳은 몸을 녹여 넣어 되살린다. 굳은 팔과 일반 등급의 굳은 몸은 내구도를 ${MEND.arm} 채우고, 나머지는 가득 채운다. 재료는 없어진다. 잡화점에서 판다.`,
       meta: `내구도 ${dur}/${RELIC_MAX}${raw ? ` · ${raw.name} 사용` : ''}`,
       countLabel: `${dur}`, maxQty: why ? 0 : 1, actionLabel: '되살리기', disabledReason: why,
@@ -1127,9 +1150,10 @@ export function openArtisanStore(n: Npc) {
     ? [
         { id: 'buy', label: '무기·자물쇠', build: buildSmithGear },
         { id: 'tools', label: '도구', build: () => smithToolEntries(n) },
-        ...(temperable(P).length ? [{ id: 'temper', label: '무기 벼리기', build: () => temperEntries(n) }] : []),
-        { id: 'deliver', label: '재료 납품', build: buildDeliver },
-        ...(playerRaws().length || wornOutRelics().length ? [{ id: 'forge', label: '유물 가공', build: () => [...forgeEntries(n), ...mendEntries(n)] }] : []),
+        ...(temperable(P).length ? [{ id: 'temper', label: '벼리기', build: () => temperEntries(n) }] : []),
+        ...(repairable(P).length ? [{ id: 'repair', label: '수리', build: () => repairEntries(n) }] : []),
+        { id: 'deliver', label: '납품', build: buildDeliver },
+        ...(playerRaws().length || wornOutRelics().length ? [{ id: 'forge', label: '유물', build: () => [...forgeEntries(n), ...mendEntries(n)] }] : []),
       ]
     : [{ id: 'deliver', label: '재료 납품', build: buildDeliver }];
 

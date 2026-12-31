@@ -1,4 +1,4 @@
-// 외곽을 도는 주민들과 라그나 (2026-12-28 사용자 결정, docs/village-plan.md 5단계).
+// 외곽을 도는 주민들과 라그나 (2026-12-28 사용자 결정, docs/village-plan.md 5단계). 주민 파티는 마을 어른 전체에서 짠다 (2026-12-31 사용자 결정).
 //
 //   08:30  토벌대와 철의 기사 일행이 고른 다음, 주민 파티 하나(둘~넷)와 라그나(혼자)가 남은 의뢰에서 한 장씩 든다
 //   닿으면·돌아설 때  crewTrip.ts. 숨이 끊어지면 정말 죽는다
@@ -9,7 +9,8 @@
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { KnightTrip, Npc } from '../core/types';
-import { B, lordH } from '../map/map';
+import { B, lordH, parentsH } from '../map/map';
+import { P } from '../player/player';
 import { hardUp } from '../rules/hardship';
 import { isInjured } from '../units/body';
 import { departCrew, fightThere, refundTrip, settleTrip } from './crewTrip';
@@ -23,9 +24,14 @@ import { TRIP_HOME, TRIP_START } from './questParty';
 import { payShare } from './questRewards';
 import { fit } from './questTrip';
 
-/** 외곽을 도는 마을 사람 (docs/residents.md "외곽을 도는 사람") */
+/** 처음부터 외곽을 돌던 사람 (docs/residents.md "외곽을 도는 사람") */
 export const ROAMERS: ReadonlySet<string> = new Set(['모이라', '브루노', '아리안', '노라', '사이러스', '칼렙', '벨라', '엘로이즈', '브로디', '갈리아', '사무엘']);
-export const isRoamer = (n: Npc) => ROAMERS.has(n.name) && n.job !== '학생' && !n.outsider;
+/** 외곽을 도는 사람: 처음부터 돌던 이와, 한 번이라도 의뢰나 주인공을 따라 나갔다 온 이. 유물을 사고 지닌다 */
+export const isRoamer = (n: Npc) => (ROAMERS.has(n.name) || !!n.roamed) && n.job !== '학생' && !n.outsider;
+/** 자리를 비우지 못하는 사람: 연방이 앉힌 자리, 쓰러진 사람을 일으키는 의원, 저택에 숨어 사는 마법사 */
+const STAYS = new Set(['학생', '영주', '경비대장', '교사', '의원', '마법사', '현자']);
+/** 외곽에 나설 수 있는 마을 사람 (2026-12-31 사용자 결정, docs/gear-village-plan.md 3단계). 주인공 부모는 뺀다 */
+export const canVenture = (n: Npc) => !n.outsider && !n.partyRole && !n.loner && !n.home.visitor && !STAYS.has(n.job) && n.home !== P.home && n.home !== parentsH;
 /** 대열이 네 칸이다 */
 const CREW_MAX = 4;
 const DIED = '의뢰를 나갔다가';
@@ -48,7 +54,7 @@ export function refusal(n: Npc, trusted: boolean): 'bound' | 'tired' | 'stranger
 
 /** 오늘 나갈 주민 파티. 욕심이 겁을 가장 크게 누른 사람이 앞장서고, 그와 가까운 순서로 셋까지 붙는다 */
 export function gatherCrew(d: number): Npc[] {
-  const pool = G.npcs.filter((n) => isRoamer(n) && fit(n) && !engaged(n, d));
+  const pool = G.npcs.filter((n) => canVenture(n) && fit(n) && !engaged(n, d));
   const lead = pool.filter((n) => daring(n)).sort((a, b) => (b.tr.야망 - b.tr.자기보호) - (a.tr.야망 - a.tr.자기보호) || a.id - b.id)[0];
   if (!lead) return [];
   const tie = (n: Npc) => getNpcRelScore(n, lead.id);
@@ -59,6 +65,7 @@ export function gatherCrew(d: number): Npc[] {
 
 function depart(d: number, crew: readonly Npc[], salt: number): KnightTrip | null {
   const trip = crew.length ? departCrew(d, crew, salt, TRIP_HOME) : null;
+  if (trip) for (const n of crew) if (!n.loner) n.roamed = true;
   return trip && { ...trip, home: TRIP_HOME, homes: crew.map((n) => B.indexOf(n.home)) };
 }
 

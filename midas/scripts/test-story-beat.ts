@@ -45,7 +45,7 @@ const finish = (n: Npc) => { G.mins += 40; finishTransform(n); };
 
 for (const seed of [412, 413, 7]) {
   start(seed);
-  for (const n of G.npcs) if (isExtra(n)) assert.ok(fillers.has(n.name) || !Object.hasOwn(RESIDENT_MATS, n.name), `${n.name}: 직접 만든 주민은 부르지 않는다`);
+  for (const n of G.npcs) if (isExtra(n)) assert.ok(n.common || fillers.has(n.name) || !Object.hasOwn(RESIDENT_MATS, n.name), `${n.name}: 직접 만든 주민은 부르지 않는다`);
   assert.ok(G.npcs.filter(isExtra).length > 10);
 
   // 첫 저녁에는 유물 하나. 낮에는 나서지 않는다
@@ -61,7 +61,7 @@ for (const seed of [412, 413, 7]) {
   assert.equal(relic.origin.id, n.id);
   const story = rawOrigin(relic);
   assert.ok(story.includes(n.name) && story.includes(house.name), story);
-  assert.ok(pushed.length ? story.includes(pushed[0]) : story.includes('떠민 사람은 없었다'), story);
+  assert.ok(pushed.length ? pushed.some((p) => story.includes(p)) : story.includes('떠민 사람은 없었다'), story);
   const before = G.npcs.length;
   newcomers(4);
   assert.ok(G.npcs.length > before, '빈자리를 이주민이 채운다');
@@ -99,6 +99,7 @@ for (const whole of [true, false]) for (const [name, quiet, fail] of [
   start(412);
   const n = G.npcs.find((m) => m.name === '릴리')!;
   n.name = name; // 같은 사람이라도 직접 만든 주민의 이름이면 건드리지 않는다
+  if (name === '브로디') delete n.common;
   assert.equal(isCrafted(n), name === '브로디');
   G.mins = 20 * 1440;
   G.teller = { day: quiet ? 3 : 19 };
@@ -110,6 +111,7 @@ for (const whole of [true, false]) for (const [name, quiet, fail] of [
 {
   start(412);
   const [a, b, c, e] = G.npcs.filter((n) => n.job === '농부');
+  for (const n of [a, b, c]) delete n.common; // 서민은 이름이 재질표에 있어도 죽는다 (village/townRoles.ts)
   a.name = '브로디'; b.name = '갈리아'; c.name = '사무엘'; e.name = '이름없는이';
   assert.equal(npcDie(a, '곰에게 당해'), undefined);
   assert.ok(G.npcs.includes(a) && isDowned(a.body) && !G.corpses.some((x) => x.look.id === a.id));

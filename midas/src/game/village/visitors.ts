@@ -12,13 +12,14 @@ import { choose } from '../ui/choice';
 import { log } from '../ui/log';
 import { dress, mk, removeNpc } from '../units/people';
 import { addBond } from '../units/relations';
-import { buyLordHouse, checkInMigrants, lendLordHouse, lordHouseForSale } from './lodging';
+import { buyLordHouse, checkInMigrants, lordHouseForSale } from './lodging';
 import { caravanRestockCoal } from './farmEconomy';
 import { LORD_HOUSE_PRICE, migrantPurse, settlerGap } from '../rules/lodging';
 import { EXTRA_ADULTS, SETTLER_HOUSEHOLDS } from './households';
 import { noteRecent } from './recent';
 import { awareOf } from './awareness';
 import { rumor } from './rumor';
+import { commonRoom, makeCommon } from './townRoles';
 
 /** 도망친 금광인이 마을에서 보이는 직업 이름 */
 export const FUGITIVE_JOB = '떠돌이';
@@ -80,41 +81,13 @@ export function fugitiveMeet(n: Npc) {
 }
 
 /**
- * 새로 오는 사람들 (아침 7시): 죽은 경비병 자리를 메울 병사와 정착할 새 식구.
- * 비어 있는 영주 소유 집이 있으면 영주에게 집값(rules/lodging.ts LORD_HOUSE_PRICE)을 치르고 들어간다(경비병은 영주가 그냥 내준다).
+ * 새로 오는 사람들 (아침 7시): 정착할 새 식구. 서민으로만 오고, 서민이 정한 수(COMMON_TOTAL)보다 적을 때만 온다 (2026-12-31 사용자 결정, village/townRoles.ts).
+ * 비어 있는 영주 소유 집이 있으면 영주에게 집값(rules/lodging.ts LORD_HOUSE_PRICE)을 치르고 들어간다.
  * 식구 한 무리가 마을 전체에 사흘~닷새에 한 번 온다 (2026-12-29). 그래서 식구가 끊긴 집이 다시 찬다.
  * 그게 안 되면 정거장 숙소에 묵고, 방값도 없으면 성 안을 떠돌다 다른 고장으로 떠난다.
  */
 export function newcomers(d: number) {
-  const buildingGuard = G.npcs.some((n) => n.job === '경비병' && (n.nomad !== undefined || !!n.lodger));
-  if (G.npcs.filter((n) => n.job === '경비병').length < 2 && d - G.guardLostDay >= 2 && !buildingGuard) {
-    const g = mk('경비병', VISIT, 24 + R(15), {
-      shift: G.npcs.some((n) => n.job === '경비병' && n.shift === 'night') ? 'day' : 'night',
-    });
-    g.x = 0;
-    g.y = EXIT_W[1];
-    dress(g);
-    G.guardLostDay = 99999;
-    if (lendLordHouse([g])) {
-      log(`영주가 잿빛 하류에서 새 경비병을 뽑고, 제 소유 빈집이던 ${J(g.home.name, '을', '를')} 내주었다.`);
-      rumor('새 경비병이 왔대. 영주가 갖고 있던 빈집에 들었다나 봐.');
-    } else {
-      g.home = VISIT;
-      g.purse = migrantPurse(R(1000) / 1000);
-      if (checkInMigrants([g])) {
-        log(awareOf(g.x, g.y, 'sight') ? '새 경비병이 잿빛 하류에서 왔다. 집 지을 돈이 모자라 정거장 숙소에 방을 잡았다.'
-          : '새 경비병이 잿빛 하류에서 왔다.');
-        rumor('새 경비병이 왔는데 집이 없어서 정거장 숙소에 묵는대.');
-      } else {
-        g.nomad = { arrivedAt: G.mins, leaveAt: G.mins + 2 * 1440 };
-        log(awareOf(g.x, g.y, 'sight') ? '새 경비병이 잿빛 하류에서 왔지만 집 지을 돈도 방값도 모자라 거리를 떠돌고 있다.'
-          : '새 경비병이 잿빛 하류에서 왔다.');
-        rumor('새 경비병이 왔는데 집 지을 돈이 없어 밖을 배회한대.');
-      }
-    }
-    return;
-  }
-
+  if (commonRoom() < 1) return; // 서민 자리가 비면 다음 날 아침 다시 본다
   const due = G.nextSettlers;
   if (due !== undefined && d < due) return;
   G.nextSettlers = d + settlerGap(d);
@@ -133,14 +106,15 @@ function settlersArrive() {
     a.y = EXIT_W[1];
     dress(a);
     const members: Npc[] = [a];
-    if (chance(0.6)) {
+    const room = commonRoom();
+    if (chance(0.6) && room > 1) {
       const b = mk(rpick(jobs), VISIT, 25 + R(25));
       b.x = 1;
       b.y = EXIT_W[1];
       dress(b);
       members.push(b);
     }
-    if (chance(0.4)) { // 예전에 아이를 데려오던 주사위. 이제는 어른 한 사람이 더 온다
+    if (chance(0.4) && room > members.length) { // 예전에 아이를 데려오던 주사위. 이제는 어른 한 사람이 더 온다
       const c = mk(rpick(jobs), VISIT, 25 + R(25));
       c.x = 0;
       c.y = EXIT_W[1];
@@ -153,7 +127,7 @@ function settlersArrive() {
       const arrival = members[0].id;
       const day = dayOf();
       const spec = SETTLER_HOUSEHOLDS[Math.floor(lot01(arrival, day, vacant.id) * SETTLER_HOUSEHOLDS.length)];
-      const count = spec.adults.length + EXTRA_ADULTS[spec.buildingName].length;
+      const count = Math.max(members.length, Math.min(room, spec.adults.length + EXTRA_ADULTS[spec.buildingName].length));
       const purses = Array.from({ length: count - members.length }, (_, i) => migrantPurse(lot01(arrival + i, day, G.mins)));
       // 지갑을 모아도 값을 못 내면 원래 규모로 온다. 큰 식구는 곧장 들어갈 수 있을 때만 만든다.
       if (members.reduce((sum, m) => sum + (m.purse ?? 0), 0) + purses.reduce((sum, purse) => sum + purse, 0) >= LORD_HOUSE_PRICE) {
@@ -170,6 +144,7 @@ function settlersArrive() {
         });
       }
     }
+    members.forEach(makeCommon);
     if (buyLordHouse(members)) {
       // 영주 소유 빈집을 샀다 (로그·소문은 buyLordHouse가 남긴다)
     } else {

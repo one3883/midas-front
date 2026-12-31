@@ -23,6 +23,8 @@ import { mysteryCombatHook } from './combat/pacify';
 import { wireRoadsideHooks } from './village/roadside';
 import { linkEternal } from './village/eternal';
 import { rumors } from './village/rumor';
+import { addOddHouse } from './village/oddHouse';
+import { assignRoles } from './village/townRoles';
 
 export function initVillage() {
   finishTurn(); // 옛 세계의 남은 턴이 새 세계에서 돌지 않게 (core/turn.ts)
@@ -104,7 +106,9 @@ export function initVillage() {
   addQuestParty(); // 토벌대 네 사람 (village/questParty.ts). 역시 난수를 밀지 않는다
   addLoner(); // 라그나 (village/loner.ts)
   for (const home of addResidentAdults()) stockStartingFood(home);
+  addOddHouse(); // 약초꾼의 집 네 사람 (village/oddHouse.ts)
   applyResidentMats(); // 범인을 뽑은(initMysteryCase) 뒤에: 주민 재질표로 덮어쓴다
+  assignRoles(); // 싸움 직업·경험·서민 (village/townRoles.ts)
   addSamuelSword(); // 번호도 난수도 쓰지 않는다
   lordH.money = LORD_START_MONEY;
 

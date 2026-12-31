@@ -1,6 +1,6 @@
 // 주인공이 싸움에서 세지는 길 (2026-12-31 사용자 결정, docs/growth-plan.md).
 //   경험(0~6단계)   토벌 의뢰의 품삯을 받을 때, 또는 의뢰 없이 뒤틀린 자를 이겼을 때 쌓인다. 벼릴 수 있는 무기와 힘이 나는 갑옷의 한도를 정한다.
-//   무기 등급(1~5)  산 무기는 1등급이고, 대장간에서 주괴와 닢으로 한 등급씩 벼린다. 등급은 그 무기에 붙는다.
+//   무기·갑옷 등급(1~5)  산 무기는 1등급, 판금 갑옷은 3등급이고, 대장간에서 주괴와 닢으로 한 등급씩 벼린다. 등급은 그 무기에 붙는다.
 //   기술 등급(1~5)  경비대장에게 돈을 내고 훈련받아 올린다 (player/training.ts). 사람에게 붙어 무기를 바꿔도 남는다.
 //   동료            함께 싸워 이긴 주민도 같은 셈으로 경험이 쌓인다. 무기·갑옷·기술은 경험 단계를 저절로 따른다 (combat/rowDuel.ts levelOf)
 // 등급마다의 수치는 battle-dd/growth.ts의 원작 표 그대로다. 여기 함수들은 화면을 모른다.
@@ -10,7 +10,10 @@ import type { Npc, Player } from '../core/types';
 import { TOP_LEVEL, capOf } from '../battle-dd/growth';
 import { ITEM_NAMES, countItem, removeItem } from '../player/inventory';
 import { SCYTHE } from './gameRelics';
-import { GEAR, GEAR_IDS, GEAR_SLOTS, armorBonus, equippedIn, ownsGear } from './weapons';
+import { ARMOR, gearDur, mendGear, rankNow } from './gearWear';
+import { ARM } from './relicPrices';
+import { RELIC_MAX } from './relicWear';
+import { GEAR, GEAR_IDS, armorBonus, equippedIn, ownsGear } from './weapons';
 
 // ───────── 경험 ─────────
 
@@ -52,8 +55,12 @@ export function expLine(p: { exp?: Exp }): string {
 const OLD_RANK: Record<string, number> = { staff: 1, handAxe: 2, flail: 2, longsword: 3, spear: 3, battleAxe: 3, greatsword: 3, [SCYTHE]: 3 };
 /** 파는 무기 가운데 가장 센 것의 옛 등급. 식구로 만든 유물이 빌린다 */
 export const RELIC_WEAPON_RANK = Math.max(...Object.values(OLD_RANK));
-export const weaponRank = (p: Player, id?: string) => (!id ? 0 : GEAR[id] ? p.weaponTier?.[id] ?? 0 : OLD_RANK[id] ?? 0);
+/** 무기와 갑옷의 등급. 벼리지 않았으면 처음 등급이다 (갑옷은 weapons.ts GEAR의 stats.armor) */
+export const weaponRank = (p: Player, id?: string) => (!id ? 0 : GEAR[id] ? p.weaponTier?.[id] ?? GEAR[id].stats?.armor ?? 0 : OLD_RANK[id] ?? 0);
 export const armorRank = (p: Player) => Math.min(4, armorBonus(p).armor);
+/** 지금 싸울 때 내는 등급. 내구도가 다하면 한 등급 낮다 (gearWear.ts) */
+export const weaponRankNow = (p: Player, id?: string) => (id && GEAR[id] ? rankNow(p, id, weaponRank(p, id)) : weaponRank(p, id));
+export const armorRankNow = (p: Player) => rankNow(p, ARMOR, armorRank(p));
 /** 그 등급이 힘을 내는 가장 낮은 경험 단계 */
 export const levelForRank = (rank: number) => [0, 1, 2, 3, 4, 5, 6].find((l) => capOf(l) >= rank)!;
 
@@ -61,10 +68,10 @@ export const levelForRank = (rank: number) => [0, 1, 2, 3, 4, 5, 6].find((l) => 
 export function gradeLine(p: Player): string {
   const cap = capOf(expLevel(p));
   const one = (name: string, rank: number) => (rank <= cap ? `${name} ${rank + 1}등급` : `${name} ${rank + 1}등급 중 ${cap + 1}등급 (경험 ${levelForRank(rank)}단계 필요)`);
-  return `${one('무기', weaponRank(p, equippedIn(p, 'weapon')))} · ${one('갑옷', armorRank(p))}`;
+  return `${one('무기', weaponRankNow(p, equippedIn(p, 'weapon')))} · ${one('갑옷', armorRankNow(p))}`;
 }
 
-// ───────── 무기 벼리기 ─────────
+// ───────── 무기와 갑옷 벼리기 ─────────
 
 /** 한 등급 올리는 값. [0]이 1 → 2등급이다 */
 export const TEMPER = [
@@ -72,8 +79,8 @@ export const TEMPER = [
   { ingot: 'ingotIron', fee: 400 }, { ingot: 'ingotIron', fee: 700 },
 ] as const;
 export const TEMPER_INGOTS = 5;
-/** 지금 지닌, 벼릴 수 있는 무기 */
-export const temperable = (p: Player) => GEAR_IDS.filter((id) => GEAR[id].slot === 'weapon' && (countItem(p.inv, id) > 0 || equippedIn(p, 'weapon') === id));
+/** 지금 지닌, 벼릴 수 있는 무기와 갑옷 */
+export const temperable = (p: Player) => GEAR_IDS.filter((id) => countItem(p.inv, id) > 0 || equippedIn(p, GEAR[id].slot) === id);
 
 /** 벼릴 수 없는 까닭. 벼릴 수 있으면 null */
 export function temperBlock(p: Player, id: string): string | null {
@@ -97,6 +104,32 @@ export function temperWeapon(p: Player, smith: Npc, id: string): { ok: boolean; 
   smith.home.dailyEarned = (smith.home.dailyEarned ?? 0) + fee;
   p.weaponTier = { ...p.weaponTier, [id]: rank + 1 };
   return { ok: true, msg: `${fee}닢과 ${ITEM_NAMES[ingot]} ${TEMPER_INGOTS}개로 ${J(ITEM_NAMES[id], '을', '를')} ${rank + 2}등급으로 벼렸다.` };
+}
+
+// ───────── 고치기 ─────────
+
+/** 한 번 고칠 때 드는 주괴 수. 수수료는 굳은 팔 가공비를, 채우는 양은 굳은 팔 하나를 빌렸다 */
+export const REPAIR = { ingots: 1, fee: ARM.craft } as const;
+/** 그 등급으로 벼릴 때 쓴 주괴로 고친다 */
+export const repairIngot = (p: Player, id: string) => TEMPER[Math.max(0, (id === ARMOR ? armorRank(p) : weaponRank(p, id)) - 1)].ingot;
+/** 닳아서 고칠 수 있는 것: 지닌 무기와 입은 갑옷 */
+export const repairable = (p: Player) => [...temperable(p).filter((id) => GEAR[id].slot === 'weapon'), ...(armorRank(p) > 0 ? [ARMOR] : [])].filter((id) => gearDur(p, id) < RELIC_MAX);
+export const gearName = (id: string) => (id === ARMOR ? '갑옷' : ITEM_NAMES[id]);
+export function repairBlock(p: Player, id: string): string | null {
+  if (!repairable(p).includes(id)) return '고칠 데가 없다';
+  const ingot = repairIngot(p, id);
+  if (countItem(p.inv, ingot) < REPAIR.ingots) return `${ITEM_NAMES[ingot]} ${REPAIR.ingots}개가 필요하다`;
+  return G.money < REPAIR.fee ? `돈이 모자란다 (${REPAIR.fee}닢 필요)` : null;
+}
+export function repairGear(p: Player, smith: Npc, id: string): { ok: boolean; msg: string } {
+  const why = repairBlock(p, id);
+  if (why) return { ok: false, msg: `${why}.` };
+  const was = gearDur(p, id);
+  removeItem(p.inv, repairIngot(p, id), REPAIR.ingots);
+  G.money -= REPAIR.fee;
+  smith.home.money += REPAIR.fee;
+  smith.home.dailyEarned = (smith.home.dailyEarned ?? 0) + REPAIR.fee;
+  return { ok: true, msg: `${J(gearName(id), '을', '를')} 고쳤다. (내구도 ${was} → ${mendGear(p, id)})` };
 }
 
 // ───────── 훈련 ─────────
@@ -129,9 +162,10 @@ export function finishTraining(p: Player, teacher: Npc): string | null {
 /** 경험이 생기기 전에 저장한 판: 하던 세기를 그대로 옮긴다. 가진 무기는 옛 등급을 받고, 경험은 가진 장비와 배운 단계가 내던 세기에 맞춘다 */
 export function carryOldGrowth(p: Player) {
   const own = GEAR_IDS.filter((id) => ownsGear(p, id));
+  const armor = Math.max(0, ...own.filter((id) => GEAR[id].slot === 'body').map((id) => weaponRank(p, id))), plate = p.weaponTier?.plateArmor;
   p.weaponTier = Object.fromEntries(own.filter((id) => id in OLD_RANK).map((id) => [id, OLD_RANK[id]]));
   const weapon = Math.max(0, ...Object.values(p.weaponTier), p.relicBag?.includes(SCYTHE) || equippedIn(p, 'weapon') === SCYTHE ? OLD_RANK[SCYTHE] : 0);
-  const armor = Math.min(4, GEAR_SLOTS.reduce((sum, slot) => sum + Math.max(0, ...own.filter((id) => GEAR[id].slot === slot).map((id) => GEAR[id].stats?.armor ?? 0)), 0));
+  if (plate !== undefined) p.weaponTier.plateArmor = plate; // 투구와 장화의 몫을 이어받은 갑옷 (weapons.ts retireOldGear)
   p.exp = { level: Math.max(levelForRank(Math.max(weapon, armor)), p.stage >= 3 ? 3 : p.stage >= 2 ? 1 : 0), have: 0 };
   carryOldSkill(p);
 }

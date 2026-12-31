@@ -811,7 +811,7 @@ function placeStorage(h: Building) {
     if (!apart.some((p) => put(p, F_CHEST))) spots.some((p) => put(p, F_CHEST));
   }
 }
-for (const h of houses) placeStorage(h);
+for (const h of [...houses, innH]) placeStorage(h); // 여관은 2층 살림방의 것 (map.ts INN_LOFT)
 
 // 문 칸과 문 바로 앞 실내 통로(1칸)에는 가구·양탄자가 남지 않게 보장
 for (const b of B) {

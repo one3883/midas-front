@@ -20,7 +20,8 @@ import { collectPay, partyOut, playerShare, questOf, questWon, takeQuest, withCl
 import { TRIP_HOME, TRIP_START, onTrip } from '../src/game/village/questParty';
 import { buildQuestFoes } from '../src/game/village/questBattle';
 import { questTripEvents } from '../src/game/village/questTrip';
-import { daring, gatherCrew, isRoamer, refusal, ventureEvents } from '../src/game/village/venture';
+import { canWorkNpc } from '../src/game/village/farmEconomy';
+import { canVenture, daring, gatherCrew, isRoamer, refusal, ventureEvents } from '../src/game/village/venture';
 
 const store = new Map<string, string>();
 Object.assign(globalThis, { localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) } });
@@ -77,6 +78,13 @@ cy.bond = 10; cy.home.hunger = 2;
 assert.equal(refusal(cy, true), null, '집이 위태로우면 나선다');
 cy.body.몸통.hp = 1;
 assert.equal(refusal(cy, true), 'tired');
+
+// 마을 어른이면 누구나 부를 수 있다. 자리를 비우지 못하는 사람과 주인공 부모는 뺀다
+at(5, 19 * 60);
+const lily = named('릴리');
+put(lily, inn[3]);
+assert.ok(ask(lily) && !isRoamer(lily), '외곽을 돈 적 없는 농부도 부른다');
+for (const n of G.npcs.filter((m) => ['영주', '경비대장', '교사', '의원', '마법사', '학생'].includes(m.job) || m.home === P.home || m.outsider)) assert.ok(!canVenture(n), n.name);
 
 // 2) 이튿날 아침에 와서 성 밖에 다녀오면 헤어진다. 약속은 저장된다
 seedEvents(7);
@@ -164,7 +172,7 @@ assert.equal(plan(r, 19).key, 'tavern');
 
 // 6) 하루에 주민 파티 하나, 라그나 하나. 넷 이하이고 같은 의뢰를 둘이 맡지 않는다
 let crews = 0, lone = 0;
-const days: number[] = [];
+const days: number[] = [], seen = new Set<string>();
 for (let d = 4; d < 24; d++) {
   fresh();
   at(d, TRIP_START);
@@ -177,13 +185,17 @@ for (let d = 4; d < 24; d++) {
   if (!G.crewTrip) continue;
   crews++; days.push(d);
   const crew = G.crewTrip.crew.map((id) => G.npcs.find((n) => n.id === id)!);
-  assert.ok(crew.length >= 2 && crew.length <= 4 && crew.every(isRoamer) && daring(crew[0]));
+  assert.ok(crew.length >= 2 && crew.length <= 4 && crew.every(canVenture) && daring(crew[0]));
+  assert.ok(crew.every(isRoamer), '한 번 나가면 외곽을 도는 사람이 된다');
+  crew.forEach((n) => seen.add(n.name));
+  assert.equal(canWorkNpc(crew[0]), false, '나가 있는 동안 마을 일을 하지 못한다');
   assert.ok(partyOut(G.crewTrip.id));
   assert.equal(takeQuest(G.crewTrip.id), false, '주인공도 맡지 못한다');
   assert.equal(plan(crew[0], 9).key, 'bondOut');
   crew[0].key = 'bondOut';
   assert.ok(onTrip(crew[0]));
 }
+assert.ok([...seen].some((name) => named(name)?.common), '서민도 나간다');
 assert.ok(crews > 0 && lone > 0, `파티 ${crews}, 라그나 ${lone}`);
 
 // 7) 하루를 끝까지: 저장해도 같고, 난수를 쓰지 않고, 돈의 합이 같고, 죽은 사람은 빠진다

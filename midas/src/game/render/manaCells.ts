@@ -161,6 +161,9 @@ export const CELLS = [...cellsOf(Object.values(ACTS)).filter((c) => !LATER.inclu
 export const PACK_COLS = 12;
 /** 64점 칸에서 그림이 있는 부분만 남긴다 */
 export const BOX = { x: 4, y: 0, w: 56, h: 52 } as const;
+/** 뱀 꼬리는 발밑으로 더 내려온다. 이 조각의 시트만 칸이 이만큼 높다 (다른 시트의 자리는 그대로다) */
+export const TALL = 62;
+export const cellHigh = (name: string): number => (name === 'tail' ? TALL : BOX.h);
 
 /** 옷 조각 → 원본 파일. 색을 바꾸는 방식(기본 색줄이 무엇인가)도 함께 적는다 */
 export type Dye = 'skin' | 'hair' | 'c3' | 'c4' | 'c43' | 'hair4';
@@ -170,6 +173,8 @@ const armor = (dir: string, file: string, dye: Dye, order: number) => ({ ...part
 export const PARTS = {
   cloakBack: part('00undr', 'cloakplain_00d', 'c43', 0),
   body: part('01body', 'human_00', 'skin', 1),
+  noLegs: { ...part('01body', 'humannolegs_00', 'skin', 1), dir: 'Mana Seed Farmer Sprite System v1.81/farmer_base_sheets/_OPTIONAL' },
+  tail: { ...part('02sock', 'lamia_00d', 'c43', 2), dir: 'Lamia Body Asset' }, // 약초꾼의 집 (따로 산 팩)
   boots: part('03fot1', 'boots_00a', 'c3', 3),
   shoes: part('03fot1', 'shoes_00a', 'c3', 3),
   sandals: part('03fot1', 'sandals_00a', 'c3', 3),
@@ -212,6 +217,7 @@ export const PARTS = {
   boater: part('14head', 'boaterhat_00d', 'c43', 14),
   cowboy: part('14head', 'cowboyhat_00d', 'c43', 14),
   wizard: part('14head', 'floppyhat_00d', 'c43', 14),
+  mushroom: part('14head', 'mushroom1_00d', 'c43', 14),
   straw: part('14head', 'strawhat_00d', 'c43', 14),
   leatherPants: armor('04lwr1', 'leatherpants_00a', 'c3', 4),
   leatherShirt: armor('05shrt', 'leathershirt_00a', 'c3', 5),

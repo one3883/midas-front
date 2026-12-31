@@ -63,6 +63,11 @@ export interface Unit {
   /** 이길 수 없는 적: 무엇에 맞아도 1만 다치고 쓰러지지 않는다 (대본 싸움) */
   tough: boolean;
   gear: Trinket[];
+  /** 고를 수 있는 무기와 지금 쥔 것의 차례. 마을 주인공만 있다 (combat/rowDuel.ts) */
+  arms?: Arm[];
+  arm?: number;
+  /** 맞아서 다친 횟수. 갑옷이 이만큼 닳는다. 마을 주인공만 센다 */
+  knocks?: number;
   /** 장신구 조건이 보는 둘레. settle()이 바꿔 준다 */
   at: Around;
   /** 이번 싸움에서 움직인 횟수, 이번 라운드에 움직인 횟수, 기술마다 다시 쓰기까지 남은 차례 */
@@ -86,6 +91,18 @@ export interface Unit {
   /** 싸움이 끝나면 세계에서 채울 기력. drank면 갈증의 낫이 피를 마셨다 (combat/rowDuel.ts) */
   vigor?: number;
   drank?: true;
+}
+/** 싸움 중에 골라 쥐는 무기 하나. 쓴 횟수는 Unit.used['arm:<id>']에 있어 되돌리기(retry)도 따라간다. uses를 다 쓰면 spent가 된다 */
+export interface Arm { id: string; item: string; name: string; dur: number; wear: number; uses: number; fresh: ArmForm; spent: ArmForm }
+export interface ArmForm { profile: Profile; skills: Skill[] }
+const armKey = (a: Arm) => `arm:${a.id}`;
+export const armUsed = (u: Unit, a: Arm) => u.used[armKey(a)] ?? 0;
+export const armLeft = (u: Unit, a: Arm) => Math.max(0, a.dur - a.wear * armUsed(u, a));
+const armForm = (u: Unit, a: Arm) => (armUsed(u, a) >= a.uses ? a.spent : a.fresh);
+/** 그 무기를 쥔다. 체력·상처·힘은 그대로이고 때리는 값과 기술만 바뀐다 */
+export function grip(u: Unit, i: number) {
+  u.arm = i;
+  ({ profile: u.profile, skills: u.skills } = armForm(u, u.arms![i]));
 }
 /** 이로운 값을 뺀 나머지. 벗겨진 사람에게는 해로운 것만 붙는다 */
 const harmOnly = (buff: Buffs): Buffs => Object.fromEntries(Object.entries(buff).filter(([key, value]) => buffSign({ [key]: value }) < 0));
@@ -744,6 +761,7 @@ function landStrike(b: Battle, u: Unit, t: Unit, s: Skill, dmg: number, crit: bo
     const drunk = Math.min(dmg, t.tough ? 1 : t.hp);
     if (drunk > 0) { u.vigor = (u.vigor ?? 0) + drunk; u.drank = true; h.notes.push(`기력 +${drunk}`); }
   }
+  if (t.knocks !== undefined && dmg > 0 && u.side !== t.side) t.knocks++;
   const killed = hurt(b, t, dmg, crit, u);
   const list: { u: Unit; n: number }[] = [];
   if (u.side === 'hero') {
@@ -942,6 +960,11 @@ function runSkill(b: Battle, u: Unit, s: Skill, target: Unit, pool = targetsOf(b
   // 때린 장면을 먼저 보이고, 그 결과로 생긴 일(문턱·긴장·죽음)을 뒤에 잇는다
   b.hold = [];
   const hits = list.filter((t) => here(b, t)).map((t) => (s.side === 'enemy' ? strike(b, u, t, s, list) : help(b, u, t, s)));
+  const arm = u.arms?.[u.arm ?? 0];
+  if (arm && bites(s) && !s.item && s.id !== HEIRLOOM && !s.id.startsWith('use:') && s.mode !== 'awake') {
+    u.used[armKey(arm)] = armUsed(u, arm) + 1;
+    grip(u, u.arm ?? 0);
+  }
   const landed = s.side !== 'enemy' || hits.some((h) => !h.miss);
   for (const f of s.fx) {
     if (f.to === 'it' || (!landed && !f.always) || !here(b, u)) continue;
@@ -1548,7 +1571,7 @@ export function moveTargets(b: Battle, u: Unit): Unit[] {
   return b.heroes.filter((x, i) => x !== u && i >= r - fwd && i <= r + back);
 }
 /** 규칙에 맞지 않으면 아무것도 하지 않고 false */
-export function act(b: Battle, a: { kind: 'skill'; skill: string; target: string } | { kind: 'move'; target: string } | { kind: 'pass' } | { kind: 'retreat' } | { kind: 'offer'; target: string } | { kind: 'talk'; offer: string; target: string; item?: string } | { kind: 'gentle' }): boolean {
+export function act(b: Battle, a: { kind: 'arm'; arm: number } | { kind: 'skill'; skill: string; target: string } | { kind: 'move'; target: string } | { kind: 'pass' } | { kind: 'retreat' } | { kind: 'offer'; target: string } | { kind: 'talk'; offer: string; target: string; item?: string } | { kind: 'gentle' }): boolean {
   if (a.kind === 'offer') {
     const t = b.heroes.find((x) => x.id === a.target);
     const by = b.ask && unitOf(b, b.ask.by);
@@ -1566,6 +1589,12 @@ export function act(b: Battle, a: { kind: 'skill'; skill: string; target: string
     if (b.talk?.who !== u.id) return false;
     if (isGentle(u)) u.buffs = u.buffs.filter((x) => x.from !== 'gentle');
     else u.buffs.push({ buff: { dmg: RULES.gentle }, turns: LONG, from: 'gentle' });
+    return true;
+  }
+  // 무기를 바꿔 쥐는 데는 차례가 들지 않는다
+  if (a.kind === 'arm') {
+    if (!u.arms?.[a.arm] || u.awake) return false;
+    grip(u, a.arm);
     return true;
   }
   const say = (text: string) => emit(b, { t: 'say', id: u.id, text });
@@ -1662,6 +1691,13 @@ export function autoAct(b: Battle) {
   if (b.ask) { act(b, { kind: 'offer', target: [...b.heroes].sort((x, y) => x.hp - y.hp)[0].id }); return; }
   const u = actor(b);
   if (!u) return;
+  // 재질 갑옷이 있으면 뚫는 무기를, 없으면 등급이 높은 무기를 쥔다. 같으면 앞의 것(보통 무기)이다
+  if (u.arms && u.arms.length > 1 && !u.awake) {
+    const shell = living(b, 'foe').some((x) => x.profile.foe?.shell && !x.bare);
+    const good = (a: Arm) => { const p = armForm(u, a).profile; return (shell && p.power ? 100 : 0) + (p.forge?.[0] ?? 0); };
+    const best = u.arms.reduce((top, a, i, all) => (good(a) > good(all[top]) ? i : top), 0);
+    if (best !== u.arm) act(b, { kind: 'arm', arm: best });
+  }
   const ready = skillsOf(u).filter((s) => !whyNot(b, u, s));
   const go = (s: Skill, t: Unit) => act(b, { kind: 'skill', skill: s.id, target: t.id });
   const wake = ready.find((s) => s.id === 'wake');

@@ -323,8 +323,9 @@ const tally = (n: number, make: () => RowDuel) => { let wins = 0; for (let s = 0
   const crew = chapter6();
   const gear = P.gear;
   for (const p of [...POSTS, ...ETERNAL_POSTS].filter((q) => q.gate)) {
-    const rate = [{ weapon: 'spear' }, { weapon: 'greatsword', head: 'plateHelm', body: 'plateArmor', feet: 'plateBoots' }].map((g) => {
+    const rate = [{ weapon: 'spear' }, { weapon: 'greatsword', body: 'plateArmor' }].map((g) => {
       P.gear = g;
+      P.weaponTier = { plateArmor: 4 };
       carryOldGrowth(P); // 경험이 생기기 전과 같은 세기 (경험 3단계, 무기 4등급. 판금은 5단계에서 5등급)
       return tally(100, () => { const f = p.foes.map((_, i) => makePostFoe(p, i)); return makeRowDuel(f[0], f.slice(1), [crew.mate, crew.guard], null); });
     });

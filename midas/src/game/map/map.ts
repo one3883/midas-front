@@ -448,7 +448,7 @@ export const innH = B.find(b => b.name === '중앙 여관')!;
 export const INN_CHAIRS = INN_SEATS;
 // 술청 걸상은 손님이 앉도록 바닥으로 연다. 탁자 의자처럼 여관 바닥에 든다
 if (innH.warp) for (const [x, y] of INN_BAR_SEATS) { const i = I(innH.warp.x + x, innH.warp.y + y); if (tile[i] === STALL) { tile[i] = FLOOR; innH.floors.push([innH.warp.x + x, innH.warp.y + y]); } }
-const inBox = (r: { x: number; y: number; w: number; h: number } | undefined, [x, y]: Pos) => !!r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+export const inBox = (r: { x: number; y: number; w: number; h: number } | undefined, [x, y]: Pos) => !!r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 // 여관 2층: 손님방과 복도는 여관이지만 모이는 홀이 아니라 innH.floors에서 뺀다
 if (innH.upper) innH.floors = innH.floors.filter((p) => !inBox(innH.upper, p));
 /** 식구가 사는 방: 2층 살림방 → 1층 */
@@ -708,6 +708,32 @@ export function resetDynamicBuildings() {
     if (r) for (let cy = r.y; cy < r.y + r.h; cy++) for (let cx = r.x; cx < r.x + r.w; cx++) bidA[I(cx, cy)] = -1;
   }
 }
+/** 여관 2층에 사는 서민 아홉의 살림집 (2026-12-31 사용자 결정). 여관 금고와 섞이지 않게 돈과 곳간만 따로 둔다 */
+export const INN_LOFT = '중앙 여관 2층';
+/**
+ * 새 판(village/townRoles.ts)과, 그 뒤에 저장한 판을 불러올 때(save.ts) 축사보다 먼저 세운다. 그래야 번호가 늘 같다.
+ * 방과 침대는 여관 2층 것을 그대로 쓰므로 칸의 건물 번호(bidA)는 여관이다. 집 안인지는 insideHome으로 본다
+ */
+export function addInnLoft(): Building {
+  const old = houses.find((h) => h.name === INN_LOFT);
+  if (old) return old;
+  const { x, y, w, h } = innH.upper!, floors: Pos[] = [];
+  for (let cy = y; cy < y + h; cy++) for (let cx = x; cx < x + w; cx++) if (tile[I(cx, cy)] === FLOOR && bidA[I(cx, cy)] === innH.id) floors.push([cx, cy]);
+  const loft: Building = { id: B.length, name: INN_LOFT, floors, door: innH.door, warp: innH.warp, upper: innH.upper, beds: innH.beds, money: 0, hunger: 0 };
+  B.push(loft);
+  houses.push(loft);
+  return loft;
+}
+/** 이 집 방에 적힌 건물 번호 */
+export const roomBid = (b: Building): number => (b.name === INN_LOFT ? innH.id : B.indexOf(b));
+/** 그 칸이 이 집 안인가. 여관 2층 살림집은 2층만이다 */
+export const insideHome = (b: Building, x: number, y: number): boolean => bidA[I(x, y)] === roomBid(b) && (b.name !== INN_LOFT || inBox(b.upper, [x, y]));
+/** 그 칸에서 여는 궤짝과 곳간의 임자. 여관 2층은 거기 사는 품꾼들이다 */
+export const homeAt = (x: number, y: number): Building | undefined => {
+  const b = B[bidA[I(x, y)]];
+  return b === innH && inBox(b.upper, [x, y]) ? houses.find((h) => h.name === INN_LOFT) ?? b : b;
+};
+
 /** 수레 공방 동쪽 잡화점. 주인 식구 셋이 살며 번갈아 계산대를 지킨다 (사고팔기는 아직 없다) */
 export const generalStore = B.find(b => b.name === '잡화점')!;
 /** 계산대 뒤 서는 칸: 문(또는 워프 출구)에서 안쪽으로 세 칸 */

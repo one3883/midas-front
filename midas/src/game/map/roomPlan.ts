@@ -75,7 +75,7 @@ const BASE: Readonly<Record<string, NewRoom>> = {
       ...row(2, ['robeOak', 33], ['slimPlain', 35], ['stoolOak', 38], ['stoolOak', 41]), at('desk3', 41, 7), ...onTop(41, 7, 'scroll', 'book', 'pouch'),
       ...idleTable(34, 10, 'Oak', 'mug', 'candle', 'plate'), at('dishOak', 30, 8), at('basketApple', 30, 12), at('armchair', 41, 12),
     ],
-    beds: [...[1, 6, 10, 15, 19, 24].map((x): BedSpot => [x, 3, '']), [30, 3, 'Red'], [36, 3, ''], [39, 3, ''], [42, 3, '']],
+    beds: [...[1, 6, 10, 15, 19, 24].map((x): BedSpot => [x, 3, '']), [30, 3, 'Red'], [36, 3, ''], [39, 3, ''], [42, 3, '']], sack: [32, 8], chest: [43, 10], // 품꾼 아홉의 살림 (map.ts INN_LOFT)
     glass: [[5, 2], [14, 2], [21, 2], [33, 2], [38, 2]],
     wall: [['pic2', 2, 8], ['pic4', 7, 8], ['pic3', 11, 8], ['pic1', 16, 8], ['pic0', 20, 8], ['pic5', 25, 8], ['pic4', 41, 0]],
     rugs: [['rugBlue', 3, 4, 3, 2], ['rugBlue', 12, 4, 3, 2], ['rugBlue', 21, 4, 3, 2], ['rugFine', 33, 9, 7, 4]],

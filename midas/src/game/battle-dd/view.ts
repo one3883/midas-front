@@ -3,7 +3,7 @@
 import { backdropUrl } from '../battle/backdrops';
 import { attackUrl, facesLeft, hitUrl, idleUrl, isBeast, sceneUrl, skillUrls, tintOf, usesPose } from './art';
 import {
-  act, actor, afterFight, canEat, canFlee, critChance, damageRange, drain, eat, hitChance, isGentle, moveTargets, newTrip, ranksIn, skillFullIssue, skillsOf, startFight, stat, targetsOf, unitOf, whyNot,
+  act, actor, afterFight, armLeft, canEat, canFlee, critChance, damageRange, drain, eat, hitChance, isGentle, moveTargets, newTrip, ranksIn, skillFullIssue, skillsOf, startFight, stat, targetsOf, unitOf, whyNot,
   type BagItem, type Battle, type BattleEvent, type Offer, type Pick, type Snap, type Trip, type Unit,
   canRetry, retry,
 } from './engine';
@@ -26,7 +26,7 @@ const el = (cls: string, html = '', tag = 'div') => {
 /** offer: 아이템 칸(item)이나 행동 칸(id)에서 고른 말 걸기 일. 쓸 적을 눌러야 한다 */
 type Choice = { kind: 'skill'; s: Skill } | { kind: 'move' } | { kind: 'offer'; id: string; name: string; item?: BagItem };
 /** 왼쪽 창에 보일 무기와 방어구 */
-export interface Kit { weapon?: { id: string; name: string }; armor?: { id: string; name: string } }
+export interface Kit { weapon?: { id: string; name: string }; armor?: { id: string; name: string; dur?: number } }
 /** 마을에서 넘어온 싸움 한 판. 편성과 이어지는 싸움 없이 이 판만 치른다 (combat/rowDuel.ts) */
 export interface WorldFight { battle: Battle; playerId?: string; face?: (id: string) => string | undefined; onDone: (b: Battle) => void; /** 대본 싸움의 끝 카드. 없으면 보통 끝 카드 */ ending?: (b: Battle) => { title: string; note: string } | null; /** 물건 그림을 캔버스에 그린다 */ icon?: (id: string, cv: HTMLCanvasElement) => void; kit?: (id: string) => Kit }
 
@@ -423,8 +423,10 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
   }
   /** 왼쪽 창: 얼굴·이름·기술 줄, 체력·긴장·능력치, 무기와 방어구 */
   function left(u: Unit, live: boolean) {
-    if (shown !== u.id) {
-      shown = u.id;
+    // 무기를 바꿔 쥐거나 닳으면 카드를 다시 그린다
+    const key = [u.id, u.arm, u.awake, u.knocks, ...(u.arms ?? []).map((a) => armLeft(u, a))].join();
+    if (shown !== key) {
+      shown = key;
       const bust = watch?.face(u.id) ?? opts.world?.face?.(u.id);
       $('.dd-face').innerHTML = bust ? `<img class="bust" src="${bust}" alt="">` : `<img src="${idleUrl(u.profile)}" alt="">`;
       const job = watch ? undefined : u.profile.job ?? HEROES.find((h) => h.key === u.profile.key)?.name;
@@ -462,8 +464,9 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
   }
   function kit(u: Unit): string {
     const k = opts.world?.kit?.(u.id) ?? {};
-    const card = (g: Icon, name: string, rank: number | undefined, it?: { id: string; name: string }) => `<div><small>${icon(g)}${rank ?? ''}</small><span>${it && opts.world?.icon ? cell(it.id) : icon(g)}<b>${T(it?.name ?? name)}</b></span></div>`;
-    return card('blade', '무기', u.profile.forge?.[0], k.weapon) + card('shield', '갑옷', u.profile.forge?.[1], k.armor) + (u.gear.length ? `<ul>${u.gear.map((t) => `<li>${T(t.name)}</li>`).join('')}</ul>` : '');
+    const card = (g: Icon, name: string, rank: number | undefined, it?: { id: string; name: string; dur?: number }, tag = 'div') => `<${tag}><small>${icon(g)}${rank ?? ''}</small><span>${it && opts.world?.icon ? cell(it.id) : icon(g)}<b>${T(it?.name ?? name)}</b>${it?.dur === undefined ? '' : `<em class="${it.dur ? '' : 'out'}">${it.dur}/100</em>`}</span></${tag.split(' ')[0]}>`;
+    const arm = u.arms?.[u.arm ?? 0];
+    return card('blade', '무기', u.profile.forge?.[0], arm ? { id: arm.item, name: arm.name, dur: armLeft(u, arm) } : k.weapon, u.arms && u.arms.length > 1 && !u.awake ? 'button data-do="arm"' : 'div') + card('shield', '갑옷', u.profile.forge?.[1], k.armor) + (u.gear.length ? `<ul>${u.gear.map((t) => `<li>${T(t.name)}</li>`).join('')}</ul>` : '');
   }
   const cell = (id: string) => `<canvas width="16" height="16" data-icon="${id}"></canvas>`;
   function paintIcons(box: HTMLElement) {
@@ -735,6 +738,13 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     else if (offer) { choice = { kind: 'offer', id: offer, name: btn.querySelector('b')!.textContent! }; panel(); }
     else if (skill) pressSkill(skillsOf(u).filter((s) => !s.item).findIndex((s) => s.id === skill));
     else if (what === 'gentle') { act(b, { kind: 'gentle' }); panel(); }
+    else if (what === 'arm') {
+      if (!act(b, { kind: 'arm', arm: ((u.arm ?? 0) + 1) % (u.arms?.length ?? 1) })) return;
+      // 고른 기술은 그대로 두고 새 무기의 값으로 바꾼다. 예상 피해가 바로 바뀐다
+      const was = choice?.kind === 'skill' ? choice.s.id : undefined, s = skillsOf(u).find((x) => x.id === was);
+      if (was) choice = s ? { kind: 'skill', s } : null;
+      panel();
+    }
     else if (what === 'move') { choice = { kind: 'move' }; panel(); }
     else if (what === 'pass') void go({ kind: 'pass' });
     else if (what === 'retreat') void go({ kind: 'retreat' });
