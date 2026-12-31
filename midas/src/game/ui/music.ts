@@ -5,11 +5,11 @@ import threatUrl from '../../../art/audio/main-theme-loop.mp3';
 import battleUrl from '../../../art/audio/main-theme-battle-loop.mp3';
 
 // 전투 곡 둘은 음원 끝에 곡 앞쪽의 맞는 박자를 겹쳐 두었다. 겹친 부분 다음부터 반복한다.
-// level = 마을 곡에 견준 크기. 싸움 곡은 효과음이 들리게 낮춘다.
+// volume = 곡마다의 크기 0~1. 마을·위협 곡은 처음(0.44·0.33)보다 30% 낮췄고 전투 곡은 처음 그대로다 (2026-12-31 사용자 결정).
 const TRACKS = {
-  town: { url: townUrl, loopStart: 0, level: 1 },
-  battle: { url: battleUrl, loopStart: 3.66, level: 0.75 },
-  threat: { url: threatUrl, loopStart: 6.10, level: 0.75 },
+  town: { url: townUrl, loopStart: 0, volume: 0.31 },
+  battle: { url: battleUrl, loopStart: 3.66, volume: 0.33 },
+  threat: { url: threatUrl, loopStart: 6.10, volume: 0.23 },
 };
 /** 메뉴에 보이는 마을 곡 출처 (ui/panels.ts drawMenu). 곡을 바꾸면 함께 고친다 */
 export const MUSIC_CREDIT = '음악: Whiteveil Streets · PeriTune · CC BY 4.0';
@@ -53,7 +53,7 @@ function allowWithSilentSwitch() {
 }
 
 /** 첫 실제 입력부터 배경음악을 재생하고 상황이 바뀌면 곡을 교체한다. 곡이 null인 동안에는 시작하지 않는다(미리 읽어 두기만 한다). */
-export function setupBackgroundMusic(currentTrack: () => MusicTrack | null, volume = 0.44) {
+export function setupBackgroundMusic(currentTrack: () => MusicTrack | null) {
   let context: AudioContext | undefined;
   let active: { track: MusicTrack; source: AudioBufferSourceNode; gain: GainNode } | undefined;
   let timer: number | undefined;
@@ -74,7 +74,7 @@ export function setupBackgroundMusic(currentTrack: () => MusicTrack | null, volu
     const fadedAt = at + FADE_SECONDS;
     const gain = context.createGain();
     gain.gain.setValueAtTime(0, at);
-    gain.gain.linearRampToValueAtTime(volume * TRACKS[track].level, fadedAt);
+    gain.gain.linearRampToValueAtTime(TRACKS[track].volume, fadedAt);
     gain.connect(context.destination);
     const source = context.createBufferSource();
     source.buffer = buffer;

@@ -5,7 +5,7 @@
 
 export interface SfxFile {
   from: readonly string[];
-  /** 크기 0~1. 배경음악은 0.44다 (ui/music.ts) */
+  /** 크기 0~1. 배경음악은 마을 0.31, 전투 0.33이다 (ui/music.ts) */
   vol: number;
   /** 이 초에서 자르고 끝을 줄인다 (없으면 2초) */
   cut?: number;
