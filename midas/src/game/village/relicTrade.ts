@@ -8,6 +8,7 @@
 // 구하는 차례: 집 돈·식구 지갑 → 식구마다 이웃 한 집에 부탁 → 외곽 주민이 대신 내고 유물을 가진다 → 식구가 팔을 판다.
 // 새 확률은 가공할 때의 등급뿐이다. 도와줄 마음·내줄 여유·팔을 팔 마음은 기존 부탁(plea.ts)과 온몸 바꾸기의 셈을 그대로 쓴다.
 // 세계 난수를 쓰지 않는다(lot01). 유물 하나는 늘 한 곳에만 있다: 식구의 몸은 FamilyRelic.state, 나머지는 G.storeRelics나 지닌 사람의 가방.
+import { fightKey } from '../combat/rowDuel';
 import { J } from '../core/korean';
 import { lot01 } from '../core/lot';
 import { G } from '../core/state';
@@ -23,7 +24,7 @@ import { accepts, bodyRelicOf, COLD, FORM_NAME } from '../rules/familyRelics';
 import { rawOrigin } from '../rules/relicOrigin';
 import { familyDur, MEND, mended, relicAwake } from '../rules/relicWear';
 import { armMold, relicArmName, rollArmRank } from '../rules/relicArms';
-import { GAME_RELICS, gameRelic, receiveGameRelic, SCYTHE, WORN_SLOTS, wearGameRelic } from '../rules/gameRelics';
+import { fitsJob, GAME_RELICS, gameRelic, receiveGameRelic, SCYTHE, WORN_SLOTS, wearGameRelic } from '../rules/gameRelics';
 import { ARM, BODY_SELL, bodyShelfPrice, buyback, FINISHED, FIRST_SHELF, LEGEND_WHOLE, RARE_ARM, RELIC_WAIT, WHOLE } from '../rules/relicPrices';
 import { shownPlace } from '../rules/shownNames';
 import { isDowned, lostParts } from '../units/body';
@@ -115,14 +116,16 @@ const slotsUsed = (n: Npc) => (n.wornRelics ?? []).slice(0, WORN_SLOTS).filter(B
 const holdsBody = (n: Npc) => G.familyRelics.some((r) => (r.state.kind === 'held' && r.state.holderId === n.id) || (r.payer === n.id && r.state.kind === 'body') || (r.state.kind === 'raw' && r.state.owner === n.id));
 const pendingArms = (n: Npc) => shelf().filter((r) => r.state.kind === 'raw' && r.state.owner === n.id).length;
 const hasSlot = (n: Npc) => slotsUsed(n) + pendingArms(n) + Number(G.familyRelics.some((r) => r.payer === n.id && r.state.kind === 'body') || G.familyRelics.some((r) => r.state.kind === 'raw' && r.state.owner === n.id)) < WORN_SLOTS;
+/** 이 사람의 싸움 직업이 쓰는 장신구인가 */
+const suits = (n: Npc, id: string) => fitsJob(id, [fightKey(n)]);
 /** 이 사람이 이 유물을 지니고 싸울 수 있나 */
-const canCarry = (n: Npc, r: Item) => isRoamer(n) && !isDowned(n.body) && hasSlot(n) && (!r.relicId || !!gameRelic(r.relicId)?.gear) &&
+const canCarry = (n: Npc, r: Item) => isRoamer(n) && !isDowned(n.body) && hasSlot(n) && (!r.relicId || (!!gameRelic(r.relicId)?.gear && suits(n, r.relicId))) &&
   (!isBody(r) || (!holdsBody(n) && mayHold(n, r)));
 
 function wear(n: Npc, id: string) {
   if (!n.relicBag?.includes(id)) (n.relicBag ??= []).push(id);
   const slot = Array.from({ length: WORN_SLOTS }, (_, k) => k).find((k) => !n.wornRelics?.[k]);
-  if (slot !== undefined) wearGameRelic(n, id, slot);
+  if (slot !== undefined && suits(n, id)) wearGameRelic(n, id, slot);
 }
 /** 유물이 이 사람 것이 된다 (주인공은 가방으로) */
 function hand(r: Item, n: Npc | typeof P) {
@@ -199,7 +202,7 @@ function leaveRelics(n: Npc) {
   }
   for (const id of n.relicBag ?? []) {
     if (held.some((r) => r.relicId === id)) continue;
-    const heir = kin.find((m) => isRoamer(m) && hasSlot(m)) ?? kin[0];
+    const heir = kin.find((m) => isRoamer(m) && hasSlot(m) && suits(m, id)) ?? kin[0];
     if (heir) wear(heir, id);
     else shelf().push({ key: `left:${n.id}:${id}`, seed: n.id, relicId: id, state: { kind: 'shelf', at: G.mins } });
   }
@@ -373,7 +376,12 @@ export function craftRelics(smith: Npc) {
     if (isBody(r)) tellMade(r, smith);
     delete state.owner;
     // 고른 것이 눌러 쓰는 유물이거나 그사이 다쳤으면 지니지 못한다. 그래도 산 사람 것이라 가방에 둔다
-    if (owner) hand(r, owner);
+    if (owner && !suits(owner, r.relicId!)) {
+      // 다른 직업의 장신구가 나왔다. 쓸 식구가 있으면 주고, 없으면 영주에게 판다
+      if (isBody(r)) r.state = { kind: 'home', makerId: smith.id, homeId: owner.home.id };
+      settleHome(r, owner.home);
+      if (r.state.kind === 'raw' && shelf().includes(r as StoreRelic)) toShelf(r);
+    } else if (owner) hand(r, owner);
     else toShelf(r);
   }
 }

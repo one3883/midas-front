@@ -131,7 +131,7 @@ export function mateProfile(n: Npc, art?: string): Profile {
   const captain = n === G.captain && n.job === '경비대장';
   const portrait = art ?? ownArt(n) ?? (captain ? captainArt : ownCast(n) ?? npcCastId(n));
   const armed = withFamilyRelic(withCraft(withOwnNames(withAce(heroOf(fightKey(n), tier, who(n), portrait), n), n), n, tier), n, BEST_WEAPON);
-  const p = { ...armed, worldGear: battleRelicGear(n), ...strongArm(n) };
+  const p = { ...armed, worldGear: battleRelicGear(n, [fightKey(n)]), ...strongArm(n) };
   if (captain) {
     const riposte = HEROES.find((h) => h.key === 'captain')!.riposte;
     return { ...captainSword(p), lethalGuard: true, riposte, ...(isOliver(n) && { guardSay: OLIVER_GUARD }) };
@@ -215,7 +215,7 @@ export function foeOf(u: Unit, script?: DuelScript, i = 0, nth = 0): Profile {
   if (!isFoeUnit(u)) {
     const captain = u === G.captain && u.job === '경비대장';
     const p = withFamilyRelic(withCraft(withOwnNames(withAce(rival(fightKey(u), levelOf(u), who(u), ownArt(u) ?? (captain ? captainArt : npcCastId(u))), u), u), u, fullTier(levelOf(u))), u, BEST_WEAPON);
-    return { ...(captain ? captainSword(p) : p), person: u.id, worldGear: battleRelicGear(u), ...strongArm(u) };
+    return { ...(captain ? captainSword(p) : p), person: u.id, worldGear: battleRelicGear(u, [fightKey(u)]), ...strongArm(u) };
   }
   // 남서 구역의 적: 수치는 원작 적, 이름과 그림은 우리 자료 (map/southwestPosts.ts)
   const post = postSpec(u);
@@ -308,6 +308,9 @@ function playerJob(bare = false): { job: string; tier: Tier } {
   const held = equippedIn(P, 'weapon'), level = expLevel(P);
   return { job: WEAPON[held ?? ''] ?? 'scout', tier: { level, weapon: weaponRankNow(P, held), armor: armorRankNow(P), skill: skillRank(P) } };
 }
+
+/** 주인공이 지금 쓸 수 있는 직업: 쥔 무기의 직업, 오른팔이 있으면 오른팔도 (전용 장신구 고르기) */
+export const playerJobs = (): string[] => [playerJob().job, ...(P.arm ? ['mika'] : [])];
 
 /** 싸움에 들고 나가는 기술 수 (원작과 같다) */
 export const ROW_SKILLS = 4;
@@ -412,7 +415,7 @@ function playerForRow(foes: Unit[], script?: DuelScript) {
   const { job, tier } = playerJob(bare);
   // 낫의 갈증은 오른팔이 깨어 있는 동안에도 따라간다
   const scythe = !bare && equippedIn(P, 'weapon') === SCYTHE;
-  const gear = bare ? undefined : [...battleRelicGear(P), ...legendGear()];
+  const gear = bare ? undefined : [...battleRelicGear(P, armOnly ? ['mika'] : armUp ? [job, 'mika'] : [job]), ...legendGear()];
   /** 그 등급의 무기를 쥔 몸. live = 유물 무기의 힘이 살아 있다 */
   const holding = (weapon: number, live: boolean) => {
     const base = heroOf(armOnly ? 'mika' : job, { ...tier, weapon }, pname(), P.gender === 'F' ? 'heroine' : 'mika');

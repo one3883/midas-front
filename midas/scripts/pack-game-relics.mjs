@@ -11,7 +11,7 @@ try {
     ssr: 'src/game/rules/gameRelics.ts', outDir: tmp,
     rolldownOptions: { output: { entryFileNames: 'game-relics.mjs' } },
   } });
-  const { GAME_RELICS, RELIC_ICON_COLS, UNUSED_TRINKETS, PARTLY_IDLE, OMITTED_MATERIALS } =
+  const { RELIC_SHEET, RELIC_ICON_COLS, UNUSED_TRINKETS, PARTLY_IDLE, OMITTED_MATERIALS } =
     await import(pathToFileURL(join(tmp, 'game-relics.mjs')).href);
   const codex = new URL('../mana-seed/codex/', import.meta.url);
   const output = new URL('../mana-seed/relics/', import.meta.url);
@@ -19,9 +19,9 @@ try {
   const original = PNG.sync.read(await readFile(new URL('icons.png', codex)));
   const cells = new Map(source.icons.map(([id], i) => [id, i]));
   const size = 16;
-  const sheet = new PNG({ width: RELIC_ICON_COLS * size, height: Math.ceil(GAME_RELICS.length / RELIC_ICON_COLS) * size });
+  const sheet = new PNG({ width: RELIC_ICON_COLS * size, height: Math.ceil(RELIC_SHEET.length / RELIC_ICON_COLS) * size });
   let copied = 0;
-  GAME_RELICS.forEach(({ icon }, i) => {
+  RELIC_SHEET.forEach(({ icon }, i) => {
     const from = cells.get(icon);
     if (from === undefined) return;
     PNG.bitblt(original, sheet, from % source.cols * size, Math.floor(from / source.cols) * size, size, size,
@@ -31,8 +31,8 @@ try {
   await mkdir(output, { recursive: true });
   await writeFile(new URL('icons.png', output), PNG.sync.write(sheet));
   console.log(JSON.stringify({
-    icons: copied, trinkets: GAME_RELICS.filter((r) => r.gear).length, idle: UNUSED_TRINKETS.length,
-    partlyIdle: PARTLY_IDLE.length, items: GAME_RELICS.filter((r) => r.skill).length,
+    icons: copied, trinkets: RELIC_SHEET.filter((r) => r.gear).length, idle: UNUSED_TRINKETS.length,
+    partlyIdle: PARTLY_IDLE.length, items: RELIC_SHEET.filter((r) => r.skill).length,
     omitted: OMITTED_MATERIALS.map((r) => r.name),
   }));
 } finally {

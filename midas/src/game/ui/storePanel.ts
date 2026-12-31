@@ -2,7 +2,7 @@
 // 창은 상인 초상화 오른쪽에 뜨고, 아이템을 누르면 아래 대화창(choice.ts drawShopTalk)에 상세 설명·가격·재고가 나오며 [사기]/[팔기]/[납품] 버튼으로 거래한다.
 
 import { J } from '../core/korean';
-import { gameRelic, noteRelic } from '../rules/gameRelics';
+import { gameRelic, noteRelic, relicJobName } from '../rules/gameRelics';
 import { G } from '../core/state';
 import { dayOf, seasonOf } from '../core/time';
 import type { Npc } from '../core/types';
@@ -324,7 +324,7 @@ function relicEntries(list: Ware[]): ShopEntry[] {
     const whole = 'origin' in w.item || !!w.item.body, owned = ownsWare(w), { price } = w;
     return {
       key: `relic:${w.key}`, icon: r?.id ?? rawIcon(whole, !('origin' in w.item) && !!w.item.body), name: r?.name ?? rawName(w.item), price: price ?? null,
-      desc: (r ? [r.lines.filter((l) => !l.idle).map((l) => l.text).join(' · '), originOf(r.id)]
+      desc: (r ? [r.lines.filter((l) => !l.idle).map((l) => l.text).join(' · '), relicJobName(r.id) && `쓰는 사람: ${relicJobName(r.id)}`, originOf(r.id)]
         : [rawOrigin(w.item), '대장장이에게 맡기면 유물이 되거나, 닳은 유물을 되살린다. 하루가 지나면 영주가 가져간다.']).filter(Boolean).join('\n'),
       meta: r ? ('origin' in w.item ? `${w.grade} · ${FORM_NAME[w.item.form]}` : w.grade) : `재료 · 가공비 ${w.fee}닢`,
       badge: price === undefined ? '팔지 않음' : owned ? '보유' : undefined,

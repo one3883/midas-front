@@ -152,7 +152,7 @@ const QUIET = { surprise: false };
 {
   const rocks = buildQuestFoes('rocks')!.foes[0].ref;
   const mine = (): Unit => makeRowDuel(rocks, [], [], null).hero;
-  const id = GAME_RELICS.find((r) => r.grade === '영웅' && r.gear)!.id;
+  const id = GAME_RELICS.find((r) => r.grade === '영웅' && r.gear?.who === '')!.id;
   const relic: FamilyRelic = { ...structuredClone(sword), origin: { id: -300, name: '누군가', day: 0 }, form: 'scythe', habit: 'ambitious', relicId: id, state: { kind: 'held', makerId: 1, holderId: PLAYER_ID } };
   const before = mine().skills.length;
   G.familyRelics.push(relic);

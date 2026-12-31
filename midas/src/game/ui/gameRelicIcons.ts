@@ -1,8 +1,8 @@
-import { GAME_RELICS, RELIC_ICON_COLS } from '../rules/gameRelics';
+import { RELIC_SHEET, RELIC_ICON_COLS } from '../rules/gameRelics';
 import { ctx } from '../render/screen';
 
 // pack-game-relics.mjs가 같은 목록 순서로 묶는다. 묶음이 없으면 가방·도감에 같은 기본 그림을 쓴다.
-const cells = new Map(GAME_RELICS.map((r, i) => [r.id, i]));
+const cells = new Map(RELIC_SHEET.map((r, i) => [r.id, i]));
 export const hasGameRelicIcon = (id: string) => cells.has(id);
 let sheet: HTMLImageElement | undefined;
 
@@ -13,7 +13,7 @@ export function drawGameRelicIcon(id: string, x: number, y: number, size = 16, g
     sheet = new Image();
     sheet.src = '/mana-seed/relics/icons.png';
   }
-  if (GAME_RELICS[cell].icon && sheet?.complete && sheet.naturalWidth) {
+  if (RELIC_SHEET[cell].icon && sheet?.complete && sheet.naturalWidth) {
     g.imageSmoothingEnabled = false;
     g.drawImage(sheet, cell % RELIC_ICON_COLS * 16, Math.floor(cell / RELIC_ICON_COLS) * 16, 16, 16, x, y, size, size);
   } else {

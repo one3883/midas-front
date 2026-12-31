@@ -2,7 +2,7 @@ import { GRADES } from '../codex/entry';
 import { G } from '../core/state';
 import { P } from '../player/player';
 import { RELICS } from '../player/relics';
-import { GAME_RELICS, gameRelic, type GameRelic } from '../rules/gameRelics';
+import { GAME_RELICS, gameRelic, relicJobName, type GameRelic } from '../rules/gameRelics';
 import { originOf } from '../rules/relicOrigin';
 import { RELIC_LORE } from '../rules/relicLore';
 import { chronicleById } from '../village/chronicleStore';
@@ -121,6 +121,8 @@ export function openRelicBook() {
       } else drawRelicPlaceholder(g, 0, 0, 64);
     };
     details.append(art, element('h3', r.name), element('p', r.grade));
+    const job = relicJobName(r.id);
+    if (job) details.append(element('p', `쓰는 사람: ${job}`));
     paint();
     whenRelicIconsLoad(paint);
     setTimeout(paint, 250);

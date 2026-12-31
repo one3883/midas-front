@@ -1,7 +1,7 @@
 ﻿import entries from '../../../data/codex/relics.json';
 import materials from '../../../data/codex/materials.json';
-import { isIdle, TRINKETS, type Trinket } from '../battle-dd/gear';
-import type { Fx, Skill } from '../battle-dd/roster';
+import { isIdle, TRINKETS, type GearFx, type Trinket } from '../battle-dd/gear';
+import { HEROES, type Fx, type Skill } from '../battle-dd/roster';
 import { gearText, skillText } from '../battle-dd/words';
 import { relicAwake, type RelicOwner } from './relicWear';
 
@@ -35,6 +35,13 @@ export interface GameRelic {
 const trinkets = new Map(TRINKETS.map((t) => [t.id, t]));
 export const UNUSED_TRINKETS = TRINKETS.filter((t) => t.fx.every(isIdle));
 export const PARTLY_IDLE = TRINKETS.filter((t) => t.fx.some(isIdle) && !t.fx.every(isIdle));
+// ───────── 게임에서 뺀 장신구 (2026-12-31 사용자 결정, docs/gear-village-plan.md) ─────────
+/** 캄캄할 때·경험·음식 효과. 하나라도 붙은 장신구는 통째로 뺀다 */
+const cut = (f: GearFx) => (f.if?.k === 'light<' && f.if.n < 40) || ['xp', 'food', 'starve', 'starveStress'].includes(f.stat);
+/** 본게임에서 하는 일이 없는 효과: 길 살피기·함정·병 저항과, 야영·응시 자세에서만 나는 것 */
+const noUse = (f: GearFx) => isIdle(f) || f.stat === 'diseaseRes' || ['camp', 'gaze'].includes(f.if?.k ?? '');
+const helps = (f: GearFx) => (['stressTaken', 'dmgTaken', 'surpriseUs', 'armStress'].includes(f.stat) ? f.n < 0 : f.n > 0);
+const retired = (t: Trinket) => t.fx.some(cut) || !t.fx.some((f) => helps(f) && !noUse(f));
 export const OMITTED_MATERIALS = materials.filter((e) => e.group === '소모품' && !effects[e.id]);
 // ───────── 새 유물 (docs/relic-economy-plan.md 4단계). 아이콘 묶음이 목록 순서라 늘 맨 뒤에 더한다 ─────────
 /** 적 하나를 한 차례 쉬게 한다. 명중은 사흘 이슬(95)을 빌린다 */
@@ -56,13 +63,14 @@ const NEW_RELICS: GameRelic[] = [
   { id: SCYTHE, name: '갈증의 낫', grade: '영웅', icon: 't30.13', weapon: true, desc: '베어 낸 만큼 쥔 사람의 기운을 채운다. 싸움이 끝나면 낫 대신 사람이 굶주린다.',
     lines: [{ text: '양손 무기' }, { text: '준 피해만큼 기력을 채운다' }, { text: '싸움 뒤 크게 배고프다' }] },
 ];
-export const GAME_RELICS: readonly GameRelic[] = [
+/** 뺀 장신구까지 모두. 아이콘 묶음의 칸 번호(scripts/pack-game-relics.mjs)와 옛 저장을 옮길 때만 쓴다 */
+export const RELIC_SHEET: readonly GameRelic[] = [
   ...entries.flatMap((e): GameRelic[] => {
     const t = trinkets.get(e.id);
     if (!t || t.fx.every(isIdle)) return [];
     return [{ id: e.id, name: e.name, grade: e.grade, icon: e.icon, desc: e.desc,
-      lines: t.fx.map((f) => ({ text: gearText(f).text, idle: isIdle(f) })),
-      gear: { ...t, name: e.name, who: '', fx: t.fx.filter((f) => !isIdle(f)) } }];
+      lines: t.fx.map((f) => ({ text: gearText(f).text, idle: noUse(f) })),
+      gear: { ...t, name: e.name, fx: t.fx.filter((f) => !isIdle(f)) } }];
   }),
   ...materials.flatMap((e): GameRelic[] => {
     const fx = e.group === '소모품' && effects[e.id];
@@ -76,8 +84,21 @@ export const GAME_RELICS: readonly GameRelic[] = [
   }),
   ...NEW_RELICS,
 ];
+/** 게임에 나오는 유물. 가공·가게·도감이 모두 이 목록을 읽는다 */
+export const GAME_RELICS: readonly GameRelic[] = RELIC_SHEET.filter((r) => !r.gear || !retired(trinkets.get(r.id)!));
 const byId = new Map(GAME_RELICS.map((r) => [r.id, r]));
 export const gameRelic = (id: string) => byId.get(id);
+
+/** 이 싸움 직업들이 이 장신구를 쓸 수 있나. 직업 전용은 그 직업만 쓴다 (2026-12-31 사용자 결정) */
+export const fitsJob = (id: string, jobs: readonly string[]) => {
+  const who = gameRelic(id)?.gear?.who;
+  return !who || jobs.includes(who);
+};
+/** 전용 장신구를 쓰는 직업의 이름. 누구나 쓰면 undefined */
+export const relicJobName = (id: string) => {
+  const who = gameRelic(id)?.gear?.who;
+  return who === 'mika' ? '오른팔' : HEROES.find((h) => h.key === who)?.name;
+};
 
 /** 장신구를 끼우는 자리. 주민도 같다 (2026-12-31 사용자 결정). 시험판(battle-dd/gear.ts SLOTS)만 원작대로 둘이다 */
 export const WORN_SLOTS = 1;
@@ -114,9 +135,10 @@ export function trimWorn(carrier: Carrier) {
   if ((carrier.wornRelics?.length ?? 0) > WORN_SLOTS) carrier.wornRelics = carrier.wornRelics!.filter(Boolean).slice(0, WORN_SLOTS);
 }
 
-export const battleRelicGear = (carrier: Carrier) => [...new Set(carrier.wornRelics?.slice(0, WORN_SLOTS))]
+/** 싸움에서 힘을 내는 장신구. 직업이 맞지 않으면 낀 채로 쉰다 */
+export const battleRelicGear = (carrier: Carrier, jobs: readonly string[]) => [...new Set(carrier.wornRelics?.slice(0, WORN_SLOTS))]
   .flatMap((id) => {
-    const gear = carrier.relicBag?.includes(id) && gameRelic(id)?.gear;
+    const gear = carrier.relicBag?.includes(id) && fitsJob(id, jobs) && gameRelic(id)?.gear;
     return gear ? [gear] : [];
   });
 export const battleRelicSkills = (carrier: Carrier) => (carrier.relicBag ?? []).flatMap((id) => {

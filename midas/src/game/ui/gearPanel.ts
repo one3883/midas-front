@@ -3,8 +3,9 @@
 // 마우스 올리기로 정보를 띄우지 않는다. 누르면 고르기 창(ui/choice.ts)이 뜬다.
 
 import { CB } from '../combat/combat';
+import { playerJobs } from '../combat/rowDuel';
 import { duelOpen } from '../combat/duel';
-import { WORN_SLOTS, gameRelic, wearGameRelic } from '../rules/gameRelics';
+import { WORN_SLOTS, fitsJob, gameRelic, relicJobName, wearGameRelic } from '../rules/gameRelics';
 import { relicDurLabel } from '../player/relicUse';
 import { bodyRelicOf, FORM_NAME } from '../rules/familyRelics';
 import { originOf, whyText } from '../rules/relicOrigin';
@@ -59,7 +60,9 @@ export function drawGearStrip(x: number, y: number): number {
     const relic = P.wornRelics?.[slot];
     nine('grimSlot', sx, y, S, S);
     if (relic) {
+      if (!fitsJob(relic, playerJobs())) ctx.globalAlpha = 0.35; // 쥔 무기의 직업이 맞지 않아 쉬는 중
       drawGameRelicIcon(relic, sx + 2, y + 2);
+      ctx.globalAlpha = 1;
       corners('White', sx, y, S, S);
     }
     slotLabel('장신구', sx, y, !!relic);
@@ -68,6 +71,8 @@ export function drawGearStrip(x: number, y: number): number {
   button('row-skills', x + (GEAR_SLOTS.length + WORN_SLOTS) * GAP, y + 1, '싸움 기술', openSkillPanel);
   return S + 48;
 }
+
+const NOT_MINE = '[임시] 지금 쥔 무기로는 이 장신구가 힘을 내지 않는다.';
 
 export function openWornSlot(slot: number) {
   if (CB || duelOpen()) return;
@@ -80,13 +85,17 @@ export function openWornSlot(slot: number) {
     const r = bodyRelicOf(id);
     return r ? ` · ${FORM_NAME[r.form]} · ${relicDurLabel(id)}` : '';
   };
+  const job = (id: string) => (relicJobName(id) ? ` · ${relicJobName(id)}` : '');
+  const jobs = playerJobs();
   const set = (id: string | null) => {
+    if (id && !fitsJob(id, playerJobs())) return log(NOT_MINE);
     if (!CB && !duelOpen() && wearGameRelic(P, id, slot)) playSfx('click');
   };
   const worn = P.wornRelics?.[slot];
-  choose(worn ? `${gameRelic(worn)!.name}${role(worn)}\n${originOf(worn)}` : '장신구 칸: 비어 있다', [
+  choose(worn ? `${gameRelic(worn)!.name}${job(worn)}${role(worn)}${fitsJob(worn, jobs) ? '' : `\n${NOT_MINE}`}\n${originOf(worn)}` : '장신구 칸: 비어 있다', [
     { label: '[벗기]', fn: () => set(null) },
-    ...own.map((r) => ({ label: `${r.name} (${r.grade}${role(r.id)})`, fn: () => set(r.id) })),
+    // 지금 쓸 수 있는 것부터
+    ...own.sort((a, b) => Number(fitsJob(b.id, jobs)) - Number(fitsJob(a.id, jobs))).map((r) => ({ label: `${r.name} (${r.grade}${job(r.id)}${role(r.id)})`, fn: () => set(r.id) })),
     { label: '닫기', fn: () => {} },
   ]);
 }

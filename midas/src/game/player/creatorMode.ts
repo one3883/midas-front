@@ -48,7 +48,7 @@ export function enterTestMode() {
       state: { kind: 'held', makerId: PLAYER_ID, holderId: PLAYER_ID },
     });
   });
-  P.relicBag?.filter((id) => GAME_RELICS.find((r) => r.id === id)?.gear).slice(0, WORN_SLOTS)
+  P.relicBag?.filter((id) => GAME_RELICS.find((r) => r.id === id)?.gear?.who === '').slice(0, WORN_SLOTS)
     .forEach((id, slot) => wearGameRelic(P, id, slot));
 }
 

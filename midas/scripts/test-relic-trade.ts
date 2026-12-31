@@ -35,7 +35,7 @@ import { ensureNpcRel } from '../src/game/village/lifeStories';
 import { mendEntries, openMerchantStore } from '../src/game/village/npcStores';
 import { buyWare, craftRelics, forgeForPlayer, mendForPlayer, payFeeAsPlayer, playerRaws, settleRelics, shopForRelics, stepRelicTrade, takeVault, unpaidBody, wares } from '../src/game/village/relicTrade';
 import { isRoamer } from '../src/game/village/venture';
-import { applyRow, makeRowDuel } from '../src/game/combat/rowDuel';
+import { applyRow, fightKey, makeRowDuel } from '../src/game/combat/rowDuel';
 import { lentLines, placeRelicQuietly } from '../src/game/player/relics';
 import { markDailyRelicUse, playerDur } from '../src/game/player/relicUse';
 import { RELIC_MAX, RELIC_WEAR } from '../src/game/rules/relicWear';
@@ -153,6 +153,7 @@ function rich(n: Npc, money: number) {
   hour(5, 11);
   assert.equal(b.relic.payer, patron.id);
   bring(b.relic);
+  b.relic.relicId = GAME_RELICS.find((r) => r.grade === '영웅' && r.gear?.who === '')!.id; // 직업 전용이 나오면 지니지 못하고 판다 (아래)
   craftRelics(b.smith);
   assert.ok(b.relic.state.kind === 'held' && b.relic.state.holderId === patron.id);
   assert.ok(patron.wornRelics!.includes(b.relic.relicId!), '받은 유물을 바로 지닌다');
@@ -264,7 +265,7 @@ function rich(n: Npc, money: number) {
   const { roamers } = setup();
   G.familyRelics = [];
   const n = roamers.find((m) => m.life && family(m.home).some((k) => k !== m))!;
-  const ids = GAME_RELICS.filter((r) => r.gear && r.grade === '일반').slice(0, 3).map((r) => r.id);
+  const ids = GAME_RELICS.filter((r) => r.gear?.who === '' && r.grade === '일반').slice(0, 3).map((r) => r.id);
   G.storeRelics = ids.map((id, i) => ({ key: id, seed: i, relicId: id, state: { kind: 'shelf', at: 0 } }));
   at(5, 17);
   shopForRelics(5);
@@ -283,6 +284,30 @@ function rich(n: Npc, money: number) {
   assert.ok(heir);
   for (const k of [...family(n.home)]) npcDie(k, '시험으로');
   assert.equal(wares().length, 3, '마지막 식구까지 죽으면 영주 물건이다');
+}
+
+// 직업 전용 장신구는 그 직업인 사람만 산다. 가공해 보니 쓸 사람이 없는 것이면 영주에게 판다
+{
+  const { roamers } = setup();
+  G.familyRelics = [];
+  const only = GAME_RELICS.find((r) => r.gear?.who === 'knight' && r.grade === '일반')!;
+  const other = roamers.find((n) => family(n.home).every((k) => fightKey(k) !== 'knight'))!;
+  G.npcs = G.npcs.filter((m) => !isRoamer(m) || m === other);
+  const shelve = () => { G.storeRelics = [{ key: 'only', seed: 1, relicId: only.id, state: { kind: 'shelf', at: 0 } }]; };
+  shelve();
+  at(5, 17); rich(other, 200); shopForRelics(5);
+  assert.ok(!other.relicBag?.length && wares().length === 1);
+  const job = other.fightJob;
+  other.fightJob = 'knight';
+  shopForRelics(5);
+  assert.deepEqual([other.wornRelics, wares().length], [[only.id], 0]);
+  other.fightJob = job;
+  other.relicBag = other.wornRelics = undefined;
+  G.storeRelics = [{ key: 'raw', seed: 1, relicId: only.id, state: { kind: 'raw', at: G.mins, owner: other.id } }];
+  const money = other.home.money, smith = G.npcs.find((n) => n.job === '대장장이')!;
+  craftRelics(smith);
+  assert.ok(!family(other.home).some((k) => k.relicBag?.length) && other.home.money > money);
+  assert.deepEqual(wares().map((w) => [w.raw, w.item.relicId]), [[false, only.id]]);
 }
 
 // 이미 만든 유물은 물려받아도 등급을 다시 뽑지 않는다. 새로 가공하는 몸은 쉰에 하나쯤 전설이다
@@ -452,7 +477,7 @@ console.log('유물이 도는 길: 가공비·이웃·선투자·팔·영주·�
   const n = roamers.find((x) => houses.includes(x.home) && !x.wornRelics?.length)!;
   G.npcs = G.npcs.filter((x) => x === n || !isRoamer(x));
   rich(n, 1000);
-  Object.assign(relic, { relicId: GAME_RELICS.find((r) => r.grade === '영웅' && r.gear)!.id, dur: 0, state: { kind: 'held', makerId: 1, holderId: n.id } });
+  Object.assign(relic, { relicId: GAME_RELICS.find((r) => r.grade === '영웅' && r.gear?.who === '')!.id, dur: 0, state: { kind: 'held', makerId: 1, holderId: n.id } });
   G.storeRelics = [{ key: 'arm:1', seed: 1, state: { kind: 'raw', at: G.mins } }];
   at(5, 18);
   const total = cash(), before = n.home.money;
