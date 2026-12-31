@@ -571,6 +571,7 @@ const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d,
 // 18) 주인공이 곁에 있으면 세 사람과 적이 지도에서 싸운다. 보든 안 보든 결과가 같고, 끼어들지 못하며, 물러난 자리는 하루만 지쳐 있다
 {
   const day = (watch: boolean, want: 'won' | 'lost') => {
+    G.tick = 0; // 한 시간마다 상처가 낫는 때를 두 판이 똑같이 맞는다
     seedEvents(412);
     initVillage();
     P.gone = true;

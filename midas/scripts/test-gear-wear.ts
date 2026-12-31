@@ -8,12 +8,15 @@ import { initVillage } from '../src/game/initVillage';
 import { addItem, countItem } from '../src/game/player/inventory';
 import { P } from '../src/game/player/player';
 import { wornOutRelics } from '../src/game/player/relicUse';
-import { armorRankNow, repairGear, repairable, temperWeapon, weaponRank, weaponRankNow } from '../src/game/rules/experience';
+import { armorRankNow, kitBlock, mendWithKit, repairGear, repairable, temperWeapon, weaponRank, weaponRankNow } from '../src/game/rules/experience';
 import { GAME_RELICS, SCYTHE, receiveGameRelic } from '../src/game/rules/gameRelics';
 import { ARMOR, gearDur } from '../src/game/rules/gearWear';
 import { ARM_KINDS, armDur, PLATE, relicWorn, rollArmRank, setOf } from '../src/game/rules/relicArms';
 import { relicDur } from '../src/game/rules/relicWear';
-import { buyGear, equipGear } from '../src/game/rules/weapons';
+import { craft } from '../src/game/rules/recipes';
+import { BARN_ROOM, CABINS, LIBRARY, MANOR_DUNGEON, W, gateT, innH, inTown, lordH } from '../src/game/map/map';
+import { CAVE_RECTS } from '../src/game/map/caves';
+import { buyGear, equipGear, unequipGear } from '../src/game/rules/weapons';
 import { loadGame, saveGame } from '../src/game/save';
 import { dialogKey } from '../src/game/ui/choice';
 import { openGearSlot } from '../src/game/ui/gearPanel';
@@ -250,6 +253,58 @@ P.gearDur = { [ARMOR]: 5 };
   old.gear = { weapon: 'battleAxe' }; P.weaponTier = P.exp = undefined;
   saveGame(); loadGame();
   assert.deepEqual([P.exp?.level, P.weaponTier], [3, {}]);
+}
+// 13. 갑옷과 끼운 장신구는 성 안에서만 바꾸고, 밖에서는 수리 도구로 고친다 (2026-12-31 사용자 결정)
+{
+  const smithy = G.npcs.find((n) => n.job === '대장장이')!, mid = (r: { x: number; y: number; w: number; h: number }) => [r.x + (r.w >> 1), r.y + (r.h >> 1)] as const;
+  const viking = CABINS.find((c) => c !== LIBRARY)!;
+  assert.ok([lordH.door, innH.upper!, BARN_ROOM!, LIBRARY, MANOR_DUNGEON!].every((r) => inTown(...(Array.isArray(r) ? r as [number, number] : 'floors' in r ? r.floors[0] as [number, number] : mid(r)))), '성 안 실내는 성 안이다');
+  assert.ok(![gateT[0], viking.floors[0], mid(CAVE_RECTS[0])].some(([x, y]) => inTown(x, y)), '굴과 바이킹 집은 성 밖이다');
+  const go = (at: readonly [number, number]) => { [P.x, P.y] = at; };
+  const home = [P.x, P.y] as const, out = gateT[0], [a] = GAME_RELICS.filter((r) => r.gear?.who === '').map((r) => r.id);
+  P.relicArms = P.relicWorn = P.wornRelics = P.weaponTier = P.gearDur = undefined; P.gear = {}; P.relicBag = [a]; G.money = 1000;
+  P.inv = P.inv.map(() => ({ id: '', n: 0 }));
+  assert.ok(inTown(...home) && buyGear(P, smithy, 'plateArmor').ok && buyGear(P, smithy, 'longsword').ok);
+  go(out);
+  assert.ok(!equipGear(P, 'plateArmor').ok && equipGear(P, 'longsword').ok && unequipGear(P, 'weapon').ok, '무기는 밖에서도 바꾼다');
+  go(home); assert.ok(equipGear(P, 'plateArmor').ok);
+  go(out); assert.ok(!unequipGear(P, 'body').ok && P.gear?.body === 'plateArmor');
+
+  // 도구는 35닢에 사거나 작업대 곁에서 구리 주괴 하나로 만든다. 배우지 않아도 안다
+  assert.ok(kitBlock(P)?.includes('없다'));
+  openArtisanStore(smithy, 'armor');
+  const till = smithy.home.money, money = G.money;
+  assert.ok(storeSnapshot().entries.find((e) => e.key === 'smith:armorKit')!.onTrade(2).ok);
+  closeStore();
+  assert.deepEqual([money - G.money, smithy.home.money - till, countItem(P.inv, 'armorKit')], [70, 70, 2]);
+  addItem(P.inv, 'ingotCopper', 1);
+  assert.ok(!craft(P, 'armorKit').ok, '작업대가 있어야 한다');
+  G.placedMachines.push({ i: P.y * W + P.x + 1, kind: 'workbench' } as (typeof G.placedMachines)[number]);
+  assert.ok(craft(P, 'armorKit').ok);
+  G.placedMachines.pop();
+  assert.deepEqual([countItem(P.inv, 'armorKit'), countItem(P.inv, 'ingotCopper')], [3, 0]);
+
+  // 밖에서 고친다. 싸움 중이거나 멀쩡하면 도구가 줄지 않는다
+  assert.ok(!mendWithKit(P).ok);
+  P.gearDur = { [ARMOR]: 20 };
+  assert.ok(!mendWithKit(P, true).ok && countItem(P.inv, 'armorKit') === 3);
+  assert.ok(mendWithKit(P).ok);
+  assert.deepEqual([gearDur(P, ARMOR), countItem(P.inv, 'armorKit')], [70, 2]);
+
+  // 유물 갑옷: 밖에서는 입지도 벗지도 장신구를 바꾸지도 못하고, 0이 된 것을 도구로 고치면 장신구가 다시 힘을 낸다
+  const plate: RelicArm = { key: 'arm:kit', of: PLATE, grade: '희귀', rank: 2, dur: 0 };
+  P.relicArms = [plate];
+  const wear = () => { openGearSlot('body'); dialogKey('2'); dialogKey('1'); };
+  wear(); assert.equal(relicWorn(P, 'body'), undefined);
+  go(home); wear(); assert.equal(relicWorn(P, 'body'), plate);
+  openGearSlot('body'); dialogKey('2'); dialogKey('2'); dialogKey('1'); assert.equal(plate.trinket, a);
+  go(out);
+  openGearSlot('body'); dialogKey('1'); assert.equal(relicWorn(P, 'body'), plate, '밖에서는 벗지 못한다');
+  openGearSlot('body'); dialogKey('2'); dialogKey('3'); assert.equal(plate.trinket, a, '밖에서는 장신구를 빼지 못한다');
+  assert.equal(setOf(plate), undefined);
+  assert.ok(mendWithKit(P).ok);
+  assert.deepEqual([plate.dur, setOf(plate), gearDur(P, ARMOR), countItem(P.inv, 'armorKit')], [50, a, 70, 1]);
+  go(home);
 }
 console.log('gear wear ok');
 process.exit(0);

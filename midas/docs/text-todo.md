@@ -417,5 +417,7 @@
 - 길잡이의 2대4 싸움 (2026-12-30) `combat/rowDuel.ts scriptEnding`: 뒤틀린 동창에게 맞고 쓰러진 끝 카드의 제목과 한 문장. "이젠 싫어…"는 사용자가 정한 말이라 고치지 않는다
 - (채움) 올리버의 난입과 떠나는 말, 도적의 놀란 말 (2026-12-31) `prologue/schoolmate.ts`: 사용자가 Claude에게 맡겨 확정 대사로 썼다. 뒤틀린 자의 기술 이름 셋(`combat/rowDuel.ts`)과 굳은 몸을 고르는 글(`village/bodySpoils.ts`)도 같다. 샤를로트의 합류 대사는 더 쓰지 않는다
 - 굳은 몸 고르기 (2026-12-30) `village/bodySpoils.ts takeSpoils`: 마을 사람이었던 뒤틀린 자를 쓰러뜨린 뒤, 몸을 가져갈지 두고 갈지 묻는 나레이션 한 문장. 가져가면 식구가 묻을 몸이 없다. 빈칸: 이름, 굳은 몸의 등급. 버튼 말 [가져간다]·[두고 간다]는 정해져 있다
+- 유물 상속과 선물 (2027-01-01): `village/relicTrade.ts deliverLegacies`의 기록 한 줄(경비병이 죽은 이에게서 나온 유물을 전해 주었다. 빈칸: 죽은 이, 유물 이름), `player/actions.ts openGiftMenu`의 건네기 확인 한 문장(살아 있는 동안에는 돌려받지 못한다)과 받은 사람의 고맙다는 말 한 줄
+- 갑옷 수리 도구 (2027-01-01): `ui/bagPanel.ts describeItem`의 물건 설명, `rules/weapons.ts changeBlock`(갑옷은 성 안에서만 바꿀 수 있다), `rules/experience.ts kitBlock`의 못 쓰는 까닭 넷. 짧은 화면 낱말이라 `[임시]` 없이 넣었다. 다듬을 때 함께 본다
 - 유물 합치기 (2027-01-01): `village/npcStores.ts RELIC_DESC`의 유물 무기·유물 갑옷 만들기 설명 두 줄(등급, 무엇이 다른지), `ui/storePanel.ts relicEntries`의 유물 갑옷·유물 무기 설명 한 줄씩. 짧은 화면 낱말이라 `[임시]` 없이 넣은 것: `무엇으로 만들까?`, `쥘 팔이 모자라다.`, `○○에 끼울 장신구`, 버튼 `입는다`·`든다`·`장신구 끼우기`·`장신구 빼기`
 - 유물 무기와 장비 수리 (2026-12-31) `village/npcStores.ts repairEntries`, `combat/rowDuel.ts dullLine`: 형식이 정해진 상점 설명과 알림이라 임시 표시 없이 넣었다. 다듬을 때 함께 본다.

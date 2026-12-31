@@ -658,6 +658,9 @@ export const outdoorSpot = (x: number, y: number): Pos => {
   if (d && x >= d.x && x < d.x + d.w && y >= d.y && y < d.y + d.h) return lordH.door;
   return b >= 0 ? B[b].door : (cabinAt(x, y) ?? caveRoomAt(x, y) ?? eternalAt(x, y))?.door ?? [x, y];
 };
+/** 성 안에 있나. 실내면 그 문이 선 자리로 본다(성 안 집·가게·축사·회관 던전은 성 안, 굴·이터널 던전·바이킹 집은 성 밖) */
+export const inTown = (x: number, y: number): boolean =>
+  [BARN_ROOM, BARN_ROOM_R, ...VILLAGE_BARN_ROOMS].some((r) => !!r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) || insideTownWalls(...outdoorSpot(x, y));
 /** 마을 회관 비밀 벽 안쪽의 던전 (자료 dungeonPlan.ts). 소품 칸은 STALL로 막힌다.
  *  들어가는 길은 집무실 레버를 당겨야 열린다 (village/hallDungeon.ts). 나오는 길은 늘 회관으로 이어진다 */
 export const MANOR_DUNGEON = barnRoom(DUNGEON_NAME);

@@ -29,7 +29,7 @@ import { addChronicle } from './chronicle';
 import { rememberAcceptedGesture } from './debtMemory';
 import { LIFE_PRICE, beginTransform } from './economy';
 import { addHouseLog, addNpcLog, assignHousePlot, ensureHouseFields, releaseHouseEconomy } from './farmEconomy';
-import { passRelicsToLord } from './relicTrade';
+import { passHouseRelics } from './relicTrade';
 import { canStudyForPay, isBonded, SCHOOL_FEE, teacherOf } from './knightSchool';
 import { addLifeEvent, canSocializeNow, getNpcRelScore, recordMutualAction } from './lifeStories';
 import { lordHouseForSale } from './lodging';
@@ -242,7 +242,7 @@ function backToLord(h: Building) {
 
 /**
  * 아침 7시 (events.ts, 새 식구가 오기 전). 죽거나 뒤틀려 식구가 끊긴 살림집은 영주의 빈집이 되어 이주민이 산다.
- * 상속인이 없으니 남은 돈과 유물도 영주 몫이다. 가게는 succession.ts가 잇는다.
+ * 상속인이 없으니 남은 돈은 영주 몫이고 유물은 주인공에게 간다 (relicTrade.ts). 가게는 succession.ts가 잇는다.
  * 뒤틀린 것이 아직 그 안에 있거나 숨겨 둔 식구가 있으면 그 일이 끝날 때까지 기다린다.
  */
 export function reclaimEmptyHouses() {
@@ -253,7 +253,7 @@ export function reclaimEmptyHouses() {
     lordH.money += h.money;
     h.money = 0;
     releaseHouseEconomy(h);
-    passRelicsToLord(h);
+    passHouseRelics(h);
     if (h.name !== INN_LOFT) backToLord(h); // 여관 2층은 여관 것이라 팔 집이 되지 않는다
   }
 }

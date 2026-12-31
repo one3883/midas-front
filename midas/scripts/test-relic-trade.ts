@@ -11,7 +11,8 @@ import { gainBody, sellableBodies, sellBodies, sellToStore, spareBody, storeBodi
 import assert from 'node:assert/strict';
 import { eventRandom, seedEvents } from '../src/game/core/random';
 import { G } from '../src/game/core/state';
-import type { FamilyRelic, Foe, Npc, StoreRelic } from '../src/game/core/types';
+import { armsOf, JOB_ARM, npcPlate, PLATE } from '../src/game/rules/relicArms';
+import type { FamilyRelic, Foe, Npc, RelicArm, StoreRelic } from '../src/game/core/types';
 import { initVillage } from '../src/game/initVillage';
 import { B, generalStore, houses, lordH, smithyH } from '../src/game/map/map';
 import { WHEAT_ID } from '../src/game/map/crops';
@@ -33,7 +34,7 @@ import { crateEmpty, VAULT, vaultRelics } from '../src/game/map/dungeonCrates';
 import { LOOT } from '../src/game/village/hallDungeon';
 import { ensureNpcRel } from '../src/game/village/lifeStories';
 import { mendEntries, openMerchantStore } from '../src/game/village/npcStores';
-import { buyWare, craftRelics, forgeForPlayer, mendForPlayer, payFeeAsPlayer, playerRaws, settleRelics, shopForRelics, stepRelicTrade, takeVault, unpaidBody, wares } from '../src/game/village/relicTrade';
+import { buyWare, craftRelics, forgeForPlayer, giveRelic, passHouseRelics, relicsFor, mendForPlayer, payFeeAsPlayer, playerRaws, settleRelics, shopForRelics, stepRelicTrade, takeVault, unpaidBody, wares } from '../src/game/village/relicTrade';
 import { isRoamer } from '../src/game/village/venture';
 import { applyRow, fightKey, makeRowDuel } from '../src/game/combat/rowDuel';
 import { lentLines, placeRelicQuietly } from '../src/game/player/relics';
@@ -262,7 +263,7 @@ function rich(n: Npc, money: number) {
   }
 }
 
-// 외곽 주민은 제 돈으로 하나를 산다. 죽으면 식구에게, 식구가 없으면 영주에게 간다
+// 외곽 주민은 제 돈으로 하나를 산다. 죽으면 식구에게, 식구가 없으면 주인공에게 간다
 {
   const { roamers } = setup();
   G.familyRelics = [];
@@ -284,8 +285,59 @@ function rich(n: Npc, money: number) {
   const heirs = family(n.home).filter((k) => k.relicBag?.length);
   assert.deepEqual(heirs.flatMap((k) => k.relicBag!).sort(), bag.sort());
   assert.ok(heir);
+  P.gone = false;
   for (const k of [...family(n.home)]) npcDie(k, '시험으로');
-  assert.equal(wares().length, 3, '마지막 식구까지 죽으면 영주 물건이다');
+  assert.equal(wares().length, 2, '마지막 식구까지 죽어도 영주 물건이 되지 않는다');
+  P.relicBag = [];
+  hour(20, 8);
+  assert.deepEqual([...P.relicBag].sort(), bag.sort(), '이튿날 아침 주인공에게 온다');
+}
+
+// 주인공이 준 유물은 받은 사람이 죽으면 식구가 있어도 주인공에게 돌아온다. 저장해도 같다
+{
+  const { roamers, relic } = setup();
+  P.gone = false;
+  const n = roamers.find((m) => m.life && family(m.home).length > 1)!;
+  for (const k of family(n.home)) k.name = `품일꾼 ${k.id}`;
+  n.relicBag = n.wornRelics = n.relicArms = undefined;
+  const ids = GAME_RELICS.filter((r) => r.gear?.who === '' && !r.weapon && r.grade === '일반').slice(0, 3).map((r) => r.id);
+  const own: RelicArm = { key: 'arm:t', of: PLATE, grade: '영웅', rank: 3, dur: 40, trinket: ids[0] };
+  P.relicBag = [...ids]; P.wornRelics = [ids[2]]; P.relicDur = { [ids[1]]: 35 }; P.relicArms = [own]; P.relicWorn = { body: own.key };
+  // 식구의 몸으로 만들어 주인공이 지닌 무기
+  const of = JOB_ARM[fightKey(n)];
+  G.familyRelics = of ? [relic] : [];
+  if (of) Object.assign(relic, { relicId: undefined, gear: { key: 'arm:f', of, grade: '영웅', rank: 2 }, state: { kind: 'held', makerId: 1, holderId: PLAYER_ID } });
+  G.storeRelics = [];
+  assert.ok(!relicsFor(n).some((r) => [own.key, ids[0], ids[2]].includes(r.key)), '입거나 낀 것은 주지 못한다');
+  P.relicWorn = {};
+  assert.ok(giveRelic(n, own.key));
+  assert.deepEqual([P.relicArms, npcPlate(n) === own, own.trinket], [[], true, undefined]);
+  assert.ok(giveRelic(n, ids[1]) && !giveRelic(n, ids[1]));
+  assert.deepEqual([P.relicBag, n.relicBag, n.relicDur?.[ids[1]]], [[ids[0], ids[2]], [ids[1]], 35]);
+  if (of) assert.ok(giveRelic(n, 'arm:f') && armsOf(n).includes(relic.gear!) && !armsOf(P).length);
+  saveGame(); loadGame();
+  const back = G.npcs.find((m) => m.id === n.id)!, kin = family(back.home).filter((k) => k !== back);
+  npcDie(back, '시험으로');
+  assert.ok(!kin.some((k) => k.relicBag?.includes(ids[1]) || armsOf(k).length) && !wares().length);
+  assert.ok(!P.relicBag!.includes(ids[1]), '바로 오지 않는다');
+  saveGame(); loadGame();
+  hour(21, 8);
+  assert.ok(P.relicBag!.includes(ids[1]) && P.relicDur![ids[1]] === 35);
+  assert.deepEqual(armsOf(P).map((a) => a.key).sort(), of ? ['arm:f', 'arm:t'] : ['arm:t']);
+  assert.equal(armsOf(P).find((a) => a.key === 'arm:t')!.dur, 40);
+  hour(22, 8);
+  assert.equal(armsOf(P).length, of ? 2 : 1, '한 번만 온다');
+  P.relicArms = P.relicWorn = P.wornRelics = P.relicDur = undefined;
+}
+// 관전에서는 전처럼 잡화점에 놓인다. 식구가 끊긴 집에 남은 유물도 같은 길을 간다
+for (const spectator of [true, undefined]) {
+  const { relic } = setup();
+  P.gone = false; P.spectator = spectator; P.relicBag = []; P.relicArms = undefined; G.storeRelics = [];
+  Object.assign(relic, { relicId: undefined, gear: { key: 'arm:h', of: PLATE, grade: '영웅', rank: 2 }, state: { kind: 'home', makerId: 1 } });
+  passHouseRelics(B[relic.homeId]);
+  hour(23, 8);
+  assert.deepEqual([relic.state.kind, armsOf(P).length], spectator ? ['shelf', 0] : ['held', 1]);
+  P.spectator = undefined;
 }
 
 // 직업 전용 장신구는 그 직업인 사람만 산다. 가공해 보니 쓸 사람이 없는 것이면 영주에게 판다

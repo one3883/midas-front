@@ -236,7 +236,8 @@ export interface FamilyRelic {
 
 /** spot = 주인공 것인 굳은 몸이 놓인 칸. 들고 있으면 없다 (player/bodyCarry.ts).
  * 영주 물건으로 잡화점에 놓였다. 재료(raw)를 산 사람이 있으면 owner(-1 = 주인공)이고 대장장이 손을 기다린다. brought = 산 주민이 대장간에 가져다 놓았다 */
-export type OnSale = { kind: 'raw'; at: number; owner?: number; brought?: true; spot?: Pos } | { kind: 'shelf'; at: number };
+export type OnSale = { kind: 'raw'; at: number; owner?: number; brought?: true; spot?: Pos } | { kind: 'shelf'; at: number }
+  | { kind: 'legacy'; from: string; dur?: number }; // 임자를 잃어 주인공에게 가는 길이다. from = 남긴 사람이나 집, dur = 장신구의 남은 내구도
 /** 굳은 몸의 등급. 스스로 온몸을 바꾼 몸은 늘 영웅이고, 뒤틀린 자의 몸은 강함을 따른다 (2026-12-30 사용자 결정) */
 export type BodyGrade = '일반' | '희귀' | '영웅' | '전설';
 /** 몸이 되기 전 그 사람의 버릇과 원한. 유물 무기로 만들었을 때만 힘을 낸다 (battle-dd/heirloom.ts).
@@ -593,6 +594,7 @@ export interface Npc {
   wornRelics?: string[];
   relicUseDay?: Record<string, number>;
   relicDur?: Record<string, number>;
+  giftRelics?: string[]; // 주인공이 준 유물: 장신구 이름이나 유물 무기·갑옷의 key. 죽으면 주인공에게 돌아간다 (village/relicTrade.ts)
   thoughts?: Thought[];
   repayHistory?: { targetId: number; day: number }[];
   isPlayer?: undefined; // 플레이어와 구별하는 표시 (NPC는 항상 비어 있다)

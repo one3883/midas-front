@@ -24,6 +24,8 @@ export interface Recipe {
   requires?: { recipes?: string[]; bond?: number; day?: number };
   /** 재료: 물건 id → 개수 */
   ingredients: Record<string, number>;
+  /** 배우지 않아도 누구나 안다 (가르치는 사람 목록에 나오지 않는다) */
+  open?: true;
   /** 만들면 나오는 것 */
   result: { item: string; n: number };
   /** 곁(STATION_REACH칸 안)에 놓여 있어야 하는 작업 자리 (G.placedMachines의 kind) */
@@ -38,6 +40,8 @@ export const RECIPES: Record<string, Recipe> = {
   chest: { id: 'chest', name: '나무 상자', teacher: '목수', learnCost: 30, ingredients: { wood: 10 }, result: { item: 'chest', n: 1 }, placeable: true, teachLine: '“판자 열 장이면 돼. 모서리는 엇갈려 끼워야 무게를 버티지.”' },
   workbench: { id: 'workbench', name: '작업대', teacher: '목수', learnCost: 40, ingredients: { wood: 20, stone: 5 }, result: { item: 'workbench', n: 1 }, placeable: true, teachLine: '“다리는 짧게, 판은 두껍게. 망치질에 흔들리면 작업대가 아니야.”' },
   furnace: { id: 'furnace', name: '용광로', teacher: '대장장이', learnCost: 120, requires: { recipes: ['workbench'] }, ingredients: { stone: 25, oreCoal: 5 }, result: { item: 'furnace', n: 1 }, station: 'workbench', placeable: true, teachLine: '“바닥에 돌을 두 겹 깔아. 불은 아래로 새면 끝이야.”' },
+  // 사거나(대장간 35닢) 구리 주괴 하나로 만든다 (rules/experience.ts ARMOR_KIT)
+  armorKit: { id: 'armorKit', name: '갑옷 수리 도구', teacher: '대장장이', learnCost: 0, open: true, ingredients: { ingotCopper: 1 }, result: { item: 'armorKit', n: 1 }, station: 'workbench' },
 };
 
 /** 작업 자리가 이만큼(가로·세로 큰 쪽) 안에 있어야 그 자리를 쓰는 제작법을 만든다 */
@@ -58,7 +62,7 @@ export interface RecipeResult {
 export const teaches = (job: string, r: Recipe) => job === r.teacher || job.split(' 겸 ')[0] === r.teacher;
 
 /** 이 제작법을 아나. 제작자 모드 판(P.creator)은 모두 아는 것으로 친다(P.knownRecipes는 그대로 둔다) */
-export const knows = (actor: Player, id: string) => actor.creator === true || (actor.knownRecipes ?? []).includes(id);
+export const knows = (actor: Player, id: string) => actor.creator === true || !!RECIPES[id]?.open || (actor.knownRecipes ?? []).includes(id);
 
 /** 가진 재료로 지금 몇 번 만들 수 있나: 재료마다 floor(가진 수 / 필요 수)의 가장 작은 값 */
 export function craftableCount(actor: Player, id: string): number {
@@ -125,7 +129,7 @@ export const ingredientText = (r: Recipe) =>
   Object.entries(r.ingredients).map(([id, n]) => `${ITEM_NAMES[id] ?? id} ${n}`).join(', ');
 
 /** 이 사람이 가르칠 수 있는 제작법 전부 (배운 것도 넣는다) */
-export const recipesTaughtBy = (job: string) => Object.values(RECIPES).filter((r) => teaches(job, r));
+export const recipesTaughtBy = (job: string) => Object.values(RECIPES).filter((r) => !r.open && teaches(job, r));
 
 /** 이 사람에게서 아직 안 배운 제작법 */
 export const learnableFrom = (job: string, actor: Player) => recipesTaughtBy(job).filter((r) => !knows(actor, r.id));

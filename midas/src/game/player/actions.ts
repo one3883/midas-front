@@ -93,7 +93,7 @@ import { type Delivery, carriedDowned, doctorOnDuty, dropCarriedDowned, inClinic
 import { PLAYER_DOWNED_FEE } from '../village/tradeEconomy';
 import { canChipIn, chipIn, dueTurnedDown, settleDue, wantLine } from '../village/wants';
 import { thankGiver } from '../village/traces';
-import { payFeeAsPlayer, playerUses, spareBody, unpaidBody } from '../village/relicTrade';
+import { giveRelic, payFeeAsPlayer, playerUses, relicsFor, spareBody, unpaidBody } from '../village/relicTrade';
 import { WHOLE } from '../rules/relicPrices';
 import { LIFE_PRICE, DOWNED_DAYS, INJURY_FEE, canSponsorInjury, canSponsorWarmth, sponsorWarmth, treatInjury } from '../village/economy';
 import { BAG_FIRST, BAG_FULL_MSG, countItem, hasRoom, ITEM_NAMES } from './inventory';
@@ -1481,7 +1481,7 @@ function openNormalTalk(n: Npc, reportOpts: ChoiceOption[]) {
       const ls = pMonster() ? { next: 0, ok: false } : layerState(n);
       return ls.next ? [{ label: ls.ok ? '속사정을 듣는다' : `속사정을 듣는다 (${ls.reason})`, disabled: !ls.ok, fn: () => revealNextLayer(n) }] : [];
     })(),
-    ...(canGiftToday(n) && giftableItems().length && !pMonster() ? [{ label: '선물한다', fn: () => openGiftMenu(n) }] : []),
+    ...(((canGiftToday(n) && giftableItems().length) || relicsFor(n).length) && !pMonster() ? [{ label: '선물한다', fn: () => openGiftMenu(n) }] : []),
     ...(canPointKeepsake(n) && !pMonster() ? [{ label: '그거, 내가 준 거지?', fn: () => choose(`“${pointKeepsake(n)}”`, [{ label: '웃고 만다', fn: () => {} }], n) }] : []),
     ...(canAskTaste(n) && !pMonster() ? [{ label: '식구 입맛을 묻는다', fn: () => {
       const hint = tasteHintFrom(n);
@@ -1580,10 +1580,19 @@ function openGiftMenu(n: Npc, foodOnly = false, given = () => {}, back = () => {
   const known = P.knownTastes?.[n.id];
   const mark = (id: string) =>
     known?.loved === id ? ' · 아주 좋아함' : known?.liked.includes(id) ? ' · 좋아함' : known?.disliked.includes(id) ? ' · 싫어함' : '';
-  const items = giftableItems().filter((id) => !foodOnly || isFoodItem(id));
+  const items = canGiftToday(n) ? giftableItems().filter((id) => !foodOnly || isFoodItem(id)) : [];
   choose(
     `${n.name}에게 무엇을 건넬까.`,
     [
+      ...(foodOnly ? [] : relicsFor(n)).map((r) => ({
+        label: `유물 · ${r.name}`,
+        fn: () => choose(`[임시] ${r.name}\n${J(n.name, '이', '가')} 살아 있는 동안에는 돌려받지 못한다. 건넬까?`, [
+          { label: '건넨다', fn: () => {
+            if (giveRelic(n, r.key)) { log(`${J(n.name, '에게', '에게')} ${J(r.name, '을', '를')} 건넸다.`); choose('“[임시] 고맙다. 잘 쓰겠다.”', [{ label: '고개를 끄덕인다', fn: () => {} }], n); }
+          } },
+          { label: '그만둔다', fn: back },
+        ], n),
+      })),
       ...items.map((id) => ({
         label: `${itemName(id)} (가진 것 ${countItem(P.inv, id)})${mark(id)}`,
         fn: () => {

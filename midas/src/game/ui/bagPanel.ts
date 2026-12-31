@@ -27,6 +27,9 @@ import { playerRaws } from '../village/relicTrade';
 import { FISH_MAP, OLD_BOOT_ID, RODS } from '../village/fishing';
 import { refusedWhy, sellPrice } from '../rules/trade';
 import { RECIPES, craft, craftRows } from '../rules/recipes';
+import { kitBlock, mendWithKit } from '../rules/experience';
+import { duelOpen } from '../combat/duel';
+import { CB } from '../combat/combat';
 import { TOOL_TIERS, isTierTool, tieredName, toolTier } from '../rules/tools';
 import { BASE_H, BASE_W, ctx } from '../render/screen';
 import { corners, nine, sprite } from './assets';
@@ -168,6 +171,7 @@ export function describeItem(id: string): string {
   if (id === 'spear') return '자루가 긴 쇠 창. 한손 무기. [창 찌르기]는 두 칸 떨어진 적에게 닿는다.';
   if (id === 'plateArmor') return '쇠판을 이어 붙인 흉갑. 무거워 덜 피하고 한 칸 덜 걷는다.';
   if (id === 'lockpick') return '대장간에서 맞춘 얇은 자물쇠 따개. 잠긴 남의 집 금고를 한 번 열 때 쓰인다.';
+  if (id === 'armorKit') return '성 밖에서도 입은 갑옷을 고친다. 하나에 내구도 50을 채운다. 싸우는 중에는 쓰지 못한다.';
   if (id === 'woodenLock') return '집 궤짝에 다는 1단계 나무 빗장. 엉성한 밤 도둑을 막아 준다.';
   if (id === 'ironLock') return '대장장이가 벼린 2단계 쇠 자물쇠. 어지간한 도둑은 열지 못한다.';
   if (id === 'chicken') return '주인공 집 닭장에 들이는 닭. 매일 아침 달걀을 낳고 번식할 수 있다.';
@@ -419,6 +423,10 @@ export function drawBag(close: () => void, onTab?: (tab: GrimTab) => void) {
       if (limb.on) button('bag-limb-off', x + W - 98, y + H - 22, '빼기', () => takeOffLimb(limb), {}, 42);
       else button('bag-limb-on', x + W - 98, y + H - 22, '끼우기', () => { const why = wearLimb(limb); if (why) log(why); }, { disabled: !freeSlots(limb).length }, 42);
       button('bag-limb-oil', x + W - 170, y + H - 22, '기름 먹이기', () => { const why = oilLimb(limb); if (why) log(why); }, { disabled: countItem(P.inv, 'limbOil') <= 0 }, 68);
+    }
+    if (it.id === 'armorKit') {
+      const busy = !!CB || duelOpen();
+      button('bag-armor-kit', x + W - 118, y + H - 22, '갑옷 고치기', () => log(mendWithKit(P, !!CB || duelOpen()).msg), { disabled: !!kitBlock(P, busy) }, 62);
     }
     if (foodInfo(it.id)) {
       button('bag-eat', x + W - 98, y + H - 22, '먹기', () => eatFromBag(it), {}, 42);

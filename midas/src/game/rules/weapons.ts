@@ -9,11 +9,12 @@
 import { G } from '../core/state';
 import { J } from '../core/korean';
 import type { Npc, Player } from '../core/types';
+import { inTown } from '../map/map';
 import { BAG_FULL_MSG, ITEM_NAMES, addItem, countItem, hasRoom, removeItem } from '../player/inventory';
 import { SCYTHE } from './gameRelics';
 import { AXE_RANK, temperPaid } from './experience';
 import { ARMOR } from './gearWear';
-import { dropRelic, relicWorn } from './relicArms';
+import { armDur, dropRelic, relicWorn } from './relicArms';
 
 /** 무기 하나, 갑옷 하나 (2026-12-31 사용자 결정). 장신구 칸은 유물이라 rules/gameRelics.ts에 있다 */
 export type GearSlot = 'weapon' | 'body';
@@ -127,10 +128,10 @@ export function weaponAttacks(p: Player, arms: number, ad = 0): GearAttack[] | n
   return g.attacks.map((a) => ({ ...a, dmg: [Math.max(1, a.dmg[0] + ad), Math.max(2, a.dmg[1] + ad)] as [number, number] }));
 }
 
-/** 입은 갑옷이 바꾸는 값 (없으면 모두 0). 유물 갑옷은 판금 갑옷과 같고 등급만 제 것이다 */
+/** 입은 갑옷이 바꾸는 값 (없으면 모두 0). 유물 갑옷은 판금 갑옷과 같고 등급만 제 것이다. 내구도가 0이면 막는 힘이 없다 (2027-01-01 사용자 결정) */
 export function armorBonus(p: Player): GearStats {
   const relic = relicWorn(p, 'body');
-  if (relic) return { ...GEAR.plateArmor.stats!, armor: relic.rank };
+  if (relic) return { ...GEAR.plateArmor.stats!, armor: armDur(relic) > 0 ? relic.rank : 0 };
   const id = equippedIn(p, 'body') ?? '', s = GEAR[id]?.stats;
   return s ? { ...s, armor: p.weaponTier?.[id] ?? s.armor } : { armor: 0, dodge: 0, moveMax: 0 };
 }
@@ -143,14 +144,23 @@ export function armorSummary(p: Player): string {
 }
 
 /**
+ * 지금 그 칸을 바꿀 수 없는 까닭 (바꿀 수 있으면 null). 갑옷과 유물 갑옷에 끼운 장신구는 성 안에서만 바꾼다(2026-12-31 사용자 결정).
+ * 보통 장비와 유물(ui/gearPanel.ts)이 함께 쓴다
+ */
+export function changeBlock(p: Player, slot: GearSlot, inCombat = false): string | null {
+  if (inCombat) return '싸우는 중에는 갈아입을 틈이 없다.';
+  return slot === 'body' && !inTown(p.x, p.y) ? '갑옷은 성 안에서만 바꿀 수 있다.' : null;
+}
+
+/**
  * 가방의 장비를 입는다(든다). 그 칸에 있던 것은 가방으로 돌아온다(맞바꾸기라 가방이 차도 된다).
  * inCombat이면 바꾸지 않는다(부르는 쪽이 !!CB를 넘긴다)
  */
 export function equipGear(p: Player, id: string, inCombat = false): { ok: boolean; msg: string } {
   const g = gearInfo(id);
   if (!g) return { ok: false, msg: '입을 수 있는 물건이 아니다.' };
-  const name = ITEM_NAMES[id];
-  if (inCombat) return { ok: false, msg: '싸우는 중에는 갈아입을 틈이 없다.' };
+  const name = ITEM_NAMES[id], why = changeBlock(p, g.slot, inCombat);
+  if (why) return { ok: false, msg: why };
   if (isRelic(id) ? !p.relicBag?.includes(id) : countItem(p.inv, id) <= 0) return { ok: false, msg: `가방에 ${J(name, '이', '가')} 없다.` };
   const cur = equippedIn(p, g.slot);
   // 가방을 먼저 복사해 맞춰 보고, 다 들어가면 그때 바꾼다
@@ -168,7 +178,8 @@ export function equipGear(p: Player, id: string, inCombat = false): { ok: boolea
 export function unequipGear(p: Player, slot: GearSlot, inCombat = false): { ok: boolean; msg: string } {
   const id = equippedIn(p, slot);
   if (!id) return { ok: false, msg: `${SLOT_NAME[slot]} 칸이 비어 있다.` };
-  if (inCombat) return { ok: false, msg: '싸우는 중에는 갈아입을 틈이 없다.' };
+  const why = changeBlock(p, slot, inCombat);
+  if (why) return { ok: false, msg: why };
   if (!isRelic(id) && !hasRoom(p.inv, id)) return { ok: false, msg: BAG_FULL_MSG };
   putBack(p.inv, id);
   const gear = { ...gearOf(p) };

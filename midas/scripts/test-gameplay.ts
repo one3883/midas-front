@@ -14067,7 +14067,7 @@ function crisis(n: { thoughts?: Thought[] }) {
   assert.ok(fu.learn[0].includes('대장장이') && fu.learn.some((l) => l.includes('먼저') && l.includes('작업대')), '용광로 줄에 먼저 작업대');
   // 순서: 지금 만들 수 있는 것 → 배웠지만 막힌 것 → 안 배운 것
   P.inv = [{ id: 'wood', n: 10 }];
-  assert.deepEqual(craftRows(P).map((r) => r.id), ['chest', 'workbench', 'furnace'], '만들 수 있는 상자가 맨 위');
+  assert.deepEqual(craftRows(P).map((r) => r.id), ['chest', 'armorKit', 'workbench', 'furnace'], '만들 수 있는 상자가 맨 위, 누구나 아는 수리 도구가 그다음');
   P.inv = [];
   assert.equal(craftRows(P)[0].id, 'chest', '배운 것은 막혀도 안 배운 것보다 위');
   assert.ok(craftRows(P).every((r) => !r.ready));

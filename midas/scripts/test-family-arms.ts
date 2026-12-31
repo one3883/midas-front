@@ -162,7 +162,7 @@ const QUIET = { surprise: false };
   assert.ok(holdRelic(P, bow), '한 팔로는 활을 쓰지 못한다');
   P.body.왼팔.hp = arm;
 
-  // 갑옷: 제 등급으로 막고, 장신구를 하나 더 끼우고, 절반만 닳고, 0이면 끼운 것만 멎는다
+  // 갑옷: 제 등급으로 막고, 장신구를 하나 더 끼우고, 절반만 닳고, 0이면 막는 힘과 끼운 것이 모두 멎는다
   const bare = armorBonus(P).armor;
   assert.equal(holdRelic(P, plate), null);
   assert.ok(armorBonus(P).armor > bare);
@@ -179,7 +179,10 @@ const QUIET = { surprise: false };
   applyRow(row);
   assert.equal(armDur(plate), RELIC_MAX - RELIC_WEAR * 2, '네 번 맞아 두 번 몫만 닳는다');
   plate.dur = 0;
-  assert.deepEqual([mine().gear.some((g) => g.id === b), mine().gear.some((g) => g.id === a), armorRankNow(P)], [false, true, 3]);
+  assert.deepEqual([mine().gear.some((g) => g.id === b), mine().gear.some((g) => g.id === a), armorRankNow(P)], [false, true, 0]);
+  const worn = mine().max;
+  P.relicWorn = undefined;
+  assert.equal(worn, mine().max, '내구도 0인 유물 갑옷은 안 입은 것과 같다');
   P.relicArms = P.relicWorn = P.wornRelics = P.relicBag = undefined;
 }
 
@@ -209,7 +212,7 @@ const QUIET = { surprise: false };
 }
 // 마을 파티의 판: 세계를 고치지 않고, 같은 시드면 같다
 {
-  const foes = buildQuestFoes('rocks')!.foes;
+  const foes = buildQuestFoes('pitMiddle')!.foes; // 짐승뿐인 자리: 재질 갑옷이 없다
   seedEvents(5);
   const next = eventRandom();
   seedEvents(5);
@@ -221,6 +224,7 @@ const QUIET = { surprise: false };
   const tw = { kind: 'tw', name: '뒤틀린 자', mat: '화강암', x: 1, y: 1, hp: 60, max: 60, armor: 0, dmg: 3, hit: 0.55, sleep: 0, aggr: true, sight: 12, desc: '', tr: {} } as unknown as (typeof foes)[0]['ref'];
   const twisted = [{ slot: 0, ref: tw, from: 1 }];
   assert.ok(Array.from({ length: 10 }, (_, k) => simulateCrew(k + 1, [{ npc: samuel, from: 1 }], twisted)).some((f) => f.crew[0].relic), '쓴 횟수를 적어 두었다가 돌아설 때 닳는다');
+  assert.ok(Array.from({ length: 10 }, (_, k) => simulateCrew(k + 1, [{ npc: samuel, from: 1 }], buildQuestFoes('rocks')!.foes)).some((f) => f.crew[0].relic), '남서의 뒤틀린 자 앞에서도 유물을 쥔다');
   assert.equal(armDur(sword), RELIC_MAX, '판을 돌리는 것만으로는 닳지 않는다');
 }
 

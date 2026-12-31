@@ -22,9 +22,10 @@ import { placeRelicQuietly } from '../player/relics';
 import { wornOutRelics } from '../player/relicUse';
 import { rawOrigin } from '../rules/relicOrigin';
 import { MEND, mended, relicAwake } from '../rules/relicWear';
-import { ARM_KINDS, armAccepts, armDur, armsFit, armsOf, COLD, isPlate, JOB_ARM, kindName, npcArm, npcPlate, PLATE, relicArmName, rollArmRank, setTrinket } from '../rules/relicArms';
+import { ARM_KINDS, armAccepts, armDur, armsFit, armsOf, COLD, isPlate, JOB_ARM, kindName, npcArm, npcPlate, PLATE, relicArmLine, relicArmName, rollArmRank, setTrinket } from '../rules/relicArms';
 import { fitsJob, GAME_RELICS, gameRelic, receiveGameRelic, SCYTHE, WORN_SLOTS, wearGameRelic } from '../rules/gameRelics';
 import { ARM, BODY_SELL, bodyShelfPrice, buyback, FINISHED, FIRST_SHELF, LEGEND_WHOLE, RARE_ARM, RELIC_WAIT, WHOLE } from '../rules/relicPrices';
+import { log } from '../ui/log';
 import { shownPlace } from '../rules/shownNames';
 import { isDowned, lostParts } from '../units/body';
 import { plainMat } from '../rules/materials';
@@ -191,7 +192,7 @@ const heirOf = (r: Item, folk: Npc[]): Npc | undefined => folk.filter((n) => can
 /** 다 만든 유물을 집이 어떻게 하나: 굶거나 빈털터리면 영주에게 팔고, 아니면 외곽 주민인 식구가 쥔다. 쥘 사람이 없어도 판다 */
 function settleHome(r: Item, h: Building): number {
   const folk = family(h);
-  if (!folk.length) return 0; // 끊긴 집의 것은 집과 함께 영주에게 간다 (wants.ts reclaimEmptyHouses)
+  if (!folk.length) return 0; // 끊긴 집의 것은 이튿날 아침 주인공에게 간다 (wants.ts reclaimEmptyHouses)
   if (isBody(r)) burnHands(r, folk);
   const holder = heirOf(r, folk);
   const price = buyback(gradeOf(r));
@@ -227,41 +228,67 @@ export function settleRelics() {
   }
 }
 
-/** 식구가 끊긴 집이 영주에게 돌아갈 때 남은 몸과 유물도 넘어간다. 쥔 사람이 살아 있으면 그 사람 것이다 */
-export function passRelicsToLord(h: Building) {
+// ───────── 임자를 잃은 유물 (2027-01-01 사용자 결정: 영주가 아니라 주인공에게 간다) ─────────
+/** 주인공이 없는 판(관전)에서만 전처럼 진열한다 */
+function bequeath(r: Item, from: string, dur?: number) {
+  if (P.gone || P.spectator) return toShelf(r);
+  forge(r); // 옛 저장에서 가공해 둔 유물
+  if (r.gear) delete r.gear.trinket;
+  r.state = { kind: 'legacy', from, ...(dur !== undefined && { dur }) };
+}
+/** 아침 8시에 주인공에게 전한다. 죽은 자리에서 바로 가방에 넣으면 아직 모르는 죽음이 드러난다. 같은 장신구를 이미 지녔으면 기다린다 */
+function deliverLegacies() {
+  for (const r of items()) {
+    if (r.state.kind !== 'legacy') continue;
+    if (P.gone || P.spectator) { toShelf(r); continue; }
+    if (r.relicId && P.relicBag?.includes(r.relicId)) continue;
+    const { from, dur } = r.state;
+    hand(r, P);
+    if (r.relicId) {
+      if (dur !== undefined) (P.relicDur ??= {})[r.relicId] = dur;
+      else delete P.relicDur?.[r.relicId];
+    }
+    log(`[임시] 경비병이 ${from}에서 나온 유물을 전해 주었다: ${nameOf(r)}`);
+  }
+}
+
+/** 식구가 끊긴 집이 영주에게 돌아갈 때 남은 유물은 주인공에게, 아직 가공하지 않은 몸은 영주에게 간다. 쥔 사람이 살아 있으면 그 사람 것이다 */
+export function passHouseRelics(h: Building) {
   for (const r of G.familyRelics) {
     if (r.state.kind === 'body') {
       if (r.homeId !== h.id) continue;
       if (r.paid) { if (r.payer === undefined) r.payer = NO_ONE; } // 가공비는 이미 치렀다. 완성되면 진열한다
       else r.state = { kind: 'raw', at: G.mins };
     } else if (r.state.kind === 'home') {
-      if ((r.state.homeId ?? r.homeId) === h.id) toShelf(r);
-    } else if (r.state.kind === 'held' && r.homeId === h.id && !alive(r.state.holderId)) toShelf(r); // 옛 저장
+      if ((r.state.homeId ?? r.homeId) === h.id) bequeath(r, shownPlace(h.name));
+    } else if (r.state.kind === 'held' && r.homeId === h.id && !alive(r.state.holderId)) bequeath(r, shownPlace(h.name)); // 옛 저장
   }
 }
 
-/** 지닌 사람이 죽거나 떠났다. 같은 집 식구가 물려받고, 식구가 없으면 영주 물건이 된다 */
+/** 지닌 사람이 죽거나 떠났다. 주인공이 준 것은 주인공에게 돌아가고, 나머지는 같은 집 식구가 물려받는다. 식구가 없으면 주인공 것이 된다 */
 function leaveRelics(n: Npc) {
   const held = G.familyRelics.filter((r) => r.state.kind === 'held' && r.state.holderId === n.id);
   if (!held.length && !n.relicBag?.length && !n.relicArms?.length) return;
   const kin = n.home.visitor || n.home.id < 0 ? [] : family(n.home).filter((m) => m !== n);
+  const left = `${n.name}의 유품`, gift = (key: string) => !!n.giftRelics?.includes(key);
   for (const r of held) {
-    if (kin.length) r.state = { kind: 'home', makerId: NO_ONE, homeId: n.home.id };
-    else toShelf(r);
+    if (kin.length && !gift(r.gear?.key ?? r.relicId ?? '')) r.state = { kind: 'home', makerId: NO_ONE, homeId: n.home.id };
+    else bequeath(r, left, n.relicDur?.[r.relicId ?? '']);
   }
+  const leave = (r: StoreRelic, dur?: number) => { shelf().push(r); bequeath(r, left, dur); };
   for (const id of n.relicBag ?? []) {
     if (held.some((r) => r.relicId === id)) continue; // 위에서 넘겼다
-    const heir = kin.find((m) => isRoamer(m) && hasSlot(m) && suits(m, id)) ?? kin[0];
+    const heir = gift(id) ? undefined : kin.find((m) => isRoamer(m) && hasSlot(m) && suits(m, id)) ?? kin[0];
     if (heir) wear(heir, id);
-    else shelf().push({ key: `left:${n.id}:${id}`, seed: n.id, relicId: id, state: { kind: 'shelf', at: G.mins } });
+    else leave({ key: `left:${n.id}:${id}`, seed: n.id, relicId: id, state: { kind: 'shelf', at: G.mins } }, n.relicDur?.[id]);
   }
   for (const a of n.relicArms ?? []) {
     delete a.trinket;
-    const heir = kin.find((m) => isRoamer(m) && takesGear(m, a)) ?? kin[0];
+    const heir = gift(a.key) ? undefined : kin.find((m) => isRoamer(m) && takesGear(m, a)) ?? kin[0];
     if (heir) { (heir.relicArms ??= []).push(a); fillPlate(heir); }
-    else shelf().push({ key: `left:${n.id}:${a.key}`, seed: n.id, gear: a, state: { kind: 'shelf', at: G.mins } });
+    else leave({ key: `left:${n.id}:${a.key}`, seed: n.id, gear: a, state: { kind: 'shelf', at: G.mins } });
   }
-  n.relicBag = n.wornRelics = n.relicArms = undefined;
+  n.relicBag = n.wornRelics = n.relicArms = n.giftRelics = undefined;
 }
 relicHook.onGone = leaveRelics;
 
@@ -451,6 +478,7 @@ export function stepRelicTrade(d: number, t: number) {
   for (const r of G.familyRelics) if (r.grade === '전설' && r.state.kind === 'shelf' && G.mins - r.state.at >= RELIC_WAIT) r.state = { kind: 'vault', makerId: NO_ONE };
   // 갈증의 낫은 주민이 들 수 없는 무기라 가공으로는 나오지 않는다. 세상에 없으면 잡화점에 하나 놓인다
   if (!idsInWorld().has(SCYTHE)) shelf().push({ key: `stock:${SCYTHE}`, seed: shelf().length, relicId: SCYTHE, state: { kind: 'shelf', at: G.mins } });
+  deliverLegacies();
   const smith = smithNow();
   if (smith) craftRelics(smith);
 }
@@ -667,6 +695,42 @@ export function payFeeAsPlayer(r: FamilyRelic, use?: string): Deal {
   r.paid = true;
   if (use) Object.assign(r, { payer: PLAYER_ID, order: use });
   return { ok: true, msg: `${r.origin.name}의 가공비 ${WHOLE.craft}닢을 대장장이에게 치렀다.` };
+}
+
+// ───────── 주인공이 주민에게 준다 ─────────
+/** 이 주민이 받아 쓸 수 있는 주인공의 유물. 지금 들거나 낀 것은 빼고, 쓰지 못할 것은 받지 않는다 */
+export function relicsFor(n: Npc): { key: string; name: string }[] {
+  if (n.outsider || n.job === '학생' || isDowned(n.body)) return [];
+  const own = armsOf(P), worn = Object.values(P.relicWorn ?? {});
+  return [
+    ...own.filter((a) => !worn.includes(a.key) && takesGear(n, a)).map((a) => ({ key: a.key, name: relicArmLine(a) })),
+    ...(hasSlot(n) ? P.relicBag ?? [] : []).filter((id) => gameRelic(id)?.gear && !gameRelic(id)!.weapon && suits(n, id) && !P.wornRelics?.includes(id) && !own.some((a) => a.trinket === id))
+      .map((id) => ({ key: id, name: `${gameRelic(id)!.name} (${gameRelic(id)!.grade})` })),
+  ];
+}
+/** 준다. 그 사람이 죽으면 식구가 있어도 주인공에게 돌아온다 */
+export function giveRelic(n: Npc, key: string): boolean {
+  if (!relicsFor(n).some((x) => x.key === key)) return false;
+  const gear = armsOf(P).find((a) => a.key === key);
+  const body = G.familyRelics.find((r) => r.state.kind === 'held' && r.state.holderId === PLAYER_ID && (gear ? r.gear === gear : r.relicId === key));
+  if (body?.state.kind === 'held') body.state.holderId = n.id;
+  if (gear) {
+    delete gear.trinket; // 끼워 둔 장신구는 주인공 가방에 남는다
+    if (!body) {
+      P.relicArms = P.relicArms!.filter((a) => a !== gear);
+      (n.relicArms ??= []).push(gear);
+    }
+    fillPlate(n);
+  } else {
+    P.relicBag = P.relicBag!.filter((id) => id !== key);
+    const dur = P.relicDur?.[key];
+    delete P.relicDur?.[key];
+    if (dur !== undefined) (n.relicDur ??= {})[key] = dur;
+    else delete n.relicDur?.[key];
+    wear(n, key);
+  }
+  (n.giftRelics ??= []).push(key);
+  return true;
 }
 
 /** 유물 방에서 꺼낸다. 얻은 유물 이름들. 주인공을 받아들이지 않는 것은 그 자리에 남는다 */

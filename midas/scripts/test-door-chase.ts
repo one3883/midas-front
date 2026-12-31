@@ -175,10 +175,10 @@ for (const [name, aggr, enter] of [['숨는 것을 못 봤다', true, -30], ['�
   assert.deepEqual(hurtBy(guard, { ...gash, power: true }, armor), { range: [20, 20], kinds: ['bleed'] }, '유물과 재질 능력은 그대로');
   assert.deepEqual(hurtBy({ ...tailor, power: true }, dye, armor), { range: [20, 20], kinds: ['blight'] });
   assert.deepEqual(hurtBy(guard, gash, armor, true), { range: [20, 20], kinds: ['bleed'] }, '방어가 벗겨지면 보통 무기도 듣는다');
-  // 누가 뚫나: 올리버의 유물 검과 냉기 재질은 모든 기술이, 칼렙은 제 재질 기술 하나만
+  // 누가 뚫나: 올리버의 유물 검, 냉기 재질, 라그나의 근육은 모든 기술이, 칼렙은 제 재질 기술 하나만
   const by = (name: string) => mateProfile(everyone.find((n) => n.name === name)!);
-  assert.ok(by('올리버').power && by('벨라').power);
-  assert.ok(!by('라그나').power && !by('칼렙').power);
+  assert.ok(by('올리버').power && by('벨라').power && by('라그나').power);
+  assert.ok(!by('칼렙').power);
   assert.deepEqual(by('칼렙').skills.filter((s) => s.power).map((s) => s.name), ['불붙은 손으로 움켜쥐기']);
 }
 console.log('문 부수는 추격: 거리·목격·부수기·들어가기·나오기·도망·저장·아침 수리·세기 확인');

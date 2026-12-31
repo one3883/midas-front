@@ -15,7 +15,7 @@ import { hourOf } from '../core/time';
 import type { Body, Foe, Npc, PartName, RelicArm } from '../core/types';
 import { plainMat } from '../rules/materials';
 import '../battle-dd/battle-dd.css';
-import { battleSnapshot, canRetry, grip, joinWorldBattle, mkUnit, newBattle, resumeBattle, type BagItem, type Battle, type Offer, type Rescue, type Script, type Talk, type Arm, type ArmForm, type Unit as Fighter } from '../battle-dd/engine';
+import { battleSnapshot, canRetry, grip, joinWorldBattle, mkUnit, newBattle, resumeBattle, shellUp, type BagItem, type Battle, type Offer, type Rescue, type Script, type Talk, type Arm, type ArmForm, type Unit as Fighter } from '../battle-dd/engine';
 import { TOP_LEVEL, forgeOf, fullTier, grown, type Tier } from '../battle-dd/growth';
 import { FOES as ROW_FOES } from '../battle-dd/monsters';
 import { HEROES, LONG, type Profile, type Skill } from '../battle-dd/roster';
@@ -120,8 +120,8 @@ const captainArt = 'knight-m-01';
 /** 제 전투 그림이 따로 있는 사람 (art/combat/cast/, scripts/build-four.mjs). 자리를 이어받은 다른 경비대장은 기사 그림이다 */
 const ownArt = (n: Npc) => (n.loner ? 'ragna' : isOliver(n) ? 'oliver' : undefined);
 const captainSword = (p: Profile): Profile => ({ ...p, skills: renamed(p.skills, { thrust: '칼 베기' }) });
-/** 무기 자체가 유물이거나 재질로만 싸우는 주민: 올리버의 검(대기 그림의 장검, 2026-12-31 사용자 결정)과 냉기 재질 */
-const strongArm = (n: Npc) => (isOliver(n) || fightKey(n) === 'frost' ? { power: true as const } : {});
+/** 무기 자체가 유물이거나 재질로 싸우는 주민: 올리버의 검(대기 그림의 장검, 2026-12-31 사용자 결정), 냉기 재질, 때릴 때마다 몸을 근육으로 바꿨다 되돌리는 라그나 */
+const strongArm = (n: Npc) => (isOliver(n) || n.loner || fightKey(n) === 'frost' ? { power: true as const } : {});
 export function mateProfile(n: Npc, art?: string): Profile {
   const tier = fullTier(levelOf(n));
   const captain = n === G.captain && n.job === '경비대장';
@@ -190,8 +190,6 @@ function sweeping(p: Profile): Profile {
     foe: { ...p.foe!, brain: { ...brain, cd: { ...brain.cd, arm_sweep: 1 } } },
   };
 }
-/** 재질 갑옷: 보통 무기는 다섯에 하나만 들어간다 (원작 방어의 상한). 재질 능력과 유물은 그대로 들어간다 (2026-12-31 사용자 결정) */
-const shell = (p: Profile): Profile => ({ ...p, prot: 80, foe: { ...p.foe!, shell: true } });
 /** 도적 무리: 몇 번째 도적인지에 따라 직업이 갈린다. 혼자면 첫째다 [직업, 그림] */
 const BANDITS: [job: string, art: string][] = [['scout', 'hunter-m-03'], ['archer', 'scout-m-02'], ['hunter', 'hunter-m-01']];
 /** 사람인 적: 우리 편과 같은 직업·기술로 싸운다. 문턱과 긴장은 없고 체력이 0이면 쓰러진다 (engine.ts jobTurn) */
@@ -222,8 +220,9 @@ export function foeOf(u: Unit, script?: DuelScript, i = 0, nth = 0): Profile {
   // 남서 구역의 적: 수치는 원작 적, 이름과 그림은 우리 자료 (map/southwestPosts.ts)
   const post = postSpec(u);
   if (post) {
-    const row = ROW_FOES[script?.postRows?.[post.row] ?? post.row];
-    const p = post.kind === 'tw' && !postById(u.post)!.foes.some((x) => x.boss) ? wise(row) : row;
+    const bare = ROW_FOES[script?.postRows?.[post.row] ?? post.row], tw = post.kind === 'tw';
+    const row = tw ? shellUp(bare) : bare; // 뒤틀린 자는 어디에 있든, 보스도 재질 갑옷이다 (2027-01-01 사용자 결정)
+    const p = tw && !postById(u.post)!.foes.some((x) => x.boss) ? wise(row) : row;
     // 문을 지키는 보스와 졸개의 체력은 우리 자료가 정한다 (난이도 조절)
     return { ...p, name: post.name, art: post.art ?? p.art, tint: post.tint, hp: u.gate ? post.hp : p.hp, skills: renamed(p.skills, post.skills ?? {}), ...(post.brood ? { brood: post.brood } : {}) };
   }
@@ -234,7 +233,7 @@ export function foeOf(u: Unit, script?: DuelScript, i = 0, nth = 0): Profile {
   }
   if (info.id === 'wandBandit') { const p = rival('frost', fullTier(0), u.name, 'wandMage-m-01'); return { ...p, power: true, skills: thunder(p.skills) }; }
   if (info.twisted) {
-    const p = shell(sweeping(wise(ROW_FOES[TWISTED])));
+    const p = shellUp(sweeping(wise(ROW_FOES[TWISTED])));
     return { ...p, name: u.name, art: `twisted/${twistedArtKey(u.mat, info.twisted.family)}`, tint: 0, skills: renamed(p.skills, TWISTED_NAMES) };
   }
   const look = LOOK[info.id]!;

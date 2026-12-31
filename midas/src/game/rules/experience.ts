@@ -12,8 +12,8 @@ import { ITEM_NAMES, countItem, removeItem } from '../player/inventory';
 import { SCYTHE } from './gameRelics';
 import { ARMOR, gearDur, mendGear, rankNow } from './gearWear';
 import { ARM } from './relicPrices';
-import { relicWorn } from './relicArms';
-import { RELIC_MAX } from './relicWear';
+import { armDur, relicWorn } from './relicArms';
+import { RELIC_MAX, mended } from './relicWear';
 import { GEAR, GEAR_IDS, armorBonus, equippedIn, ownsGear } from './weapons';
 
 // ───────── 경험 ─────────
@@ -63,7 +63,7 @@ export const weaponRank = (p: Player, id?: string) => (!id ? 0 : GEAR[id] ? p.we
 export const armorRank = (p: Player) => Math.min(4, armorBonus(p).armor);
 /** 지금 싸울 때 내는 등급. 내구도가 다하면 한 등급 낮다 (gearWear.ts) */
 export const weaponRankNow = (p: Player, id?: string) => (id && GEAR[id] ? rankNow(p, id, weaponRank(p, id)) : weaponRank(p, id));
-/** 유물 갑옷은 내구도가 다해도 등급이 그대로다. 끼운 장신구만 멎는다 (relicArms.ts) */
+/** 보통 갑옷은 내구도가 다하면 한 등급 낮아지고, 유물 갑옷은 막는 힘이 아주 멎는다 (weapons.ts armorBonus) */
 export const armorRankNow = (p: Player) => (relicWorn(p, 'body') ? armorRank(p) : rankNow(p, ARMOR, armorRank(p)));
 /** 그 등급이 힘을 내는 가장 낮은 경험 단계 */
 export const levelForRank = (rank: number) => [0, 1, 2, 3, 4, 5, 6].find((l) => capOf(l) >= rank)!;
@@ -136,6 +136,32 @@ export function repairGear(p: Player, smith: Npc, id: string): { ok: boolean; ms
   smith.home.money += REPAIR.fee;
   smith.home.dailyEarned = (smith.home.dailyEarned ?? 0) + REPAIR.fee;
   return { ok: true, msg: `${J(gearName(id), '을', '를')} 고쳤다. (내구도 ${was} → ${mendGear(p, id)})` };
+}
+
+/**
+ * 갑옷 수리 도구: 어디서든 입은 갑옷을 고친다. 싸움 중에는 못 쓴다 (2026-12-31 사용자 결정). 유물 갑옷도 고친다.
+ * 채우는 양은 대장간에서 한 번 고칠 때와 같은 50이다. 만드는 법은 rules/recipes.ts
+ */
+export const ARMOR_KIT = { item: 'armorKit', price: 35 } as const;
+/** 입은 갑옷의 내구도 (입지 않았으면 undefined) */
+export function wornArmorDur(p: Player): number | undefined {
+  const relic = relicWorn(p, 'body');
+  return relic ? armDur(relic) : equippedIn(p, 'body') ? gearDur(p, ARMOR) : undefined;
+}
+export function kitBlock(p: Player, inCombat = false): string | null {
+  if (inCombat) return '싸우는 중에는 고칠 틈이 없다';
+  if (!countItem(p.inv, ARMOR_KIT.item)) return `${ITEM_NAMES[ARMOR_KIT.item]}가 없다`;
+  const dur = wornArmorDur(p);
+  return dur === undefined ? '입은 갑옷이 없다' : dur >= RELIC_MAX ? '고칠 데가 없다' : null;
+}
+export function mendWithKit(p: Player, inCombat = false): { ok: boolean; msg: string } {
+  const why = kitBlock(p, inCombat);
+  if (why) return { ok: false, msg: `${why}.` };
+  const relic = relicWorn(p, 'body'), was = wornArmorDur(p)!;
+  removeItem(p.inv, ARMOR_KIT.item, 1);
+  if (relic) relic.dur = mended(was, false);
+  else mendGear(p, ARMOR);
+  return { ok: true, msg: `갑옷을 고쳤다. (내구도 ${was} → ${wornArmorDur(p)})` };
 }
 
 // ───────── 훈련 ─────────

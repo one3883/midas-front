@@ -705,6 +705,8 @@ export function critChance(u: Unit, t: Unit, s: Skill): number {
 const weaponBlow = (s: Skill) => bites(s) && !s.item && !s.id.startsWith('use:') && s.mode !== 'awake';
 /** 재질 갑옷에 막히는 보통 무기인가. 방어가 벗겨진(strip) 몸은 막지 못한다 */
 const shelled = (u: Unit, t: Unit, s: Skill) => !!t.profile.foe?.shell && !t.bare && !s.power && (!u.profile.power || heirloomSpent(u));
+/** 재질 갑옷을 입힌다: 보통 무기는 다섯에 하나만 들어간다 (원작 방어의 상한). 재질 능력과 유물은 그대로 들어간다 (2026-12-31 사용자 결정) */
+export const shellUp = (p: Profile): Profile => ({ ...p, prot: 80, foe: { ...p.foe!, shell: true } });
 /** 갑옷에 막힌 무기는 피도 독도 남기지 못한다 */
 const soaked = (u: Unit, t: Unit, s: Skill, f: Fx) => (f.do === 'bleed' || f.do === 'blight' || f.do === 'burn') && shelled(u, t, s);
 export function damageRange(u: Unit, t: Unit, s: Skill): [number, number] {
@@ -940,7 +942,9 @@ function summon(b: Battle, by: Unit, f: Fx) {
     const body = f.swap ? b.foes.findIndex((x) => x.corpse && x.profile.size >= p.size) : -1;
     if (body >= 0) removeUnit(b, b.foes[body]);
     if (!makeRoom(b, p.size)) return;
-    const u = enlist(b, dressed(p, by.profile.brood), body >= 0 ? body : ranks && ranks !== '4' ? Number(ranks[0]) - 1 : b.foes.length);
+    const look = dressed(p, by.profile.brood);
+    // 뒤틀린 자가 불러낸 뒤틀린 자(그림이 twisted/)도 재질 갑옷이다. 물짐승이나 사람은 아니다
+    const u = enlist(b, by.profile.foe?.shell && look.art.startsWith('twisted/') ? shellUp(look) : look, body >= 0 ? body : ranks && ranks !== '4' ? Number(ranks[0]) - 1 : b.foes.length);
     if (f.roll) addInitiative(b, [u]);
   }
 }

@@ -29,7 +29,7 @@ import { receive } from '../player/pickup';
 import { GEAR, SLOT_NAME, buyGear, equippedIn, newGear, ownsGear, storedGear } from '../rules/weapons';
 import { ARM_KINDS, PLATE, heldKind, kindName } from '../rules/relicArms';
 import { ARMOR, gearDur } from '../rules/gearWear';
-import { REPAIR, TEMPER, TEMPER_INGOTS, gearName, repairBlock, repairGear, repairIngot, temperBlock, temperWeapon, temperable, weaponRank } from '../rules/experience';
+import { ARMOR_KIT, REPAIR, TEMPER, TEMPER_INGOTS, gearName, repairBlock, repairGear, repairIngot, temperBlock, temperWeapon, temperable, weaponRank } from '../rules/experience';
 import { forestKingOf } from '../units/forestKing';
 
 /** 마을 공동 물품 재고 조회 */
@@ -984,6 +984,25 @@ function repairEntry(smith: Npc, id: string): ShopEntry {
 /** 한 종류로 할 수 있는 일: 사고, 벼리고, 고치고, 유물로 만든다. 못 하는 일도 줄은 보여 까닭을 알린다 */
 export const gearEntries = (smith: Npc, id: string): ShopEntry[] => [buyEntry(smith, id), temperEntry(smith, id), repairEntry(smith, id), ...forgeEntries(smith, id)];
 
+/** 성 밖에서 갑옷을 고치는 도구 (rules/experience.ts mendWithKit) */
+export function kitEntry(smith: Npc): ShopEntry {
+  const { item, price } = ARMOR_KIT, room = hasRoom(P.inv, item);
+  return {
+    key: 'smith:armorKit', icon: item, name: ITEM_NAMES[item], unit: '개', price, desc: describeItem(item),
+    meta: `가진 것 ${countItem(P.inv, item)}개`, countLabel: String(price), maxQty: room ? Math.floor(G.money / price) : 0, bulkStep: 3, actionLabel: '사기',
+    disabledReason: G.money < price ? `돈이 모자란다 (${price}닢 필요)` : room ? undefined : '소지품에 빈칸이 없다',
+    onTrade: (q) => {
+      const cost = price * q;
+      if (G.money < cost) return { ok: false, msg: `돈이 모자란다 (${cost}닢 필요).` };
+      G.money -= cost;
+      smith.home.money += cost;
+      smith.home.dailyEarned = (smith.home.dailyEarned ?? 0) + cost;
+      receive(item, q);
+      return { ok: true, msg: `${ITEM_NAMES[item]} ${q}개를 ${cost}닢에 샀다.` };
+    },
+  };
+}
+
 /** 닳은 유물마다, 가진 재료의 종류마다 한 줄. 재료가 없어도 줄은 보여 무엇이 필요한지 알린다 */
 export const mendEntries = (smith: Npc): ShopEntry[] => {
   const raws = playerRaws();
@@ -1143,7 +1162,7 @@ export function openArtisanStore(n: Npc, initialTab?: string) {
   const tabs = isSmith
     ? [
         { id: 'weapon', label: '무기', kinds: ARM_KINDS.map((id) => ({ id, icon: id })), build: (kind: string) => gearEntries(n, kind) },
-        { id: 'armor', label: '방어구', build: () => gearEntries(n, PLATE) },
+        { id: 'armor', label: '방어구', build: () => [...gearEntries(n, PLATE), kitEntry(n)] },
         { id: 'relic', label: '유물', build: () => [...forgeEntries(n, TRINKET), ...mendEntries(n)] },
         { id: 'tools', label: '도구·재료', build: () => [...smithToolEntries(n), ...buildLocks(), ...buildDeliver()] },
       ]

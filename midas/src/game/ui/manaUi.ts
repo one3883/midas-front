@@ -95,7 +95,7 @@ const icons: Record<string, IconSource> = {
   dagger: [TF, 1, 30], longsword: [TF, 2, 29], greatsword: [TF, 10, 29], excalibur: [TF, 11, 29], spear: [TF, 1, 31], staff: [TF, 4, 32], wand: [TF, 8, 32], handAxe: [TF, 5, 30], battleAxe: [TF, 7, 30], flail: [TF, 7, 35], bow: [TF, 3, 36],
   crossbowBolt: [TF, 12, 36], gunpowder: [TF, 6, 62], plateHelm: [TF, 3, 47], plateArmor: [TF, 4, 43], plateBoots: [TF, 12, 51], plateShield: [TF, 14, 39],
   // 유물과 귀한 것
-  bracelet: [TF, 8, 52], doll: [TF, 11, 28], dew: [POTION, 2, 3], soap: [TF, 10, 60], rubberBand: [TF, 10, 35], skyCloak: [TF, 7, 46], skeletonKey: [TF, 5, 24], lockpick: [TF, 1, 24], knot: [TF, 9, 60], forestKingCore: [TF, 12, 60], matPart: [TF, 2, 66], hair: [TF, 13, 26],
+  bracelet: [TF, 8, 52], doll: [TF, 11, 28], dew: [POTION, 2, 3], soap: [TF, 10, 60], rubberBand: [TF, 10, 35], skyCloak: [TF, 7, 46], skeletonKey: [TF, 5, 24], lockpick: [TF, 1, 24], armorKit: [TF, 0, 61], knot: [TF, 9, 60], forestKingCore: [TF, 12, 60], matPart: [TF, 2, 66], hair: [TF, 13, 26],
   mindPotion: [POTION, 3, 3], limbOil: [POTION, 8, 7], potionBowl: [TF, 13, 56], driedHerbs: [HERB, 0, 0], mooseAntler: [TF, 5, 58], sharkTooth: [FISH, 3, 6], woodenLock: [TF, 6, 4], ironLock: [TF, 6, 5],
   // 광석·나무·돌
   oreIron: [ORE, 1, 2], oreCopper: [ORE, 1, 23], oreTin: [ORE, 1, 8], oreCoal: [ORE, 1, 1], ingotIron: [ORE, 2, 2], ingotCopper: [ORE, 2, 23], ingotBronze: [ORE, 2, 12], stone: [HERB, 6, 1],

@@ -78,6 +78,8 @@ const ROLE_SKILL_NAMES: Record<QuestPartyRole, Record<string, string>> = {
   },
   blast: {},
 };
+/** 무기가 아니라 제 재질로 치는 기술. 재질 갑옷을 뚫는다 (핵심 규칙 78번). 메이브의 한 방은 blastSkills에 있다 */
+const ROLE_POWER: Partial<Record<QuestPartyRole, readonly string[]>> = { water: ['glare', 'vial', 'cane'], wit: ['upper', 'bomb', 'caltrop'] };
 
 /**
  * 메이브 전용 기술 셋: 첫 차례 모으기 → 둘째 차례 전체 한 방(기존 전체 공격 중 가장 센 smith.swing 수치) → 쏜 뒤 빈 차례(긴장 없음).
@@ -90,7 +92,7 @@ function blastSkills(level: number): Skill[] {
   const cane = heroOf('physician', fullTier(level), '', undefined).skills.find((s) => s.id === 'cane')!;
   return [
     { id: 'gather', name: '빛가루 모으기', launch: [1, 2, 3, 4], side: 'self', ranks: [], acc: 0, dmg: 0, crit: 0, fx: [] },
-    { id: 'blast', name: '하루치 빛가루 한 방', launch: [1, 2, 3, 4], side: 'enemy', ranks: [1, 2, 3, 4], all: true, ranged: true, range: [...smith.dmg], acc: swing.acc, dmg: swing.dmg, crit: swing.crit, limit: 1, fx: [] },
+    { id: 'blast', name: '하루치 빛가루 한 방', launch: [1, 2, 3, 4], side: 'enemy', ranks: [1, 2, 3, 4], all: true, ranged: true, range: [...smith.dmg], acc: swing.acc, dmg: swing.dmg, crit: swing.crit, limit: 1, power: true, fx: [] },
     { ...cane, name: '지팡이로 후리기' },
     { id: 'spent', name: '엎어져 있기', launch: [1, 2, 3, 4], side: 'self', ranks: [], acc: 0, dmg: 0, crit: 0, fx: [] },
   ];
@@ -135,7 +137,7 @@ export function partyProfile(n: Npc): Profile {
   const lv = levelOf(n);
   const base = heroOf(ROLE_JOB[role], fullTier(lv), who(n), ROLE_ART[role]);
   if (role === 'blast') return { ...base, skills: blastSkills(lv) };
-  const skills = renamed(base.skills, ROLE_SKILL_NAMES[role]).map((s) => (WETS.includes(s.id) && role === 'water' ? watery(s) : ICY.includes(s.id) && role === 'wit' ? { ...s, el: 'cold' as const } : s));
+  const skills = renamed(base.skills, ROLE_SKILL_NAMES[role]).map((s) => (ROLE_POWER[role]?.includes(s.id) ? { ...s, power: true as const } : s)).map((s) => (WETS.includes(s.id) && role === 'water' ? watery(s) : ICY.includes(s.id) && role === 'wit' ? { ...s, el: 'cold' as const } : s));
   // 카스퍼는 이 기술에 활을 쏜다. 수치는 그대로이고, 먼 공격 표시는 소리와 기술 그림에만 쓰인다(토벌대는 장신구가 없다)
   if (role === 'wit') return { ...base, skills: skills.map((s) => (s.id === 'collect' ? { ...s, ranged: true } : s)) };
   // 아리아의 주먹은 셋째 칸에서도 뛰쳐나가 치고, 친 뒤 한 칸 앞에 선다. 피해와 명중은 그대로다 (2026-12-28 사용자 결정)

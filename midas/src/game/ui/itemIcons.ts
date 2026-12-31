@@ -61,7 +61,7 @@ const SPRITE_OF: Record<string, SpriteName> = {
   wool: 'itemWool',
   hide: 'itemHide',
   cloth: 'itemCloth',
-  tool: 'itemTool',
+  tool: 'itemTool', armorKit: 'itemTool',
 };
 
 /** 작물 시트(world/crops.png)에서 자를 자리. 씨앗 → 씨앗 봉투, 작물 → 다 자란 아이콘 */
