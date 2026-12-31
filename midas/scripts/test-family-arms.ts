@@ -45,6 +45,7 @@ assert.ok(relicsOf(samuel).some((r) => r.grade === '영웅'));
 const skillOf = (n: Npc) => mateProfile(n).skills.find((s) => s.id === HEIRLOOM);
 assert.deepEqual(skillOf(samuel)!.range, [12, 23]);
 assert.equal(skillOf(samuel)!.limit, WAND_CHARGES);
+assert.deepEqual(mateProfile(samuel).skills.filter((s) => s.power).map((s) => s.id), [HEIRLOOM], '재질 갑옷을 뚫는 것은 유물 기술뿐이다');
 for (const rank of [1, 2, 3, 4]) assert.ok(pickSkills(mateProfile(samuel), rank).some((s) => s.id === HEIRLOOM));
 
 // ── 기벽 ──

@@ -675,13 +675,17 @@ export function critChance(u: Unit, t: Unit, s: Skill): number {
   const extra = stat(t, 'critTaken') + (t.mark > 0 ? stat(t, 'critTakenMarked') : 0) + (s.vs && has(t, s.vs.on) ? s.vs.crit ?? 0 : 0);
   return clamp(stat(u, 'crit', s, t) + s.crit + extra, 0, 100);
 }
+/** 재질 갑옷에 막히는 보통 무기인가. 방어가 벗겨진(strip) 몸은 막지 못한다 */
+const shelled = (u: Unit, t: Unit, s: Skill) => !!t.profile.foe?.shell && !t.bare && !s.power && !u.profile.power;
+/** 갑옷에 막힌 무기는 피도 독도 남기지 못한다 */
+const soaked = (u: Unit, t: Unit, s: Skill, f: Fx) => (f.do === 'bleed' || f.do === 'blight' || f.do === 'burn') && shelled(u, t, s);
 export function damageRange(u: Unit, t: Unit, s: Skill): [number, number] {
   if (s.dmg <= -100 || t.profile.foe?.ghost || (s.el === 'blast' && t.wet > 0)) return [0, 0]; // 젖은 폭약은 터지지 않는다
   if (t.tough) return [1, 1];
   const [lo, hi] = s.range ?? u.profile.dmg;
   const up = s.dmg + stat(u, 'dmg', s, t) + (s.vs && has(t, s.vs.on) ? s.vs.dmg : t.wet > 0 ? shockOf(s) : 0) + (s.also && has(t, s.also.on) ? s.also.dmg : 0) + (s.vsKind && !t.corpse && t.profile.kinds.includes(s.vsKind.kind) ? s.vsKind.dmg : 0) + (s.rung && !t.corpse ? t.profile.rung ?? 0 : 0)
     + (t.mark > 0 ? stat(u, 'dmgMarked') : 0) + (has(t, 'bleed') ? stat(u, 'dmgBleeding') : 0) + (u.guard ? stat(u, 'dmgGuarded') : 0);
-  const k = Math.max(0, 1 + up / 100) * (1 + stat(t, 'dmgTaken') / 100) * (s.pierce ? 1 : 1 - clamp(stat(t, 'prot', undefined, u), 0, 80) / 100);
+  const k = Math.max(0, 1 + up / 100) * (1 + stat(t, 'dmgTaken') / 100) * ((t.profile.foe?.shell ? !shelled(u, t, s) : s.pierce) ? 1 : 1 - clamp(stat(t, 'prot', undefined, u), 0, 80) / 100);
   const mul = k * (u.attackMul ?? 1);
   return [Math.round(lo * mul), Math.round(hi * mul)];
 }
@@ -690,7 +694,7 @@ function strike(b: Battle, u: Unit, t: Unit, s: Skill, struck?: readonly Unit[])
   if (!pct(b, realHit(hitChance(u, t, s)))) {
     // 잇달아 빗나가면 둘째부터 조금씩 잘 맞는다
     if (u.hero) u.buffs.push({ buff: u.buffs.some((x) => x.from === 'miss') ? { acc: RULES.missAcc } : {}, turns: LONG, from: 'miss' });
-    for (const f of s.fx) if (f.to === 'it' && f.always && here(b, t)) apply(b, u, t, f, h);
+    for (const f of s.fx) if (f.to === 'it' && f.always && here(b, t) && !soaked(u, t, s, f)) apply(b, u, t, f, h);
     return { ...h, miss: true };
   }
   u.buffs = u.buffs.filter((x) => x.from !== 'miss');
@@ -750,7 +754,7 @@ function landStrike(b: Battle, u: Unit, t: Unit, s: Skill, dmg: number, crit: bo
   if (crit && u.profile.onCrit) addBuff(b, u, u.profile.onCrit.buff, u.profile.onCrit.turns);
   if (s.el === 'blast' && t.wet > 0) { h.notes.push('안 터짐'); return h; }
   const freezes = s.el === 'cold' && t.wet > 0 && !s.fx.some((f) => f.to === 'it' && f.do === 'stun');
-  if (!killed && here(b, t)) for (const f of s.fx) if (f.to === 'it') apply(b, u, t, f, h, crit);
+  if (!killed && here(b, t)) for (const f of s.fx) if (f.to === 'it') { if (!t.corpse && soaked(u, t, s, f)) h.notes.push(`${WORD[f.do]} 버팀`); else apply(b, u, t, f, h, crit); }
   if (freezes && !killed && here(b, t)) apply(b, u, t, { to: 'it', do: 'stun' }, h, crit);
   // 아랫사람에게서 깎인 절반은 주인에게 돌아온다
   if (s.rung && !wasCorpse && t.profile.rung === -50 && dmg > 0) {
@@ -1462,7 +1466,7 @@ function worth(u: Unit, x: Unit, s: Skill): number {
   if (x.corpse) return 0.1;
   if (s.el === 'blast' && x.wet > 0) return 0;
   const [lo, hi] = damageRange(u, x, s);
-  const dot = s.fx.reduce((n, f) => n + (f.to === 'it' && (f.do === 'bleed' || f.do === 'blight' || (f.do === 'burn' && !x.wet)) ? (f.n ?? 0) * 2 : 0), 0);
+  const dot = s.fx.reduce((n, f) => n + (f.to === 'it' && !soaked(u, x, s, f) && (f.do === 'bleed' || f.do === 'blight' || (f.do === 'burn' && !x.wet)) ? (f.n ?? 0) * 2 : 0), 0);
   const stunning = (s.fx.some((f) => f.do === 'stun') || (s.el === 'cold' && x.wet > 0)) && !x.stunned && stat(x, 'stunRes') < 60 ? 3.5 : 0;
   // 졸음은 저항을 굴리지 않으니 기절만큼 값지다
   const lulling = s.fx.some((f) => f.do === 'drowsy') && !x.drowsy && !x.stunned ? 3.5 : 0;

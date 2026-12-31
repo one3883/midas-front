@@ -38,7 +38,7 @@ function arm(p: Profile, relic: FamilyRelic | undefined, id: number, body: Body,
   };
   const { lender, lent } = borrow(FORMS[relic.form].from);
   // 재질은 유물에 남지 않는다: 빌린 기술의 냉기는 뺀다
-  const skill: Skill = { ...lent, id: HEIRLOOM, name: FORMS[relic.form].name, el: undefined, range: [...lender.dmg], limit: Math.min(relicCharges(relic, id), usesLeft(familyDur(relic))) };
+  const skill: Skill = { ...lent, id: HEIRLOOM, name: FORMS[relic.form].name, el: undefined, power: true, range: [...lender.dmg], limit: Math.min(relicCharges(relic, id), usesLeft(familyDur(relic))) };
   const heirloom: Profile['heirloom'] = {
     habit: relic.habit, hates: relic.relation?.kind === 'grudge' ? relic.relation.targets : undefined,
     brace: borrow(BRACE).lent.fx.find((f) => f.do === 'buff')!, wound: borrow(WOUND).lent.fx.find((f) => f.do === 'bleed')!,

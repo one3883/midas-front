@@ -158,12 +158,16 @@ for (const seed of [412, 7, 42]) {
   const twist = b.events.find((e) => e.t === 'twist')!, wild = twist.snap.heroes.find((u) => u.id === 'hero1')!;
   assert.deepEqual([wild.profile.key, wild.hp, wild.profile.size], ['unclean_giant_B', 98, 2]);
   assert.deepEqual(twist.snap.heroes.map((u) => u.id), ['hero1', 'hero0'], '뒤틀리면 맨 앞에 선다');
-  assert.deepEqual(wild.profile.skills.map((x) => x.name), ['굳은 팔로 내려찍기', '찢어지는 비명', '갑옷 가루 뿌리기']);
+  assert.deepEqual(wild.profile.skills.map((x) => x.name), ['굳은 팔로 내려찍기', '찢어지는 비명', '갑옷 가루 뿌리기', '굳은 팔로 휩쓸기']);
+  const sweep = wild.profile.skills[3];
+  assert.deepEqual([sweep.all, sweep.ranks, sweep.range, wild.profile.foe!.brain.cd!.arm_sweep], [true, [1, 2], [14, 14], 1], '앞 두 칸을 함께 치고 쉬었다 쓴다');
   const between = b.events.slice(plead, came);
   // 사람처럼 따져서 고르고, 쉬어야 하는 기술은 잇달아 쓰지 않는다
   assert.equal(wild.profile.foe!.wise, true);
-  const used = between.flatMap((e) => (e.t === 'strike' && e.actor === 'hero1' ? [e.skill] : []));
-  assert.ok(used.length && used.every((x, i) => x === 'club_smack' || x !== used[i - 1]), '비명과 가루는 쉬었다 쓴다');
+  // 자리만 옮긴 차례도 쉰 차례다. 제 차례마다 무엇을 썼는지 적어 바로 앞 차례와 견준다
+  const used: (string | undefined)[] = [];
+  for (const e of between) if (e.t === 'turn' && e.id === 'hero1') used.push(undefined); else if (e.t === 'strike' && e.actor === 'hero1') used[used.length - 1] = e.skill;
+  assert.ok(used.some(Boolean) && used.every((x, i) => !x || x === 'club_smack' || x !== used[i - 1]), '비명·가루·휩쓸기는 쉬었다 쓴다');
   const spoke = between.flatMap((e) => (e.t === 'speak' ? [e.text] : []));
   assert.equal(spoke[0], '저 녀석, 뒤틀렸어!');
   assert.equal(new Set(between.slice(0, 5).flatMap((e) => (e.t === 'speak' ? [e.id] : []))).size, between.slice(0, 5).filter((e) => e.t === 'speak').length, '한 도적이 잇달아 말하지 않는다');

@@ -455,6 +455,7 @@ const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d,
   }
   const trip = G.partyTrip;
   while (G.mins % 1440 < trip.back) {
+    G.corpses = []; // 길에서 시신을 보면 신고하러 돌아선다. 여기서는 길 위의 적만 본다
     stepWorld();
     if (G.mins % 1440 === 600) {
       const n = four[0], dog = { kind: 'dog', name: '들개', x: n.x + 1, y: n.y, aggr: true, sleep: 0 } as Foe;

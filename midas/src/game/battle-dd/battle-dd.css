@@ -38,7 +38,6 @@
 .dd-fig.corpse .dd-corpse { display: block; }
 .dd-fig.gone { opacity: 0; filter: brightness(0); pointer-events: none; }
 .dd-fig.gone .dd-shadow { visibility: hidden; }
-.dd-odds { position: absolute; top: -5%; left: 50%; translate: -50% 0; font-weight: 700; color: #ffb9ac; text-shadow: 0 0 .6cqh #000, 0 0 .6cqh #000; }
 .dd-el { position: absolute; top: 4%; left: 50%; translate: -50% 0; width: max-content; max-width: 16cqw; text-align: center; font: var(--f17); color: #9fd4ff; text-shadow: 0 0 .5cqh #000, 0 0 .5cqh #000; pointer-events: none; }
 
 .dd-plate { position: absolute; top: 104%; left: 50%; width: 9cqw; translate: -50% 0; }
@@ -67,7 +66,7 @@
 .cine .dd-bg { filter: brightness(calc(.22 - .06 * var(--night, 0))) blur(3px); transform: scale(1.12); }
 .cine .dd-field { transform: scale(1.05); }
 .cine .dd-fig:not(.acting, .target) { filter: brightness(.28); }
-.cine .dd-plate, .cine .dd-odds, .cine .dd-el { opacity: 0; }
+.cine .dd-plate, .cine .dd-el { opacity: 0; }
 .cine .dd-fig { transition: filter calc(.15s * var(--dd-beat, 1)), left calc(.2s * var(--dd-beat, 1)) cubic-bezier(.2,.8,.3,1); }
 .cine .dd-body { transition-duration: calc(.18s * var(--dd-beat, 1)); }
 .cine .dd-fig.now::before, .cine .dd-fig.can::after { opacity: 0; }
@@ -188,10 +187,10 @@
 .dd-fig.hiding .dd-body { opacity: .45; }
 /* 짐승은 옆으로 길고 왼쪽을 본다. 큰 적은 두 칸에서 네 칸을 차지한다 */
 .dd-fig.beast .dd-body img { height: 35%; } .dd-fig.beast.size2 .dd-body img { height: 58%; } .dd-fig.beast.size3 .dd-body img { height: 78%; }
-.dd-fig.beast .dd-odds { top: 55%; } .dd-fig.beast .dd-el { top: 47%; } .dd-fig.beast .dd-floats { top: 45%; }
+.dd-fig.beast .dd-el { top: 47%; } .dd-fig.beast .dd-floats { top: 45%; }
 .dd-fig.big { width: 20cqw; } .dd-fig.big .dd-body { inset: -14% 0 0; } .dd-fig.big .dd-plate { width: 16cqw; }
 .dd-fig.size3 { width: 31cqw; } .dd-fig.size4 { width: 42cqw; } .dd-fig.size4 .dd-body { inset: -20% 0 0; }
-.dd-fig.beast.big .dd-odds { top: 25%; } .dd-fig.beast.big .dd-el { top: 17%; } .dd-fig.beast.big .dd-floats { top: 15%; }
+.dd-fig.beast.big .dd-el { top: 17%; } .dd-fig.beast.big .dd-floats { top: 15%; }
 .dd-fig.aimed .dd-plate::after { content: '찍힌 자리'; display: block; text-align: center; font: var(--f16); color: #ff6656; }
 .dd-light { padding: .2cqh .7cqw; background: #000a; color: var(--gold); }
 

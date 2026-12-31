@@ -85,7 +85,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     f.dataset.look = u.profile.key;
     f.style.setProperty('--tint', `${tintOf(u.profile)}deg`);
     f.innerHTML = `<div class="dd-body"><i class="dd-shadow"></i><img class="idle" src="${idleUrl(u.profile, u.awake)}" alt=""><img class="attack" src="${attackUrl(u.profile)}" alt="">${hitUrl(u.profile) ? `<img class="hit" src="${hitUrl(u.profile)}" alt="">` : ''}</div>
-      <div class="dd-corpse"></div><div class="dd-odds"></div><div class="dd-el"></div>
+      <div class="dd-corpse"></div><div class="dd-el"></div>
       <div class="dd-plate"><div class="dd-hp"><i></i><b></b></div><div class="dd-stress"></div><div class="dd-tags"></div></div><div class="dd-floats"></div>`;
     // 큰 적은 몸 너비가 저마다 달라, 그림을 읽은 뒤 그림자를 그 너비에 맞춘다
     if (u.profile.size > 1) f.querySelector('.idle')!.addEventListener('load', (ev) => {
@@ -396,8 +396,6 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
       const t = u || ask ? valid.find((x) => x.id === id) : undefined;
       f.classList.toggle('can', !!t);
       f.classList.toggle('foe-can', t?.side === 'foe');
-      const odds = !t || !u ? undefined : choice?.kind === 'skill' ? (choice.s.side === 'enemy' ? hitChance(u, t, choice.s) : undefined) : choice?.kind === 'offer' ? offerOn(t)!.chance * 100 : undefined;
-      f.querySelector('.dd-odds')!.textContent = odds === undefined ? '' : `${Math.round(odds)}%`;
       // 젖음·불붙음 때문에 달라지는 일을 그 상대 곁에 미리 적는다
       f.querySelector('.dd-el')!.textContent = T((t && choice?.kind === 'skill' && elementNote(t, choice.s)) || '');
     }
