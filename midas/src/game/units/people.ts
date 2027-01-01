@@ -626,14 +626,11 @@ function badlyHurt(n: Npc, cause: string, witnessed: boolean, onFeet: boolean) {
   addChronicle({ kind: 'injury', text, who: [n.id], houses: [B.indexOf(n.home)], witnessed: witnessed ? true : undefined });
 }
 
-/** 따라나선 동료가 뒤틀리기 직전에 주인공이 죽였다 (combat/rowDuel.ts). 살인으로 치지 않지만, 데려간 탓은 듣는다 */
-export const MERCY_CAUSE = '뒤틀리기 전에 네 손에';
-
 /** NPC가 죽는다. 직접 만든 주민은 주인공이 제 손으로 죽인 때가 아니면 크게 다치기만 하고 undefined를 돌려준다. 그 자리에 시체가 남는다. 식구가 묻거나 경비병이 태울 때까지 (map/corpses.ts) */
 export function npcDie(n: Npc, cause: string, besidePlayer = false, onFeet = false) {
   const witnessed = besidePlayer || n.home === P.home || cause === '너와 싸우다' || cause === '뒤틀린 것(너)에게 당해' || awareOf(n.x, n.y, 'sight');
   const byPlayer = cause === '너와 싸우다' || cause === '뒤틀린 것(너)에게 당해';
-  if (isCrafted(n) && !byPlayer && cause !== MERCY_CAUSE) {
+  if (isCrafted(n) && !byPlayer) {
     badlyHurt(n, cause, !!witnessed, onFeet);
     return undefined;
   }

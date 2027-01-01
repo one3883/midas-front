@@ -49,7 +49,8 @@ function spotNear(at: Spot): Pos {
   }
   return [at.x, at.y];
 }
-const layAt = (r: Item, at: Spot) => { if (r.state.kind === 'raw') r.state.spot = spotNear(at); };
+/** 그 자리 가까운 빈 칸에 놓는다 */
+export const layAt = (r: Item, at: Spot) => { if (r.state.kind === 'raw') r.state.spot = spotNear(at); };
 
 /** 굳은 몸이 주인공 것이 되었다. 빈손이면 바로 들고, 아니면 그 자리에 놓인다 */
 export function takeBody(r: Item, at: Spot = P) {

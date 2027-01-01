@@ -44,9 +44,10 @@ import type { Unit } from '../units/awareness';
 import { isFoeUnit } from '../units/awareness';
 import { isCrafted } from '../units/crafted';
 import { IRON_KNIGHT } from '../units/dialogue';
-import { addTension, isOliver, MERCY_CAUSE, npcDie, who } from '../units/people';
+import { addTension, isOliver, npcDie, who } from '../units/people';
 import { PLAYER_ID } from '../units/thoughts';
 import { twistNpc } from '../village/economy';
+import { devoteCompanion, offerBody } from '../village/familyDevotion';
 import { recoverBattleRelics } from '../village/relicTrade';
 import { foughtTogether } from '../village/gifts';
 import { lostOnMyWatch, thankSaver } from '../village/traces';
@@ -210,12 +211,14 @@ function twistedBody(f: Parameters<typeof twistedArtKey>[0] & { name: string }):
   const p = shellUp(sweeping(wise(ROW_FOES[TWISTED])));
   return { ...p, name: f.name, art: `twisted/${twistedArtKey(f)}`, tint: 0, skills: renamed(p.skills, TWISTED_NAMES) };
 }
+/** 긴장 200에서 뒤틀리지 않고 온몸을 바칠 확률(%). 인연이 0이거나 그보다 나빠도 25이고, 인연 100의 95까지 고르게 오른다 (2027-01-02 사용자 결정) */
+export const devoteChance = (bond: number) => Math.round(25 + 0.7 * Math.max(0, Math.min(100, bond)));
 /**
  * 주인공을 따라나선 주민이 긴장 200에서 뒤틀리면 설 몸. 직접 만든 주민도 뒤틀린다 (2027-01-01 사용자 결정).
  * 지나가다 끼어든 주민과 짐승은 전처럼 심장이 멎는다
  */
-const breaksInto = (ref: Npc | Foe): Pick<Fighter, 'into'> => (isFoeUnit(ref) || !isCompanion(ref) ? {}
-  : { into: { ...twistedBody({ name: '뒤틀린 자', life: ref.life, origin: ref.name, mat: plainMat(ref.mat) }), ...(spared(ref) && { spared: true as const }) } });
+const breaksInto = (ref: Npc | Foe): Pick<Fighter, 'into' | 'devote'> => (isFoeUnit(ref) || !isCompanion(ref) ? {}
+  : { devote: devoteChance(ref.bond ?? 0), into: { ...twistedBody({ name: '뒤틀린 자', life: ref.life, origin: ref.name, mat: plainMat(ref.mat) }), ...(spared(ref) && { spared: true as const }) } });
 /** 도적 무리: 몇 번째 도적인지에 따라 직업이 갈린다. 혼자면 첫째다 [직업, 그림] */
 const BANDITS: [job: string, art: string][] = [['scout', 'hunter-m-03'], ['archer', 'scout-m-02'], ['hunter', 'hunter-m-01']];
 /** 사람인 적: 우리 편과 같은 직업·기술로 싸운다. 문턱과 긴장은 없고 체력이 0이면 쓰러진다 (engine.ts jobTurn) */
@@ -549,7 +552,6 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
   const slots: FoeSlot[] = [];
   const spent: RowDuel['spent'] = { silver: 0, foods: [], bracelet: 0, relics: [], scares: {} };
   const battle = newBattle((Math.imul(G.mins | 0, 2654435761) ^ G.tick) | 0, party, foes.map((f) => f.p), {
-    judge: 'hero0',
     light: lightNow(),
     heroHp: Object.fromEntries(crew.map((c, i) => [`hero${i}`, c.from])),
     // 의뢰 자리의 적과 숲의 왕도 지금 체력으로 맞는다 (상처 규칙: 더디게 아무는 적만 상처가 남는다)
@@ -600,7 +602,6 @@ export function makeJoinedRow(battle: Battle, mates: Mate[], foes: FoeSlot[], co
   delete battle.worldRounds;
   delete battle.noRetreat;
   for (const m of mates) if (companions.includes(m.ref as Npc)) firstGrip(battle, m.ref, m.unit);
-  battle.judge = hero.id;
   battle.events = [{ t: 'round', snap: battleSnapshot(battle) }];
   return { battle, hero, from: hero.hp / hero.max, stress, friendArm: player.friendArm, foes, mates, spent, joinedAfter: battle.round };
 }
@@ -816,7 +817,7 @@ export function applyRow(row: RowDuel) {
   const casualties = row.mates.flatMap((m) => {
     const { ref, unit } = m;
     if (isFoeUnit(ref)) return [];
-    const gone = m === lost || b.turned?.[unit.id] || b.mercy?.includes(unit.id) || (!b.heroes.includes(unit) && !isCrafted(ref));
+    const gone = m === lost || b.turned?.[unit.id] || b.devoted?.includes(unit.id) || (!b.heroes.includes(unit) && !isCrafted(ref));
     return gone ? [ref] : [];
   });
   // 함께 싸운 사람과는 가까워진다. 잃은 동료의 식구도 이 자리에 있었으면 그 뒤에 인연이 내려간다
@@ -835,6 +836,7 @@ export function applyRow(row: RowDuel) {
     turned.add(ref);
     row.foes.push({ ref, unit });
   }
+  const gifts = row.mates.flatMap((m) => (b.devoted?.includes(m.unit.id) && !isFoeUnit(m.ref) ? [devoteCompanion(m.ref)] : []));
   const foes = row.foes.map((s) => s.ref);
   const lead = foes[0];
   const leadName = isFoeUnit(lead) ? lead.name : who(lead);
@@ -855,7 +857,7 @@ export function applyRow(row: RowDuel) {
   // 동료: 숨이 끊어졌으면 세계에서도 죽는다. 살았으면 다친 몸으로 일과에 돌아간다
   const alive: Npc[] = [];
   for (const m of row.mates) {
-    if (m === lost || b.turned?.[m.unit.id]) continue;
+    if (m === lost || b.turned?.[m.unit.id] || b.devoted?.includes(m.unit.id)) continue;
     const dead = !b.heroes.includes(m.unit);
     const part = m.unit.hp / m.unit.max;
     if (isFoeUnit(m.ref)) {
@@ -865,9 +867,6 @@ export function applyRow(row: RowDuel) {
         G.foes = G.foes.filter((x) => x !== beast);
         if (G.sel === beast) G.sel = null;
       } else beast.hp = Math.max(1, Math.min(beast.hp, Math.round(beast.max * part)));
-    } else if (b.mercy?.includes(m.unit.id)) {
-      npcDie(m.ref, MERCY_CAUSE, true);
-      P.stress = Math.min(200, P.stress + 25); // 마을 사람을 죽였을 때와 같다 (duel.ts personFate)
     } else if (dead) npcDie(m.ref, `${leadName}에게 당해`, true);
     else {
       hurtBody(m.ref.body, m.from - part);
@@ -938,5 +937,6 @@ export function applyRow(row: RowDuel) {
   if (breaks && b.save) breaks.after?.(b.outcome === 'win'); // 구하러 온 사람은 말을 남기고 돌아간다. 몸을 고르는 창은 그 뒤에 뜬다
   const recorded = road && !roadWon ? ends.map((e, i) => e.over === 'win' && !turned.has(foes[i]) ? { ...e, over: null } : e) : ends;
   tallyFoes(foes, recorded, kills, leadName, fell, breaks && { by: b.save && who(row.helper!.ref as Npc), say: breaks.spoils });
+  if (!fell && b.outcome === 'win') for (const r of gifts) offerBody(r);
   if (recovered.length) log(`[임시] 동료의 유물을 가방에 넣었다. ${recovered.join(', ')}`);
 }

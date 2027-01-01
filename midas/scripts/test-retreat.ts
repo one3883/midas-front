@@ -133,57 +133,54 @@ const remove = (b: Battle, id: string) => { b.heroes = b.heroes.filter((u) => u.
   assert.equal(actor(c), refused.mates[0].unit);
 }
 
-// 동료가 동시에 200에 닿아도 모두 답한 뒤 후퇴한다. 적의 차례와 다음 라운드는 없다.
+// 동료가 동시에 200에 닿아도 한 사람씩 온몸을 바치거나 뒤틀린 뒤 후퇴한다. 적의 차례와 다음 라운드는 없다.
 {
   fresh();
-  const killed = companion('죽인 동료'), twisted = companion('뒤틀린 동료');
+  const gave = companion('바친 동료'), twisted = companion('뒤틀린 동료');
   const foe = enemy();
   G.foes = [foe];
-  startDuel(foe, killed, [], undefined, undefined, null, [twisted]);
+  startDuel(foe, gave, [], undefined, undefined, null, [twisted]);
   const b = takeTurn(opened);
   for (const { unit } of opened.mates) {
     assert.ok(unit.into);
     unit.stress = 195;
   }
   const [first, second] = b.heroes.filter((u) => u.into);
+  first.devote = 100; second.devote = 0;
+  for (const f of b.foes) f.max = f.hp = 400;
   const round = b.round, foeActs = b.foes[0].acts;
   const firstRelic = GAME_RELICS.find((r) => r.gear && !r.weapon)!.id;
   const secondRelic = GAME_RELICS.find((r) => r.gear && !r.weapon && r.id !== firstRelic)!.id;
-  killed.relicBag = [firstRelic];
+  gave.relicBag = [firstRelic];
   twisted.relicBag = [secondRelic];
-  killed.giftRelics = [firstRelic];
+  gave.giftRelics = [firstRelic];
   twisted.giftRelics = [secondRelic];
   escape(b);
-  assert.equal(b.plea, first.id);
-  assert.ok(!b.outcome && !act(b, { kind: 'pass' }));
-  assert.ok(act(b, { kind: 'mercy', kill: true }));
-  assert.equal(b.plea, second.id);
-  assert.equal(b.outcome, null);
-  assert.ok(act(b, { kind: 'mercy', kill: false }));
-  assert.deepEqual(b.mercy, [first.id]);
+  assert.ok(!b.snapping?.length);
+  assert.deepEqual(b.devoted, [first.id]);
   assert.ok(b.turned?.[second.id]);
   assert.equal(b.outcome, 'fled');
   assert.equal(b.round, round);
   assert.equal(b.foes.find((u) => u.id === 'foe0')!.acts, foeActs);
   done();
-  assert.ok(!G.npcs.includes(killed) && !G.npcs.includes(twisted));
+  assert.ok(!G.npcs.includes(gave) && !G.npcs.includes(twisted));
   assert.ok(G.foes.some((u) => u.origin === twisted.name && u.sleep > 0));
   assert.ok(P.relicBag?.includes(firstRelic) && P.relicBag.includes(secondRelic));
   assert.equal(logLines.filter((line) => line.t.startsWith('[임시] 동료의 유물')).length, 1);
 }
 
-// 물을 사람이 없으면 그냥 뒤틀린다. 아무도 살아서 빠져나갈 수 없으면 진다.
+// 주인공이 먼저 쓰러졌어도 같다. 아무도 살아서 빠져나갈 수 없으면 진다.
 for (const allLost of [false, true]) {
   fresh();
   const row = makeRowDuel(enemy(), [], [companion('동료')], null);
   const b = takeTurn(row);
   const mate = row.mates[0].unit;
-  b.judge = undefined;
+  mate.devote = 0;
   mate.stress = 195;
   if (allLost) remove(b, row.hero.id);
   b.turn = mate.id;
   escape(b);
-  assert.ok(!b.plea && b.turned?.[mate.id]);
+  assert.ok(b.turned?.[mate.id]);
   assert.equal(b.outcome, allLost ? 'lose' : 'fled');
 }
 

@@ -77,6 +77,8 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
   let tab: 'bag' | 'act' = 'bag';
   /** 왼쪽 창에 보이는 사람 */
   let shown: string | null = null;
+  /** 아래 창에 뜬 사람의 번호. shown에는 쥔 무기까지 붙어 있다 (left) */
+  const shownId = () => shown?.split(',')[0] ?? null;
   /** 사람마다 마지막에 고른 기술 */
   let lastSkill: Record<string, string> = {};
 
@@ -166,7 +168,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     for (const [id, f] of figs) if (!seen.has(id)) { f.classList.add('gone'); figs.delete(id); setTimeout(() => f.remove(), 700); }
     $('.dd-round').textContent = `${trip ? `싸움 ${trip.at + 1}/${trip.fights.length} · ` : ''}${s.round}라운드`;
     const all = [...s.heroes, ...s.foes];
-    const me = s.heroes.find((u) => u.id === shown);
+    const me = s.heroes.find((u) => u.id === shownId());
     if (me && !me.profile.foe) $('.dd-stats').innerHTML = stats(me);
     $('.dd-light').textContent = `불빛 ${s.light}`;
     $('.dd-order').innerHTML = [s.turn, ...s.order].map((id) => all.find((u) => u.id === id)).filter((u) => !!u)
@@ -268,7 +270,28 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
         bubble.remove();
         return;
       }
-      case 'twist': playSfx('twist_roar'); stage.classList.add('quake'); if (shown === (e.from ?? e.id)) { const lead = e.snap.heroes.find((x) => x.id === playerId); if (lead) left(lead, false); } /* 뒤틀린 사람은 아래 창에서 내린다 */ draw(e.snap); figs.get(e.id)?.classList.add('flash'); shout(e.name, 'bad big'); await wait(1500); stage.classList.remove('quake'); return;
+      // 긴장을 못 이긴 동료: 말없이 온몸에서 빛이 번진다. 이어서 몸을 바치거나(devote) 뒤틀린다(twist)
+      case 'glow':
+        draw(e.snap);
+        figs.get(e.id)?.classList.add('breaking');
+        playSfx('transform');
+        return wait(2200);
+      case 'devote': {
+        const flash = el('dd-devote');
+        stage.append(flash);
+        flash.addEventListener('animationend', () => flash.remove(), { once: true });
+        playSfx('hit_heavy');
+        shout('온몸을 바꿨다', 'good big');
+        await wait(350); // 화면이 하얘진 사이에 그 사람이 빠진다
+        if (shownId() === e.id) { const lead = e.snap.heroes.find((x) => x.id === playerId); if (lead) left(lead, false); }
+        draw(e.snap);
+        stage.classList.add('quake');
+        for (const h of e.hits) float(h.id, String(h.dmg), 'dmg');
+        await wait(1500);
+        stage.classList.remove('quake');
+        return;
+      }
+      case 'twist': playSfx('twist_roar'); stage.classList.add('quake'); if (shownId() === (e.from ?? e.id)) { const lead = e.snap.heroes.find((x) => x.id === playerId); if (lead) left(lead, false); } /* 뒤틀린 사람은 아래 창에서 내린다 */ draw(e.snap); figs.get(e.id)?.classList.add('flash'); shout(e.name, 'bad big'); await wait(1500); stage.classList.remove('quake'); return;
       // 구하러 온 사람: 그림과 말을 띄우고, 누르면 싸움이 이어진다
       case 'rescue': {
         // 싸우던 자리의 배경 위에 구하러 온 사람이 막아서는 그림을 겹친다
@@ -461,7 +484,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
   function watchPanel() {
     if (!now) return;
     const s = now, of = (id: string | null) => s.heroes.find((u) => u.id === id);
-    const me = of(picked) ?? of(s.turn) ?? of(shown) ?? s.heroes[0];
+    const me = of(picked) ?? of(s.turn) ?? of(shownId()) ?? s.heroes[0];
     if (me) left(me, false);
     const it = [...s.foes, ...s.heroes].find((u) => u.id === looked) ?? s.foes.find((u) => !u.corpse);
     $('.dd-it').innerHTML = it ? info(it) : '';
@@ -523,8 +546,8 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
   /** 오른쪽 창: 위에는 누른 상대, 아래에는 아이템이나 행동 */
   function right() {
     for (const btn of stage.querySelectorAll<HTMLElement>('.dd-tabs button')) btn.classList.toggle('on', btn.dataset.tab === tab);
-    // 동료가 뒤틀리면 판이 화면보다 먼저 간다. 보여 주는 동안에는 화면에 선 적의 정보를 둔다
-    const all = busy && (b.broke || b.turned) && drawn ? [...drawn.foes, ...drawn.heroes] : null;
+    // 동료가 뒤틀리거나 몸을 바치면 판이 화면보다 먼저 간다. 보여 주는 동안에는 화면에 선 적의 정보를 둔다
+    const all = busy && (b.broke || b.turned || b.devoted) && drawn ? [...drawn.foes, ...drawn.heroes] : null;
     const it = all ? all.find((u) => u.id === looked) ?? all.find((u) => !u.corpse) : (looked && unitOf(b, looked)) || living()[0];
     $('.dd-it').innerHTML = it ? info(it) : '';
     const box = $('.dd-box');
@@ -642,21 +665,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     if (looked && !unitOf(b, looked)) looked = null;
     autoChoose();
     panel();
-    if (b.plea) plea(b.plea);
     if (b.outcome) ending();
-  }
-  /** 동료가 뒤틀리기 직전이다. 지금 죽일지 그냥 둘지 고를 때까지 싸움이 멈춘다 */
-  function plea(id: string) {
-    const u = unitOf(b, id);
-    if (!u?.into) return;
-    const card = el('dd-plea', `<div><p>${T(`[임시] ${u.profile.name}의 몸이 빛나기 시작했다. 지금 막지 않으면 뒤틀린다.`)}</p>
-      <button data-kill="1"><b>${T('뒤틀리기 전에 죽인다')}</b><small>${T('굳은 몸이 남지 않는다')}</small></button>
-      <button data-kill=""><b>${T('그냥 둔다')}</b><small>${T(`체력 ${u.into.hp}의 적이 된다`)}</small></button></div>`);
-    stage.append(card);
-    for (const btn of card.querySelectorAll('button')) btn.addEventListener('click', () => {
-      card.remove();
-      void go({ kind: 'mercy', kill: !!btn.dataset.kill });
-    }, { once: true });
   }
   function ending() {
     const won = b.outcome === 'win';

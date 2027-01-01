@@ -164,6 +164,8 @@ export interface RelicWhy {
   day: number;
   /** 팔이면 true, 없으면 온몸 */
   arm?: true;
+  /** 주인공과 함께 싸우다 긴장을 못 이겨 온몸을 바쳤다 (village/familyDevotion.ts devoteCompanion) */
+  beside?: true;
   /** 스스로 바꾼 몸이 아니라 뒤틀려서 굳은 몸이다. day는 뒤틀린 날 */
   twisted?: true;
   hunger: number;

@@ -1,16 +1,18 @@
-// 따라나선 동료가 대열 전투에서 긴장 200에 닿으면 뒤틀려 적이 된다 (2027-01-01 사용자 결정, docs/combat.md).
+// 따라나선 동료가 대열 전투에서 긴장 200에 닿으면 온몸을 바쳐 적을 치거나 뒤틀려 적이 된다 (2027-01-02 사용자 결정, docs/combat.md).
 // 직접 만든 주민도 뒤틀린다. 지나가다 끼어든 주민과 각성한 사람은 전과 같다.
 import assert from 'node:assert/strict';
 import { act, actor, autoAct, unitOf, type Battle } from '../src/game/battle-dd/engine';
 import { duelOpen, startDuel } from '../src/game/combat/duel';
 import { mateTension } from '../src/game/combat/mateTension';
-import { makeRowDuel, setRowView, type RowDuel } from '../src/game/combat/rowDuel';
+import { devoteChance, makeRowDuel, setRowView, type RowDuel } from '../src/game/combat/rowDuel';
 import { seedEvents } from '../src/game/core/random';
 import { G } from '../src/game/core/state';
 import type { Foe, Npc } from '../src/game/core/types';
 import { initVillage } from '../src/game/initVillage';
 import { P } from '../src/game/player/player';
 import { loadGame, saveGame } from '../src/game/save';
+import { carriedBody, lyingBodies } from '../src/game/player/bodyCarry';
+import { rawOrigin } from '../src/game/rules/relicOrigin';
 import { isCrafted } from '../src/game/units/crafted';
 import { addTension, addTrauma } from '../src/game/units/people';
 import { addBond } from '../src/game/units/relations';
@@ -22,7 +24,7 @@ import { foughtTogether, giftCalm, giveGift, judgeGift, knownTasteFacts, tasteOf
 import { KIN_LOSS } from '../src/game/village/traces';
 import { stepWorld } from '../src/game/world';
 import { PLAYER_ID, rememberAlone } from '../src/game/units/thoughts';
-import { dialogKey, dialogOpen, frontChoiceLabels, pickLastChoice } from '../src/game/ui/choice';
+import { dialogKey, dialogOpen, frontChoiceLabels, pickChoice, pickLastChoice } from '../src/game/ui/choice';
 
 const store = new Map<string, string>();
 Object.assign(globalThis, { localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) } });
@@ -47,12 +49,13 @@ function meet(foes: number, follow = true): Npc {
   assert.ok(!duelOpen(), '앞의 싸움을 닫았다');
   startDuel(G.foes[0], mate, G.foes.slice(1));
   assert.ok(duelOpen());
+  for (const m of row.mates) if (m.unit.into) m.unit.devote = 0; // 뒤틀림을 보는 판이다. 헌신은 5에서 켠다
   return mate;
 }
 const mateUnit = () => row.mates[0].unit;
 /** 다음 제 차례에 불안이 돌아 긴장이 200을 넘는다 */
 const brink = () => { mateUnit().stress = 199; mateUnit().mind = null; mateUnit().dots.push({ kind: 'dread', n: 20, turns: 3 } as never); };
-const until = (b: Battle, ok: () => boolean) => { for (let i = 0; i < 3000 && !b.outcome && !ok(); i++) if (b.plea) act(b, { kind: 'mercy', kill: false }); else autoAct(b); };
+const until = (b: Battle, ok: () => boolean) => { for (let i = 0; i < 3000 && !b.outcome && !ok(); i++) autoAct(b); };
 /** 적이 손쓰지 못하는 동안 주인공 차례까지 넘긴다 */
 const toHero = (b: Battle) => { for (let i = 0; i < 300 && actor(b)?.id !== 'hero0'; i++) { for (const f of b.foes) f.stunned = true; if (!act(b, { kind: 'pass' })) break; } assert.equal(actor(b)?.id, 'hero0'); assert.ok(unitOf(b, 'hero1')); for (const f of b.foes) f.stunned = true; };
 const finish = () => { done(); closeAll(); };
@@ -76,7 +79,7 @@ const onlyKinDropped = (kin: Npc[]) => {
   assert.equal(b.foes[0], foe);
   assert.ok(!b.heroes.some((u) => u.id === 'hero1') && !b.outcome && !b.snapping?.length);
   const seen = b.events.map((e) => e.t);
-  assert.ok(seen.indexOf('plead') >= 0 && seen.indexOf('twist') > seen.indexOf('plead'));
+  assert.ok(seen.indexOf('glow') >= 0 && seen.indexOf('twist') > seen.indexOf('glow') && !seen.includes('plead'));
   assert.ok(!b.events.some((e) => e.t === 'say' && e.text === '심장이 멎는다'));
   assert.ok(row.hero.stress >= calm);
   for (const f of b.foes) f.hp = Math.min(f.hp, 1);
@@ -149,55 +152,88 @@ const onlyKinDropped = (kin: Npc[]) => {
   until(c, () => false);
   finish();
 }
-// 5. 뒤틀리기 직전에 판이 멈추고 묻는다. 죽이면 적이 늘지 않고, 고정 인물도 정말 죽으며, 굳은 몸이 아니라 시신이 남는다
+// 5. 헌신: 확률은 인연 0에서 25, 100에서 95. 적 모두가 갑옷과 상관없이 15~25 다치고, 고정 인물도 정말 죽는다
+/** 주인공 차례에 동료의 긴장이 200에 닿았다. devote = 헌신할 확률 */
+const snap = (b: Battle, devote: number) => { toHero(b); Object.assign(mateUnit(), { stress: 200, devote }); b.snapping = ['hero1']; };
+const bodyOf = (mate: Npc) => G.familyRelics.find((r) => r.origin.id === mate.id);
 {
-  const mate = meet(1), b = row.battle;
-  for (const f of b.foes) { f.max = 400; f.hp = 400; }
+  assert.deepEqual([-50, 0, 10, 30, 70, 100].map(devoteChance), [25, 25, 32, 46, 74, 95]);
+  const mate = meet(2), b = row.battle;
+  mate.bond = 30;
+  assert.equal(makeRowDuel(G.foes[0], [], [mate], null).mates[0].unit.devote, 46);
   row.hero.max = row.hero.hp = 900;
-  toHero(b);
-  mateUnit().stress = 200;
-  b.snapping = ['hero1'];
+  for (const f of b.foes) { f.max = f.hp = 400; f.profile = { ...f.profile, prot: 80, foe: { ...f.profile.foe!, shell: true } }; }
+  snap(b, 100);
   act(b, { kind: 'pass' });
-  assert.equal(b.plea, 'hero1');
-  assert.ok(!actor(b) && !act(b, { kind: 'pass' }) && !b.turned, '고를 때까지 아무것도 하지 못한다');
-  const foes = b.foes.length;
-  assert.ok(act(b, { kind: 'mercy', kill: true }));
-  assert.ok(!b.plea && !b.turned && b.foes.length === foes && !unitOf(b, 'hero1') && (actor(b) || b.outcome));
+  const e = b.events.find((x) => x.t === 'devote')!;
+  assert.ok(e.t === 'devote' && e.id === 'hero1' && e.hits.length === 2);
+  for (const h of e.hits) {
+    assert.ok(h.dmg >= 15 && h.dmg <= 25);
+    assert.equal(e.snap.foes.find((f) => f.id === h.id)!.hp, 400 - h.dmg);
+  }
+  const seen = b.events.map((x) => x.t);
+  assert.ok(seen.indexOf('glow') >= 0 && seen.indexOf('glow') < seen.indexOf('devote') && !seen.includes('twist') && !seen.includes('plead'));
+  assert.ok(!b.turned && !unitOf(b, 'hero1') && !b.outcome && actor(b));
   for (const f of b.foes) f.hp = 1;
   until(b, () => false);
   assert.equal(b.outcome, 'win');
-  P.stress = 0;
   const kin = kinOf(mate);
-  finish();
-  assert.ok(!G.npcs.includes(mate) && !G.foes.some((f) => f.origin === mate.name));
-  assert.ok(!G.chronicle.some((e) => e.kind === 'twist' && e.who.includes(mate.id)));
-  const death = G.chronicle.find((e) => e.kind === 'death' && e.who.includes(mate.id))!;
-  assert.ok(death && P.stress >= 25);
+  P.stress = 0;
+  P.carryBody = undefined;
+  mate.giftRelics = undefined;
+  done();
+  assert.ok(!G.npcs.includes(mate) && !G.foes.some((f) => f.origin === mate.name) && !G.corpses.some((c) => c.name === mate.name));
+  const body = bodyOf(mate)!;
+  assert.ok(body.grade === '영웅' && body.habit === 'loyal' && body.state.kind === 'raw' && body.state.spot, '고르기 전에도 몸은 그 자리에 있다');
+  assert.ok(rawOrigin(body).includes('함께 싸우다') && !rawOrigin(body).includes('배울 길'));
+  for (let i = 0; dialogOpen() && !frontChoiceLabels().includes('가져간다') && i < 40; i++) dialogKey('Escape');
+  assert.deepEqual(frontChoiceLabels(), ['가져간다', '두고 간다']);
+  assert.ok(pickChoice('가져간다'));
+  assert.equal(carriedBody(), body);
+  closeAll();
   onlyKinDropped(kin);
+  assert.equal(G.chronicle.filter((x) => x.kind === 'wholeBody' && x.who.includes(mate.id)).length, 1);
+  store.clear(); saveGame(); loadGame();
+  assert.ok(bodyOf(mate) && carriedBody() === bodyOf(mate) && !G.npcs.some((n) => n.id === mate.id));
 }
-// 6. 마지막 적이 쓰러진 참이어도 먼저 묻고, 그냥 두면 싸움이 이어진다. 주인공이 쓰러졌으면 묻지 않는다
+// 5-2. 바친 몸이 남은 적을 모두 쓰러뜨리면 이긴다. 두고 가면 그 자리에 남는다
 {
+  const mate = meet(3), b = row.battle;
+  P.carryBody = undefined;
+  snap(b, 100);
+  for (const f of b.foes) f.hp = 1;
+  act(b, { kind: 'pass' });
+  assert.equal(b.outcome, 'win');
+  assert.ok(Object.values(b.slain).every((by) => by === null));
+  finish();
+  const body = bodyOf(mate)!;
+  assert.ok(lyingBodies().some((x) => x.r === body), '두고 갔다');
+}
+// 5-3. 물러난 참에 바치면 몸이 그 자리에 남고, 뒤틀리면 적으로 남는다
+for (const devote of [100, 0]) {
+  const mate = meet(1), b = row.battle;
+  P.carryBody = undefined;
+  for (const f of b.foes) { f.max = 400; f.hp = 400; }
+  row.hero.max = row.hero.hp = 900;
+  for (let i = 0; i < 20 && !b.outcome; i++) { snap(b, devote); b.snapping = undefined; mateUnit().stress = 190; mateUnit().mind = null; act(b, { kind: 'retreat' }); if (!b.outcome && !unitOf(b, 'hero1')) break; }
+  assert.equal(b.outcome, 'fled');
+  assert.equal(!!b.devoted, devote === 100);
+  finish();
+  assert.ok(!G.npcs.includes(mate));
+  assert.equal(lyingBodies().some((x) => x.r === bodyOf(mate)), devote === 100);
+  assert.equal(G.foes.some((f) => f.origin === mate.name), devote === 0);
+}
+// 6. 마지막 적이 쓰러진 참이어도 먼저 정해진다: 바치면 그대로 이기고, 뒤틀리면 싸움이 이어진다
+for (const devote of [100, 0]) {
   meet(1);
   const b = row.battle;
   row.hero.max = row.hero.hp = 900;
-  toHero(b);
-  mateUnit().stress = 200;
-  b.snapping = ['hero1'];
-  for (const f of [...b.foes]) b.foes.splice(b.foes.indexOf(f), 1);
+  snap(b, devote);
+  b.foes.splice(0);
   act(b, { kind: 'pass' });
-  assert.ok(b.plea && !b.outcome);
-  act(b, { kind: 'mercy', kill: false });
-  assert.ok(b.turned && !b.outcome && b.foes.length === 1);
+  assert.equal(b.outcome, devote ? 'win' : null);
+  assert.equal(!!b.turned && b.foes.length === 1, !devote);
   until(b, () => false);
-  finish();
-
-  meet(1);
-  const c = row.battle;
-  c.judge = 'hero9';
-  brink();
-  for (let i = 0; i < 3000 && !c.turned && !c.outcome; i++) { assert.ok(!c.plea); autoAct(c); }
-  assert.ok(c.turned);
-  until(c, () => false);
   finish();
 }
 // 7. 마을에서 쌓인 것이 시작 긴장이 된다: 마음 + 요즘 괴로움 + 빈 주머니, 99까지
@@ -303,4 +339,4 @@ const onlyKinDropped = (kin: Npc[]) => {
   assert.equal(dayOf(), day + 1);
   assert.equal(n.tension, 47, '하룻밤에 3 (world.ts 자정)');
 }
-console.log('동료의 긴장 200: 고정 인물도 뒤틀림·적의 맨 앞·세계에 남음·식구의 원망·각성과 지나가던 주민은 그대로·죽일지 고르기·시작 긴장·남는 긴장 확인');
+console.log('동료의 긴장 200: 고정 인물도 뒤틀림·적의 맨 앞·세계에 남음·식구의 원망·각성과 지나가던 주민은 그대로·온몸을 바쳐 적을 침·시작 긴장·남는 긴장 확인');

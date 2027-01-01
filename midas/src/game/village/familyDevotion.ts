@@ -5,17 +5,19 @@ import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Building, FamilyRelic, Npc, RelicSoul, RelicWhy, WholePressure } from '../core/types';
 import { houses, indoor, lordH, parentsH, wizardH, insideHome } from '../map/map';
+import { layAt, liftBody, lyingBodies } from '../player/bodyCarry';
 import { P } from '../player/player';
 import { isClara } from '../prologue/appearance';
 import { armAccepts, COLD, rollArmRank } from '../rules/relicArms';
 import { DIRE_HUNGER, HARD_HUNGER } from '../rules/hardship';
 import { shownPlace } from '../rules/shownNames';
+import { choose } from '../ui/choice';
 import { log, quietly } from '../ui/log';
 import { isDowned } from '../units/body';
 import { BREAK_DISTRESS } from '../units/coping';
 import { isCrafted } from '../units/crafted';
 import { family, mournDeath, removeNpc } from '../units/people';
-import { addThought, distressOf, thoughtsAbout, THOUGHT_VALUES } from '../units/thoughts';
+import { addThought, distressOf, PLAYER_ID, thoughtsAbout, THOUGHT_VALUES } from '../units/thoughts';
 import { awareOf } from './awareness';
 import { addChronicle, findHouseChronicle } from './chronicle';
 import { beginTransform, DESPERATE_AGGRESSION, DESPERATE_CASH, twistNpc } from './economy';
@@ -25,6 +27,7 @@ import { ensureNpcRel, getNpcRelScore, REFUSAL_RELATION_LOSS } from './lifeStori
 import { isPartyMember } from './questParty';
 import { rumor } from './rumor';
 import { REVENGE_THRESHOLD } from './socialDrama';
+import { lostOnMyWatch } from './traces';
 import { isRoamer } from './venture';
 
 /** 마음먹고 나서 몸을 바꾸기까지의 날. 그 사이 돈·끼니·위로가 닿으면 그만둔다 */
@@ -274,6 +277,35 @@ export function finishWholeBody(n: Npc, tf: NonNullable<Npc['transforming']>, wh
   n.purse = 0;
   removeNpc(n);
   mournDeath(n, entry.id);
+}
+
+/**
+ * 주인공을 따라나선 사람이 싸우다 온몸을 바쳤다 (2027-01-02 사용자 결정, combat/rowDuel.ts applyRow). 고정 인물도 정말 죽는다.
+ * 몸은 주인공 것으로 그 자리에 놓인다. 들지 않으면 그대로 남아 나중에 찾으러 갈 수 있다. 버릇은 늘 헌신이고, 윗사람들의 손만 거부한다.
+ */
+export function devoteCompanion(n: Npc): FamilyRelic {
+  const d = dayOf(), h = n.home;
+  const text = `${J(n.name, '이', '가')} 온몸을 바꾸고 그 자리에 멎었다.`;
+  removeNpc(n);
+  const entry = addChronicle({ kind: 'wholeBody', text, who: [n.id], houses: [h.id], witnessed: true });
+  log(text);
+  const relic: FamilyRelic = {
+    origin: { id: n.id, name: n.name, day: d }, homeId: h.id, grade: '영웅', habit: 'loyal', grudges: upperFolk(), grievance: 'blocked', causeId: entry.id,
+    why: { name: n.name, job: n.job, house: h.name, day: d, hunger: h.hunger, beside: true, ...(h.money < DESPERATE_CASH && { money: h.money }) },
+    state: { kind: 'raw', at: G.mins, owner: PLAYER_ID },
+  };
+  G.familyRelics.push(relic);
+  layAt(relic, n);
+  mournDeath(n, entry.id);
+  lostOnMyWatch(n);
+  return relic;
+}
+/** 이긴 자리에서 그 몸을 바로 들지 고른다 */
+export function offerBody(r: FamilyRelic) {
+  choose(`${r.origin.name}의 굳은 몸.`, [
+    { label: '가져간다', fn: () => { if (lyingBodies().some((b) => b.r === r)) liftBody(r); } },
+    { label: '두고 간다', fn: () => {} },
+  ], '나레이션');
 }
 
 /** 원한을 산 식구가 유물 무기를 쥐려 들면 힘을 내지 않고 손을 다치게 한다. 한 사람이 한 번만 겪는다 */

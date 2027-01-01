@@ -4,7 +4,7 @@
 // - 배열 순서가 곧 칸이다(앞이 1번). 큰 적은 두 칸에서 네 칸까지 차지한다. 죽어 빠지면 뒤가 저절로 당겨진다.
 // - 라운드마다 속도 + d8로 차례를 정한다. 첫 라운드에는 어느 한쪽이 기습당할 수 있다.
 // - 우리 편은 체력이 0이 되면 죽음의 문턱에 서고, 그 뒤 다칠 때마다 버티기 판정을 한다.
-// - 긴장 100이면 붕괴(75%)나 각성(25%), 200이면 심장이 멎는다. 주인공을 따라나선 주민은 그 자리에서 뒤틀려 적이 된다 (crossOver).
+// - 긴장 100이면 붕괴(75%)나 각성(25%), 200이면 심장이 멎는다. 주인공을 따라나선 주민은 그 자리에서 온몸을 바쳐 적을 치거나(giveSelf) 뒤틀려 적이 된다(crossOver).
 // - 적은 죽으면 시체로 남아 칸을 막는다(치명타로 죽거나 시체가 없는 적이면 남지 않는다).
 // - 적이 기술과 상대를 고르는 법은 자료의 두뇌 줄(roster.ts Want)을 읽어 정한다. 두목마다 따로 짠 코드는 없다.
 import { GUARD_USES, wearAfter } from '../rules/relicWear';
@@ -63,6 +63,8 @@ export interface Unit {
   heart: boolean;
   /** 긴장이 200에 닿으면 심장이 멎는 대신 이 몸으로 뒤틀려 적이 된다. 주인공을 따라나선 주민만 있다 (combat/rowDuel.ts) */
   into?: Profile;
+  /** 그때 뒤틀리지 않고 온몸을 바쳐 적을 칠 확률(%). 주인공과의 인연이 정한다 (combat/rowDuel.ts) */
+  devote?: number;
   /** 이길 수 없는 적: 무엇에 맞아도 1만 다치고 쓰러지지 않는다 (대본 싸움) */
   tough: boolean;
   gear: Trinket[];
@@ -128,6 +130,8 @@ type EventBody =
   | { t: 'door'; id: string }
   | { t: 'plead'; id: string; text: string }
   | { t: 'speak'; id: string; text: string }
+  | { t: 'glow'; id: string }
+  | { t: 'devote'; id: string; hits: { id: string; dmg: number }[] }
   | { t: 'twist'; id: string; name: string; /** 적 줄로 넘어갔으면 우리 편이던 때의 번호 */ from?: string }
   | { t: 'rescue'; id: string; say: string[] }
   | { t: 'endure'; id: string }
@@ -186,8 +190,6 @@ export interface Battle {
   turn: string | null;
   outcome: Outcome | null;
   retreats: number;
-  /** 후퇴에 성공해 긴장 200에 닿은 동료들의 결말을 기다린다 */
-  retreating?: true;
   /** 물러날 수 없는 판 */
   noRetreat?: true;
   /** 시간 끌기: 적이 얼마 안 남았는데 때리지 않고 보낸 라운드 */
@@ -230,14 +232,10 @@ export interface Battle {
   cried?: true;
   /** 그 사람이 뒤틀려 적으로 선 번호 */
   broke?: string;
-  /** 긴장이 200에 닿은 사람들. 하던 일이 끝나는 대로 뒤틀린다 (settleSnap) */
+  /** 긴장이 200에 닿은 사람들. 하던 일이 끝나는 대로 몸을 바치거나 뒤틀린다 (settleSnap) */
   snapping?: string[];
-  /** 뒤틀리기 직전의 동료를 죽일지 정하는 사람. 이 사람이 판에 없으면 묻지 않고 뒤틀린다 */
-  judge?: string;
-  /** 지금 죽일지 묻고 있는 동료. 답할 때까지 판이 멈춘다 (act의 mercy) */
-  plea?: string;
-  /** 뒤틀리기 전에 judge가 죽인 동료 */
-  mercy?: string[];
+  /** 긴장 200에서 온몸을 바치고 굳은 우리 편의 번호 */
+  devoted?: string[];
   /** 뒤틀려 적이 된 우리 편: 우리 편이던 때의 번호 → 적으로 선 몸 */
   turned?: Record<string, Unit>;
   /** 구하러 온 사람이 있으면 그 순간 */
@@ -254,7 +252,7 @@ export const RULES = {
   killCalm: { n: 3, chance: 50 },
   door: { self: 8, selfAgain: 4, other: 4, otherAgain: 2, otherChance: 25, resist: 67, resistMax: 87 },
   heroDeath: { n: 12, chance: 50 }, passStress: 5, retreat: 70, retreatStep: 5, retreatStress: 20,
-  virtue: 25, virtueMin: 1, virtueMax: 95, calmTo: 45, talk: 20, critFx: 20, stunGuard: 50, bark: 6, missAcc: 4,
+  virtue: 25, devote: [15, 25], virtueMin: 1, virtueMax: 95, calmTo: 45, talk: 20, critFx: 20, stunGuard: 50, bark: 6, missAcc: 4,
   surprise: 10, surpriseMax: 65, gentle: -30,
   stall: { heroes: 3, foes: 2, acts: 2, rounds: 3, call: 4, stress: 5 },
   food: 12, foodMax: 4, foodHeal: 5,
@@ -396,7 +394,7 @@ function emit(b: Battle, e: EventBody) {
 }
 export const drain = (b: Battle) => b.events.splice(0);
 
-export function newBattle(seed: number, party: Unit[], foes: readonly (string | Profile)[], opts: { surprise?: boolean; light?: number; heroHp?: Readonly<Record<string, number>>; course?: Course; talk?: Talk; script?: Script; /** 적마다 남은 체력 비율 */ foeHp?: number[]; worldRounds?: true; noRetreat?: true; judge?: string } = {}): Battle {
+export function newBattle(seed: number, party: Unit[], foes: readonly (string | Profile)[], opts: { surprise?: boolean; light?: number; heroHp?: Readonly<Record<string, number>>; course?: Course; talk?: Talk; script?: Script; /** 적마다 남은 체력 비율 */ foeHp?: number[]; worldRounds?: true; noRetreat?: true } = {}): Battle {
   const b: Battle = {
     rng: seed | 0, heroes: party, foes: [], round: 0, queue: [], turn: null, outcome: null,
     retreats: 0, stall: 0, rushed: false, attacks: 0, course: opts.course ?? null, uproar: false, surprised: null, light: opts.light ?? 100, events: [], hold: null,
@@ -405,7 +403,6 @@ export function newBattle(seed: number, party: Unit[], foes: readonly (string | 
   };
   if (opts.worldRounds) b.worldRounds = true;
   if (opts.noRetreat) b.noRetreat = true;
-  if (opts.judge) b.judge = opts.judge;
   for (const u of party) Object.assign(u, { acts: 0, now: 0, charm: null, stuck: null, pinned: 0, jetAt: undefined } satisfies Partial<Unit>);
   for (const k of foes) enlist(b, typeof k === 'string' ? FOES[k] : k, b.foes.length);
   // 체력을 함께 쓰는 적은 모두의 체력을 합쳐 하나로 쓴다
@@ -1123,7 +1120,7 @@ function help(b: Battle, u: Unit, t: Unit, s: Skill): Hit {
 // ── 차례 ──────────────────────────────────────────────────
 function checkEnd(b: Battle): boolean {
   if (b.outcome) return true;
-  if (b.snapping?.length) return false; // 이 사람이 죽을지 뒤틀릴지 정해져야 판이 끝난다
+  if (b.snapping?.length) return false; // 이 사람이 몸을 바칠지 뒤틀릴지 정해져야 판이 끝난다
   const won = !living(b, 'foe').some((u) => !u.hero);
   if ((b.breaking || (b.rampage && won)) && !b.hold) {
     if (b.rampage) turnOnLead(b); else breakDown(b);
@@ -1157,35 +1154,40 @@ function crossOver(b: Battle, id: string) {
   emit(b, { t: 'twist', id: foe.id, name: foe.profile.name, from: id });
   grieve(b);
 }
-/** 긴장이 200에 닿은 사람을 차례로 본다. judge의 답을 기다려야 하면 true */
-function settleSnap(b: Battle): boolean {
-  while (!b.plea && b.snapping?.length) {
+/**
+ * 긴장이 200에 닿은 사람이 온몸을 바쳐 적을 친다 (2027-01-02 사용자 결정). 적 모두가 다치고, 방어와 재질 갑옷은 막지 못한다.
+ * 그 사람은 죽어 대열에서 빠진다. 형체가 없어 아무것도 닿지 않는 적(ghost)은 다치지 않는다
+ */
+function giveSelf(b: Battle, id: string) {
+  const u = unitOf(b, id);
+  if (!u) return;
+  if (u.charm) uncharm(b, u);
+  const was = b.turn;
+  removeUnit(b, u);
+  (b.devoted ??= []).push(id);
+  b.turn = null; // 쓰러뜨린 사람은 이미 세상에 없다
+  b.hold = [];
+  const hits = living(b, 'foe').filter((t) => !t.hero && !t.profile.foe?.ghost).flatMap((t) => {
+    if (!here(b, t)) return []; // 먼저 쓰러진 두목을 따라 사라졌다
+    const dmg = t.tough ? 1 : between(b, ...RULES.devote);
+    hurt(b, t, dmg);
+    return [{ id: t.id, dmg }];
+  });
+  const held: EventBody[] = b.hold;
+  b.hold = null;
+  emit(b, { t: 'devote', id, hits });
+  for (const e of held) emit(b, e);
+  b.turn = was === id ? null : was;
+  grieve(b);
+}
+/** 긴장이 200에 닿은 사람을 차례로 본다. 온몸을 바칠지 뒤틀릴지는 판의 주사위가 정한다 */
+function settleSnap(b: Battle) {
+  while (b.snapping?.length) {
     const u = unitOf(b, b.snapping.shift()!);
     if (!u?.into) continue;
-    const was = b.turn;
-    b.turn = u.id;
-    emit(b, { t: 'plead', id: u.id, text: '이젠 싫어…' });
-    b.turn = was;
-    if (b.heroes.some((x) => x.id === b.judge)) b.plea = u.id; else crossOver(b, u.id);
+    emit(b, { t: 'glow', id: u.id });
+    if (pct(b, u.devote ?? 0)) giveSelf(b, u.id); else crossOver(b, u.id);
   }
-  return !!b.plea;
-}
-/** 뒤틀리기 전에 죽이거나 그냥 둔다. 죽이는 데는 차례가 들지 않는다 */
-function answerPlea(b: Battle, kill: boolean): boolean {
-  const u = b.plea ? unitOf(b, b.plea) : undefined;
-  if (!u) return false;
-  delete b.plea;
-  if (kill) {
-    if (u.charm) uncharm(b, u);
-    (b.mercy ??= []).push(u.id);
-    if (b.turn === u.id) b.turn = null;
-    heroDies(b, u);
-  } else crossOver(b, u.id);
-  if (!settleSnap(b)) {
-    if (b.retreating) finish(b, 'fled');
-    else if (!checkEnd(b) && !actor(b)) advance(b);
-  }
-  return true;
 }
 /** 살아 있는 적들이 한 마디씩 한다 */
 function speak(b: Battle, cries: readonly Cry[] = []) {
@@ -1290,7 +1292,6 @@ export function retry(b: Battle): boolean {
 }
 function finish(b: Battle, outcome: Outcome) {
   for (const u of [...b.foes]) { if (u.charm) uncharm(b, u); else if (u.held) release(b, u); }
-  delete b.retreating;
   const lead = b.script?.lead;
   if (outcome === 'fled' && (!b.heroes.length || (lead && !b.heroes.some((u) => u.id === lead)))) outcome = 'lose';
   b.outcome = outcome;
@@ -1398,7 +1399,7 @@ function ache(b: Battle, u: Unit) {
 }
 /** 다음에 플레이어가 고를 차례나 판이 끝날 때까지 돌린다 */
 function advance(b: Battle) {
-  while (!settleSnap(b) && !checkEnd(b)) {
+  for (settleSnap(b); !checkEnd(b); settleSnap(b)) {
     if (b.ask) return;
     if (!b.queue.length) {
       if (b.closed && b.script?.rounds && b.round >= b.script.rounds) { b.ranOut = true; finish(b, b.script.unbeatable ? 'lose' : 'win'); return; }
@@ -1438,7 +1439,8 @@ function advance(b: Battle) {
       u.quirk = 'done';
       emit(b, { t: 'say', id: u.id, text: QUIRK_SAY.ambitious });
       runSkill(b, u, lunge.s, lunge.t);
-      if (settleSnap(b) || checkEnd(b)) return;
+      settleSnap(b);
+      if (checkEnd(b)) return;
       if (!here(b, u) || u.corpse || !b.turn) { b.turn = null; continue; }
     }
     if (u.charm) { charmTurn(b, u); endTurn(b, u); continue; }
@@ -1694,9 +1696,7 @@ export function moveTargets(b: Battle, u: Unit): Unit[] {
   return b.heroes.filter((x, i) => x !== u && i >= r - fwd && i <= r + back);
 }
 /** 규칙에 맞지 않으면 아무것도 하지 않고 false */
-export function act(b: Battle, a: { kind: 'arm'; arm: number } | { kind: 'skill'; skill: string; target: string } | { kind: 'move'; target: string } | { kind: 'pass' } | { kind: 'retreat' } | { kind: 'offer'; target: string } | { kind: 'talk'; offer: string; target: string; item?: string } | { kind: 'gentle' } | { kind: 'mercy'; kill: boolean }): boolean {
-  if (a.kind === 'mercy') return answerPlea(b, a.kill);
-  if (b.plea) return false;
+export function act(b: Battle, a: { kind: 'arm'; arm: number } | { kind: 'skill'; skill: string; target: string } | { kind: 'move'; target: string } | { kind: 'pass' } | { kind: 'retreat' } | { kind: 'offer'; target: string } | { kind: 'talk'; offer: string; target: string; item?: string } | { kind: 'gentle' }): boolean {
   if (a.kind === 'offer') {
     const t = b.heroes.find((x) => x.id === a.target);
     const by = b.ask && unitOf(b, b.ask.by);
@@ -1728,7 +1728,7 @@ export function act(b: Battle, a: { kind: 'arm'; arm: number } | { kind: 'skill'
     const t = unitOf(b, a.target);
     if (!s || !t || whyNot(b, u, s) || !targetsOf(b, u, s).includes(t)) return false;
     runSkill(b, u, s, t);
-    if (s.free && here(b, u)) { u.freed = true; if (!settleSnap(b) && !checkEnd(b) && !b.turn) advance(b); return true; }
+    if (s.free && here(b, u)) { u.freed = true; settleSnap(b); if (!checkEnd(b) && !b.turn) advance(b); return true; }
   } else if (a.kind === 'move') {
     const t = moveTargets(b, u).find((x) => x.id === a.target);
     if (!t) return false;
@@ -1751,8 +1751,8 @@ export function act(b: Battle, a: { kind: 'arm'; arm: number } | { kind: 'skill'
     addStress(b, [{ u, n: RULES.passStress }]);
   } else if (!refuses(b, u, 'retreat') && pct(b, RULES.retreat + RULES.retreatStep * b.retreats)) {
     addStress(b, [...b.heroes].map((x) => ({ u: x, n: RULES.retreatStress })));
-    b.retreating = true;
-    if (!settleSnap(b)) finish(b, 'fled');
+    settleSnap(b);
+    if (!checkEnd(b)) finish(b, 'fled'); // 물러나던 참에 바친 몸이 남은 적을 모두 쓰러뜨렸으면 이긴 것이다
     return true;
   } else { b.retreats++; say('빠져나가지 못한다'); }
   endTurn(b, u);
@@ -1829,7 +1829,6 @@ export function chooseArm(b: Battle, u: Unit) {
 
 /** 자동 플레이 한 수 (균형 확인용): 위험한 사람을 돌보고, 아니면 가장 많이 깎는 공격을 고른다 */
 export function autoAct(b: Battle) {
-  if (b.plea) { act(b, { kind: 'mercy', kill: true }); return; }
   if (b.ask) { act(b, { kind: 'offer', target: [...b.heroes].sort((x, y) => x.hp - y.hp)[0].id }); return; }
   const u = actor(b);
   if (!u) return;
