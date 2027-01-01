@@ -29,7 +29,7 @@ import { attitudeOf, checkDiscovery } from '../src/game/units/awareness';
 import { duelPack, duelTarget } from '../src/game/combat/duel';
 import { foeOf, heroOf, setRowView, type RowDuel } from '../src/game/combat/rowDuel';
 import { FOES as ROW_FOES, LOOKS } from '../src/game/battle-dd/monsters';
-import { autoAct, mkUnit, newBattle, shellUp } from '../src/game/battle-dd/engine';
+import { autoAct, mkUnit, newBattle } from '../src/game/battle-dd/engine';
 import { ITEM_NAMES } from '../src/game/player/inventory';
 import { ETERNAL_POSTS } from '../src/game/map/eternalPosts';
 import { POSTS, POST_FIBERS, POST_FLOWERS, POST_HERBS, POST_ORES } from '../src/game/map/southwestPosts';
@@ -562,13 +562,13 @@ G.foes = roaming;
   if (!G.npcs.length) G.npcs = crowd;
 }
 
-// ── 크레이터 보스: 겉모습은 활 기사이고 수치는 재질 갑옷 말고는 원작 그대로다 ──
+// ── 크레이터 보스: 겉모습은 활 기사이고 수치는 원작 그대로다 ──
 {
   const crater = POSTS.find((p) => p.id === 'crater')!, spec = crater.foes[0], base = ROW_FOES.shambler_A;
   const p = foeOf(makePostFoe(crater, 0));
   assert.deepEqual([p.name, spec.mat, p.art, p.hp], ['흑요석 활 기사', '흑요석', 'twisted/obsidian-knight', 140]);
   const plain = (x: typeof p) => JSON.stringify({ ...x, name: 0, art: 0, tint: 0, hp: 0, brood: 0, skills: x.skills.map((s) => ({ ...s, name: 0 })) });
-  assert.equal(plain(p), plain(shellUp(base)), '재질 갑옷 말고는 수치와 기술 효과가 그대로다');
+  assert.equal(plain(p), plain(base), '수치와 기술 효과가 원작 그대로다');
   assert.ok(p.skills.every((s, i) => s.name !== base.skills[i].name), '기술 이름은 모두 바꿨다');
   // 같은 시드로 원래 모습과 나란히 싸우면 결과가 같고, 불러낸 것은 문어 다리가 아니라 흑요석이다
   const play = (foe: typeof p) => {
@@ -577,7 +577,7 @@ G.foes = roaming;
     for (let n = 0; n < 400 && !b.outcome; n++) { autoAct(b); for (const u of b.foes) if (u.profile.base === 'shambler_tentacle' && !u.corpse) kids.push(`${u.profile.name}/${u.profile.art}`); }
     return { kids: new Set(kids), end: JSON.stringify([b.outcome, b.round, b.rng, b.heroes.map((u) => u.hp), b.foes.map((u) => u.hp)]) };
   };
-  const now = play(p), was = play({ ...shellUp(base), hp: 140, brood: { name: '다른 이름', art: 'twisted/other', tint: 9, skills: {} } });
+  const now = play(p), was = play({ ...base, hp: 140, brood: { name: '다른 이름', art: 'twisted/other', tint: 9, skills: {} } });
   assert.deepEqual([...now.kids], ['돋아난 흑요석/twisted/obsidian-shard']);
   assert.equal(now.end, was.end, '싸움의 흐름은 같다');
 }
@@ -587,30 +587,31 @@ for (const post of [...POSTS, ...ETERNAL_POSTS]) post.foes.forEach((spec, i) => 
   assert.equal(!!foeOf(makePostFoe(post, i)).foe!.wise, spec.kind === 'tw' && !post.foes.some((x) => x.boss), `${post.name} ${spec.name}`);
 });
 
-// ── 뒤틀린 자는 남서와 이터널에서도, 보스도 모두 재질 갑옷이다. 짐승과 도적은 아니다 (2027-01-01 사용자 결정) ──
+// ── 남서와 이터널에서 뒤틀린 자, 보스, 짐승은 원래 방어로 싸운다 ──
 for (const post of [...POSTS, ...ETERNAL_POSTS]) post.foes.forEach((spec, i) => {
   const p = foeOf(makePostFoe(post, i));
-  assert.deepEqual([!!p.foe!.shell, p.prot === 80], spec.kind === 'tw' ? [true, true] : [false, false], `${post.name} ${spec.name} 재질 갑옷`);
+  assert.equal(p.prot, ROW_FOES[spec.row].prot, `${post.name} ${spec.name} 방어`);
 });
-{ // 뒤틀린 자가 불러낸 것은 뒤틀린 자일 때만 재질 갑옷이다
-  const called = new Map<string, boolean>();
+{ // 불러낸 뒤틀린 자와 짐승 모두 원래 방어다
+  const called = new Map<string, [number, number]>();
   for (const id of ['eternalUpper', 'eternalMiddle', 'eternalDeep', 'crater']) for (let seed = 0; seed < 12; seed++) {
     const post = [...POSTS, ...ETERNAL_POSTS].find((p) => p.id === id)!;
     const foes = post.foes.map((_, i) => foeOf(makePostFoe(post, i))), b = newBattle(seed, ['guard', 'guard', 'physician', 'physician'].map((k, i) => mkUnit(heroOf(k, 0, k, undefined), 'hero', i)), foes, { light: 100 });
     const first = new Set(b.foes.map((u) => u.id));
-    for (let n = 0; n < 300 && !b.outcome; n++) { autoAct(b); for (const u of b.foes) if (!u.corpse && (id === 'crater' || !first.has(u.id))) called.set(u.profile.art, !!u.profile.foe!.shell); }
+    for (let n = 0; n < 300 && !b.outcome; n++) { autoAct(b); for (const u of b.foes) if (!u.corpse && (id === 'crater' || !first.has(u.id))) called.set(u.profile.art, [u.profile.prot, ROW_FOES[u.profile.key].prot]); }
   }
-  assert.ok([...called.values()].includes(true) && called.has('twisted/obsidian-shard'));
-  for (const [art, shell] of called) assert.equal(shell, art.startsWith('twisted/'), `${art} 재질 갑옷`);
-  console.log('불러낸 것', [...called].map(([art, shell]) => `${art}${shell ? '(갑옷)' : ''}`).join(' '));
+  assert.ok(called.has('twisted/obsidian-shard'));
+  assert.ok([...called.keys()].some((art) => !art.startsWith('twisted/')));
+  for (const [art, [prot, base]] of called) assert.equal(prot, base, `${art} 방어`);
+  console.log('불러낸 것', [...called].map(([art, [prot]]) => `${art}(${prot})`).join(' '));
 }
 
-// ── 새 그림을 입은 세 보스: 이름·그림·기술 이름·재질 갑옷만 바뀌고 나머지 수치는 원작 그대로다 (체력은 자리표의 값) ──
+// ── 새 그림을 입은 세 보스: 이름·그림·기술 이름만 바뀌고 나머지 수치는 원작 그대로다 (체력은 자리표의 값) ──
 for (const [post, slot, row, art, hp] of [[POSTS.find((p) => p.id === 'rocks')!, 3, 'prophet_A', 'bone-hunter', 105], [POSTS.find((p) => p.id === 'ochre')!, 0, 'swine_prince_A', 'ochre-mason', 185], [ETERNAL_POSTS.find((p) => p.id === 'eternalUpper')!, 2, 'necromancer_A', 'glass-fingers', 200]] as const) {
   const p = foeOf(makePostFoe(post, slot)), base = ROW_FOES[row];
   assert.deepEqual([p.art, p.hp, post.foes[slot].kind], [`twisted/${art}`, hp, 'tw']);
   const plain = (x: typeof p) => JSON.stringify({ ...x, name: 0, art: 0, tint: 0, hp: 0, skills: x.skills.map((s) => ({ ...s, name: 0 })) });
-  assert.equal(plain(p), plain(shellUp(base)), `${p.name} 수치`);
+  assert.equal(plain(p), plain(base), `${p.name} 수치`);
   assert.ok(p.skills.every((s, i) => s.name !== base.skills[i].name), `${p.name} 기술 이름`);
 }
 

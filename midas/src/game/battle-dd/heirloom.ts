@@ -37,5 +37,3 @@ export const heirloomPrey = (u: Unit, reach: readonly Unit[]): Unit[] => (fresh(
 export const heirloomHates = (u: Unit, t: Unit) => u.profile.heirloom?.habit === 'grudge' && t.profile.person !== undefined && !!u.profile.heirloom.hates?.includes(t.profile.person);
 /** 헌신: 동료 대신 몸을 던질 수 있나 */
 export const heirloomWilling = (u: Unit) => fresh(u, 'loyal');
-/** 헌신: 몸을 던진 뒤에는 그 싸움 동안 재질 갑옷을 뚫는 힘이 꺼진다 */
-export const heirloomSpent = (u: Unit) => u.profile.heirloom?.habit === 'loyal' && u.quirk === 'done';

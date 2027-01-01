@@ -1,8 +1,8 @@
 import { J } from '../core/korean';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
-import { gameRelic, GAME_RELICS } from '../rules/gameRelics';
-import { relicAwake, relicDur, type RelicOwner, RELIC_MAX, wearRelic } from '../rules/relicWear';
+import { gameRelic, GAME_RELICS, SCYTHE } from '../rules/gameRelics';
+import { carriesHalfWear, relicAwake, relicDur, type RelicOwner, RELIC_ARM_WEAR, RELIC_MAX, wearAfter, wearRelic } from '../rules/relicWear';
 import { armDur, armsOf, relicArmName } from '../rules/relicArms';
 import { payLadder } from '../combat/firstLadder';
 import { log } from '../ui/log';
@@ -28,7 +28,13 @@ export const wornOutRelics = (): { id: string; icon: string; name: string; dur: 
 /** 주인공의 유물이 닳는다. 힘이 다하면 기록에 알린다 */
 export function spendRelic(id: string, uses = 1) {
   if (id === 'firstLadder') for (let i = 0; i < uses; i++) payLadder();
-  if (wearRelic(P, id, uses)) log(asleepLine(id));
+  if (id === SCYTHE) {
+    if (!uses || !relicAwake(P, id)) return;
+    const dur = wearAfter(relicDur(P, id), uses, RELIC_ARM_WEAR, P.scytheHalfWear);
+    (P.relicDur ??= {})[id] = dur;
+    P.scytheHalfWear = dur ? carriesHalfWear(uses, P.scytheHalfWear) : undefined;
+    if (!dur) log(asleepLine(id));
+  } else if (wearRelic(P, id, uses)) log(asleepLine(id));
 }
 export const asleepLine = (id: string) => asleepText(nameOf(id));
 export const asleepText = (name: string) => `${J(name, '은', '는')} 힘이 다해 잠잠하다. 대장장이에게 굳은 팔이나 굳은 몸을 맡기면 되살아난다.`;

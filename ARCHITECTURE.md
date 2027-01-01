@@ -142,6 +142,8 @@
 | 재질·유물 설명 | `data/lore/materials.json`·`relics.json`(읽기 전용 자료) | `rules/materials.ts`와 `rules/relicLore.ts`가 읽고, 고른 사람 카드(`ui/hud.ts`)와 인물 창의 [재질]·[유물] 탭(`ui/recordPanel.ts`)이 보인다. 그림은 `ui/relicArt.ts`가 `art/materials`·`art/relics`에서 찾는다. 누가 유물을 지녔는지는 `Npc.item`(이름)이 정한다. 싸움 효과는 여기 없다 |
 | 화면과 입력 | `ui/`, `render/`, Phaser 장면 | 키보드와 터치는 같은 행동을 호출한다(`ui/input.ts`는 `[기다리기]` 버튼 꾹 누르기 70ms 연속 진행을 지원하고, `render/render.ts` `drawBubble`은 왼쪽 말풍선 꼬리가 캐릭터 머리·체력바 위에 오도록 배치한다). 지도를 누르면 `ui/input.ts tapMap()`이 `ui/moveMark.ts markMove()`로 누른 칸에 불을 켠다(걷는 동안 녹색, 갈 수 없으면 붉은색으로 깜빡임). 마우스를 올리기만 해서는 칠하지 않는다. 갈 수 있는지는 누를 때마다 길찾기를 돌리지 않고, 플레이어 자리에서 한 번 퍼져 나가 닿는 칸 배열(`autoWalkTick`과 같은 걷기 규칙)을 적어 두었다가 실내·실외나 시각이 바뀌거나 그 지역을 벗어날 때만 다시 센다(약 8ms). 그리기는 `render/render.ts` '클릭 이동 표시'. 카메라·보간·메뉴 선택은 표현 상태다. |
 
+유물 무기의 정수 내구도는 `RelicArm.dur`에, 갈증의 낫은 `P.relicDur`에 저장한다. 홀수 번 사용해 올려 뺀 반 칸은 선택 필드 `RelicArm.halfWear`·`P.scytheHalfWear`로 이어 간다. 대열 전투는 `Arm`과 `Unit.used`에서 같은 마모 계산을 쓰고, 싸움 뒤 `rowDuel.ts`·주민의 `wearHeld`가 세계에 반영한다. `fieldRow.ts restoreFieldGear`는 저장 중이던 옛 판의 방어와 무기 자료만 새 규칙에 맞춘다.
+
 ## 규칙과 화면의 경계
 
 남서 산의 절벽과 동굴 테두리는 그림 생성 때만 정한다. 로컬 `mana-seed/wilds/sw/south.mjs`가 `scripts/southwest-rocks.mjs`로 네 계절 바탕을 그리고, `export-game.mjs`가 `sw-ground-*.png`와 `render/southwestArt.ts`의 칸 번호를 함께 만든다. 이동 판정과 굴 연결은 그대로 지도 자료가 맡는다.

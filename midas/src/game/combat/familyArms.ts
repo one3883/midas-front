@@ -1,12 +1,14 @@
 // 유물 무기와 갑옷을 대열 전투에 들고 나간다 (docs/gear-village-plan.md 5단계). 장신구 효과는 worldGear가 따로 넘긴다.
 // 새 수치를 두지 않는다: 버릇이 내는 힘은 비슷한 직업의 기술을 빌리고, 세기는 그 유물의 등급이다. 경험이 허락하는 등급까지만 힘이 난다.
-// 다 닳으면 재질 갑옷을 뚫는 힘만 꺼지고 버릇은 남는다 (rules/relicArms.ts).
+// 다 닳으면 한 등급 낮아지고 버릇은 남는다 (rules/relicArms.ts).
 import type { Unit } from '../battle-dd/engine';
 import { capOf, fullTier, grown, type Tier } from '../battle-dd/growth';
 import { HEROES, type Profile, type ProfileArm } from '../battle-dd/roster';
 import type { Npc, RelicArm } from '../core/types';
 import { armDur, JOB_ARM, kindName, npcArm, npcPlate, plateHits, relicArmName, setOf, wearArm } from '../rules/relicArms';
-import { RELIC_MAX, RELIC_WEAR, usesLeft } from '../rules/relicWear';
+import { RELIC_ARM_WEAR, RELIC_MAX, usesLeft } from '../rules/relicWear';
+
+import { worndown } from '../rules/gearWear';
 
 type Lent = [job: string, skill: string];
 /** 겁쟁이가 막는 힘, 원한이 내는 피 */
@@ -33,10 +35,11 @@ export function withRelics(n: Npc, job: string, tier: Tier, build: (t: Tier) => 
   const plated = (p: Profile): Profile => (plate ? { ...p, plate: { hits: plateHits(plate), trinket: setOf(plate) } } : p);
   const own = plated(build(tier));
   if (!a) return own;
-  const spent: Profile = { ...plated(build({ ...tier, weapon: a.rank })), heirloom: habitOfArm(a, tier.level) };
+  const heirloom = habitOfArm(a, tier.level);
+  const holding = (weapon: number): Profile => ({ ...plated(build({ ...tier, weapon })), heirloom });
   const arms: ProfileArm[] = [
-    { id: 'own', item: JOB_ARM[job], name: kindName(JOB_ARM[job]), dur: RELIC_MAX, wear: 0, uses: ENDLESS, fresh: own, spent: own },
-    { id: a.key, item: a.of, name: relicArmName(a), dur: armDur(a), wear: RELIC_WEAR, uses: usesLeft(armDur(a)), fresh: { ...spent, power: true }, spent },
+    { id: 'own', item: JOB_ARM[job], name: kindName(JOB_ARM[job]), dur: RELIC_MAX, wear: 0, ranks: [tier.weapon, tier.weapon], uses: ENDLESS, fresh: own, spent: own },
+    { id: a.key, item: a.of, name: relicArmName(a), dur: armDur(a), wear: RELIC_ARM_WEAR, ranks: [a.rank, worndown(a.rank)], halfWear: a.halfWear, uses: usesLeft(armDur(a), RELIC_ARM_WEAR, a.halfWear), fresh: holding(a.rank), spent: holding(worndown(a.rank)) },
   ];
   return { ...own, arms };
 }

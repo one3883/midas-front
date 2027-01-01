@@ -12,6 +12,7 @@ import type { Npc, Player } from '../core/types';
 import { inTown } from '../map/map';
 import { BAG_FULL_MSG, addItem, countItem, hasRoom, removeItem } from '../player/inventory';
 import { SCYTHE } from './gameRelics';
+import { relicAwake } from './relicWear';
 import { AXE_RANK, temperPaid } from './experience';
 import { ARMOR } from './gearWear';
 import { armDur, dropRelic, relicWorn } from './relicArms';
@@ -128,7 +129,7 @@ export const ownsGear = (p: Player, id: string) => countItem(p.inv, id) > 0 || O
 export function weaponAttacks(p: Player, arms: number, ad = 0): GearAttack[] | null {
   const g = gearInfo(equippedIn(p, 'weapon'));
   if (!g?.attacks || arms < (g.hands ?? 1)) return null;
-  return g.attacks.map((a) => ({ ...a, dmg: [Math.max(1, a.dmg[0] + ad), Math.max(2, a.dmg[1] + ad)] as [number, number] }));
+  return g.attacks.map((a) => ({ ...a, ...(a.thirst && !relicAwake(p, SCYTHE) && { thirst: undefined }), dmg: [Math.max(1, a.dmg[0] + ad), Math.max(2, a.dmg[1] + ad)] as [number, number] }));
 }
 
 /** 입은 갑옷이 바꾸는 값 (없으면 모두 0). 가죽은 가벼워 회피와 이동을 깎지 않는다. 유물 갑옷은 판금 갑옷과 같고 등급만 제 것이다. 내구도가 0이면 막는 힘이 없다 (2027-01-01 사용자 결정) */

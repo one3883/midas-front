@@ -52,6 +52,8 @@ const put = (n: { x: number; y: number }, [x, y]: readonly number[]) => { n.x = 
 
 // 1) 여관에서 부른다. 거절은 상태로만 정해지고 난수를 쓰지 않는다
 fresh();
+at(5, TRIP_START);
+assert.deepEqual(gatherCrew(5).map((n) => n.id), [84, 83, 3, 12], '씨앗 412의 변경 전 주민 파티와 편성 순서');
 const inn = innH.floors, gal = named('갈리아');
 put(P, inn[0]); put(gal, inn[1]);
 const ask = (n: Npc): ChoiceOption | undefined => mateOptions(n).find((o) => o.label.includes('외곽'));
@@ -64,26 +66,33 @@ assert.equal(ask(gal), undefined, '여관에 와 있어야 한다');
 put(gal, inn[1]);
 for (const n of G.npcs.filter((m) => m.partyRole || m.loner)) { put(n, inn[2]); assert.equal(ask(n), undefined, `${n.name}은 부를 수 없다`); }
 gal.bond = 0;
-assert.equal(refusal(gal, false), 'stranger');
+assert.equal(refusal(gal), 'stranger');
 ask(gal)!.fn();
 assert.equal(gal.ventureDay, undefined, '못 미더우면 약속하지 않는다');
 gal.bond = 20;
-assert.equal(refusal(gal, true), null);
+assert.equal(refusal(gal), 'stranger', '아는 사이인 고정 주민은 거절한다');
+gal.bond = 30;
+assert.equal(refusal(gal), null);
 const cy = named('사이러스');
-cy.bond = 10;
-assert.equal(refusal(cy, true), 'afraid');
+cy.bond = 30;
+cy.tr.야망 = 10;
+cy.tr.자기보호 = 70;
+assert.equal(refusal(cy), 'afraid');
 cy.bond = 60;
-assert.equal(refusal(cy, true), null, '가까워지면 겁을 누른다');
-cy.bond = 10; cy.home.hunger = 2;
-assert.equal(refusal(cy, true), null, '집이 위태로우면 나선다');
+assert.equal(refusal(cy), null, '가까워지면 겁을 누른다');
+cy.bond = 30; cy.home.hunger = 2;
+assert.equal(refusal(cy), null, '집이 위태로우면 나선다');
 cy.body.몸통.hp = 1;
-assert.equal(refusal(cy, true), 'tired');
+assert.equal(refusal(cy), 'tired');
 
 // 마을 어른이면 누구나 부를 수 있다. 자리를 비우지 못하는 사람과 주인공 부모는 뺀다
 at(5, 19 * 60);
 const lily = named('릴리');
 put(lily, inn[3]);
-assert.ok(ask(lily) && !isRoamer(lily), '외곽을 돈 적 없는 농부도 부른다');
+assert.ok(ask(lily) && !isRoamer(lily) && lily.common && (lily.bond ?? 0) === 0, '외곽을 돈 적 없는 농부도 부른다');
+ask(lily)!.fn();
+assert.equal(lily.ventureDay, 6);
+delete lily.ventureDay;
 for (const n of G.npcs.filter((m) => ['영주', '경비대장', '교사', '의원', '마법사', '학생'].includes(m.job) || m.home === P.home || m.outsider)) assert.ok(!canVenture(n), n.name);
 
 // 2) 이튿날 아침에 와서 성 밖에 다녀오면 헤어진다. 약속은 저장된다
@@ -104,10 +113,13 @@ assert.ok(g2.follow);
 const bear = { kind: 'bear', name: '곰', x: 62, y: 200, hp: 20, max: 20 } as Foe;
 G.foes = [bear];
 assert.ok(combatSides([bear]).allies.includes(g2), '함께 싸운다');
+g2.bond = 10; // 새로 부르지는 못해도 이미 다니는 동료는 계속 온다
 G.paused = false;
 saveGame(); loadGame();
 const g3 = named('갈리아');
 assert.ok(g3.follow && g3.ventureOut, '함께 다니는 중에 저장해도 같다');
+mateTurn(6, 10 * 60);
+assert.ok(g3.follow);
 put(P, [140, 130]); put(g3, [141, 130]);
 mateTurn(6, 15 * 60);
 assert.ok(!g3.follow && g3.ventureDay === undefined, '마을에 돌아오면 헤어진다');

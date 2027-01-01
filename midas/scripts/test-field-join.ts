@@ -2,6 +2,7 @@ import { PLAYER_ID } from '../src/game/units/thoughts';
 import assert from 'node:assert/strict';
 import { setTimeout as wait } from 'node:timers/promises';
 import { canFlee, act, actor, autoAct, drain, resumeBattle, type Outcome } from '../src/game/battle-dd/engine';
+import { FOES as ROW_FOES } from '../src/game/battle-dd/monsters';
 import { defaultMelee } from '../src/game/combat/attacks';
 import { CB, checkEnd, combatSides, earlyAllyOnly, hit, JOIN_RANGE, startCombat } from '../src/game/combat/combat';
 import { duelOpen, joinFieldDuel } from '../src/game/combat/duel';
@@ -20,7 +21,7 @@ import { cheb } from '../src/game/map/path';
 import { P } from '../src/game/player/player';
 import { MAX_STAMINA } from '../src/game/player/stamina';
 import { cam } from '../src/game/render/screen';
-import { RELIC_MAX, RELIC_WEAR } from '../src/game/rules/relicWear';
+import { RELIC_ARM_WEAR, RELIC_MAX, RELIC_WEAR } from '../src/game/rules/relicWear';
 import { loadGame, saveGame } from '../src/game/save';
 import { canJoinFight, closeFightWatch, fightWatchOpen, joinFight, openFightWatch, setWatchView } from '../src/game/ui/fightWatch';
 import { logLines } from '../src/game/ui/log';
@@ -176,7 +177,7 @@ assert.equal(withoutJoining(true), withoutJoining(false));
   nextRound();
   const uses = unit.used[K];
   assert.ok(uses >= 1);
-  assert.equal(relic.gear!.dur, RELIC_MAX - RELIC_WEAR * uses);
+  assert.equal(relic.gear!.dur, RELIC_MAX - Math.ceil(RELIC_ARM_WEAR * uses));
   hurtBody(guard.body, 0.1);
   const body = structuredClone(guard.body);
   const hp = unit.hp, mins = G.mins, stamina = P.stamina;
@@ -186,10 +187,33 @@ assert.equal(withoutJoining(true), withoutJoining(false));
   unit.used[K]++;
   finish('fled', 1);
   assert.deepEqual(guard.body, body);
-  assert.equal(relic.gear!.dur, RELIC_MAX - RELIC_WEAR * (uses + 1));
+  assert.equal(relic.gear!.dur, RELIC_MAX - Math.ceil(RELIC_ARM_WEAR * (uses + 1)));
   assert.equal(G.mins, mins + 2);
   assert.equal(P.stamina, stamina - Math.round(MAX_STAMINA * 2 / 100));
   assert.deepEqual(lostParts(guard.body), []);
+}
+
+// 저장 중이던 옛 싸움은 새 방어와 마모 규칙으로 이어지고 지난 라운드는 다시 청구하지 않는다.
+{
+  const { crew: [guard], foes: [foe] } = fixture(['경비병'], 1, false);
+  guard.relicArms = [{ key: 'old', of: 'spear', grade: '영웅', rank: 3, dur: 95 }];
+  assert.ok(fieldEngage(guard, foe));
+  const { engine, members } = foeFieldBattle(foe)!;
+  const [hero] = engine.heroes, [enemy] = engine.foes;
+  enemy.profile.prot = 80;
+  Object.assign(enemy.profile.foe!, { shell: true });
+  const legacy = hero.arms!.find((a) => a.id === 'old')!;
+  legacy.wear = RELIC_WEAR;
+  legacy.dur = RELIC_MAX;
+  hero.used['arm:old'] = 1;
+  members[0].relic = 1;
+  saveGame();
+  loadGame();
+  const restored = G.fieldBattles![0], restoredHero = restored.engine.heroes[0], restoredEnemy = restored.engine.foes[0];
+  assert.equal(restoredEnemy.profile.prot, ROW_FOES[restoredEnemy.profile.key].prot);
+  assert.deepEqual([restoredHero.arms![1].dur, restoredHero.arms![1].wear, restoredHero.used['arm:old'], restored.members[0].relic],
+    [95, RELIC_ARM_WEAR, undefined, undefined]);
+  assert.equal(G.npcs.find((n) => n.id === guard.id)!.relicArms![0].dur, 95);
 }
 
 function joinBy(action: 'card' | 'attack' | 'watch') {

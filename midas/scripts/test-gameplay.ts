@@ -173,7 +173,7 @@ import { retarget } from '../src/game/units/schedule';
 import { endPrologue, feedPotion, foodMenu, hiddenLifeTurn, hidingTalk, hidingTurn, startChapter6 } from '../src/game/prologue/ch6';
 import { classmateFriend, classmateTalk, classmateTurn, companionOptions, KNOCK_AT, planClassmate } from '../src/game/prologue/classmate';
 import { AMBUSH_BODY, AMBUSH_ROUNDS } from '../src/game/prologue/ambush';
-import { canInvite, MATE_BOND, MATE_MAX, matesNow, mateOptions, mateTurn } from '../src/game/village/classmateCompanion';
+import { canInvite, MATE_MAX, matesNow, mateOptions, mateTurn } from '../src/game/village/classmateCompanion';
 import { receive } from '../src/game/player/pickup';
 import { farmWorkTick, workFarm } from '../src/game/player/farming';
 import { farmWork } from '../src/game/player/farmWork';
@@ -14951,11 +14951,11 @@ console.log('TEST SUITE PASSED:', {
   const d = dayOf();
   G.mins = d * 1440 + 9 * 60;
   for (const k of kids) { k.adultPath = undefined; k.follow = false; k.plead = false; k.mateDay = undefined; }
-  const mate = kids.find((k) => k !== clara && G.npcs.includes(k) && !k.fugitive && !k.transforming && !(k.jailedUntil && G.mins < k.jailedUntil))!;
+  const mate = kids.find((k) => k !== clara && !k.common && G.npcs.includes(k) && !k.fugitive && !k.transforming && !(k.jailedUntil && G.mins < k.jailedUntil))!;
   mate.key = null;
-  mate.bond = MATE_BOND - 1;
+  mate.bond = 29;
   assert.equal(mateOptions(mate).length, 0, '인연이 모자라면 함께 다니자고 할 수 없다');
-  mate.bond = MATE_BOND;
+  mate.bond = 30;
   clara.bond = 100;
   assert.equal(canInvite(clara), false, '클라라는 동료로 부르지 않는다');
   P.story = 'ch6';
@@ -14981,11 +14981,11 @@ console.log('TEST SUITE PASSED:', {
   while (dialogOpen()) dialogKey('Enter');
   assert.ok(mate.follow && mate.mateDay === d && mate.attitude === '우호' && matesNow().includes(mate), '그날 뒤를 따른다');
   const other = kids.find((k) => k !== clara && k !== mate && G.npcs.includes(k))!;
-  other.bond = MATE_BOND;
+  other.bond = 30;
   // 셋까지 함께 다닌다. 넷째는 못 부른다
   const free = kids.filter((k) => k !== clara && k !== mate && G.npcs.includes(k) && !k.fugitive && !k.transforming && !(k.jailedUntil && G.mins < k.jailedUntil));
   assert.ok(free.length >= MATE_MAX, '넷째까지 시험할 반 친구가 있다');
-  for (const k of free) { k.key = null; k.bond = MATE_BOND; }
+  for (const k of free) { k.key = null; k.bond = 30; }
   const extra = free.slice(0, MATE_MAX - 1);
   for (const k of extra) {
     mateOptions(k)[0].fn!();
@@ -15214,15 +15214,15 @@ console.log('TEST SUITE PASSED:', {
   assert.equal(cl[0], G.students[0], '클라라가 반 친구 목록 맨 위에 온다');
   const claraInfo = classmateSummary(cl[0]);
   assert.ok(claraInfo.isClara && !claraInfo.invitable && claraInfo.status.includes('오른팔'), '클라라는 오른팔 상태로 표시되고 초대 불가');
-  const peer = cl[1];
+  const peer = cl.slice(1).find((n) => !n.common)!;
   peer.adultPath = undefined;
-  peer.bond = 10;
+  peer.bond = 30;
   peer.job = '학생'; peer.key = 'work'; peer.follow = false;
-  assert.ok(classmateSummary(peer).invitable && inviteBlockReason(peer) === null && classmateSummary(peer).path === '학생', '스무 살 전이어도 아는 사이면 부를 수 있다');
-  peer.bond = 9;
+  assert.ok(classmateSummary(peer).invitable && inviteBlockReason(peer) === null && classmateSummary(peer).path === '학생', '스무 살 전이어도 친한 사이면 부를 수 있다');
+  peer.bond = 29;
   peer.adultPath = 413;
   peer.job = '농부';
-  assert.ok(!classmateSummary(peer).invitable && inviteBlockReason(peer)?.includes('인연'), '인연 부족 시 까닭 표시');
+  assert.equal(classmateSummary(peer).inviteText, '인연 30 필요');
   peer.bond = 50;
   peer.key = 'work';
   peer.follow = false;

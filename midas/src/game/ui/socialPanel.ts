@@ -10,7 +10,7 @@ import { P } from '../player/player';
 import { BASE_H, BASE_W, ctx } from '../render/screen';
 import { isDowned } from '../units/body';
 import { bondLabel } from '../units/relations';
-import { canInvite, inviteBlockReason } from '../village/classmateCompanion';
+import { inviteBlockReason } from '../village/classmateCompanion';
 import { corners, nine, sprite } from './assets';
 import { dialogOpen } from './choice';
 import { endingOpen } from './endings';
@@ -103,8 +103,8 @@ export function classmateSummary(n: Npc): ClassmateSummary {
   else if (n.job === '기사') path = n.backDay === undefined ? '기사' : '기사 (연방 귀환)';
   else path = n.job;
 
-  const invitable = canInvite(n);
-  const reason = invitable ? null : inviteBlockReason(n);
+  const reason = inviteBlockReason(n);
+  const invitable = G.students.includes(n) && reason === null;
   const inviteText = invitable ? '동료 가능' : (reason ?? '부를 수 없다');
   return { isClara, status, path, invitable, inviteText };
 }

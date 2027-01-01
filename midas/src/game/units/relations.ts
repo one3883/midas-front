@@ -5,10 +5,12 @@ import { G } from '../core/state';
 import type { Npc, TraitName } from '../core/types';
 import { family } from './people';
 
+export const FRIEND_BOND = 30;
+
 /** 인연 수치를 말로 */
 export function bondLabel(b?: number): string {
   b = b || 0;
-  return b < 0 ? '원수' : b < 10 ? '남' : b < 30 ? '아는 사이' : b < 60 ? '친한 사이' : '가까운 사람';
+  return b < 0 ? '원수' : b < 10 ? '남' : b < FRIEND_BOND ? '아는 사이' : b < 60 ? '친한 사이' : '가까운 사람';
 }
 
 /** 인연을 v만큼 바꾼다 (-50 ~ 100) */

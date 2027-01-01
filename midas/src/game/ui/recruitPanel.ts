@@ -28,7 +28,7 @@ const tagOf = (s: RecruitState) => (s.kind === 'no' ? s.why : TAG[s.kind]);
 
 /** 게시판에 보이는 마을 사람: 외지인과 숨은 사람, 오른팔이 된 친구, 주인공 식구는 뺀다 */
 export const recruitList = (): Npc[] => G.npcs
-  .filter((n) => !n.outsider && !n.home.visitor && !n.watch && !(n.fugitive && !n.met) && n !== G.students[0] && n.home !== P.home && n.home !== parentsH)
+  .filter((n) => !n.outsider && (!n.home.visitor || n.common) && !n.watch && !(n.fugitive && !n.met) && n !== G.students[0] && n.home !== P.home && n.home !== parentsH)
   .map((n) => ({ n, rank: ORDER.indexOf(recruitState(n).kind) }))
   .sort((a, b) => a.rank - b.rank || (b.n.bond ?? 0) - (a.n.bond ?? 0) || a.n.name.localeCompare(b.n.name))
   .map(({ n }) => n);
@@ -54,7 +54,7 @@ function faces(root: HTMLElement) {
 
 function row(n: Npc, on: boolean): string {
   const p = mateProfile(n), { hp, max } = recruitHp(n, p), s = recruitState(n), mind = Math.round(n.trauma ?? 0);
-  return `<button class="who ${s.kind}" data-who="${n.id}" aria-pressed="${on}"><img data-face="${n.id}" alt=""><span class="body"><b>${esc(n.name)}</b><small>${esc(T(n.job))}</small>${bar(hp, max)}${pips(mind)}${grades(p.forge)}</span>
+  return `<button class="who ${s.kind}" data-who="${n.id}" aria-pressed="${on}"><img data-face="${n.id}" alt=""><span class="body"><b>${esc(n.name)}</b><small>${esc(T(n.job))}${n.common ? ' · 서민' : ''}</small>${bar(hp, max)}${pips(mind)}${grades(p.forge)}</span>
     <span class="side"><em aria-label="경험 ${levelOf(n)}단계">${levelOf(n)}</em><small>${tagOf(s)}</small></span></button>`;
 }
 

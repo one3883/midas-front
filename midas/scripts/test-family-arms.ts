@@ -8,7 +8,7 @@ import { HEROES, type Profile } from '../src/game/battle-dd/roster';
 import { armUses, wearHeld } from '../src/game/combat/familyArms';
 import { applyRow, foeOf, makeRowDuel, fightKey, mateProfile, playerJobs } from '../src/game/combat/rowDuel';
 import { eventRandom, seedEvents } from '../src/game/core/random';
-import { RELIC_MAX, RELIC_WEAR } from '../src/game/rules/relicWear';
+import { RELIC_ARM_WEAR, RELIC_MAX, RELIC_WEAR } from '../src/game/rules/relicWear';
 import { G } from '../src/game/core/state';
 import type { FamilyRelic, Npc, RelicArm } from '../src/game/core/types';
 import { initVillage } from '../src/game/initVillage';
@@ -50,8 +50,8 @@ assert.ok(sword.rank >= 2, '영웅 몸은 3등급부터');
 assert.ok(relicsOf(samuel).some((r) => r.grade === '영웅' && r.origin.includes('어머니')));
 {
   const [own, relic] = mateProfile(samuel).arms!;
-  assert.deepEqual([own.fresh.power, own.fresh.heirloom, own.wear], [undefined, undefined, 0], '보통 무기는 닳지도 뚫지도 않는다');
-  assert.deepEqual([relic.fresh.power, relic.spent.power, relic.spent.heirloom!.habit, relic.uses], [true, undefined, 'loyal', RELIC_MAX / RELIC_WEAR], '다 닳아도 버릇은 남는다');
+  assert.deepEqual([own.fresh.heirloom, own.wear], [undefined, 0], '주민의 보통 무기는 닳지 않는다');
+  assert.deepEqual([relic.fresh.forge![0] - relic.spent.forge![0], relic.spent.heirloom!.habit, relic.uses], [1, 'loyal', RELIC_MAX / RELIC_ARM_WEAR], '다 닳아도 버릇은 남는다');
 }
 
 // ── 버릇 ──
@@ -60,7 +60,7 @@ assert.ok(lent.brace.buff!.prot! > 0 && lent.wound.n! > 0);
 const base: Profile = { ...mateProfile(samuel).arms![1].fresh, arms: undefined };
 const plain = HEROES.find((h) => h.key === 'guard')!;
 const cutthroat = FOES.brigand_cutthroat_A;
-const still: Profile = { ...cutthroat, prot: 0, dodge: 0, spd: -50, foe: { ...cutthroat.foe!, shell: true }, skills: cutthroat.skills.map((s) => ({ ...s, ranks: [1, 2, 3, 4], acc: 999, sure: true, range: [0, 0] as [number, number], fx: [] })) };
+const still: Profile = { ...cutthroat, prot: 0, dodge: 0, spd: -50, skills: cutthroat.skills.map((s) => ({ ...s, ranks: [1, 2, 3, 4], acc: 999, sure: true, range: [0, 0] as [number, number], fx: [] })) };
 const holder = (habit: Heirloom['habit'], hates?: number[], i = 0) => mkUnit({ ...base, heirloom: { ...lent, habit, hates } }, 'hero', i);
 const mate = (i: number) => mkUnit({ ...plain, spd: 0 }, 'hero', i, plain.skills.slice(0, 4));
 const blow = (b: Battle, u: Unit) => u.skills.find((s) => s.side === 'enemy' && s.dmg > -100 && !whyNot(b, u, s))!;
@@ -122,7 +122,7 @@ const QUIET = { surprise: false };
   assert.equal(bled(78), 0);
   assert.equal(bled(77, 'loyal'), 0);
 }
-{ // 헌신: 동료가 쓰러질 한 방을 한 번 대신 맞고, 그 싸움 동안 힘이 꺼진다
+{ // 헌신: 동료가 쓰러질 한 방을 한 번 대신 맞고 그 뒤 공격력은 그대로다
   const killer: Profile = { ...still, prot: 80, hp: 5000, skills: still.skills.map((s) => ({ ...s, ranks: [2], range: [30, 30] as [number, number], crit: -999 })) };
   const u = holder('loyal'), weak = mate(1);
   weak.hp = 5;
@@ -133,7 +133,7 @@ const QUIET = { surprise: false };
   assert.deepEqual([weak.hp, weak.door], [5, false], '동료는 다치지 않는다');
   assert.ok(u.hp < full, '쥔 사람이 맞는다');
   assert.equal(says(b, QUIRK_SAY.loyal), 1);
-  assert.ok(damageRange(u, b.foes[0], s)[1] * 3 < before, '그 싸움 동안 재질 갑옷을 뚫지 못한다');
+  assert.equal(damageRange(u, b.foes[0], s)[1], before, '헌신한 뒤에도 원래 피해를 준다');
   pass(b, 6);
   assert.ok(weak.door || !b.heroes.includes(weak), '두 번은 막지 않는다');
   const hale = holder('loyal'), strong = mate(1);
@@ -153,10 +153,10 @@ const QUIET = { surprise: false };
   assert.equal(holdRelic(P, spear), COLD, '원한이 남은 무기는 쥐지 못한다');
   spear.soul!.refuses = [];
   assert.equal(holdRelic(P, spear), null);
-  assert.deepEqual([playerJobs()[0], mine().profile.power, mine().profile.heirloom!.habit], ['guard', true, 'ambitious']);
+  assert.deepEqual([playerJobs()[0], mine().profile.heirloom!.habit], ['guard', 'ambitious']);
   addItem(P.inv, 'staff', 1);
   assert.ok(equipGear(P, 'staff').ok && !relicWorn(P, 'weapon'), '보통 무기를 들면 유물은 내려놓는다');
-  assert.ok(!mine().profile.power);
+  assert.equal(mine().profile.heirloom, undefined);
   const arm = P.body.왼팔.hp;
   P.body.왼팔.hp = 0;
   assert.ok(holdRelic(P, bow), '한 팔로는 활을 쓰지 못한다');
@@ -201,7 +201,7 @@ const QUIET = { surprise: false };
   assert.equal(armUses(u), 2);
   row.battle.outcome = 'win';
   applyRow(row);
-  assert.deepEqual([armDur(sword), armDur(plate)], [RELIC_MAX - RELIC_WEAR * 2, RELIC_MAX - RELIC_WEAR]);
+  assert.deepEqual([armDur(sword), armDur(plate)], [RELIC_MAX - RELIC_WEAR, RELIC_MAX - RELIC_WEAR]);
   sword.dur = 0;
   assert.equal(mateProfile(n).arms![1].uses, 0);
   wearHeld(n, 'knight', 3);
@@ -212,7 +212,7 @@ const QUIET = { surprise: false };
 }
 // 마을 파티의 판: 세계를 고치지 않고, 같은 시드면 같다
 {
-  const foes = buildQuestFoes('pitMiddle')!.foes; // 짐승뿐인 자리: 재질 갑옷이 없다
+  const foes = buildQuestFoes('pitMiddle')!.foes; // 짐승뿐인 자리
   seedEvents(5);
   const next = eventRandom();
   seedEvents(5);
@@ -220,11 +220,14 @@ const QUIET = { surprise: false };
   const fights = Array.from({ length: 30 }, (_, s) => run(s + 1));
   assert.deepEqual(run(3), fights[2]);
   assert.equal(eventRandom(), next);
-  assert.ok(fights.every((f) => !f.crew[0].relic), '재질 갑옷이 없고 등급이 같으면 닳지 않는 제 무기를 쥔다');
+  assert.ok(fights.every((f) => !f.crew[0].relic), '등급이 같으면 닳지 않는 제 무기를 쥔다');
   const tw = { kind: 'tw', name: '뒤틀린 자', mat: '화강암', x: 1, y: 1, hp: 60, max: 60, armor: 0, dmg: 3, hit: 0.55, sleep: 0, aggr: true, sight: 12, desc: '', tr: {} } as unknown as (typeof foes)[0]['ref'];
   const twisted = [{ slot: 0, ref: tw, from: 1 }];
-  assert.ok(Array.from({ length: 10 }, (_, k) => simulateCrew(k + 1, [{ npc: samuel, from: 1 }], twisted)).some((f) => f.crew[0].relic), '쓴 횟수를 적어 두었다가 돌아설 때 닳는다');
-  assert.ok(Array.from({ length: 10 }, (_, k) => simulateCrew(k + 1, [{ npc: samuel, from: 1 }], buildQuestFoes('rocks')!.foes)).some((f) => f.crew[0].relic), '남서의 뒤틀린 자 앞에서도 유물을 쥔다');
+  assert.ok(Array.from({ length: 10 }, (_, k) => simulateCrew(k + 1, [{ npc: samuel, from: 1 }], twisted)).every((f) => !f.crew[0].relic), '뒤틀린 자 앞에서도 등급이 같으면 제 무기를 쥔다');
+  const rank = sword.rank;
+  sword.rank = 4;
+  assert.ok(Array.from({ length: 10 }, (_, k) => simulateCrew(k + 1, [{ npc: samuel, from: 1 }], buildQuestFoes('rocks')!.foes)).some((f) => f.crew[0].relic), '유물이 한 등급 높으면 쓴 횟수를 적어 둔다');
+  sword.rank = rank;
   assert.equal(armDur(sword), RELIC_MAX, '판을 돌리는 것만으로는 닳지 않는다');
 }
 

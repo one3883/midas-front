@@ -60,7 +60,9 @@ const inn = (n: Npc, d: number, h: number) => { at(d, h); return plan(n, h).zone
 
 // 4) 주인공을 따라 성 밖에 나간 날도 같다. 마을 안에서만 다닌 날은 아니다
 {
-  const n = folk.find((m) => canVenture(m) && m.job === '농부' && (m.bond = 100) && (at(17, 12), true) && recruit(m))!;
+  at(17, 12);
+  const n = folk.find((m) => canVenture(m) && m.job === '농부' && m.common && (m.bond ?? 0) === 0 && recruit(m))!;
+  assert.ok(n, '인연 0인 농부가 게시판에서 약속한다');
   at(18, 7); mateTurn(18, 7 * 60);
   assert.ok(n.follow && !roamedToday(n, 18));
   const [hx, hy] = [P.x, P.y];

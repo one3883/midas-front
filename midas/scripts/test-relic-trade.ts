@@ -491,6 +491,11 @@ console.log('유물이 도는 길: 가공비·이웃·선투자·팔·영주·�
   r.battle.outcome = 'fled';
   applyRow(r);
   assert.deepEqual(P.relicDur, { excalibur: RELIC_MAX - RELIC_WEAR, bracelet: RELIC_MAX - RELIC_WEAR, soap: RELIC_MAX - RELIC_WEAR });
+  const last = row();
+  Object.assign(last.hero.used, { 'item:excalibur': 19, 'item:bracelet': 19, 'item:wand': 19 });
+  last.battle.outcome = 'fled';
+  applyRow(last);
+  assert.deepEqual(['excalibur', 'bracelet', 'wand'].map(playerDur), [0, 0, RELIC_WEAR]);
   P.relicDur = { excalibur: 0, bracelet: 0, soap: 0, dew: RELIC_WEAR };
   assert.ok(!has('item:excalibur') && !has('item:bracelet') && has('item:wand') && has('item:skyCloak'));
   assert.ok(row().hero.gear.some((g) => g.id === 'excalibur'));

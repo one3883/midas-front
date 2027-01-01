@@ -70,8 +70,6 @@ export interface Skill {
   range?: [number, number];
   noCrit?: boolean;
   pierce?: boolean;
-  /** 재질 능력이나 유물로 내는 공격: 재질 갑옷(FoeRules.shell)을 뚫는다 */
-  power?: true;
   heal?: [number, number];
   el?: Element;
   /** 표식을 노리지 않는 번개가 젖은 상대에게 더하는 피해 % (elements.ts shockOf) */
@@ -138,8 +136,6 @@ export interface FoeRules {
   job?: true;
   /** 원작 적의 몸과 기술 그대로, 고르기만 사람처럼 따져서 한다. 다시 쓸 때까지 기다리는 기술은 그대로 기다린다 (뒤틀린 자, engine.ts jobTurn) */
   wise?: true;
-  /** 재질 갑옷 (뒤틀린 자). 재질 능력과 유물만 방어를 무시하고 출혈·중독·불을 남긴다. 보통 무기는 방어 무시 기술도 막힌다 */
-  shell?: true;
   /** 한 라운드에 움직이는 횟수 (안 적으면 1) */
   turns?: number;
   /** 시체의 체력과 회피. 없으면 시체를 남기지 않는다 */
@@ -204,8 +200,6 @@ export interface Profile {
   turns?: number;
   /** 치는 순간 몸이 잠깐 빛에 휘감긴다 (화면만) */
   flash?: true;
-  /** 무기 자체가 유물이거나 모든 기술이 재질 능력이다: 맞받아치기까지 Skill.power로 친다 */
-  power?: true;
   /** 동료를 죽일 일격에만 끼어들어 되받아친다 */
   lethalGuard?: true;
   /** 숨이 끊어질 동료 앞에 끼어들 때 하는 말 */

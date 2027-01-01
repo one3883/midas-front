@@ -22,6 +22,7 @@ import { FOREST_KING_CORE, forestKingOf } from '../src/game/units/forestKing';
 import { stepNpc } from '../src/game/units/npcAI';
 import { npcDie, oldBody } from '../src/game/units/people';
 import { plan, retarget } from '../src/game/units/schedule';
+import { recruit } from '../src/game/village/classmateCompanion';
 import { canBeConfidant } from '../src/game/village/confidants';
 import { canVenture } from '../src/game/village/venture';
 
@@ -73,6 +74,9 @@ for (const pick of ['1', '2']) {
   assert.ok(sc.plead && G.scholarStage === 1);
   assert.deepEqual(G.npcs.filter((n) => n !== sc).map((n) => `${n.id}${n.name}${n.mat}${n.home.name}`), before, '다른 주민은 그대로다');
   assert.ok(sc.home !== lodgeH && sc.home.householdLabel === SCHOLAR_HOUSE && !sc.home.lordOwned);
+  sc.bond = 100;
+  assert.equal(recruit(sc), null, '인연 100이어도 학자는 부를 수 없다');
+  delete sc.bond;
   assert.equal(lordH.money, purse + LORD_HOUSE_PRICE, '집값은 영주에게 간다');
 
   // 2) 팔만 캐묻고, 약은 있지만 재료가 모자란다고 한다. 무엇인지는 말하지 않는다

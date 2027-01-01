@@ -1,7 +1,7 @@
 // 유물 무기와 유물 갑옷 (2026-12-31 사용자 결정, docs/gear-village-plan.md 5단계).
 // 스스로 바꾼 온몸이든 뒤틀린 자의 굳은 몸이든 대장간에서 무기·갑옷·장신구 가운데 하나를 골라 만든다 (village/relicTrade.ts).
 //   등급  1~5 가운데 하나가 같은 확률로 나온다. 영웅·전설 몸에서는 3등급부터 나온다. 벼리지는 못한다
-//   무기  재질 갑옷을 뚫고, 몸이 되기 전 그 사람의 버릇이 남는다. 0이면 뚫는 힘만 멈춘다
+//   무기  몸이 되기 전 그 사람의 버릇이 남는다. 0이면 한 등급 낮아진다
 //   갑옷  장신구를 하나 더 끼운다. 보통 갑옷의 절반만 닳고, 0이면 막는 힘(다음 싸움부터)과 끼운 장신구가 모두 멎는다. 버릇은 없다
 // 되살리는 것은 굳은 팔이나 굳은 몸이다. 유물 하나는 한 곳에만 있다: 식구의 몸이면 FamilyRelic.gear, 나머지는 지닌 사람의 relicArms.
 import { lot01 } from '../core/lot';
@@ -11,7 +11,7 @@ import { ITEM_NAMES } from '../player/inventory';
 import { PLAYER_ID } from '../units/thoughts';
 import { SCYTHE, gameRelic } from './gameRelics';
 import { rawOrigin } from './relicOrigin';
-import { RELIC_MAX, RELIC_WEAR } from './relicWear';
+import { carriesHalfWear, RELIC_ARM_WEAR, RELIC_MAX, wearAfter } from './relicWear';
 import { equippedIn, type GearSlot } from './weapons';
 
 export const PLATE = 'plateArmor';
@@ -35,15 +35,17 @@ export const relicArmName = (a: RelicArm) => `유물 ${kindName(a.of)}`;
 export const armDur = (a: RelicArm) => a.dur ?? RELIC_MAX;
 /** 예: 유물 장검 3등급 (희귀) · 내구도 80/100 */
 export const relicArmLine = (a: RelicArm) => `${relicArmName(a)} ${a.rank + 1}등급 (${a.grade}) · 내구도 ${armDur(a)}/${RELIC_MAX}`;
-/** 때리거나 맞은 만큼 줄어든 내구도. 갑옷은 절반만 닳는다 */
-export const armAfter = (a: RelicArm, uses: number) => Math.max(0, armDur(a) - Math.ceil(RELIC_WEAR * uses / (isPlate(a) ? 2 : 1)));
+/** 유물 무기와 갑옷은 보통 장비의 절반만 닳는다 */
+export const armAfter = (a: RelicArm, uses: number) => wearAfter(armDur(a), uses, RELIC_ARM_WEAR, a.halfWear);
 /** 닳는다. 이번에 힘이 다했으면 true */
 export function wearArm(a: RelicArm, uses: number): boolean {
   if (!uses || armDur(a) <= 0) return false;
-  return (a.dur = armAfter(a, uses)) === 0;
+  a.dur = armAfter(a, uses);
+  if (!isPlate(a)) a.halfWear = a.dur ? carriesHalfWear(uses, a.halfWear) : undefined;
+  return a.dur === 0;
 }
 /** 유물 갑옷이 몇 번 더 맞으면 끼운 장신구가 멎나 */
-export const plateHits = (a: RelicArm) => Math.ceil(armDur(a) * 2 / RELIC_WEAR);
+export const plateHits = (a: RelicArm) => Math.ceil(armDur(a) / RELIC_ARM_WEAR);
 
 // ───────── 누가 지녔나 ─────────
 type Holder = Npc | Player;

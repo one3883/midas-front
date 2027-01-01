@@ -1,13 +1,14 @@
 // 함께 다니는 반 친구 (2026-12-17 사용자 요청, 2026-12-26 나이 조건을 없애고 셋까지).
 //
-// 클라라를 뺀 반 친구 가운데 '아는 사이'(인연 10)부터 말을 걸면
+// 클라라를 뺀 반 친구 가운데 서민은 인연 0부터, 고정 주민은 '친한 사이'(인연 30)부터 말을 걸면
 // [오늘 같이 다니자고 한다]를 고를 수 있다. 그날 저녁 8시까지 주인공 뒤를 따라 걷고(Npc.follow → npcAI pursue),
 // 그날은 제 일을 쉰다. 태도가 '우호'라 대열 전투에서 2~4번 칸 동료로 선다(combat/combat.ts combatSides → duel.ts duelAllies).
 // 직업 그대로 싸운다: 강꾼은 돌손, 기사는 기사 기술, 연방에서 돌아온 기사는 들고 온 유물을 한 번 쓴다(duel.ts allyRelicsOf).
 // 한 번에 셋까지(대열 전투의 남은 칸 수). 화면 5장(코드 ch6)에서는 클라라의 반 친구가 동료가 된 뒤부터 부를 수 있고,
 // 그 친구도 셋 가운데 한 자리를 차지한다. [오늘은 여기까지 하자고 한다]로 돌려보낸다. 다음 날 다시 부르면 또 온다.
 //
-// 외곽에 나설 수 있는 주민(venture.ts canVenture)은 저녁에 중앙 여관에서 [내일 같이 외곽에 가자고 한다]로 부른다(2026-12-28).
+// 외곽에 나설 수 있는 주민(venture.ts canRecruitVenture)은 저녁에 중앙 여관에서 [내일 같이 외곽에 가자고 한다]로 부른다(2026-12-28).
+// 인연 기준은 게시판과 인연 창에도 같다. 내일 외곽에 갈 때 고정 주민은 겁에 따라 거절할 수 있다(2027-01-01).
 // 이튿날 아침 7시부터 같은 길로 따라다니고, 성 밖에 나갔다가 마을에 돌아오거나 저녁 8시가 되면 헤어진다.
 // 새 chance()·rpick()을 쓰지 않는다.
 
@@ -24,10 +25,8 @@ import { say } from '../ui/choice';
 import { log } from '../ui/log';
 import { isDowned } from '../units/body';
 import { isPartyMember } from './questParty';
-import { canVenture, refusal } from './venture';
+import { canRecruitVenture, refusal, requiredRecruitBond, ventureBlock } from './venture';
 
-/** 함께 다니자고 할 수 있는 인연 ('아는 사이'부터, units/relations.ts bondLabel) */
-export const MATE_BOND = 10;
 /** 한 번에 함께 다니는 사람 수 (대열 전투의 2~4번 칸) */
 export const MATE_MAX = 3;
 /** 이보다 멀어지면 (건물을 드나들었거나 길이 막혔으면) 곁으로 건너온다 */
@@ -50,15 +49,18 @@ export function inviteBlockReason(n: Npc): string | null {
   if (n.follow) return '함께 다니는 중';
   if (n.abroad) return '연방에 가 있다';
   if (!G.npcs.includes(n)) return '마을에 없다';
+  if (!canRecruitVenture(n, true)) return '함께 나가지 않는 사람';
   if (P.gone || pMonster()) return '지금은 부를 수 없다';
   // 화면 5장: 클라라의 반 친구가 찾아와 동료가 되는 대본이 끝난 뒤부터. 그 친구는 대본이 데리고 다닌다
   if (P.story === 'ch6' ? G.claraStage < 2 || isStoryMate(n) : P.story !== 'main' && P.story !== 'free') return '지금은 부를 수 없다';
-  if ((n.bond ?? 0) < MATE_BOND) return `인연 ${MATE_BOND} 필요`;
+  if ((n.bond ?? 0) < requiredRecruitBond(n)) return bondReason(n);
   if (matesNow().length >= MATE_MAX) return `${MATE_MAX}명까지만`;
   if (!daytime(minuteOfDay())) return '낮(7~20시)에만 가능';
   if (isDowned(n.body)) return '다쳐서 누워 있다';
   if (n.key === 'sleep') return '자고 있다';
   if (n.fugitive || n.plead || n.transforming || (n.jailedUntil && G.mins < n.jailedUntil)) return '지금 사정이 있다';
+  const block = ventureBlock(n);
+  if (block) return WHY[block];
   return null;
 }
 
@@ -102,9 +104,13 @@ export function mateOptions(n: Npc): ChoiceOption[] {
     return [{
       label: '내일 같이 외곽에 가자고 한다',
       fn: () => {
-        const no = refusal(n, (n.bond ?? 0) >= MATE_BOND);
-        if (!no) n.ventureDay = dayOf() + 1;
-        say(n, no ? NO[no] : YES_TOMORROW);
+        const no = refusal(n);
+        if (no) {
+          say(n, NO[no === 'stranger' && n.common ? 'hostile' : no]);
+          return;
+        }
+        n.ventureDay = dayOf() + 1;
+        say(n, YES_TOMORROW);
       },
     }];
   }
@@ -123,14 +129,16 @@ const NO = {
   bound: '“못 가. 난 철의 기사한테 매인 몸이야.”',
   tired: '“지쳤어. 이 몸으로는 못 나가.”',
   stranger: '“너랑? 등을 맡기기엔 널 잘 몰라.”',
+  hostile: '[임시] 사이가 나빠 동행을 거절한다.',
   afraid: '“무서워. 거기서 못 돌아온 사람을 알아.”',
 };
 const storyReady = () => (P.story === 'ch6' ? G.claraStage >= 2 : P.story === 'main' || P.story === 'free');
 const inInn = (u: { x: number; y: number }) => bidA[I(u.x, u.y)] === innH.id;
+const canRecruitTomorrow = (n: Npc) => n !== G.students[0] && !isStoryMate(n) && canRecruitVenture(n);
 /** 저녁에 여관에 와 있는 주민에게 내일 같이 가자고 물을 수 있나. 응할지는 venture.ts refusal이 정한다 */
 function canAskVenture(n: Npc): boolean {
   const d = dayOf();
-  return canVenture(n) && n.ventureDay !== d + 1 && !n.follow && !P.gone && !pMonster() && storyReady() && minuteOfDay() >= 18 * 60 && inInn(n) && inInn(P)
+  return canRecruitTomorrow(n) && n.ventureDay !== d + 1 && !n.follow && !P.gone && !pMonster() && storyReady() && minuteOfDay() >= 18 * 60 && inInn(n) && inInn(P)
     && G.npcs.filter((m) => m.ventureDay === d + 1).length < MATE_MAX;
 }
 
@@ -139,7 +147,8 @@ function canAskVenture(n: Npc): boolean {
 /** 게시판에서 본 이 사람: 함께 다니는 중 · 약속함 · 오늘 부를 수 있음 · 내일 부를 수 있음 · 못 부름(까닭) */
 export type RecruitState = { kind: 'with' | 'promised' | 'today' | 'tomorrow' } | { kind: 'no'; why: string };
 /** 거절할 까닭을 짧게. 말로 하는 거절은 NO */
-const WHY = { bound: '철의 기사에게 매인 몸', tired: '다쳤거나 지쳤다', stranger: `인연 ${MATE_BOND} 필요`, afraid: '겁을 낸다' };
+const WHY = { bound: '철의 기사에게 매인 몸', tired: '다쳤거나 지쳤다', afraid: '겁을 낸다' };
+const bondReason = (n: Npc) => n.common ? '사이가 나쁘다' : `인연 ${requiredRecruitBond(n)} 필요`;
 
 /** 내일 함께 가기로 한 사람들 */
 export const promisedMates = (d = dayOf()): Npc[] => G.npcs.filter((m) => m.ventureDay === d + 1);
@@ -154,9 +163,9 @@ export function recruitState(n: Npc): RecruitState {
   if (n.ventureDay !== undefined && n.ventureDay >= d) return { kind: 'promised' };
   if (canInvite(n)) return { kind: 'today' };
   if (P.gone || pMonster() || !storyReady()) return { kind: 'no', why: '지금은 부를 수 없다' };
-  if (!canVenture(n) || isPartyMember(n)) return { kind: 'no', why: (G.students.includes(n) && inviteBlockReason(n)) || '함께 나가지 않는 사람' };
-  const no = refusal(n, (n.bond ?? 0) >= MATE_BOND);
-  if (no) return { kind: 'no', why: WHY[no] };
+  if (!canRecruitTomorrow(n)) return { kind: 'no', why: (G.students.includes(n) && inviteBlockReason(n)) || '함께 나가지 않는 사람' };
+  const no = refusal(n);
+  if (no) return { kind: 'no', why: no === 'stranger' ? bondReason(n) : WHY[no] };
   return promisedMates(d).length >= MATE_MAX ? { kind: 'no', why: `${MATE_MAX}명까지만` } : { kind: 'tomorrow' };
 }
 
@@ -175,7 +184,7 @@ export const canDismiss = (n: Npc) => isMate(n);
 
 /** 약속한 날 아침: 곁으로 온다. 그사이 다쳤거나 자리가 없으면 오지 않는다 */
 function ventureMorning(n: Npc, d: number) {
-  if (refusal(n, true) === 'bound' || refusal(n, true) === 'tired' || matesNow().length >= MATE_MAX || P.gone || pMonster()) {
+  if (ventureBlock(n) || matesNow().length >= MATE_MAX || P.gone || pMonster()) {
     delete n.ventureDay;
     return log(`같이 가기로 한 ${J(n.name, '이', '가')} 나오지 않았다.`);
   }

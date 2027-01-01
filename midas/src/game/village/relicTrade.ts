@@ -21,7 +21,7 @@ import { P } from '../player/player';
 import { placeRelicQuietly } from '../player/relics';
 import { wornOutRelics } from '../player/relicUse';
 import { rawOrigin } from '../rules/relicOrigin';
-import { MEND, mended, relicAwake } from '../rules/relicWear';
+import { MEND, RELIC_MAX, mended, relicAwake } from '../rules/relicWear';
 import { ARM_KINDS, armAccepts, armDur, armsFit, armsOf, COLD, isPlate, JOB_ARM, kindName, npcArm, npcPlate, PLATE, relicArmLine, relicArmName, rollArmRank, setTrinket } from '../rules/relicArms';
 import { fitsJob, GAME_RELICS, gameRelic, receiveGameRelic, SCYTHE, WORN_SLOTS, wearGameRelic } from '../rules/gameRelics';
 import { ARM, BODY_SELL, bodyShelfPrice, buyback, FINISHED, FIRST_SHELF, LEGEND_WHOLE, RARE_ARM, RELIC_WAIT, WHOLE } from '../rules/relicPrices';
@@ -672,8 +672,13 @@ export function mendForPlayer(smith: Npc, relicId: string, key: string): Deal {
   paySmith(smith, fee);
   consume(r);
   const now = mended(relic.dur, !small(r)), arm = armsOf(P).find((a) => a.key === relicId);
-  if (arm) arm.dur = now;
-  else (P.relicDur ??= {})[relicId] = now;
+  if (arm) {
+    arm.dur = now;
+    if (now === RELIC_MAX) delete arm.halfWear;
+  } else {
+    (P.relicDur ??= {})[relicId] = now;
+    if (relicId === SCYTHE && now === RELIC_MAX) delete P.scytheHalfWear;
+  }
   if (isBody(r)) {
     r.causeId = note(B[r.homeId], smith, 'familyRelicMade', `대장장이가 온몸을 바꾼 ${r.origin.name}의 몸을 다른 유물을 되살리는 데 썼다.`,
       '대장간 화로에 사람 하나가 통째로 들어갔다더라. 다른 유물을 살리려고.', [smith.id, r.origin.id], r.causeId).id;

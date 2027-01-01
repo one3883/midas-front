@@ -114,7 +114,7 @@ for (const [level, tier] of [[0, 0], [2, 4], [6, 0]]) {
   setGrowth(level, tier);
   P.weaponTier = { greatsword: tier };
   const claw = makeRowDuel(foe(), [], [], null).hero.skills.find((s) => s.id === 'smash')!;
-  assert.ok(claw.power, '오른팔은 재질 갑옷을 뚫는다');
+  assert.equal(claw.mode, 'awake', '오른팔을 깨운 동안에만 쓴다');
   assert.deepEqual([claw.range, claw.acc, claw.fullCost], [top.dmg, top.skills.find((s) => s.id === 'smash')!.acc, 10]);
 }
 setGrowth(3);

@@ -2,6 +2,7 @@ import {
   act, actor, autoAct, battleSnapshot, canFlee, drain, joinWorldBattle, leaveWorldBattle,
   mkUnit, newBattle, roll, RULES, startWorldRound, type Battle, type BattleEvent,
 } from '../battle-dd/engine';
+import { FOES as ROW_FOES } from '../battle-dd/monsters';
 import { J } from '../core/korean';
 import { hash01 } from '../core/random';
 import { G } from '../core/state';
@@ -11,6 +12,7 @@ import { apart } from '../map/doors';
 import { indoor } from '../map/map';
 import { clearLine } from '../map/path';
 import { addDecal } from '../map/traces';
+import { RELIC_WEAR } from '../rules/relicWear';
 import { relicReady } from '../player/relicUse';
 import { isDowned, lostParts } from '../units/body';
 import { IRON_KNIGHT } from '../units/dialogue';
@@ -81,6 +83,33 @@ export const fieldBattleOf = (u: Npc | Foe) => 'kind' in u ? foeFieldBattle(u) :
 export const fieldParticipants = (b: FieldBattle) => b.members.flatMap((m) => refOf(m) ?? []);
 export const fieldHasRoom = (b: FieldBattle) => b.members.filter((m) => typeof m.ref === 'number').length < RULES.ranks;
 export const fieldFootage = (b: FieldBattle): BattleEvent[] => footage.get(b) ?? [{ t: 'round', snap: battleSnapshot(b.engine) }];
+
+/** 옛 저장에 라운드 사이의 재질 갑옷과 무기 판 자료가 남아 있을 수 있다. */
+export function restoreFieldGear() {
+  for (const { engine, members } of G.fieldBattles ?? []) {
+    for (const u of engine.foes) {
+      const rules = u.profile.foe;
+      if (!rules || !('shell' in rules) || !rules.shell) continue;
+      const base = ROW_FOES[u.profile.key];
+      if (base) u.profile = { ...u.profile, prot: base.prot };
+      delete rules.shell;
+    }
+    for (const u of engine.heroes) {
+      if (!u.arms?.some((a) => a.id !== 'own' && a.wear === RELIC_WEAR)) continue;
+      const member = members.find((m) => m.unit === u.id);
+      const npc = member && refOf(member);
+      if (!member || !npc || 'kind' in npc) continue;
+      // 세계에는 지난 라운드에 닳은 값이 이미 적혀 있다. 남은 내구도에서 새로 센다.
+      const current = mkUnit(mateProfile(npc), 'hero', 0, u.skills);
+      for (const arm of u.arms) delete u.used[`arm:${arm.id}`];
+      u.arms = current.arms;
+      u.arm = current.arm;
+      u.profile = current.profile;
+      u.skills = current.skills;
+      delete member.relic;
+    }
+  }
+}
 
 function addHero(b: FieldBattle, n: Npc, foe: Foe) {
   const profile = mateProfile(n);

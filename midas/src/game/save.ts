@@ -63,6 +63,7 @@ import { rumors, type Rumor } from './village/rumor';
 import { resetView, watching } from './ui/watchMode';
 import { linkEternal } from './village/eternal';
 import { restoreHallDungeon } from './village/hallDungeon';
+import { restoreFieldGear } from './combat/fieldRow';
 import { restoreBodies } from './player/bodyCarry';
 import { MOOD_JOBS } from './village/artisanMood';
 
@@ -709,6 +710,7 @@ export function loadGame() {
   }
   for (const n of G.npcs) if (n.carriedBy === -1 && P.carryDowned !== n.id) n.carriedBy = undefined;
 
+  restoreFieldGear();
   restoreBodies(); // 가방에 있던 옛 저장의 굳은 몸은 발치에 놓는다 (player/bodyCarry.ts)
   wagonTurn(); // 광장 짐수레와 말 우리의 말이 막는 칸을 불러온 세계에 맞춘다
   stableTurn();

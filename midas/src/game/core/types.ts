@@ -244,7 +244,7 @@ export type BodyGrade = '일반' | '희귀' | '영웅' | '전설';
  * hates = 날이 피를 내는 상대, refuses = 이 무기를 쥘 수 없는 사람 */
 export interface RelicSoul { habit: FamilyRelic['habit']; hates?: number[]; refuses: number[] }
 /** 굳은 몸으로 만든 유물 무기나 갑옷 하나. of = 무기 종류나 'plateArmor', rank = 0~4, trinket = 갑옷에 끼운 장신구 (rules/relicArms.ts) */
-export interface RelicArm { key: string; of: string; grade: BodyGrade; rank: number; dur?: number; why?: RelicWhy; soul?: RelicSoul; trinket?: string }
+export interface RelicArm { key: string; of: string; grade: BodyGrade; rank: number; dur?: number; halfWear?: true; why?: RelicWhy; soul?: RelicSoul; trinket?: string }
 /** 식구의 몸이 아닌 진열품: 팔, 뒤틀린 자의 굳은 몸, 처음부터 있던 유물, 주인을 잃은 유물 */
 export interface StoreRelic {
   key: string;
@@ -859,6 +859,7 @@ export interface Player {
   seenRelics?: string[]; // 직접 얻었거나 진열에서 확인한 도감 번호
   relicUseDay?: Record<string, number>; // 싸움 밖에서 쓴 날
   relicDur?: Record<string, number>; // 발동하는 유물의 남은 내구도 (rules/relicWear.ts)
+  scytheHalfWear?: true; // 갈증의 낫 내구도에서 올려서 뺀 반 칸
   wand?: number; // 옛 저장과 같은 보유 값
   excalibur?: number; // 대장장이 유물 '엑스칼리버'
   skyCloak?: number; // 재봉사 유물 '하늘을 나는 옷'
