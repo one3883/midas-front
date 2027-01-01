@@ -10406,8 +10406,11 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.equal(k1?.job, 'hunter');
   assert.equal(k1?.gender, 'M');
   assert.ok(castFor('hunter', 'F', -3), '음수 seed도 고른다');
-  // 그 성별 그림이 없으면 다른 성별, 직업 그림이 아예 없으면 null
-  assert.equal(castFor('lord', 'F', 0)?.id, 'lord-m-01', '여자 영주 그림이 없으면 남자 영주');
+  // 그 성별 그림이 없으면 비슷한 직업의 같은 성별, 직업 그림이 아예 없으면 null
+  assert.equal(castFor('lord', 'F', 0)?.id, 'official-f-01', '여자 영주 그림이 없으면 여자 관리');
+  for (const [job, kin] of [['physician', 'official'], ['guard', 'hunter'], ['tailor', 'merchant'], ['innkeeper', 'merchant'], ['youth', 'scout']]) assert.equal(castFor(job, 'M', 7)?.job, kin, `남자 ${job}`);
+  const ONE_PERSON = /^(hero|party.*|manorMaster)$/; // 한 사람만의 그림은 성별이 하나다
+  for (const job of new Set(CAST.map((c) => c.job))) if (!ONE_PERSON.test(job)) for (const g of ['M', 'F'] as const) for (let seed = 0; seed < 4; seed++) assert.equal(castFor(job, g, seed)?.gender, g, `${job} ${g}: 성별이 맞는 그림`);
   assert.equal(castFor('없는직업', 'M', 0), null);
   assert.equal(castById('knight-f-01')?.flip, true, '왼쪽을 보던 기사 그림은 뒤집었다');
   // 공격·피격 그림: 직업·성별이 같고 얼굴만 다른 사람은 한 장을 함께 쓴다 (제 것 → poseFrom → 같은 직업·성별)
@@ -10951,8 +10954,11 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
 
   // 4) 출연진 그림은 차림·재질·나이를 따른다
   const cast = (over: Partial<Npc>) => npcCastId({ ...farmer, job: '농부', fightJob: undefined, item: undefined, mat: '화강암', gender: 'M', ...over });
-  assert.ok(cast({ item: '바람통 팔찌' })?.startsWith('braceletMage-'), '팔찌를 차면 팔찌 마법사 그림');
+  assert.ok(cast({ item: '바람통 팔찌', gender: 'F' })?.startsWith('braceletMage-f-'), '여자가 팔찌를 차면 팔찌 마법사 그림');
+  assert.ok(cast({ item: '바람통 팔찌' })?.startsWith('wandMage-m-'), '남자 팔찌 마법사 그림은 없어 남자 지팡이 마법사 그림');
   assert.ok(cast({ mat: '냉기' })?.startsWith('frostMage-'), '냉기 재질이면 냉기 마법사 그림');
+  assert.ok(cast({ fightJob: 'captain', gender: 'F' })?.startsWith('knight-f-'), '여자 경비병은 여자 기사 그림');
+  assert.ok(cast({ fightJob: 'mika' })?.startsWith('scout-m-'), '남자 괴인은 남자 척후 그림');
   assert.ok(cast({ age: 200 })?.startsWith('farmer-'), '오래 산 사람도 젊은 그림');
   assert.ok(cast({ age: 424 })?.startsWith('elder-'), '옛 세대만 어르신 그림');
   assert.ok(cast({ age: 60, home: parentsH })?.startsWith('elder-'), '주인공 부모는 나이 든 그림 그대로');

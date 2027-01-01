@@ -39,13 +39,19 @@ export interface CastEntry {
 
 export const CAST: readonly CastEntry[] = list as CastEntry[];
 
+/** 한쪽 성별 그림만 있는 직업 → 다른 성별일 때 그림을 빌릴 비슷한 직업 (2027-01-01 사용자 결정). 제 그림이 생기면 그것을 먼저 쓴다 */
+const KIN: Readonly<Record<string, string>> = {
+  teacherKnight: 'knight', lord: 'official', stoneKeeper: 'official', // 여자 그림이 없다
+  physician: 'official', guard: 'hunter', tailor: 'merchant', innkeeper: 'merchant', youth: 'scout', braceletMage: 'wandMage', // 남자 그림이 없다
+};
+
 /**
  * 직업·성별에 맞는 대기 그림 하나를 고른다. 같은 seed면 늘 같은 그림이다(무작위 수를 쓰지 않는다).
- * 그 성별 그림이 없으면 다른 성별, 그 직업 그림이 아예 없으면 null.
+ * 그 성별 그림이 없으면 비슷한 직업(KIN)의 같은 성별, 그것도 없으면 다른 성별, 그 직업 그림이 아예 없으면 null.
  */
 export function castFor(job: string, gender: CastGender, seed: number): CastEntry | null {
-  const same = CAST.filter((c) => c.job === job && c.gender === gender);
-  const pool = same.length ? same : CAST.filter((c) => c.job === job);
+  const of = (key: string) => CAST.filter((c) => c.job === key && c.gender === gender);
+  const pool = [of(job), of(KIN[job]), CAST.filter((c) => c.job === job)].find((p) => p.length) ?? [];
   if (!pool.length) return null;
   const i = ((Math.floor(seed) % pool.length) + pool.length) % pool.length;
   return pool[i];
