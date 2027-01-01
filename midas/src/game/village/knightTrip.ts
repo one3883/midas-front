@@ -11,10 +11,11 @@
 // 걷는 일과는 knightSchool.ts bondPlanFor (일과표가 무거운 전투 파일을 불러오지 않게 나눴다).
 import { lot01 } from '../core/lot';
 import { G } from '../core/state';
+import { J } from '../core/korean';
 import { houses, lordH } from '../map/map';
 import { departCrew, fightThere, refundTrip, settleTrip, simulateCrew } from './crewTrip';
 import { festivalOf } from './festival';
-import { BOND_HOME, isBonded, isLessonDay, knightTripToday, teacherOf } from './knightSchool';
+import { BOND_HOME, isBonded, isLessonDay, knightTripToday, teacherLabel, teacherOf } from './knightSchool';
 import { TRIP_START } from './questParty';
 import { fit } from './questTrip';
 import { blame } from './traces';
@@ -24,7 +25,7 @@ import { resentShirker, shirks } from './wants';
 const MATES = 3;
 
 /** 숨이 끊어진 까닭. `노라가 ○○ 죽었다`에 들어간다 */
-const DIED = '철의 기사를 따라 의뢰를 나갔다가', KNIGHT_DIED = '의뢰를 나갔다가';
+const DIED = () => `${J(teacherLabel(), '을', '를')} 따라 의뢰를 나갔다가`, KNIGHT_DIED = '의뢰를 나갔다가';
 
 export const simulateKnightBattle = simulateCrew;
 
@@ -43,7 +44,7 @@ function setOut(d: number) {
 function pay() {
   const trip = G.knightTrip!;
   if (trip.result !== 'won' || !trip.pay) return;
-  const home = houses.find((h) => h.name === '철의 기사 집')!; // 철의 기사가 그 싸움에서 죽었어도 그 집 몫이다
+  const home = teacherOf()?.home ?? houses.find((h) => h.name === '철의 기사 집')!; // 철의 기사가 그 싸움에서 죽었어도 그 집 몫이다
   home.money += trip.pay;
   home.dailyEarned = (home.dailyEarned ?? 0) + trip.pay;
   lordH.dailySpent = (lordH.dailySpent ?? 0) + trip.pay;
@@ -69,5 +70,5 @@ export function knightTripEvents(d: number, t: number) {
   const trip = knightTripToday();
   if (!trip) return;
   if (!trip.result && !trip.fight && t >= trip.arrive && t < trip.back) fightThere(trip, true);
-  if (!trip.result && t >= trip.back) settleTrip(trip, (n) => (n.job === '교사' ? KNIGHT_DIED : DIED));
+  if (!trip.result && t >= trip.back) settleTrip(trip, (n) => (n.job === '교사' ? KNIGHT_DIED : DIED()));
 }

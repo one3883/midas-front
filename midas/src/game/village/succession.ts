@@ -1,10 +1,10 @@
 // 가게 이어받기: 가게를 보던 사람이 마을에서 사라지면(죽음·뒤틀림·떠남) 누군가 그 일을 물려받는다 (2026-12-27).
 //
 // 차례: 배우던 제자 → 배우자(같은 집에서 가게를 거들던 어른) → 다 큰 자식.
-// 아무도 없으면 가게는 빈 채로 남는다. 이주민은 서민으로만 오므로 가게를 잇지 않는다 (2026-12-31 사용자 결정).
+// 아무도 없으면 기술을 가진 이주민 가족이 올 때까지 비어 있다 (2027-01-01 사용자 결정, village/vacancies.ts). 서민으로 온 이주민은 잇지 않는다.
 // "며칠 뒤에 이어받는다" 같은 일정은 두지 않는다. 아침마다 지금 마을에 있는 사람만 보고 정한다(docs/emergent-story.md).
 // 난수를 쓰지 않는다.
-// 영주·경비대장 같은 연방 직위는 물려받지 못하므로 표에 없다 (세계관 22번).
+// 영주·경비대장 같은 연방 직위는 물려받지 못하므로 표에 없다 (세계관 22번). 연방이 새로 임명한다 (village/vacancies.ts).
 
 import { J } from '../core/korean';
 import { G } from '../core/state';
@@ -41,7 +41,7 @@ const TRADE_JOBS = new Set(TRADES.map((t) => t.job));
 /** 제 자리를 비우면 안 되는 사람: 연방 직위와 주 경비대 */
 const BOUND = new Set(['영주', '세금 실무자', '경비대장', '경비병', '교사', '기사']);
 
-const free = (n: Npc) => !n.outsider && !n.fugitive && !n.leaving && !n.follow && !isPartyMember(n) && n !== G.captain && n.backDay === undefined && !BOUND.has(n.job) && !TRADE_JOBS.has(n.job);
+export const free = (n: Npc) => !n.outsider && !n.fugitive && !n.leaving && !n.follow && !isPartyMember(n) && n !== G.captain && n.backDay === undefined && !BOUND.has(n.job) && !TRADE_JOBS.has(n.job);
 const adult = (n: Npc) => n.job !== '학생' && n.age >= 20;
 
 /** 지금 이 일을 물려받을 사람. 없으면 undefined */

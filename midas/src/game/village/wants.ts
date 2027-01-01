@@ -15,7 +15,7 @@ import { hash01 } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Building, Npc, Want } from '../core/types';
-import { B, VISIT, guardH, houses, lodgeH, lordH, parentsH, pillarH, wizardH, insideHome, INN_LOFT } from '../map/map';
+import { B, VISIT, generalStore, guardH, houses, lodgeH, lordH, parentsH, pillarH, wizardH, insideHome, INN_LOFT } from '../map/map';
 import { P } from '../player/player';
 import { HARD_HUNGER } from '../rules/hardship';
 import { LORD_HOUSE_PRICE } from '../rules/lodging';
@@ -30,7 +30,7 @@ import { rememberAcceptedGesture } from './debtMemory';
 import { LIFE_PRICE, beginTransform } from './economy';
 import { addHouseLog, addNpcLog, assignHousePlot, ensureHouseFields, releaseHouseEconomy } from './farmEconomy';
 import { passHouseRelics } from './relicTrade';
-import { canStudyForPay, isBonded, SCHOOL_FEE, teacherOf } from './knightSchool';
+import { canStudyForPay, isBonded, SCHOOL_FEE, teacherLabel, teacherOf } from './knightSchool';
 import { addLifeEvent, canSocializeNow, getNpcRelScore, recordMutualAction } from './lifeStories';
 import { lordHouseForSale } from './lodging';
 import { GIVE_SCORE, pleaWill } from './plea';
@@ -204,7 +204,7 @@ function setAside(n: Npc) {
 
 /** 식구가 다 떠나면 영주의 빈집으로 돌아가는 살림집인가 */
 const lordable = (h: Building) => houses.includes(h) && ![lordH, guardH, parentsH, pillarH, lodgeH, wizardH, P.home].includes(h) &&
-  h.name !== '철의 기사 집' && h.name !== '주인공 집' && h.name !== PARTY_HOME_NAME && !TRADES.some((t) => t.shop === h.name);
+  h.name !== '철의 기사 집' && h.name !== '주인공 집' && h.name !== PARTY_HOME_NAME && h !== generalStore && !TRADES.some((t) => t.shop === h.name);
 
 /** 짐을 싸서 옮긴다. 곳간과 씨앗은 식구 수대로 나눠 들고, 마지막 사람이면 모두 들고 나온다 */
 function moveTo(n: Npc, h: Building) {
@@ -469,7 +469,7 @@ export function wantLine(n: Npc): string | undefined {
     case 'lesson': return `2단계를 배우고 싶어. ${SCHOOL_FEE}닢이 있어야 해. 지금 ${n.purse ?? 0}닢 모았어.`;
     case 'house': return `내 집을 갖고 싶어. ${LORD_HOUSE_PRICE}닢이면 영주가 빈집을 내준대. 지금 ${n.purse ?? 0}닢 모았어.`;
     case 'together': return who ? `${J(who, '과', '와')} 한집에서 살고 싶어.` : undefined;
-    case 'free': return '철의 기사한테서 풀려나고 싶어. 이대로 따라다니다간 죽어.';
+    case 'free': return `${teacherLabel()}한테서 풀려나고 싶어. 이대로 따라다니다간 죽어.`;
     case 'due': return who ? `${who}한테 받아 낼 값이 있어. 아직 한 닢도 못 받았어.` : undefined;
   }
 }

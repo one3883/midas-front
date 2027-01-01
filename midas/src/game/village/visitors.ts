@@ -20,6 +20,7 @@ import { noteRecent } from './recent';
 import { awareOf } from './awareness';
 import { rumor } from './rumor';
 import { commonRoom, makeCommon } from './townRoles';
+import { emptyTrade, tradeFamilyArrives } from './vacancies';
 
 /** 도망친 금광인이 마을에서 보이는 직업 이름 */
 export const FUGITIVE_JOB = '떠돌이';
@@ -81,17 +82,19 @@ export function fugitiveMeet(n: Npc) {
 }
 
 /**
- * 새로 오는 사람들 (아침 7시): 정착할 새 식구. 서민으로만 오고, 서민이 정한 수(COMMON_TOTAL)보다 적을 때만 온다 (2026-12-31 사용자 결정, village/townRoles.ts).
+ * 새로 오는 사람들 (아침 7시): 정착할 새 식구. 서민으로 오고, 서민이 정한 수(COMMON_TOTAL)보다 적을 때만 온다 (2026-12-31 사용자 결정, village/townRoles.ts).
+ * 이을 사람이 없는 가게가 있으면 그 기술을 가진 한 가족이 먼저 온다 (2027-01-01 사용자 결정, village/vacancies.ts).
  * 비어 있는 영주 소유 집이 있으면 영주에게 집값(rules/lodging.ts LORD_HOUSE_PRICE)을 치르고 들어간다.
  * 식구 한 무리가 마을 전체에 사흘~닷새에 한 번 온다 (2026-12-29). 그래서 식구가 끊긴 집이 다시 찬다.
  * 그게 안 되면 정거장 숙소에 묵고, 방값도 없으면 성 안을 떠돌다 다른 고장으로 떠난다.
  */
 export function newcomers(d: number) {
-  if (commonRoom() < 1) return; // 서민 자리가 비면 다음 날 아침 다시 본다
+  const trade = emptyTrade();
+  if (commonRoom() < 1 && !trade) return; // 서민 자리가 비면 다음 날 아침 다시 본다
   const due = G.nextSettlers;
   if (due !== undefined && d < due) return;
   G.nextSettlers = d + settlerGap(d);
-  if (due !== undefined) settlersArrive(); // 새 판과 옛 저장은 오늘부터 센다
+  if (due !== undefined) if (trade) tradeFamilyArrives(trade); else settlersArrive(); // 새 판과 옛 저장은 오늘부터 센다
 }
 
 

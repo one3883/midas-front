@@ -566,7 +566,7 @@ export function loadGame() {
   if (wizardH) wizardH.tier = '최상';
   G.npcs.forEach(raiseMage);
   // 2단계를 가르치는 사람은 철의 기사 하나다. 경비대장 집의 둘째 교사는 농부가 된다 (2026-12-28)
-  for (const n of G.npcs) if (n.job === '교사' && n.name !== IRON_KNIGHT && n.home.name !== '철의 기사 집') n.job = '농부';
+  for (const n of G.npcs) if (n.job === '교사' && !n.filled && n.name !== IRON_KNIGHT && n.home.name !== '철의 기사 집') n.job = '농부';
   // 교사도 아무 재질이나 뽑던 판 (2026-12-27)
   for (const n of G.npcs) if (n.job === '교사' && MATS.includes(n.mat)) n.mat = TEACHER_MAT;
   // 점술사도 아무 재질이나 뽑던 판 (2026-12-28)
@@ -629,7 +629,7 @@ export function loadGame() {
   }
   // 프롤로그 담임은 늘 "철의 기사" (이름을 고정하기 전에 저장한 판도 고친다)
   if (P.story && P.story !== 'free') {
-    const k = G.npcs.find((n) => n.job === '교사');
+    const k = G.npcs.find((n) => n.job === '교사' && !n.filled);
     if (k) {
       k.name = IRON_KNIGHT;
       k.gender = 'M';

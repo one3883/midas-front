@@ -278,7 +278,7 @@ function fillTokens(tpl: string, n: Npc): string {
 }
 
 function buildNpcIntro(n: Npc, isPlayerHost: boolean): string {
-  if (n.name === IRON_KNIGHT || (n.job === '교사' && n.home.name === '철의 기사 집')) {
+  if (n.name === IRON_KNIGHT || (n.job === '교사' && !n.filled && n.home.name === '철의 기사 집')) {
     return `${J(n.name, '은', '는')} 한쪽 다리를 잃고 중앙주 기사단에서 물러난 전직 교사다. 지금은 엠버리 무상 학교에서 2단계를 가르친다.`;
   }
   if (n === G.students[0]) {

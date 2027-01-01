@@ -1,6 +1,6 @@
 // 철의 기사의 2단계 수업 (2026-12-28 사용자 결정, docs/knight-school-request.md 2단계).
 //
-//   가르치는 사람  철의 기사 하나뿐이다. 죽거나 마을에 없으면 수업도 없다. 다른 교사를 만들지 않는다
+//   가르치는 사람  한 번에 한 사람이고 처음에는 철의 기사다. 죽거나 마을에 없으면 수업도 없고, 연방이 새 교사를 보내면 다시 연다 (2027-01-01 사용자 결정, vacancies.ts)
 //   배우는 길 셋   war  기사 재질(불·강철·전기·폭약)은 형편과 상관없이 무료
 //                 paid 집 돈 500닢을 철의 기사 집에 낸다. 그만두게 되어도 돌려받지 못한다
 //                 bond 노예계약. 돈은 없지만 스스로 계산이 선 사람(units/residentMats.ts plan). 다 배운 뒤에도 매여 있다
@@ -41,6 +41,8 @@ export const isWarMat = (mat: string | undefined) => !!mat && WAR.some(([m]) => 
 const trained = (n: Npc) => /\([23]단계\)/.test(n.mat);
 /** 2단계를 가르치는 사람. 마을에 없으면 undefined */
 export const teacherOf = (): Npc | undefined => G.npcs.find((n) => n.job === '교사' && !n.outsider);
+/** 글에 적는 이름. 새로 임명된 교사는 제 이름으로 부른다 */
+export const teacherLabel = () => { const n = teacherOf(); return n?.filled ? n.name : '철의 기사'; };
 export const isBonded = (n: Npc) => n.school?.kind === 'bond';
 
 /** 배울 수 있는 처지인가 (어느 길이든) */
@@ -92,12 +94,12 @@ export function joinSchool(n: Npc, kind: Schooling['kind']) {
   const text = {
     war: `${J(n.name, '이', '가')} 기사 재질이라 무상 학교에서 2단계를 배우기 시작했다.`,
     paid: `${J(n.name, '이', '가')} ${SCHOOL_FEE}닢을 내고 무상 학교에서 2단계를 배우기 시작했다.`,
-    bond: `${J(n.name, '이', '가')} 돈 대신 몸을 걸고 철의 기사와 계약했다. 불구가 되거나 죽을 때까지 따라다녀야 한다.`,
+    bond: `${J(n.name, '이', '가')} 돈 대신 몸을 걸고 ${J(teacherLabel(), '과', '와')} 계약했다. 불구가 되거나 죽을 때까지 따라다녀야 한다.`,
   }[kind];
   note(n, kind === 'bond' ? 'bondSigned' : 'schoolJoined', text, {
-    war: `${J(n.name, '이', '가')} 철의 기사한테 2단계를 배운대. 기사 재질은 공짜라잖아.`,
+    war: `${J(n.name, '이', '가')} ${teacherLabel()}한테 2단계를 배운대. 기사 재질은 공짜라잖아.`,
     paid: `${n.name}네가 500닢을 냈대. 2단계를 배운다나 봐.`,
-    bond: `${J(n.name, '이', '가')} 철의 기사하고 계약했대. 죽을 때까지 끌려다닌다던데.`,
+    bond: `${J(n.name, '이', '가')} ${teacherLabel()}하고 계약했대. 죽을 때까지 끌려다닌다던데.`,
   }[kind], teacher);
 }
 
@@ -141,12 +143,12 @@ export function settleSchool() {
     if (teacher && !maimed) continue;
     const bond = isBonded(n);
     delete n.school;
-    const text = bond ? `${n.name}의 계약이 끝났다. ${maimed ? '더는 싸울 수 없는 몸이다.' : '철의 기사가 없다.'}` : `가르칠 사람이 없어 ${n.name}의 2단계 수업이 끊겼다.`;
-    note(n, bond ? 'bondEnded' : 'schoolStopped', text, bond ? `${J(n.name, '이', '가')} 철의 기사한테서 풀려났대.` : `${n.name}네 2단계 수업이 끊겼대.`);
+    const text = bond ? `${n.name}의 계약이 끝났다. ${maimed ? '더는 싸울 수 없는 몸이다.' : '가르칠 사람이 없다.'}` : `가르칠 사람이 없어 ${n.name}의 2단계 수업이 끊겼다.`;
+    note(n, bond ? 'bondEnded' : 'schoolStopped', text, bond ? `${J(n.name, '이', '가')} 계약에서 풀려났대.` : `${n.name}네 2단계 수업이 끊겼대.`);
   }
   if (P.school && !teacher) {
     delete P.school;
-    log('철의 기사가 없다. 2단계 수업은 여기서 끊겼다. 낸 돈은 돌아오지 않는다.');
+    log('가르칠 사람이 없다. 2단계 수업은 여기서 끊겼다. 낸 돈은 돌아오지 않는다.');
   }
 }
 
@@ -187,7 +189,7 @@ function teach(d: number) {
   const mine = P.school;
   if (!mine || mine.lastDay === d || P.gone || pMonster() || !inSchool(P)) return;
   mine.lastDay = d;
-  if (++mine.n < LESSONS) return log(`철의 기사의 수업을 들었다. (${mine.n}/${LESSONS})`);
+  if (++mine.n < LESSONS) return log(`${teacherLabel()}의 수업을 들었다. (${mine.n}/${LESSONS})`);
   delete P.school;
   P.stage = 2;
   P.title = '2단계 수료';
@@ -246,7 +248,7 @@ export function payToLearn(): boolean {
   G.money -= SCHOOL_FEE;
   earn(teacher, SCHOOL_FEE);
   P.school = { n: 0 };
-  log(`철의 기사에게 ${SCHOOL_FEE}닢을 냈다. 이틀에 하루, 아침 8시부터 낮 2시 사이에 학교로 가면 된다.`);
+  log(`${teacherLabel()}에게 ${SCHOOL_FEE}닢을 냈다. 이틀에 하루, 아침 8시부터 낮 2시 사이에 학교로 가면 된다.`);
   return true;
 }
 /** [목표] 창의 서브 목표 (ui/objective.ts) */

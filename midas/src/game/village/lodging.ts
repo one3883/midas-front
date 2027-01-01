@@ -53,6 +53,13 @@ export function checkInMigrants(members: Npc[]): boolean {
 export const lordHousesForSale = (): Building[] => houses.filter((h) => h.lordOwned && h !== P.home && !family(h).length);
 export const lordHouseForSale = (): Building | null => lordHousesForSale()[0] ?? null;
 
+/** 새로 든 식구가 첫 며칠 먹을 밀을 곳간에 부린다 */
+export function unpackFood(h: Building) {
+  ensureHouseFields(h);
+  const need = Math.max(1, dailyMealsOf(h));
+  h.pantry![WHEAT_ID] = Math.max(h.pantry![WHEAT_ID] ?? 0, Math.ceil((need * 3) / CROPS[WHEAT_ID].foodMeals));
+}
+
 /** 영주가 제 빈집 하나를 새 식구에게 넘긴다. 값은 부르는 쪽이 먼저 치른다 */
 function moveIntoLordHouse(h: Building, members: Npc[]) {
   h.lordOwned = undefined;
@@ -73,9 +80,7 @@ function moveIntoLordHouse(h: Building, members: Npc[]) {
     }
     addNpcLog(m, `${h.name}에 짐을 풀었다`);
   });
-  // 첫 며칠 먹을 밀을 들고 들어온다
-  const need = Math.max(1, dailyMealsOf(h));
-  h.pantry![WHEAT_ID] = Math.max(h.pantry![WHEAT_ID] ?? 0, Math.ceil((need * 3) / CROPS[WHEAT_ID].foodMeals));
+  unpackFood(h);
   if (members.some((m) => m.job === '농부')) {
     const plot = assignHousePlot(h);
     const cid = seasonCropId(seasonOf(dayOf()));
@@ -113,12 +118,12 @@ export function buyLordHouse(members: Npc[]): boolean {
   return true;
 }
 
-/** 영주가 새로 뽑은 경비병에게 제 빈집을 내준다 (값을 받지 않는다). 빈집이 없으면 false */
-export function lendLordHouse(members: Npc[]): boolean {
+/** 영주가 새로 온 교사(village/vacancies.ts)나 집 없는 사람에게 제 빈집을 내준다 (값을 받지 않는다). 빈집이 없으면 false */
+export function lendLordHouse(members: Npc[], label = '경비병 집'): boolean {
   const h = lordHouseForSale();
   if (!h) return false;
   moveIntoLordHouse(h, members);
-  h.householdLabel = '경비병 집';
+  h.householdLabel = label;
   h.money += 6;
   return true;
 }

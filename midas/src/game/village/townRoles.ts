@@ -76,7 +76,14 @@ export function assignRoles() {
   common.sort((a, b) => hash01(a.id, 1, 1231) - hash01(b.id, 1, 1231)).forEach((n, i) => { n.fightJob = COMMON_FIGHTS[i % COMMON_FIGHTS.length]; });
 }
 
-/** 이주민은 서민으로만 온다. 싸움 직업은 무작위, 경험은 0단계다 */
+/** 빈자리를 채우러 온 사람의 싸움 직업과 경험 (village/vacancies.ts). 집마다 정해진 직업이 없으면 하는 일이 정한다 */
+export function giveRole(n: Npc, level: number) {
+  const job = HOME_FIGHT[n.home.name];
+  if (job) n.fightJob = job;
+  n.exp = { level, have: 0 };
+}
+
+/** 여느 이주민은 서민이다. 싸움 직업은 무작위, 경험은 0단계다 */
 export function makeCommon(n: Npc) {
   n.common = true;
   n.fightJob = COMMON_FIGHTS[Math.floor(hash01(n.id, 2, 1231) * COMMON_FIGHTS.length)];

@@ -385,6 +385,7 @@ function guardSighting(n: Npc) {
 
 /** 그 자리 곁의 빈칸으로 뛴다. 뛰었거나 이미 곁이면 true */
 function jumpToRescue(n: Npc, threat: { x: number; y: number }, answer: () => void): boolean {
+  if (n.filled) return false; // 빛으로 옮기는 것은 올리버의 능력이다. 새로 임명된 대장은 경비병처럼 걸어간다
   if (!G.npcs.includes(n) || n.job !== '경비대장' || jailed(n) || n.carriedBy !== undefined || n.transforming || isDowned(n.body) ||
       n.corpse !== undefined || isCarryingDowned(n)) return false;
   const { x, y } = threat;

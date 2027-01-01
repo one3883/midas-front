@@ -24,6 +24,7 @@ import { shopVisit } from './shops';
 import { plainMat } from '../rules/materials';
 import { shopOf } from '../rules/shops';
 import { assessHouseTax } from './tradeEconomy';
+import { appointOfficials } from './vacancies';
 
 /** 기사가 변환하면 빛이 마을 끝에서도 보인다 */
 export function knightGlow(n: Npc) {
@@ -58,6 +59,7 @@ export function spawnKnight(mode: 'tax' | 'hunt') {
     G.lastTax = dayOf();
     log(`말발굽 소리. 연방 기사 하나가 징세관을 데리고 서쪽 길로 들어온다. ${m} 재질 기사라고 한다.`);
     rumor('기사가 징세관을 데리고 왔어. 오늘 저녁에 세금을 걷는대.');
+    appointOfficials();
   } else {
     G.lastHunt = dayOf();
     log(`연방 기사가 서쪽 길로 들어온다. 뒤틀린 것이 있다는 보고를 받고 중앙주에서 왔다고 한다. ${m} 재질이다.`);

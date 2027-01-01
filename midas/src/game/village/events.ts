@@ -35,6 +35,7 @@ import { ventureEvents } from './venture';
 import { maybeStartSmuggleSecret, stepSecretsNight } from './secrets';
 import { maybeMorningRoadVisitor } from './roadside';
 import { stepSuccession } from './succession';
+import { recruitGuards } from './vacancies';
 import { caravan, cultVisit, makeFugitive, newcomers, spawnFugitive } from './visitors';
 import { classmateFriend, pendingClassmate } from '../prologue/classmate';
 import { rottingCorpse } from '../map/corpses';
@@ -84,7 +85,8 @@ export function timedEvents(d: number, t: number) {
   }
   // 07:00 새 식구. 금광인은 어디로 끌려가지 않는다: 연방이 등록해 지키고, 제 집에서 그대로 산다
   if (t === 7 * 60) {
-    stepSuccession(); // 주인이 사라진 가게를 제자·식구·기술 가진 이주민이 이어받는다
+    stepSuccession(); // 주인이 사라진 가게를 제자·식구가 이어받는다. 아무도 없으면 아래 newcomers가 기술자를 들인다
+    recruitGuards(); // 모자란 경비병을 서민 가운데서 뽑는다
     reclaimEmptyHouses(); // 식구가 끊긴 집이 영주의 빈집으로 나온다
     newcomers(d);
   }
