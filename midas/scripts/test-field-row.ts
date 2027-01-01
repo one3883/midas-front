@@ -168,6 +168,7 @@ measure(rowRound, () => G.tick > 0 && !G.fieldBattles?.length);
   assert.equal(second.members.length, 2);
   G.tick++;
   stepFieldBattles();
+  foes[0].fleeing = false; // 첫 차례에 달아날지는 사람 번호에 따른 운이다. 여기서는 싸움 도중에 끼어드는 것만 본다
   assert.ok(fieldEngage(crew[1], foes[0]));
   assert.equal(npcFieldBattle(crew[1]), first);
 }

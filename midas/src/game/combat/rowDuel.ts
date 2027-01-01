@@ -71,7 +71,7 @@ const JOB: Record<string, string> = {
 };
 /** 이 사람의 대열 전투 직업. 새 판부터는 저마다 정해져 있고(village/townRoles.ts), 없으면 하는 일로 정한다 */
 export const fightKey = (n: Npc): string => n.fightJob ?? JOB[allyFighterKey(n)] ?? 'scout';
-const ODD_JOB = '괴인', BOLT_JOB = '번개 마법사', GLASS_JOB = '[임시] 유리 마법사';
+const ODD_JOB = '괴인', BOLT_JOB = '번개 마법사', GLASS_JOB = '[임시] 유리 마법사', SHED_JOB = '[임시] 허물 마법사';
 /** 주민 정보에 적는 싸움 직업과 경험 단계 */
 export const fightLine = (n: Npc): string => `${withOwnNames({ job: HEROES.find((h) => h.key === fightKey(n))!.name, skills: [] as Skill[] } as Profile, n).job} · 경험 ${n.exp?.have ? expLine(n) : `${levelOf(n)}단계`}`;
 /** 빌린 직업의 기술에 제 몸에 맞는 이름을 단다. 수치는 그대로다 */
@@ -79,7 +79,8 @@ function withOwnNames(p: Profile, n: Npc): Profile {
   if (n.odd) return { ...p, job: ODD_JOB, skills: renamed(p.skills, n.odd === 'tail' ? TAIL : CAP) };
   if (n.fightJob !== 'frost' || /냉기|얼음/.test(n.mat)) return p;
   if (/전기|번개/.test(n.mat)) return { ...p, job: BOLT_JOB, skills: thunder(p.skills) };
-  return { ...p, job: GLASS_JOB, skills: renamed(p.skills, GLASS).map((s) => ({ ...s, el: undefined })) };
+  const shed = n.mat.startsWith('허물');
+  return { ...p, job: shed ? SHED_JOB : GLASS_JOB, skills: renamed(p.skills, shed ? SHED : GLASS).map((s) => ({ ...s, el: undefined })) };
 }
 /** 싸우는 일을 하는 사람이 처음부터 지닌 경험 단계. 나머지는 갓 나선 사람(0) */
 const TRAINED: Record<string, number> = { 기사: 3, 교사: 3, 경비대장: 3, 헌터: 2, '상단 호위': 2, 경비병: 1, '숲 사냥꾼': 1 };
@@ -171,6 +172,8 @@ const WAND = { freeze: '상처 지져 막기', shard: '지팡이로 지지기', 
 const thunder = (skills: Skill[]): Skill[] => renamed(skills, WAND).map((s) => (s.el ? { ...s, el: 'spark' as const, shock: 25 } : s));
 /** 냉기도 전기도 아닌 저택 사람: 재질을 모르므로 이름만 바꾸고 속성은 뗀다 */
 const GLASS = { freeze: '[임시] 상처 덮어 막기', shard: '[임시] 유리 손톱', hail: '[임시] 유리 조각 퍼붓기', chill: '[임시] 눈부신 빛', rime: '[임시] 유리로 찍기', grip: '[임시] 발밑 굳히기', drag: '[임시] 유리 줄로 끌기' };
+/** 저택 당주 (village/manorMaster.ts). 유리와 같이 이름만 바꾸고 속성은 뗀다 */
+const SHED = { freeze: '[임시] 새 껍질 덮기', shard: '[임시] 껍질 조각 날리기', hail: '[임시] 껍질 비늘 퍼붓기', chill: '[임시] 차가운 눈길', rime: '[임시] 굳은 껍질로 찍기', grip: '[임시] 허물로 감싸기', drag: '[임시] 껍질 실로 끌기' };
 /** 약초꾼의 집 네 사람 (village/oddHouse.ts): 미카의 기술에 이름만 바꾼다 */
 const TAIL = { wake: '[임시] 꼬리 풀기', sleep: '[임시] 꼬리 감추기', bind: '[임시] 꼬리로 감기', spew: '[임시] 독니 뿜기', hold: '[임시] 숨 고르기', smash: '[임시] 꼬리로 내려치기', dash: '[임시] 미끄러져 덮치기', back: '[임시] 몸 틀어 빠지기', rake: '[임시] 꼬리로 휩쓸기', claw: '[임시] 있는 힘껏 조르기' };
 const CAP = { wake: '[임시] 갓 펼치기', sleep: '[임시] 갓 접기', bind: '[임시] 균사로 묶기', spew: '[임시] 포자 뿜기', hold: '[임시] 숨 고르기', smash: '[임시] 갓으로 들이받기', dash: '[임시] 머리로 밀치기', back: '[임시] 포자 뒤로 숨기', rake: '[임시] 타는 포자 흩뿌리기', claw: '[임시] 포자 한꺼번에 터뜨리기' };

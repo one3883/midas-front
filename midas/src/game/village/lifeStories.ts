@@ -197,6 +197,8 @@ const JOB_STORIES: Record<string, string[]> = {
   '영주': [
     '{name}은(는) 연방이 등잔주에 내려보낸 노검사다. 마법사를 잃고 서서히 메말라 가는 주를 세금과 칼끝으로 간신히 붙들고 있다.',
   ],
+  '학자': ['[임시] {name}은(는) 얼마 전 마을에 들어와 빈집을 샀다. 낮에는 성 밖 길가에서 풀을 살피고, 밤에는 책 보따리를 뒤적인다.'],
+  '당주': ['[임시] {name}은(는) 마법사 저택의 주인이다. 재작년에 심판을 받았다고 한다. 저택 밖으로는 좀처럼 나오지 않는다.'],
   '영주의 딸': ['[임시] {name}은(는) 영주의 딸이다. 아침 일찍 회관을 나와 어두워진 뒤에야 들어간다.'],
   '세금 실무자': [
     '{name}은(는) 영주 곁에서 집집마다의 밭과 식구 수를 장부에 적는다. 굶는 집을 보면 붓끝이 망설여지지만, 경비대 봉급 날짜는 기다려 주지 않는다.',
@@ -327,8 +329,9 @@ function householdTie(n: Npc, mate: Npc): { tie: LifeTie; rel: NpcRel } {
   const daughter = n.job === '영주의 딸' || mate.job === '영주의 딸'; // 셀린은 회관에서 일하지 않는다
   const father = daughter && (n.job === '영주' || mate.job === '영주');
   const officialMate = !father && n.home === lordH && mate.job !== '학생' && n.job !== '학생';
-  const tieKind = officialMate ? ('동료' as const) : ('가족' as const);
-  const roleNote = officialMate || father
+  const master = n.job === '당주' || mate.job === '당주'; // 저택의 주인이지 레이프네 식구가 아니다
+  const tieKind = officialMate || master ? ('동료' as const) : ('가족' as const);
+  const roleNote = officialMate || father || master
     ? mate.job
     : mate.age < n.age - 3 || mate.job === '학생'
       ? `동생 · ${mate.job}`
@@ -867,8 +870,8 @@ export function stepNpcSocial(t: number) {
 
     // 성인·다른 집·미혼 쌍의 연애 발전 (일부 쌍만 연애로, 나머지는 친구로 남는다)
     const adults =
-      !['학생', '영주', '현자'].includes(a.job) &&
-      !['학생', '영주', '현자'].includes(partner.job) &&
+      !['학생', '영주', '현자', '당주', '학자'].includes(a.job) &&
+      !['학생', '영주', '현자', '당주', '학자'].includes(partner.job) &&
       a.home !== partner.home;
     if (!adults) {
       showEncounter(a, partner, place);

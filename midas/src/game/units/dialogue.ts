@@ -20,6 +20,7 @@ import { secretLaterLine } from '../village/innerLayers';
 import { quirkLine } from '../village/quirks';
 import { villageLine } from '../village/recent';
 import { lonerLine } from '../village/loner';
+import { MANOR_MASTER, manorMaster } from '../village/manorMaster';
 import { isOliver } from './people';
 import { partyTalkLine } from '../village/questParty';
 import { speakableThought } from './mood';
@@ -233,6 +234,9 @@ function partyLine(n: Npc): string | null {
   return partyTalkLine(n);
 }
 
+/** 벨라가 당주를 두고 하는 말 (사용자가 쓴 대사) */
+export const BELLA_ASKS = '당주님은 재작년에 심판을 받으셨다면서, 왜 어른들보다 더 옛날 이야기를 아시죠?';
+
 /**
  * 이 사람이 지금 할 말. null이면 말을 못 하는 상태 (잠, 변환 중).
  * 위에서부터 차례로 검사해서 처음 맞는 것을 말한다 → 순서가 곧 우선순위다.
@@ -240,6 +244,8 @@ function partyLine(n: Npc): string | null {
 export function talkLine(n: Npc): string | null {
   if (n.key === 'sleep' || isDowned(n.body)) return null;
   if (n.name === IRON_KNIGHT) return knightLine(); // 철의 기사는 마을 사람 대사(다침·소문·성향)를 하지 않는다
+
+  if (n.job === MANOR_MASTER) return say(n, LINES[MANOR_MASTER]); // 당주도 마찬가지다
 
   if (n.key === 'transform' && n.glow) return null;
   if (n.fugitive) return '…아무한테도 말하지 마.';
@@ -303,6 +309,7 @@ export function talkLine(n: Npc): string | null {
       if (v < 25) return say(n, TALK.trait[`${k}-`]);
     }
   }
+  if (n.name === '벨라' && manorMaster() && hash01(n.id, G.mins, 1301) < 0.5) return BELLA_ASKS;
   // 직업 대사
   const key = n.job === '학생' ? (n.mat.startsWith('아직') ? '학생심판전' : '학생심판후') : n.job;
   return say(n, LINES[key] || LINES['농부']);

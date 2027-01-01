@@ -25,7 +25,7 @@ const HOME_FIGHT: Readonly<Record<string, string>> = {
   잡화점: 'merchant', '수레 공방': 'merchant', '낚시꾼의 집': 'hunter', '약초꾼의 집': 'mika',
 };
 /** 싸우는 일을 하는 고정 인물은 경험 3단계에서, 나머지는 2단계에서 시작한다 */
-const FIGHTING_JOBS = new Set(['경비병', '기사', '기사 견습', '마법사', '마법사 제자', '숲 사냥꾼', '헌터']);
+const FIGHTING_JOBS = new Set(['경비병', '기사', '기사 견습', '마법사', '마법사 제자', '당주', '숲 사냥꾼', '헌터']);
 
 /** [처음 만들어진 집, 그 집 어른 가운데 몇째, 새로 하는 일, 옮겨 갈 집] */
 const MOVES: readonly (readonly [from: string, nth: number, job: string, to?: string])[] = [

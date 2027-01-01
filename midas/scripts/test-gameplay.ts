@@ -12406,11 +12406,13 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
     kid.bond = 100;
     kid.key = null;
     assert.equal(inviteBlockReason(kid), null);
-    // 학자 이야기는 빼 두었다 (2026-12-31 사용자 결정): 성 밖에 나가도 만나지 않는다
+    // 학자를 끄면 성 밖에 나가도 만나지 않는다 (지금 게임의 만남은 test-scholar-meet가 본다)
+    STORY.scholarMeet = false;
     P.arm!.bites = 1;
-    [P.x, P.y] = [137, 195];
+    [P.x, P.y] = [137, 190];
     hiddenLifeTurn(d0 + 1, 10 * 60);
     assert.ok(!scholarOf() && G.scholarStage === 0);
+    STORY.scholarMeet = true;
     STORY.scholar = STORY.forestKing = true; // 여기부터 이 묶음 끝까지는 남겨 둔 대본이다
     hiddenLifeTurn(d0 + 1, 10 * 60);
     const met = scholarOf()!;
@@ -16828,7 +16830,7 @@ assert.deepEqual([2, 3, 4, 6, 8].map(denseFor), [2, 3, 2, 2, 2], '보통 창에�
   P.story = 'free';
   const { EXTRA_ADULTS } = await import('../src/game/village/households');
   const laterNames = new Set(Object.values(EXTRA_ADULTS).flatMap((folk) => folk.map(([name]) => name)));
-  const baseNpcs = G.npcs.filter((n) => !n.partyRole && !n.loner && !n.odd && n.job !== '영주의 딸' && !laterNames.has(n.name));
+  const baseNpcs = G.npcs.filter((n) => !n.partyRole && !n.loner && !n.odd && !['영주의 딸', '당주'].includes(n.job) && !laterNames.has(n.name));
   const seer = baseNpcs.at(-1)!;
   assert.equal(seer.job, '점술사', '맨 뒤에 만들어 다른 사람의 번호를 밀지 않는다');
   assert.ok(baseNpcs.every((n) => n === seer || n.id < seer.id));

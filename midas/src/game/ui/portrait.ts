@@ -62,7 +62,6 @@ import catTraderUrl from '../../../art/portraits/src/new/고양이상인-sdf_tra
 import bardUrl from '../../../art/portraits/src/new/음유시인-sdf_cheerful_young_man_bard_looks_about_20_wavy_auburn_hair_h_06b454d4-0ddd-431f-b9a0-e62e1e41e474_3.png';
 import dancerUrl from '../../../art/portraits/src/new/무희-sdf_lively_young_woman_dancer_looks_about_20_long_golden_hair_384945b2-c53f-4299-9f02-0157ad432b13_0.png';
 import nunUrl from '../../../art/portraits/src/new/수녀-sdf_gentle_young_woman_nun_looks_about_20_pale_ash_blonde_hai_467f7114-f5ab-46b0-a0ed-d10662cbfc67_2.png';
-
 /** 음유시인·무희·수녀는 아직 마을에 없다. 그 직업의 사람이 생기면 바로 이 그림을 쓴다 */
 const JOB_PORTRAITS: Readonly<Record<string, string>> = { 점술사: tellerUrl, '무역주 상인': catTraderUrl, 음유시인: bardUrl, 무희: dancerUrl, 수녀: nunUrl };
 const PARTY_PORTRAITS: Record<NonNullable<Npc['partyRole']>, string> = {
@@ -241,6 +240,8 @@ const JOB_POOLS: Record<string, PoolKey[]> = {
   '기사': ['knight'],
   '교사': ['teacherKnight', 'official', 'scholar'],
   '영주의 딸': ['youth'],
+  '당주': ['youth'],
+  '학자': ['scholar'],
   '세금 실무자': ['official', 'scholar'],
   '징세관': ['official', 'scholar'],
   '연방 관리': ['official', 'scholar'],

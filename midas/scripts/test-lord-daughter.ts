@@ -26,7 +26,7 @@ const celine = () => all()[0];
 
 // 1) 맨 끝에 한 사람만 더해, 먼저 만든 주민의 번호·이름·자리를 밀지 않는다
 assert.equal(all().length, 1);
-assert.ok(G.npcs.every((n) => n === celine() || n.id < celine().id));
+assert.ok(G.npcs.every((n) => n === celine() || n.job === '당주' || n.id < celine().id));
 assert.deepEqual([celine().home, celine().gender, celine().mat], [lordH, 'F', '거울 유리']);
 assert.ok(isCrafted(celine()) && !celine().common);
 

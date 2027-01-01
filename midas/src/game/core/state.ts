@@ -81,7 +81,7 @@ export const G = {
   cmStage: 0, // 0 아직, 1 뒤틀려 문 앞에 있다, 2 집에 숨겼다, 3 끝
   claraDay: -1, // 프롤로그 6장: 클라라의 반 친구가 찾아오기 시작하는 날 → 동료가 된 날 (prologue/classmate.ts)
   claraStage: 0, // 0 아직, 1 찾아오는 중, 2 동료, 3 동료가 끝남 (뒤틀림)
-  scholarStage: 0, // 프롤로그 7장 떠돌이 학자: 0 아직, 1 다가오는 중, 2 숲의 왕의 핵을 구하는 중 (prologue/scholar.ts)
+  scholarStage: 0, // 프롤로그 7장 떠돌이 학자: 0 아직, 1 다가오는 중, 2 만남 (prologue/scholar.ts. 옛 대본에서는 숲의 왕의 핵을 구하는 중)
   scholarId: -1,
   scholarDay: -1, // 오른팔이 이름을 불렀다고 학자에게 알린 날 (이레 뒤 원리를 듣는다, prologue/scholar.ts)
   forestKingDeadDay: -99, // 숲의 왕이 마지막으로 쓰러진 날 (units/forestKing.ts, 10일 뒤 다시 선다)

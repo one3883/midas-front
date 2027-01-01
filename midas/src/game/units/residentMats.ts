@@ -63,7 +63,7 @@ export const RESIDENT_MATS: Readonly<Record<string, ResidentMat>> = {
   소피아: one('연기'), 닐: one('점토'),
   시릴: one('물에 젖지 않는 비늘'), 마야: one('석회석'),
   // 마법사 저택
-  레이프: trained('전기', 3), 레아: trained('빛을 휘는 유리', 3), 벨라: trained('냉기', 2),
+  레이프: trained('전기', 3), 레아: trained('빛을 휘는 유리', 3), 벨라: trained('냉기', 2), 멜키오르: trained('허물', 3),
   // 의수상점
   빌렘: one('모양을 기억하는 점토'), 세실리아: one('잿가루'), 타린: one('떨림을 전하는 구리', true),
   // 목수의 집

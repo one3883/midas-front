@@ -132,7 +132,7 @@ export const PUBLIC_ROOMS: Readonly<Record<string, NewRoom>> = {
       ...row(16, ['low3', 37], ['still', 40], ['bookOak', 45], ['geode', 48]), ...onTop(37, 16, 'potionRed', 'potionGreen', 'potionAmber'), { ...at('moon', 42, 22), deep: 2 }, ...[19, 24].flatMap((y) => [at('crystal', 40, y), at('crystal', 46, y)]),
       ...row(25, ['alchTable', 37], ['lectern', 43], ['bookPile', 47], ['candelabra', 48]),
     ],
-    beds: [[1, 3, 'Castle'], [8, 3, 'Castle'], [38, 3, 'Gold2'], [41, 3, 'Gold2'], [45, 3, 'Gold2']], sack: [15, 10], chest: [34, 10],
+    beds: [[1, 3, 'Castle'], [8, 3, 'Castle'], [38, 3, 'Gold2'], [41, 3, 'Gold2'], [42, 16, 'Castle'], [45, 3, 'Gold2']], sack: [15, 10], chest: [34, 10],
     glass: [], gothic: [[5, 2], [18, 2], [30, 2], [42, 2], [5, 15], [42, 15]],
     wall: [['painting', 10, 0], ['bannerLion', 22, 0], ['bannerCross', 27, 0], ['pic1', 47, 1], ['shield', 3, 13], ['pic5', 7, 13], ['bannerCross', 48, 13]],
     rugs: [['rugBlue', 3, 5, 6, 5], ['rugRed', 18, 5, 14, 5], ['rugBlue', 40, 5, 6, 4], ['carpet', 23, 16, 4, 12], ['rugFine', 39, 18, 9, 7]],

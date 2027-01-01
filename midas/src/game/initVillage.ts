@@ -25,6 +25,7 @@ import { linkEternal } from './village/eternal';
 import { rumors } from './village/rumor';
 import { addOddHouse } from './village/oddHouse';
 import { addLordDaughter } from './village/lordDaughter';
+import { addManorMaster } from './village/manorMaster';
 import { assignRoles } from './village/townRoles';
 
 export function initVillage() {
@@ -109,6 +110,7 @@ export function initVillage() {
   for (const home of addResidentAdults()) stockStartingFood(home);
   addOddHouse(); // 약초꾼의 집 네 사람 (village/oddHouse.ts)
   addLordDaughter(); // 셀린 (village/lordDaughter.ts)
+  addManorMaster(); // 멜키오르 (village/manorMaster.ts)
   applyResidentMats(); // 범인을 뽑은(initMysteryCase) 뒤에: 주민 재질표로 덮어쓴다
   assignRoles(); // 싸움 직업·경험·서민 (village/townRoles.ts)
   addSamuelSword(); // 번호도 난수도 쓰지 않는다

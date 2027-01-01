@@ -17,7 +17,7 @@ Object.assign(globalThis, { localStorage: { getItem: (k: string) => store.get(k)
 initVillage();
 const h = wizardH!;
 const mats = () => family(h).filter((n) => !n.partyRole).map((n) => [n.job, /\((\d)단계\)$/.exec(n.mat)?.[1]]).sort();
-const want = [['마법사 제자', '2'], ['마법사', '3'], ['마법사', '3']];
+const want = [['당주', '3'], ['마법사 제자', '2'], ['마법사', '3'], ['마법사', '3']];
 const maeve = () => G.npcs.find((n) => n.partyRole === 'blast')!.mat;
 const was = maeve();
 assert.deepEqual(mats(), want);

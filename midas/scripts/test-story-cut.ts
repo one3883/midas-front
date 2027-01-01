@@ -25,7 +25,8 @@ const storage = new Map<string, string>();
 Object.assign(globalThis, { localStorage: { setItem: (k: string, v: string) => storage.set(k, v), getItem: (k: string) => storage.get(k) ?? null, removeItem: (k: string) => storage.delete(k) } });
 const drain = () => { for (let i = 0; i < 60 && dialogOpen(); i++) dialogKey('Enter'); };
 
-assert.deepEqual(STORY, { scholar: false, forestKing: false }, '게임은 꺼진 채로 나간다');
+assert.deepEqual(STORY, { scholarMeet: true, scholar: false, forestKing: false }, '학자와의 만남만 켜고 나간다');
+STORY.scholarMeet = false; // 만남은 test-scholar-meet가 본다. 여기서는 옛 대본까지 모두 뺀 판을 본다
 seedEvents(412);
 initVillage();
 startChapter6();
@@ -37,7 +38,7 @@ P.arm!.bites = 3;
 G.mins += 2 * 1440;
 const day = Math.floor(G.mins / 1440);
 G.mins = day * 1440 + 10 * 60;
-[P.x, P.y] = [137, 195];
+[P.x, P.y] = [137, 190];
 assert.ok(!indoor(P.x, P.y));
 for (let t = 7 * 60; t < 17 * 60; t += 10) hiddenLifeTurn(day, t);
 assert.ok(!scholarOf() && G.scholarStage === 0);

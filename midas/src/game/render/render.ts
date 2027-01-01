@@ -38,6 +38,7 @@ import { isSpent } from '../village/questCarry';
 import { flashNear, skyFlash } from '../village/questTrip';
 import { watchFoes } from '../village/southwestPosts';
 import { circleMage, summonedBolt } from '../units/lightningMage';
+import { bowsToMaster } from '../village/manorMaster';
 import { drawLakeLife } from './lakeLook';
 import { drawSchoolHens } from './schoolHens';
 import { hensOut } from '../rules/schoolCoop';
@@ -258,6 +259,7 @@ function dollPose(u: { x: number; y: number; id?: number | string; key?: string 
   if (deed) return deed;
   if (bearing || loadOf(u)) return { act: moving ? 'carry' : 'hold', dir };
   if (moving || u === P) return;
+  if ('plan' in u && bowsToMaster(u as Npc)) return { act: 'sorry', dir }; // 지나가는 당주에게 고개를 숙인다
   if (u.key === 'bolt' && u === circleMage()) return { act: summonedBolt(now)?.raise ? 'guard' : 'idle', dir: 1 }; // 마법진 한가운데를 보고 선다
   const i = I(u.x, u.y);
   if (u.key === 'sleep' || u.key === 'cvs' || u.key === 'hurt') return furn[i] === F_BED || furn[i] === F_BIGBED || furn[i] === F_COT || (u as Partial<Npc>).home?.beds?.some(([x, y]) => x === u.x && y === u.y) || manaBedShift(u.x, u.y) !== undefined ? { act: 'sleep', dir: 0, quilted: manaBedShift(u.x, u.y) !== undefined } : { act: 'floor', dir };

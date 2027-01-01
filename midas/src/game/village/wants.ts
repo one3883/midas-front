@@ -61,7 +61,7 @@ const ASKS = 2;
 /** 하는 일이 사는 집에 묶이지 않은 사람만 집을 옮긴다. 가게·공방 식구와 연방 직위는 그 집이 곧 일터다 */
 const MOVABLE = new Set(['농부', '흙꾼', '강꾼', '운반꾼', '숲 사냥꾼', '헌터', '농사 품꾼', '방앗간 일꾼']);
 /** 연애하지 않는 자리 (lifeStories.ts와 같다) */
-const ALOOF = new Set(['학생', '영주', '현자']);
+const ALOOF = new Set(['학생', '영주', '현자', '당주']);
 
 const byId = (id: number | undefined) => (id === undefined ? undefined : G.npcs.find((n) => n.id === id));
 const J2 = (n: Npc) => J(n.name, '이', '가');

@@ -28,8 +28,8 @@ import { fit } from './questTrip';
 export const ROAMERS: ReadonlySet<string> = new Set(['모이라', '브루노', '아리안', '노라', '사이러스', '칼렙', '벨라', '엘로이즈', '브로디', '갈리아', '사무엘']);
 /** 외곽을 도는 사람: 처음부터 돌던 이와, 한 번이라도 의뢰나 주인공을 따라 나갔다 온 이. 유물을 사고 지닌다 */
 export const isRoamer = (n: Npc) => (ROAMERS.has(n.name) || !!n.roamed) && n.job !== '학생' && !n.outsider;
-/** 자리를 비우지 못하는 사람: 연방이 앉힌 자리, 쓰러진 사람을 일으키는 의원, 저택에 숨어 사는 마법사, 아버지가 성 밖으로 내보내지 않는 셀린 */
-const STAYS = new Set(['학생', '영주', '경비대장', '교사', '의원', '마법사', '현자', '영주의 딸']);
+/** 자리를 비우지 못하는 사람: 연방이 앉힌 자리, 쓰러진 사람을 일으키는 의원, 저택에 숨어 사는 마법사, 아버지가 성 밖으로 내보내지 않는 셀린, 대신할 사람이 없는 학자 */
+const STAYS = new Set(['학생', '영주', '경비대장', '교사', '의원', '마법사', '현자', '영주의 딸', '당주', '학자']);
 /** 외곽에 나설 수 있는 마을 사람 (2026-12-31 사용자 결정, docs/gear-village-plan.md 3단계). 주인공 부모는 뺀다 */
 export const canVenture = (n: Npc) => !n.outsider && !n.partyRole && !n.loner && !n.home.visitor && !STAYS.has(n.job) && n.home !== P.home && n.home !== parentsH;
 /** 대열이 네 칸이다 */

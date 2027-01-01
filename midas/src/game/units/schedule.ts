@@ -8,6 +8,7 @@ import { dayOf } from '../core/time';
 import type { Npc, Plan, Pos } from '../core/types';
 import { EXIT_E, EXIT_W, HERB_NODES, W, inWalls, bakeryH, clinicH, moatShoreT, townPatrolT, depot, doorsOut, fieldT, fishHouse, forestT, gateT, generalStore, guardH, indoor, innH, festivalJudgeT, fishingShoreT, guardFrontT, hallFrontT, lordH, marketT, squareT, millH, near, pass, patrolT, pillarField, pillarSide, porchArea, school, shopCounter, smithyH, swHuntT, tailorShopH, wasteT, B, BARN_LOTS, bidA, I, lodgeH, homeFloors, homeSleepSpot, jailT, publicFloors, teachSpot, workFloors, INN_LOFT } from '../map/map';
 import { roadPath } from '../map/path';
+import { POSTS } from '../map/southwestPosts';
 import { P } from '../player/player';
 import { SHOP_SHIFTS } from '../rules/shops';
 import { theftPlanFor } from '../village/economy';
@@ -27,12 +28,17 @@ import { benchChoices, innSeatChoices, wantsBench } from './seats';
 import { travelerPlanFor } from '../village/dishes';
 import { boardSpotOf, isPartyMember, partyPlanFor, tripSpotOf } from '../village/questParty';
 import { lonerPlanFor } from '../village/loner';
+import { strollDay } from '../village/manorMaster';
 import { supperPlanFor } from '../village/supper';
 import { abroadPlan } from '../village/comingOfAge';
 import { bondPlanFor, bondSpotOf, lessonPlanFor } from '../village/knightSchool';
 
 /** 성 안의 약초가 돋는 자리 */
 const townHerbs: Pos[] = HERB_NODES.filter((p) => inWalls(p.x, p.y)).map((p) => [p.x, p.y]);
+/** 학자가 낮에 도는 자리: 남문에서 멀지 않은 길가의 약초. 적이 지키는 구역에는 닿지 않는다 */
+const ROAD_HERB_REACH = 45;
+const roadHerbs: Pos[] = HERB_NODES.filter((p) => !inWalls(p.x, p.y) && Math.max(Math.abs(p.x - gateT[0][0]), Math.abs(p.y - gateT[0][1])) <= ROAD_HERB_REACH
+  && !POSTS.some(({ rect: [x0, y0, x1, y1] }) => p.x >= x0 - 3 && p.x <= x1 + 3 && p.y >= y0 - 3 && p.y <= y1 + 3)).map((p) => [p.x, p.y]);
 const SLEEP: Plan = { key: 'sleep', label: '잠을 잔다', zone: 'bed' };
 const NOON: Plan = { key: 'noon', label: '집에서 점심을 먹고 쉰다', zone: 'home' };
 /** 가게가 열려 있는 점심때: 가게를 비우지 않고 1층 가게 방에서 끼니를 때운다 (쉬는 시간 놀거리로 빠지지 않게 noon 키를 쓰지 않는다) */
@@ -60,9 +66,9 @@ function baseplan(n: Npc, h: number): Plan {
   const party = partyPlanFor(n, h); // 토벌대 네 사람은 직업표 대신 제 일과 (village/questParty.ts)
   if (party) return party;
   switch (n.job) {
-    case '학자': // 떠돌이 학자 (prologue/scholar.ts): 아침에 성 밖을 돌고, 낮과 밤에는 집에 틀어박힌다
-      if (h >= 6 && h < 10) return { key: 'survey', label: '마을을 돌며 무언가를 적는다', zone: 'townPatrol', wander: 1 };
-      if (h >= 10 && h < 21) return { key: 'study', label: '집에서 책 보따리를 뒤적인다', zone: 'home' };
+    case '학자': // 떠돌이 학자 (prologue/scholar.ts): 낮에는 성문 밖 길가의 약초 자리를 돌고, 아침저녁에는 집에 틀어박힌다
+      if (h >= 8 && h < 17) return { key: 'survey', label: '[임시] 성 밖 길가를 돌며 풀을 살핀다', zone: 'roadHerbs', wander: 1 };
+      if (h >= 6 && h < 21) return { key: 'study', label: '집에서 책 보따리를 뒤적인다', zone: 'home' };
       return SLEEP;
     case '농부':
       if (h >= 5 && h < 11) return { key: 'f1', label: '밭을 간다', zone: 'field', wander: 1 };
@@ -260,6 +266,15 @@ function baseplan(n: Npc, h: number): Plan {
       if (h >= 13 && h < 17) return { key: 'relicTalk', label: '장터에서 유물과 낯선 빛깔의 소문을 묻는다', zone: 'market', wander: 1, free: 1 };
       if (h >= 17 && h < 22) return { key: 'study', label: '저택 등불 아래에서 기록을 정리한다', zone: 'home' };
       return SLEEP;
+    case '당주': { // 멜키오르 (village/manorMaster.ts). 쉬는 시간 열쇠를 쓰지 않아 놀거리로 빠지지 않는다
+      if (strollDay(dayOf())) {
+        if (h >= 13 && h < 15.5) return { key: 'stroll1', label: '[임시] 장터를 느긋하게 둘러본다', zone: 'market', wander: 1 };
+        if (h >= 15.5 && h < 17.5) return { key: 'stroll2', label: '[임시] 회관 앞을 거닌다', zone: 'hallFront', wander: 1 };
+      }
+      if (h >= 8 && h < 12) return { key: 'study', label: '[임시] 저택에서 오래된 기록을 읽는다', zone: 'home' };
+      if (h >= 12 && h < 18) return { key: 'manor', label: '[임시] 저택 안을 거닌다', zone: 'home', wander: 1 };
+      return h >= 18 && h < 23 ? { key: 'manor2', label: '[임시] 저택에서 조용히 저녁을 보낸다', zone: 'home' } : SLEEP;
+    }
     case '마법사 제자':
       if (h >= 6 && h < 12) return { key: 'study', label: '스승의 기록을 베껴 쓴다', zone: 'home' };
       if (h >= 12 && h < 13) return NOON;
@@ -481,6 +496,7 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     moat: moatShoreT.length ? moatShoreT : squareT.length ? squareT : marketT,
     waste: wasteT,
     herbs: townHerbs.length ? townHerbs : townPatrolT,
+    roadHerbs: roadHerbs.length ? roadHerbs : townPatrolT,
     forest: forestT.length ? forestT : wasteT,
     swHunt: swHuntT.length ? swHuntT : forestT.length ? forestT : wasteT,
     houses: doorsOut,

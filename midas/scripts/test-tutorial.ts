@@ -123,6 +123,8 @@ scholarOverhears();
 assert.equal(G.scholarStage ?? 0, 0);
 assert.equal(scholarObjective(), null);
 STORY.scholar = false;
+scholarTurn(12 * 60);
+assert.ok(G.scholarStage === 0 && scholarObjective() === null, '지금 이야기의 학자도 길잡이 동안은 오지 않는다');
 
 // 이기면 어디서든 화살표가 없고 의뢰 목표만 남는다. 게시판에서 품삯을 받으면 끝난다
 const mine = G.foes.filter((f) => f.post === 'shortcut');
@@ -144,10 +146,10 @@ assert.deepEqual(boardPapers(), todaysPapers(), '게시판이 원래대로 돌�
 assert.ok(!postManned(CUT), '오늘 치운 자리는 비어 있다');
 const seen = new Set(Array.from({ length: 40 }, (_, d) => postManned(CUT, Math.floor(G.mins / DAY) + 1 + d)));
 assert.equal(seen.size, 2, '그 뒤로는 나온 날과 안 나온 날이 있다');
-assert.equal(scholarObjective(), null, '학자 이야기는 빼 두었다 (2026-12-31)');
-STORY.scholar = true;
-assert.ok(scholarObjective()?.includes('성 밖'), '켜면 길잡이가 끝난 뒤 학자 목표가 열린다');
-STORY.scholar = false;
+assert.ok(scholarObjective()?.includes('성 밖'), '길잡이가 끝나면 학자를 만나러 갈 수 있다 (2027-01-01)');
+STORY.scholarMeet = false;
+assert.equal(scholarObjective(), null, '만남을 끄면 열리지 않는다');
+STORY.scholarMeet = true;
 saveGame();
 loadGame();
 assert.equal(P.tutorial, 'done');

@@ -62,6 +62,7 @@ const WEAR: Record<string, Wear> = {
   현자: { top: WHITE, legs: BROWN, feet: LEATHER, over: ['robe', 15], neck: ['mantle', 25] },
   '현자 가문': { top: 26, legs: DARK, feet: DARK, over: ['vest', 15], neck: ['mantle', 20], skirt: 15 },
   마법사: { top: 43, legs: DARK, feet: DARK, over: ['robe', 44], neck: ['cloak', 52, 26], hat: ['wizard', 52, 26] },
+  당주: { top: WHITE, legs: DARK, feet: DARK, over: ['robe', DARK], neck: ['cloak', 52, 26], hair: { M: 'ponytail' } },
   '마법사 제자': { top: WHITE, legs: DARK, feet: LEATHER, over: ['robe', 6], hat: ['wizard', 5, 25] },
   학자: { top: 27, legs: BROWN, feet: LEATHER, over: ['robe', 23], extra: ['glasses', 2], neck: ['cloak', 26, 28] },
   '잡화점 주인': { top: WHITE, legs: BROWN, feet: LEATHER, over: ['vest', 15], hat: ['boater', 36, 19] },

@@ -29,7 +29,7 @@ initVillage();
 const originals = G.npcs.slice(0, 78);
 const added = G.npcs.slice(78);
 const newIds = new Set(added.map((n) => n.id));
-assert.equal(added.length, 25, '품일꾼 스물과 약초꾼의 집 넷, 셀린');
+assert.equal(added.length, 26, '품일꾼 스물과 약초꾼의 집 넷, 셀린, 멜키오르');
 assert.equal(new Set(G.npcs.map((n) => n.name)).size, G.npcs.length);
 assert.ok(added.every((n) => n.age > 20 && usedNames.has(n.name)));
 assert.deepEqual([G.culprit.id, G.culprit.name, eventRandom()], [16, '이사벨', 0.20739025296643376]);
