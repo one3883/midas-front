@@ -3,8 +3,9 @@
 import { twistedFoe } from '../battle/foes.ts';
 import type { RGB } from '../core/types';
 
-/** 원본 파일, 한 칸 크기, 원본에서 네모 하나(세 장면 × 네 방향)의 왼쪽 위. hover = 떠 있거나 일렁여서 서 있을 때도 움직인다 */
-interface Source { file: string; w: number; h: number; x: number; y: number; hover?: true }
+/** 원본 파일, 한 칸 크기, 원본에서 네모 하나(세 장면 × 네 방향)의 왼쪽 위. hover = 떠 있거나 일렁여서 서 있을 때도 움직인다.
+ *  late = 시트 맨 뒤에 붙인다. 가축 아이콘(ui/manaUi.ts '@beasts')이 점 자리를 적어 쓰므로 나중에 더하는 그림은 앞자리를 밀지 않는다 */
+interface Source { file: string; w: number; h: number; x: number; y: number; hover?: true; late?: true }
 /** 한 시트에 가로 넷, 세로 둘로 든 여덟 마리 가운데 k번째 */
 const eighth = (file: string, w: number, h: number, k: number, hover?: true): Source => ({ file, w, h, x: (k % 4) * w * 3, y: k < 4 ? 0 : h * 4, hover });
 const farm = (n: number, k: number) => eighth(`tf_animals/sheets/animals${n}`, n === 5 ? 50 : 42, n === 5 ? 46 : 36, k);
@@ -18,6 +19,7 @@ const SOURCES = {
   dog: wolf('brown'), beast: wolf('gray'), bear: farm(5, 5), moose: farm(5, 3), fox: farm(2, 7), badger: farm(2, 5), squirrel: farm(2, 1),
   snake: monster(1, 5), sixleg: monster(1, 2), kraken: monster(2, 2), frogfolk: monster(2, 4), otter: farm(2, 6),
   twWater: spirit(0), twFire: spirit(1), twAir: spirit(2), twEarth: spirit(3), twStone: large('golem1'), twWood: large('golem2'), twBone: monster(4, 3), twShade: monster(4, 1, true),
+  mushroomTurtle: { ...monster(2, 6), late: true }, purpleMushroom: { ...monster(3, 0), late: true },
 } as const satisfies Record<string, Source>;
 export type BeastName = keyof typeof SOURCES;
 export interface BeastLook { at: readonly [number, number]; w: number; h: number; hover: boolean }
@@ -28,7 +30,7 @@ export const BEAST_CUTS: (readonly [string, readonly [number, number, number, nu
 export const BEAST_SHEET = (() => {
   const width = 1024;
   let x = 0, y = 0, tall = 0;
-  for (const [name, s] of Object.entries<Source>(SOURCES).sort((a, b) => b[1].h - a[1].h)) {
+  for (const [name, s] of Object.entries<Source>(SOURCES).sort((a, b) => Number(!!a[1].late) - Number(!!b[1].late) || b[1].h - a[1].h)) {
     const w = s.w * 3, h = s.h * 4;
     if (x + w > width) { x = 0; y += tall; tall = 0; }
     BEAST_LOOKS[name as BeastName] = { at: [x, y], w: s.w, h: s.h, hover: !!s.hover };
@@ -47,8 +49,11 @@ export const twistedBeast = (mat = ''): BeastName =>
     : twistedFoe(mat).twisted!.family === 'hard' ? 'twStone' : 'twEarth';
 /** 제 색이 이미 재질의 색이라 물들이지 않는 것 */
 const OWN_COLOR = new Set<BeastName>(['twWater', 'twFire', 'twWood']);
-/** 적의 종류 → 그림. 새 그림이 없는 것(이제 나오지 않는 돌고래·큰문어 다리)은 null */
-export function foeBeast(kind: string, mat?: string): BeastName | null {
+/** 서쪽 큰길의 버섯 적: 전투 자료 → 그림 (2027-01-01 사용자 결정). 제 색이 있어 재질 색과 색 돌리기를 하지 않는다 */
+const ROAD_BEAST: Readonly<Record<string, BeastName>> = { fungal_bloat_A: 'mushroomTurtle', fungal_artillery_A: 'purpleMushroom' };
+/** 적의 종류 → 그림. roadRow = 서쪽 큰길 무리(map/southwestRoadPacks.ts)일 때만 그 적의 전투 자료. 새 그림이 없는 것(이제 나오지 않는 돌고래·큰문어 다리)은 null */
+export function foeBeast(kind: string, mat?: string, roadRow = ''): BeastName | null {
+  if (ROAD_BEAST[roadRow]) return ROAD_BEAST[roadRow];
   if (kind === 'tw') return twistedBeast(mat);
   return kind in SOURCES && !kind.startsWith('tw') ? kind as BeastName : null;
 }

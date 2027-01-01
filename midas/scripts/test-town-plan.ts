@@ -26,6 +26,7 @@ import { bedsIn, INN_BAR_SEATS, NEW_ROOMS, solidCells } from '../src/game/map/ro
 import { moveSavedRooms, roomRects } from '../src/game/map/roomMoves';
 import { lakeResidents } from '../src/game/render/lakeLook';
 import { BEAST_CUTS, BEAST_LOOKS, BEAST_SHEET, beastDyed, beastFrame, beastTone, foeBeast } from '../src/game/render/manaBeast';
+import { ICONS } from '../src/game/ui/manaUi';
 import { swimAt } from '../src/game/render/manaLake';
 import { P } from '../src/game/player/player';
 import { countItem } from '../src/game/player/inventory';
@@ -416,6 +417,13 @@ for (const [name, plan] of Object.entries(NEW_ROOMS)) {
   for (const kind of ['cow', 'sheep', 'chicken', 'dog', 'beast', 'sixleg', 'bear', 'snake', 'moose', 'fox', 'badger', 'squirrel']) assert.ok(foeBeast(kind), `${kind} 그림`);
   for (const mat of [undefined, '', '물', '불', '전기', '뼈', '화강암', '모래', '심판관도 몰랐다는 무언가', '처음 보는 재질']) assert.ok(foeBeast('tw', mat), `뒤틀린 자 ${mat}`);
   assert.notEqual(foeBeast('tw', '화강암'), foeBeast('tw', '모래'), '단단한 몸과 무른 몸이 갈린다');
+  assert.deepEqual([foeBeast('tw', '진흙', 'fungal_bloat_A'), foeBeast('tw', '진흙', 'fungal_artillery_A'), foeBeast('dog', undefined, 'rabid_dog_A')], ['mushroomTurtle', 'purpleMushroom', 'dog'], '큰길의 버섯 적은 제 그림, 들개는 그대로');
+  assert.equal(foeBeast('tw', '진흙'), 'twEarth', '다른 곳의 진흙 뒤틀린 자는 흙 형상 그대로');
+  assert.ok(!beastDyed('mushroomTurtle') && !beastDyed('purpleMushroom'), '버섯 적은 물들이지 않는다');
+  for (const name of ['chicken', 'sheep', 'cow'] as const) { // 나중에 더한 그림이 가축 아이콘의 점 자리를 밀지 않는다
+    const [, x, y] = ICONS[name], { at, w, h } = BEAST_LOOKS[name];
+    assert.ok(Number(x) >= at[0] && Number(x) < at[0] + w * 3 && Number(y) >= at[1] && Number(y) < at[1] + h * 4, `${name} 아이콘 자리`);
+  }
   assert.ok(!beastDyed('bear') && !beastDyed('cow') && beastDyed('twEarth'), '털빛이 있는 짐승은 물들이지 않는다');
   assert.equal(beastTone(40, 50, 70, [255, 0, 0]), null, '테두리와 그림자는 물들이지 않는다');
   assert.deepEqual([0, 160, 320, 480].map((t) => beastFrame(true, t, 0)), [0, 1, 2, 1]);

@@ -959,13 +959,12 @@ function creature(name: string, col?: RGB, k = 1, hue = 0): Anim {
 }
 
 /** 묶은 시트에서 한 마리를 오려 낸 Anim. col이 있으면 재질 색을 입힌다 */
-function seedBeast(name: BeastName, col: RGB | undefined, k: number, hue = 0): Anim {
+function seedBeast(name: BeastName, col: RGB | undefined, k: number): Anim {
   const look = BEAST_LOOKS[name], { w, h } = look;
   const [cut0, g] = canvas(w * 3, h * 4);
   g.drawImage(manaArt('beasts'), look.at[0], look.at[1], w * 3, h * 4, 0, 0, w * 3, h * 4);
   let c = cut0;
   if (col && beastDyed(name)) c = recolor(c, (r, gg, b) => beastTone(r, gg, b, col));
-  if (hue) c = hueShift(c, hue);
   if (k < 1) c = darken(c, k);
   const bb = bbox(c, [w, 0, w, h]) ?? [0, 0, w - 1, h - 1];
   const [icon, ig] = canvas(12, 12);
@@ -1000,8 +999,8 @@ export function foeSprite(f: FoeLook): Anim | null {
     const a = (foeCache[boss] ??= bossSprite(boss)!);
     if (a) return a;
   }
-  const hue = roadPackById(f.post)?.foes[f.slot ?? 0].tint ?? 0;
-  const key = f.kind + (f.mat || '') + (f.sleep ? 'z' : '') + (hue ? `:${hue}` : '');
+  const road = roadPackById(f.post)?.foes[f.slot ?? 0], hue = road?.tint ?? 0;
+  const key = f.kind + (f.mat || '') + (f.sleep ? 'z' : '') + (road ? `:${road.row}` : '');
   if (foeCache[key]) return foeCache[key];
   const k = f.sleep ? 0.6 : 1;
   if (f.kind === 'bandit' || f.kind === 'wandbandit') {
@@ -1010,8 +1009,8 @@ export function foeSprite(f: FoeLook): Anim | null {
     if (!f.sleep || a.doll) return (foeCache[key] = a);
     return (foeCache[key] = makeAnim(darken(a.idle, k), darken(a.walk, k)));
   }
-  const seed = manaOn && f.kind !== 'shark' ? foeBeast(f.kind, f.mat) : null; // 상어는 물 밑 그림자를 render.ts가 따로 그린다
-  if (seed) return (foeCache[key] = seedBeast(seed, f.color, k, hue));
+  const seed = manaOn && f.kind !== 'shark' ? foeBeast(f.kind, f.mat, road?.row) : null; // 상어는 물 밑 그림자를 render.ts가 따로 그린다
+  if (seed) return (foeCache[key] = seedBeast(seed, f.color, k));
   if (f.kind === 'dog') return (foeCache[key] = creature('hyena', undefined, k));
   if (f.kind === 'beast') return (foeCache[key] = creature('wolf', f.color, k));
   if (f.kind === 'sixleg') return (foeCache[key] = creature('lobster', f.color || [150, 120, 90], k));
