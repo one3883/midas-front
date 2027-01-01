@@ -239,7 +239,7 @@ for (const seed of [412, 7, 42]) {
   assert.deepEqual(frontChoiceLabels(), ['가져간다', '두고 간다']);
   dialogKey('1');
   assert.equal(frontText(), '무겁다. 아까까지 앞장서서 걷던 사람이다.');
-  assert.deepEqual([G.pknots, playerRaws().length, playerRaws().at(-1)!.name], [core, raws + 1, '굳은 몸 (희귀)'], '여느 뒤틀린 자와 같은 등급의 굳은 몸 하나');
+  assert.deepEqual([G.pknots, playerRaws().length, playerRaws().at(-1)!.name], [core, raws + 1, '굳은 몸 (영웅)'], '이름 있는 사람이라 영웅 등급의 굳은 몸 하나');
   assert.ok(playerRaws().at(-1)!.origin.includes(`${mate.job} ${mate.name}`), '누구였는지 남는다');
   assert.equal(G.corpses.filter((c) => c.name === mate.name).length, 0, '가져가면 묻을 몸이 없다');
   assert.equal(G.chronicle!.filter((e) => e.kind === 'twist' && e.roles?.actor === mate.id).length, 1, '연대기에 한 번 남는다');

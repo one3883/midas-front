@@ -297,7 +297,7 @@ for (const [greedy, kin, mat] of [[true, false, '철'], [false, false, '금'], [
   for (let i = 0; i < 12 && G.fieldBattles?.length; i++) nextRound();
   assert.ok(!G.foes.includes(foe));
   assert.equal(knight.knots, 0, '핵은 더 나오지 않는다');
-  assert.deepEqual(knight.bodies, took ? ['희귀'] : undefined);
+  assert.deepEqual(knight.bodies, took ? ['영웅'] : undefined);
   assert.equal(G.corpses.filter((c) => c.kind === 'twisted' && c.name === foe.origin).length, took ? 0 : 1);
   const told = (part: string) => G.rumorFeed.some((r) => r.t.includes(part));
   assert.ok(told('릴리가 결국 뒤틀린 채 죽었대'));

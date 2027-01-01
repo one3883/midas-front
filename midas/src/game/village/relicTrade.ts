@@ -112,9 +112,10 @@ function forge(r: Item, use = planFor(r)) {
   const [a, d, taken] = [seedOf(r), dayOf(), idsInWorld()];
   // 이미 만들어 둔 유물(사무엘의 검, 옛 저장)은 종류만 정한다. 등급은 그대로다
   const made = isBody(r) && (r.state.kind === 'home' || r.state.kind === 'held');
-  const fixed = isBody(r) ? undefined : r.body; // 뒤틀린 자의 몸은 등급이 이미 정해져 있다
-  const lucky = !made && !fixed && lot01(a, d, 1721) < (isBody(r) ? LEGEND_WHOLE : RARE_ARM);
-  const [high, usual] = fixed ? [fixed, fixed] : isBody(r) ? ['전설', '영웅'] : ['희귀', '일반'];
+  // 뒤틀린 자의 몸은 등급이 이미 정해져 있다. 마을 사람이었던 영웅의 몸만 스스로 바꾼 온몸처럼 쉰에 하나가 전설이 된다
+  const whole = isBody(r) || (r.body === '영웅' && !!r.why), fixed = isBody(r) || whole ? undefined : r.body;
+  const lucky = !made && !fixed && lot01(a, d, 1721) < (whole ? LEGEND_WHOLE : RARE_ARM);
+  const [high, usual] = fixed ? [fixed, fixed] : whole ? ['전설', '영웅'] : ['희귀', '일반'];
   if (use !== TRINKET && bodyGrade(r)) {
     const grade = (lucky ? high : usual) as BodyGrade, soul = soulOf(r);
     r.gear = { key: `arm:${itemKey(r)}`, of: use, grade, rank: rollArmRank(grade, a, d), ...(!isBody(r) && r.why && { why: r.why }), ...(soul && { soul }) };

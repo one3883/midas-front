@@ -543,7 +543,7 @@ console.log('유물 내구도: 능력치·닳기·대장간·주민 확인');
   const grades = ['일반', '희귀', '영웅', '전설'] as const;
   const { relic, smith } = setup();
   const body = (grade: typeof grades[number], seed: number): StoreRelic => ({ key: `twisted:${grade}:${seed}`, seed, body: grade, state: { kind: 'raw', at: G.mins, owner: PLAYER_ID } });
-  // 뒤틀린 자의 몸은 어느 판에서 맡겨도 꼭 같은 등급의 유물이 된다
+  // 이름 모를 뒤틀린 자의 몸은 어느 판에서 맡겨도 꼭 같은 등급의 유물이 된다
   for (let seed = 0; seed < 100; seed++) {
     G.gameSeed = seed;
     for (const grade of grades) {
@@ -556,6 +556,31 @@ console.log('유물 내구도: 능력치·닳기·대장간·주민 확인');
       assert.equal(gameRelic(P.relicBag![1])!.grade, grade);
       assert.equal(playerRaws().length, 0);
     }
+  }
+  // 마을 사람이었던 영웅의 몸은 쉰에 하나가 전설이 된다. 무기든 장신구든 같다. 옛 저장의 희귀 몸은 그대로 희귀다
+  const why = { name: '시험 이웃', job: '농부', house: '', day: 3, hunger: 0, twisted: true as const };
+  for (const use of ['trinket', 'longsword']) {
+    const made = { 영웅: 0, 전설: 0 } as Record<string, number>;
+    for (let seed = 0; seed < 2000; seed++) {
+      P.relicBag = [];
+      P.relicArms = [];
+      G.money = 30;
+      G.storeRelics = [{ ...body('영웅', seed), why }];
+      P.carryBody = G.storeRelics[0].key;
+      assert.ok(forgeForPlayer(smith, G.storeRelics[0].key, use).ok);
+      made[use === 'trinket' ? gameRelic(P.relicBag[0])!.grade : P.relicArms[0].grade]++;
+    }
+    assert.equal(made['영웅'] + made['전설'], 2000);
+    assert.ok(made['전설'] > 15 && made['전설'] < 75, `${use}: 전설 ${made['전설']}/2000`);
+  }
+  P.relicArms = [];
+  for (let seed = 0; seed < 200; seed++) {
+    P.relicBag = [];
+    G.money = 30;
+    G.storeRelics = [{ ...body('희귀', seed), why }];
+    P.carryBody = G.storeRelics[0].key;
+    assert.ok(forgeForPlayer(smith, G.storeRelics[0].key).ok);
+    assert.equal(gameRelic(P.relicBag[0])!.grade, '희귀');
   }
   // 되살리기: 일반은 팔만큼, 희귀부터는 가득
   const blade = { key: 'arm:w', of: 'longsword', grade: '영웅' as const, rank: 3, dur: 0 };
@@ -595,7 +620,8 @@ console.log('굳은 몸: 등급·가공·되살리기·가방·저장 확인');
   G.storeRelics = [];
   G.corpses = [];
   G.pknots = 0;
-  // 등급은 강함을 따른다
+  // 마을 사람이었던 몸은 영웅이고, 이름 모를 자는 강함을 따른다
+  assert.equal(bodyGradeOf(known('쇠')), '영웅');
   assert.equal(bodyGradeOf(twisted()), '희귀');
   assert.equal(bodyGradeOf(twisted({ bodyGrade: '일반' })), '일반');
   for (const p of [...POSTS, ...ETERNAL_POSTS]) p.foes.forEach((f, slot) => {

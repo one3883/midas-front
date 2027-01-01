@@ -23,9 +23,13 @@ import { postSpec } from '../units/postZones';
 import { gainBody, stockBody } from './relicTrade';
 import { rumor } from './rumor';
 
-/** 강함 순서. 대열 전투에서 서는 원작 단계(A~D)를 그대로 읽는다: 자리를 지키는 보통 적은 A, 마을과 던전의 뒤틀린 자는 B(rowDuel.ts TWISTED), 길잡이의 동창도 같다 */
+/**
+ * 마을 사람이었던 몸은 스스로 온몸을 바꾼 몸과 같다: 영웅이고, 가공할 때 쉰에 하나가 전설이 된다 (2027-01-01 사용자 결정, relicTrade.ts forge).
+ * 이름 모를 자는 강함 순서다. 대열 전투에서 서는 원작 단계(A~D)를 그대로 읽는다: 자리를 지키는 보통 적은 A, 마을과 던전의 뒤틀린 자는 B(rowDuel.ts TWISTED)
+ */
 export function bodyGradeOf(f: Foe): BodyGrade {
   if (f.bodyGrade) return f.bodyGrade;
+  if (f.origin) return '영웅';
   const spec = postSpec(f);
   if (!spec) return '희귀';
   if (!spec.boss) return '일반';
