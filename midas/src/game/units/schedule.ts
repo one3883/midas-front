@@ -6,7 +6,7 @@ import { pick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Npc, Plan, Pos } from '../core/types';
-import { EXIT_E, EXIT_W, HERB_NODES, W, inWalls, bakeryH, clinicH, moatShoreT, townPatrolT, depot, doorsOut, fieldT, fishHouse, forestT, gateT, generalStore, guardH, indoor, innH, festivalJudgeT, fishingShoreT, lordH, marketT, squareT, millH, near, pass, patrolT, pillarField, pillarSide, porchArea, school, shopCounter, smithyH, swHuntT, tailorShopH, wasteT, B, BARN_LOTS, bidA, I, lodgeH, homeFloors, homeSleepSpot, jailT, publicFloors, teachSpot, workFloors, INN_LOFT } from '../map/map';
+import { EXIT_E, EXIT_W, HERB_NODES, W, inWalls, bakeryH, clinicH, moatShoreT, townPatrolT, depot, doorsOut, fieldT, fishHouse, forestT, gateT, generalStore, guardH, indoor, innH, festivalJudgeT, fishingShoreT, guardFrontT, hallFrontT, lordH, marketT, squareT, millH, near, pass, patrolT, pillarField, pillarSide, porchArea, school, shopCounter, smithyH, swHuntT, tailorShopH, wasteT, B, BARN_LOTS, bidA, I, lodgeH, homeFloors, homeSleepSpot, jailT, publicFloors, teachSpot, workFloors, INN_LOFT } from '../map/map';
 import { roadPath } from '../map/path';
 import { P } from '../player/player';
 import { SHOP_SHIFTS } from '../rules/shops';
@@ -175,6 +175,14 @@ function baseplan(n: Npc, h: number): Plan {
       if (h >= 14 && h < 18) return { key: 'lord2', label: n.job === '영주' ? '마을을 둘러보며 민심을 살핀다' : '관저와 장터 시세를 살핀다', zone: n.job === '영주' ? 'townPatrol' : 'lord', wander: 1 };
       if (h >= 18 && h < 21) return { key: 'rest', label: '영주 집에서 저녁을 보낸다', zone: 'home' };
       return SLEEP;
+    case '영주의 딸': // 셀린 (village/lordDaughter.ts). 아버지가 깨기 전에 나와 어두워져야 들어간다. 쉬는 시간 열쇠를 쓰지 않아 놀거리나 저녁상으로 빠지지 않는다
+      if (h >= 5 && h < 9) return { key: 'stroll1', label: '[임시] 이른 광장을 거닌다', zone: 'square', wander: 1 };
+      if (h >= 9 && h < 11) return { key: 'stroll2', label: '[임시] 직물점에서 천을 구경한다', zone: 'tailor', wander: 1 };
+      if (h >= 11 && h < 13) return { key: 'stroll3', label: '[임시] 빵집에서 끼니를 때운다', zone: 'bakery', wander: 1 };
+      if (h >= 13 && h < 15.5) return { key: 'stroll4', label: '[임시] 호숫가를 거닌다', zone: 'moat', wander: 1 };
+      if (h >= 15.5 && h < 17) return { key: 'pause', label: '[임시] 길가에 잠깐 서 있다', zone: 'guardFront' }; // 호수에서 한 시간 남짓 걷는다. 늦게 떠나면 닿기 전에 돌아선다
+      if (h >= 17 && h < 20) return { key: 'linger', label: '[임시] 회관 문 앞을 서성인다', zone: 'hallFront', wander: 1 };
+      return h >= 20 && h < 21 ? { key: 'indoors', label: '[임시] 조용히 방으로 들어간다', zone: 'home' } : SLEEP;
     case '경비병':
       if (n.shift === 'day') {
         if (h >= 6 && h < 18) return { key: 'patrol', label: '분지 경계를 돈다', zone: 'patrol', wander: 1, free: 1, duty: 1 };
@@ -497,6 +505,8 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     tailor: workFloors(tailorShopH),
     clinic: workFloors(clinicH),
     lord: publicFloors(lordH),
+    hallFront: hallFrontT,
+    guardFront: guardFrontT,
     feedSpot: (() => {
       const fp = feedSpotFor(n);
       return fp ? [fp] : forestT.length ? forestT : [n.home.door];

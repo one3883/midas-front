@@ -914,6 +914,9 @@ export const squareT: Pos[] = [...area(place('심판과 축제 광장'), 9), ...
 export const festivalSpot: Pos = place('심판과 축제 광장');
 export const festivalJudgeT: Pos[] = area(offset(festivalSpot, 0, -2), 1).filter(p => tile[I(...p)] === ROAD);
 export const doorsOut = houses.map(b => offset(b.door, 0, 1));
+/** 셀린이 서성이는 회관 문 앞과, 잠깐 서는 경비 초소 몇 칸 앞 (units/schedule.ts '영주의 딸') */
+export const hallFrontT = area(offset(lordH.door, 0, 4), 2);
+export const guardFrontT = area(offset(guardH.door, 0, 5), 1);
 export const porchArea = area(offset(pillarH.door, 0, 2), 2);
 export const judgmentSpot = offset(school.door, 0, 2);
 export const STAGES = [-2, -1, 1, 2].map(dx=>offset(judgmentSpot, dx, -1));

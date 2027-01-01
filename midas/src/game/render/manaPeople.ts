@@ -54,6 +54,7 @@ const WEAR: Record<string, Wear> = {
   이주민: { top: 31, legs: BROWN, feet: LEATHER, neck: ['mantle', 26], hair: { M: 'bushy' } },
   '다친 여행자': { top: 31, legs: BROWN, feet: LEATHER, neck: ['mantle', 26] },
   '다친 사냥꾼': { top: 19, legs: BROWN, feet: LEATHER, over: ['vest', LEATHER] },
+  '영주의 딸': { top: WHITE, legs: DARK, feet: DARK, over: ['vest', 5], skirt: 5, neck: ['scarf', 0], hair: { F: 'longlush' } },
   '세금 실무자': { top: DARK, legs: DARK, feet: DARK, over: ['robe', 5], extra: ['glasses', 26] },
   징세관: { top: 31, legs: BROWN, feet: LEATHER, neck: ['mantle', 26], skirt: 31, hair: { F: 'longwavy' } },
   '연방 관리': { top: WHITE, legs: DARK, feet: DARK, over: ['robe', OFFICIAL[0]], neck: ['mantle', OFFICIAL[1]], hair: { M: 'dapper' } },

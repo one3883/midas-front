@@ -8351,7 +8351,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.equal(G.artisanStockSeeded, true);
 
   for (const h of houses) h.money = 30;
-  tailor.jailedUntil = G.mins + 1;
+  for (const n of G.npcs) if (n.job === '재봉사') n.jailedUntil = G.mins + 1; // 재봉사는 둘이다. 하나라도 남으면 이웃이 우연히 옷을 사 가 재고가 섞인다
   smith.home.goods = { oreIron: 1, oreCopper: 1, oreTin: 1, oreCoal: 3 };
   carpenter.home.goods = { wood: 2, stone: 2, logOak: 1, logPine: 1 };
   const craft = (day: number) => stepTradeEconomy(day, 13 * 60 + 30);
@@ -16828,7 +16828,7 @@ assert.deepEqual([2, 3, 4, 6, 8].map(denseFor), [2, 3, 2, 2, 2], '보통 창에�
   P.story = 'free';
   const { EXTRA_ADULTS } = await import('../src/game/village/households');
   const laterNames = new Set(Object.values(EXTRA_ADULTS).flatMap((folk) => folk.map(([name]) => name)));
-  const baseNpcs = G.npcs.filter((n) => !n.partyRole && !n.loner && !n.odd && !laterNames.has(n.name));
+  const baseNpcs = G.npcs.filter((n) => !n.partyRole && !n.loner && !n.odd && n.job !== '영주의 딸' && !laterNames.has(n.name));
   const seer = baseNpcs.at(-1)!;
   assert.equal(seer.job, '점술사', '맨 뒤에 만들어 다른 사람의 번호를 밀지 않는다');
   assert.ok(baseNpcs.every((n) => n === seer || n.id < seer.id));

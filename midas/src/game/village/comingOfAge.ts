@@ -35,7 +35,7 @@ export const ABROAD_DAYS = 240;
 /** 떠나고 돌아오는 시각 (그날 몇 분째) */
 const LEAVE_AT = 8 * 60;
 /** 연방 직위라 물려받지 못하는 직업 (세계관 22번) */
-const NO_INHERIT = new Set(['영주', '세금 실무자', '경비대장', '교사', '기사']);
+const NO_INHERIT = new Set(['영주', '세금 실무자', '경비대장', '교사', '기사', '영주의 딸']); // 영주의 딸은 일이 아니라 사이다 (village/lordDaughter.ts)
 /** 물려받을 직업이 없는 집 아이 */
 const FALLBACK_JOB = '농사 품꾼';
 /** 가난한 집 토석 재질이 강꾼이 될 문턱 (형편별) */

@@ -197,6 +197,7 @@ const JOB_STORIES: Record<string, string[]> = {
   '영주': [
     '{name}은(는) 연방이 등잔주에 내려보낸 노검사다. 마법사를 잃고 서서히 메말라 가는 주를 세금과 칼끝으로 간신히 붙들고 있다.',
   ],
+  '영주의 딸': ['[임시] {name}은(는) 영주의 딸이다. 아침 일찍 회관을 나와 어두워진 뒤에야 들어간다.'],
   '세금 실무자': [
     '{name}은(는) 영주 곁에서 집집마다의 밭과 식구 수를 장부에 적는다. 굶는 집을 보면 붓끝이 망설여지지만, 경비대 봉급 날짜는 기다려 주지 않는다.',
   ],
@@ -323,14 +324,16 @@ function buildNpcIntro(n: Npc, isPlayerHost: boolean): string {
 }
 
 function householdTie(n: Npc, mate: Npc): { tie: LifeTie; rel: NpcRel } {
-  const officialMate = n.home === lordH && mate.job !== '학생' && n.job !== '학생';
+  const daughter = n.job === '영주의 딸' || mate.job === '영주의 딸'; // 셀린은 회관에서 일하지 않는다
+  const father = daughter && (n.job === '영주' || mate.job === '영주');
+  const officialMate = !father && n.home === lordH && mate.job !== '학생' && n.job !== '학생';
   const tieKind = officialMate ? ('동료' as const) : ('가족' as const);
-  const roleNote = officialMate
+  const roleNote = officialMate || father
     ? mate.job
     : mate.age < n.age - 3 || mate.job === '학생'
       ? `동생 · ${mate.job}`
       : mate.job;
-  const mem = officialMate
+  const mem = officialMate && !daughter
     ? `관저에서 ${J(mate.job, '으로', '로')} 함께 일한다.`
     : `한집에서 ${J(mate.job, '으로', '로')} 함께 산다.`;
   return {

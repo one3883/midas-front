@@ -240,6 +240,7 @@ const JOB_POOLS: Record<string, PoolKey[]> = {
   '경비대장': ['guard'],
   '기사': ['knight'],
   '교사': ['teacherKnight', 'official', 'scholar'],
+  '영주의 딸': ['youth'],
   '세금 실무자': ['official', 'scholar'],
   '징세관': ['official', 'scholar'],
   '연방 관리': ['official', 'scholar'],

@@ -29,7 +29,7 @@ export const PUBLIC_ROOMS: Readonly<Record<string, NewRoom>> = {
       // 침실
       ...row(4, ['nightGold', 34], ['nightGold', 37]), ...row(11, ['sofaGold', 31], ['drawersGold', 35], ['robeGold', 38]), ...onTop(35, 11, 'candle', 'flowers'),
     ],
-    beds: [[31, 6, 'Canopy'], [35, 4, 'Gold2'], [38, 4, 'Gold2'], [38, 7, 'Gold2']], sack: [31, 10], chest: [33, 11],
+    beds: [[31, 6, 'Canopy'], [35, 4, 'Gold2'], [38, 4, 'Gold2'], [38, 7, 'Gold2'], [35, 7, 'Gold2']], sack: [31, 10], chest: [33, 11],
     glass: [[14, 4], [26, 4], [34, 4], [37, 4]],
     wall: [['lordHat', 2, 0], ['pic4', 7, 0], ['bannerLong', 16, 1], ['bannerLong', 24, 1], ['axes', 19.5, 0], ['bannerLion', 31, 0], ['lordLady', 35, 0]],
     rugs: [['rugFine', 3, 6, 6, 4], ['carpet', 18, 6, 5, 12], ['rugFine', 33, 7, 5, 3]],

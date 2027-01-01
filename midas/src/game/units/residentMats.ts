@@ -50,7 +50,7 @@ export const RESIDENT_MATS: Readonly<Record<string, ResidentMat>> = {
   아델: one('소금'), 루카: one('진흙'),
   사무엘: one('화강암'), 사이러스: one('졸음이 오는 가시'), 갈리아: one('모래'), 롤란: student('연기'),
   // 마을 회관
-  도리안: trained('불', 3), 조세핀: one('지워지지 않는 먹'), 데릭: student('금'),
+  도리안: trained('불', 3), 조세핀: one('지워지지 않는 먹'), 데릭: student('금'), 셀린: one('거울 유리'),
   // 철의 기사 집 (철의 기사는 마을이 아는 단계를 적는다: docs/residents.md)
   '철의 기사': trained('쇠', 2), 칼렙: trained('불', 2), 유디트: one('근육'), 마리안: student('불이 붙지 않는 솜'),
   // 경비 초소
