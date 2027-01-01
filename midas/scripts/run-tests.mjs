@@ -10,7 +10,7 @@ const ALL = ['test-no-kids', 'test-knight-school', 'test-knight-trip', 'test-ven
 const LIMIT = 10;
 const wanted = process.argv.slice(2);
 ALL.push('test-dd-type', 'test-village-look', 'test-room-lamps', 'test-seats', 'test-field-row', 'test-field-join', 'test-tutorial', 'test-schoolmate', 'test-schoolmate-fight', 'test-mate-twist', 'test-body-sale', 'test-story-cut', 'test-row-skills', 'test-experience', 'test-gear-wear', 'test-gear-stages', 'test-armorer', 'test-gear-bag', 'test-town-roles', 'test-lord-daughter', 'test-manor-master', 'test-scholar-meet', 'test-recruit', 'test-homebound', 'test-vacancies');
-ALL.push('test-retreat');
+ALL.push('test-retreat', 'test-give-up-trip');
 for (const name of wanted) if (!ALL.includes(name)) throw Error(`없는 테스트: ${name}`);
 
 async function run(name) {

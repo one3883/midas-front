@@ -99,8 +99,8 @@ export function playerPath(sx: number, sy: number, tx: number, ty: number, pf: (
 }
 
 /** 길이 이어지지 않는 곳으로 넘어간 뒤, 멀리 남은 일행을 곁으로 데려온다 */
-export function bringParty() {
-  for (const u of [...G.npcs, ...G.foes]) {
+export function bringParty(party: readonly (typeof G.npcs[number] | typeof G.foes[number])[] = [...G.npcs, ...G.foes]) {
+  for (const u of party) {
     if (!u.follow || cheb(u, P) <= 3) continue;
     for (let r = 1, done = false; r <= 3 && !done; r++) for (let dy = -r; dy <= r && !done; dy++) for (let dx = -r; dx <= r && !done; dx++) {
       const x = P.x + dx, y = P.y + dy;

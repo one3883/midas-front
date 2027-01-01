@@ -95,7 +95,7 @@ const buckets: number[][] = [[], [], [], []];
  * 가중치 최단 경로: (sx,sy) → (tx,ty). 돌려주는 값과 pf 규칙은 bfs와 같다.
  * 같은 입력이면 늘 같은 길이 나온다 (탐색 순서가 고정이라 난수가 없다).
  */
-export function roadPath(sx: number, sy: number, tx: number, ty: number, pf = pass): number[] | null {
+export function roadPath(sx: number, sy: number, tx: number, ty: number, pf = pass, hops?: ReadonlyMap<number, Pos>): number[] | null {
   pathSearches++;
   if (sx === tx && sy === ty) return [];
   round++;
@@ -134,7 +134,7 @@ export function roadPath(sx: number, sy: number, tx: number, ty: number, pf = pa
         prevC[ni] = c;
         buckets[nd & 3].push(ni);
       }
-      const warpTo = warpIn.get(c) ?? warpOut.get(c);
+      const warpTo = warpIn.get(c) ?? warpOut.get(c) ?? hops?.get(c);
       if (warpTo) {
         const [wx, wy] = warpTo;
         const wi = I(wx, wy);

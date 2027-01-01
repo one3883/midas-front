@@ -39,6 +39,7 @@ import { placePortraitOverlay, portraitOf } from './portrait';
 import { openRecord } from './recordPanel';
 import { devViewEnabled, openDevView } from './devView';
 import { canSleep, sleep } from '../player/stamina';
+import { askGiveUpTrip, canGiveUpTrip } from '../player/giveUpTrip';
 import { staminaCap } from '../player/limbLoss';
 import { tieredName } from '../rules/tools';
 import { gearIcon } from '../rules/gearStages';
@@ -779,13 +780,14 @@ const EXPLORE_H = 96;
 
 function drawExploreBar() {
   const canRest = canSleep();
+  const canReturn = canGiveUpTrip();
   const stairs = stairsHint();
   const label = farmActionLabel();
-  const key = `${hotbarKey()}|${press.id}|${joystickVisible()}|${canRest}|${stairs}|${label}`;
-  cached('explore', key, 0, BASE_H - EXPLORE_H, BASE_W, EXPLORE_H, () => paintExploreBar(canRest, stairs, label));
+  const key = `${hotbarKey()}|${press.id}|${joystickVisible()}|${canRest}|${canReturn}|${stairs}|${label}`;
+  cached('explore', key, 0, BASE_H - EXPLORE_H, BASE_W, EXPLORE_H, () => paintExploreBar(canRest, canReturn, stairs, label));
 }
 
-function paintExploreBar(canRest: boolean, stairs: string, label: string) {
+function paintExploreBar(canRest: boolean, canReturn: boolean, stairs: string, label: string) {
   drawDock();
 
   const hotX = joystickVisible() ? Math.max(JOY_W + 2, Math.round((BASE_W - HOTBAR_W) / 2)) : Math.round((BASE_W - HOTBAR_W) / 2);
@@ -802,12 +804,13 @@ function paintExploreBar(canRest: boolean, stairs: string, label: string) {
     ['wait', '기다리기', waitButton, { icon: 'iconSkip', dark: true }],
   ];
   if (canRest) items.unshift(['sleep', '잠자기', sleep, { icon: 'iconSleep', dark: true }]);
+  if (canReturn) items.unshift(['give-up-trip', '원정 포기', askGiveUpTrip, { dark: true }]);
   let rx = BASE_W - DOCK_W - 1; // 세로 단추 왼쪽
   const waitRight = rx - 2; // 기다리기 버튼 오른쪽 끝 (밭일 버튼을 그 밑에 붙인다)
   for (let i = items.length - 1; i >= 0; i--) {
     const [id, name, fn, base] = items[i];
-    const label = TOUCH_UI ? '' : name;
-    const o: Parameters<typeof button>[5] = TOUCH_UI ? base : { ...base, font: 7 as const };
+    const label = TOUCH_UI && base?.icon ? '' : name;
+    const o: Parameters<typeof button>[5] = label ? { ...base, font: 7 as const } : base;
     rx -= buttonWidth(label, o) + 2;
     button(id, rx, actY, label, fn, { ...o, quiet: true });
   }

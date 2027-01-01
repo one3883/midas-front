@@ -19,16 +19,26 @@ import { carryRider, riding } from './horses';
 
 /** 문 앞에 서는 줄: 바깥쪽과 안쪽 */
 const outRow = (g: StoneGate) => g.gate[1] - g.into, inRow = (g: StoneGate) => g.gate[1] + g.into;
+const gateColumn = (g: StoneGate, x: number) => Math.max(g.gate[0] + 1, Math.min(g.gate[0] + 2, x));
 const byGate = (g: StoneGate) => !P.onDeck && (P.y === outRow(g) || P.y === inRow(g)) && P.x >= g.gate[0] && P.x < g.gate[0] + 4;
 const bySign = (g: StoneGate) => !P.onDeck && P.x >= g.sign[0] - 1 && P.x <= g.sign[0] + 3 && Math.abs(P.y - g.sign[1]) <= 1;
 /** 문 안에서 주인공을 막아선 적이 있나 */
 export const gateHeld = (g: StoneGate) => G.foes.some((f) => f.gate === g.id && !f.follow && !f.sleep);
 
+/** 귀환 거리 계산에 쓰는 돌문의 안쪽 → 바깥쪽 연결. 실제 문이나 적의 상태는 건드리지 않는다. */
+export function stoneGateReturns(): ReadonlyMap<number, Pos> {
+  const ways = new Map<number, Pos>();
+  for (const g of STONE_GATES) for (let x = g.gate[0]; x < g.gate[0] + 4; x++) {
+    if (pass(x, inRow(g))) ways.set(I(x, inRow(g)), [gateColumn(g, x), outRow(g)]);
+  }
+  return ways;
+}
+
 function passGate(g: StoneGate) {
   if (P.y === inRow(g) && gateHeld(g)) return log('돌문이 꿈쩍하지 않는다. 등 뒤의 것이 아직 이쪽을 보고 있다.');
   const ride = riding();
   P.y = P.y === inRow(g) ? outRow(g) : inRow(g);
-  P.x = Math.max(g.gate[0] + 1, Math.min(g.gate[0] + 2, P.x));
+  P.x = gateColumn(g, P.x);
   carryRider(ride);
   bringParty();
   playSfx('stone_break');

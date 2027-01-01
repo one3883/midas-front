@@ -13,7 +13,7 @@ import { J } from './core/korean';
 import { eventRandom, chance } from './core/random';
 import { beginTurn, finishTurn } from './core/turn';
 import { G, glowers } from './core/state';
-import { calOf, dayOf, hourOf, pickWeather, seasonOf } from './core/time';
+import { TURN_MINS, calOf, dayOf, hourOf, pickWeather, seasonOf } from './core/time';
 import { B, EXIT_E, I, bidA, indoor } from './map/map';
 import { cheb } from './map/path';
 import { growFarmOvernight, endGrowingSeason } from './rules/cropGrowth';
@@ -98,7 +98,7 @@ function healSlowFoes(t: number) {
  */
 export function combatClock() {
   finishTurn();
-  G.mins += 2;
+  G.mins += TURN_MINS;
   G.tick++;
   const d = dayOf();
   const t = G.mins - d * 1440;
@@ -151,7 +151,7 @@ function* worldTurn(): Generator<void, void> {
   }
   if (quickTurn) dropWalkingTurn();
   else finishWalkingTurn();
-  G.mins += 2;
+  G.mins += TURN_MINS;
   G.tick++;
   const h = hourOf();
   const d = dayOf();

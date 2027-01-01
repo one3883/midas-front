@@ -6,6 +6,9 @@ import { G } from './state';
 /** 심판 날 (게임 시작 날부터 센 날짜) */
 export const JDAY = 2;
 
+/** 일반 세계 턴과 전투 라운드가 넘기는 게임 시간(분) */
+export const TURN_MINS = 2;
+
 /** 지금 시각 (0 ~ 24, 소수점 포함) */
 export const hourOf = () => (G.mins % 1440) / 60;
 

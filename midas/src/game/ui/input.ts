@@ -158,6 +158,15 @@ let autoWalk: AutoWalk | null = null;
 export function stopWalk() {
   autoWalk = null;
 }
+
+/** 자리를 옮기는 행동 뒤에 누르고 있던 방향이나 기다리기가 이어지지 않게 한다. */
+export function stopTravelInput() {
+  stopWalk();
+  releaseKey();
+  joyEnd();
+  waitHold = null;
+  fastForward.on = false;
+}
 wireRoadsideHooks(stopWalk);
 
 export { stopWalk as stopAutoWalk };
