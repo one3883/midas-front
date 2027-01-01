@@ -42,11 +42,13 @@ import { portraitUrl } from '../ui/portrait';
 import { log } from '../ui/log';
 import type { Unit } from '../units/awareness';
 import { isFoeUnit } from '../units/awareness';
+import { isCrafted } from '../units/crafted';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { addTension, isOliver, MERCY_CAUSE, npcDie, who } from '../units/people';
 import { PLAYER_ID } from '../units/thoughts';
 import { allChronicle } from '../village/chronicleStore';
 import { twistNpc } from '../village/economy';
+import { recoverBattleRelics } from '../village/relicTrade';
 import { blameLeader, thankSaver } from '../village/traces';
 import { isCompanion } from './combat';
 import { gearEndLine, allyFighterKey, applyForestKing, applyOther, duelFoeId, npcCastId, ownCast, personFate, tallyFoes, type DuelScript, type FoeEnd } from './duel';
@@ -521,7 +523,6 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
   const slots: FoeSlot[] = [];
   const spent: RowDuel['spent'] = { silver: 0, foods: [], bracelet: 0, relics: [], scares: {} };
   const battle = newBattle((Math.imul(G.mins | 0, 2654435761) ^ G.tick) | 0, party, foes.map((f) => f.p), {
-    noRetreat: isFoeUnit(foe) && roadPackById(foe.post) ? undefined : true, // 큰길 무리에서는 물러날 수 있다
     judge: 'hero0',
     light: lightNow(),
     heroHp: Object.fromEntries(crew.map((c, i) => [`hero${i}`, c.from])),
@@ -561,7 +562,7 @@ export function makeJoinedRow(battle: Battle, mates: Mate[], foes: FoeSlot[], co
   const spent: RowDuel['spent'] = { silver: 0, foods: [], bracelet: 0, relics: [], scares: {} };
   battle.talk = talkOf(foes, spent, hero.id);
   delete battle.worldRounds;
-  battle.noRetreat = true;
+  delete battle.noRetreat;
   battle.judge = hero.id;
   battle.events = [{ t: 'round', snap: battleSnapshot(battle) }];
   return { battle, hero, from: hero.hp / hero.max, stress, friendArm: player.friendArm, foes, mates, spent, joinedAfter: battle.round };
@@ -575,7 +576,7 @@ function rescuer({ npc, say }: { npc: Npc; say: string[] }): Rescue {
 /** 길잡이의 동창이 뒤틀리면 서는 몸: 수정 날개가 돋은 기사. 여느 뒤틀린 자와 달리 제 수치와 그림이 있다 (2027-01-01 사용자 결정, docs/combat.md 17장) */
 const twistedMate = (): Profile => ({ ...ROW_FOES.thing_from_the_stars_A, name: '뒤틀린 자' });
 /** 대본 → 판의 규칙. 대본 싸움은 주인공이 쓰러지면 거기서 끝난다 */
-const ruleOf = (s: DuelScript): Script => ({ lead: 'hero0', rounds: s.unbeatable?.rounds ?? s.surviveRounds, unbeatable: !!s.unbeatable, noFlee: s.noFlee });
+const ruleOf = (s: DuelScript): Script => ({ lead: 'hero0', rounds: s.unbeatable?.rounds ?? s.surviveRounds, unbeatable: !!s.unbeatable, noFlee: s.noFlee ?? true });
 /** 대본 싸움의 끝 카드 */
 export function scriptEnding(row: RowDuel): { title: string; note: string } | null {
   const s = row.script;
@@ -772,12 +773,19 @@ export function applyRow(row: RowDuel) {
   const fell = heroFell(row);
   // 뒤틀린 동료를 세계에 세운다. 구하러 온 사람과 싸웠으면 그 결과도 여느 동료와 적처럼 아래에서 적는다
   const lost = b.broke ? row.mates.find((m) => m.unit.id === b.script!.breaks!.who) : undefined;
+  if (lost && b.save) row.mates.push(row.helper!);
+  // 먼저 내구도를 적고, 주민이 마을에서 빠지며 상속이 시작되기 전에 주인공이 준 유물을 옮긴다.
+  wearUsed(row);
+  const casualties = row.mates.flatMap((m) => {
+    const { ref, unit } = m;
+    if (isFoeUnit(ref)) return [];
+    const gone = m === lost || b.turned?.[unit.id] || b.mercy?.includes(unit.id) || (!b.heroes.includes(unit) && !isCrafted(ref));
+    return gone ? [ref] : [];
+  });
+  const recovered = recoverBattleRelics(casualties, b.heroes.length > 0);
   if (lost) {
     const ref = row.script!.mateBreaks!.twist(lost.ref as Npc);
-    if (b.save) {
-      row.mates.push(row.helper!);
-      row.foes.push({ ref, unit: b.save.foe[0] });
-    }
+    if (b.save) row.foes.push({ ref, unit: b.save.foe[0] });
   }
   // 긴장을 못 이겨 뒤틀린 동료도 세계의 뒤틀린 자가 된다. 아래에서 여느 적처럼 결과를 적는다
   const turned = new Set<Unit>();
@@ -792,7 +800,6 @@ export function applyRow(row: RowDuel) {
   const lead = foes[0];
   const leadName = isFoeUnit(lead) ? lead.name : who(lead);
   if (!creatorOn()) hurtBody(P.body, row.from - (fell ? 0 : row.hero.hp / row.hero.max), row.friendArm);
-  wearUsed(row);
   P.stress = Math.max(0, Math.min(200, (P.stress || 0) + row.hero.stress - row.stress));
   if (P.stress < 100) P.affl = null;
   P.stamina = Math.max(0, P.stamina - Math.round((MAX_STAMINA * 2 * rowRounds(row)) / 100));
@@ -892,4 +899,5 @@ export function applyRow(row: RowDuel) {
   if (breaks && b.save) breaks.after?.(b.outcome === 'win'); // 구하러 온 사람은 말을 남기고 돌아간다. 몸을 고르는 창은 그 뒤에 뜬다
   const recorded = road && !roadWon ? ends.map((e, i) => e.over === 'win' && !turned.has(foes[i]) ? { ...e, over: null } : e) : ends;
   tallyFoes(foes, recorded, kills, leadName, fell, breaks && { by: b.save && who(row.helper!.ref as Npc), say: breaks.spoils });
+  if (recovered.length) log(`[임시] 동료의 유물을 가방에 넣었다. ${recovered.join(', ')}`);
 }

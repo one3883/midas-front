@@ -261,7 +261,7 @@ export interface StoreRelic {
   why?: RelicWhy;
   /** 팔을 판 일의 연대기 번호 */
   deathId?: number;
-  state: OnSale;
+  state: OnSale | { kind: 'vault'; makerId: number };
 }
 
 export interface RescueNpcSnapshot {
@@ -590,6 +590,8 @@ export interface Thought {
 
 export interface Npc {
   fieldRetreat?: true;
+  /** 주인공 일행이 대열에서 물러난 뒤 다시 추격할 수 있는 시각 */
+  retreatUntil?: number;
   relicBag?: string[];
   wornRelics?: string[];
   relicUseDay?: Record<string, number>;

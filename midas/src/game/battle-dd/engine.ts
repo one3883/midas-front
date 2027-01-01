@@ -181,7 +181,9 @@ export interface Battle {
   turn: string | null;
   outcome: Outcome | null;
   retreats: number;
-  /** 물러날 수 없는 판. 주인공이 낀 세계의 싸움은 모두 그렇다 (2026-12-31 사용자 결정) */
+  /** 후퇴에 성공해 긴장 200에 닿은 동료들의 결말을 기다린다 */
+  retreating?: true;
+  /** 물러날 수 없는 판 */
   noRetreat?: true;
   /** 시간 끌기: 적이 얼마 안 남았는데 때리지 않고 보낸 라운드 */
   stall: number;
@@ -1154,7 +1156,10 @@ function answerPlea(b: Battle, kill: boolean): boolean {
     if (b.turn === u.id) b.turn = null;
     heroDies(b, u);
   } else crossOver(b, u.id);
-  if (!settleSnap(b) && !checkEnd(b) && !actor(b)) advance(b);
+  if (!settleSnap(b)) {
+    if (b.retreating) finish(b, 'fled');
+    else if (!checkEnd(b) && !actor(b)) advance(b);
+  }
   return true;
 }
 /** 살아 있는 적들이 한 마디씩 한다 */
@@ -1260,6 +1265,9 @@ export function retry(b: Battle): boolean {
 }
 function finish(b: Battle, outcome: Outcome) {
   for (const u of [...b.foes]) { if (u.charm) uncharm(b, u); else if (u.held) release(b, u); }
+  delete b.retreating;
+  const lead = b.script?.lead;
+  if (outcome === 'fled' && (!b.heroes.length || (lead && !b.heroes.some((u) => u.id === lead)))) outcome = 'lose';
   b.outcome = outcome;
   b.turn = null;
   b.queue = [];
@@ -1650,7 +1658,7 @@ function bonus(b: Battle, at: NonNullable<Want['at']>) {
   checkEnd(b);
 }
 
-/** 주인공이 낀 세계의 싸움, 달아날 수 없는 대본 싸움, 기습당한 첫 라운드에는 물러날 수 없다. 주민끼리의 싸움과 시험판은 물러난다 */
+/** 후퇴가 금지된 판과 기습당한 첫 라운드에는 물러날 수 없다 */
 export const canFlee = (b: Battle) => !b.noRetreat && !b.script?.noFlee && !(b.round === 1 && b.surprised === 'hero');
 
 // ── 플레이어 행동 ─────────────────────────────────────────
@@ -1718,7 +1726,8 @@ export function act(b: Battle, a: { kind: 'arm'; arm: number } | { kind: 'skill'
     addStress(b, [{ u, n: RULES.passStress }]);
   } else if (!refuses(b, u, 'retreat') && pct(b, RULES.retreat + RULES.retreatStep * b.retreats)) {
     addStress(b, [...b.heroes].map((x) => ({ u: x, n: RULES.retreatStress })));
-    if (!checkEnd(b)) finish(b, 'fled');
+    b.retreating = true;
+    if (!settleSnap(b)) finish(b, 'fled');
     return true;
   } else { b.retreats++; say('빠져나가지 못한다'); }
   endTurn(b, u);

@@ -161,16 +161,19 @@ function wear(n: Npc, id: string) {
   if (slot !== undefined && suits(n, id)) wearGameRelic(n, id, slot);
 }
 /** 유물이 이 사람 것이 된다 (주인공은 가방으로) */
-function hand(r: Item, n: Npc | typeof P) {
+function hand(r: Item, n: Npc | typeof P, { keepDuplicate = false, placeDaily = true } = {}): boolean {
   const { relicId, gear } = r;
   if (gear) {
     if (!isBody(r)) (n.relicArms ??= []).push(gear);
   } else if (n === P) {
-    receiveGameRelic(P, relicId!);
-    if (gameRelic(relicId!)?.daily) placeRelicQuietly(relicId!); // 아이템 줄에 빈 칸이 있으면 바로 끼운다
+    const received = receiveGameRelic(P, relicId!);
+    if (!received && keepDuplicate) return false;
+    if (received && !isBody(r) && r.why) G.relicOrigins[relicId!] = r.why;
+    if (placeDaily && gameRelic(relicId!)?.daily) placeRelicQuietly(relicId!); // 아이템 줄에 빈 칸이 있으면 바로 끼운다
   } else wear(n as Npc, relicId!);
   if (isBody(r)) r.state = { kind: 'held', makerId: NO_ONE, holderId: n === P ? PLAYER_ID : (n as Npc).id };
   else G.storeRelics = shelf().filter((x) => x !== r);
+  return true;
 }
 const toShelf = (r: Item) => { forge(r); r.state = { kind: 'shelf', at: G.mins }; };
 
@@ -228,10 +231,8 @@ function deliverLegacies() {
   for (const r of items()) {
     if (r.state.kind !== 'legacy') continue;
     if (P.gone || P.spectator) { toShelf(r); continue; }
-    if (r.relicId && P.relicBag?.includes(r.relicId)) continue;
     const { from } = r.state;
-    hand(r, P);
-    log(`[임시] 경비병이 ${from}에서 나온 유물을 전해 주었다: ${nameOf(r)}`);
+    if (hand(r, P, { keepDuplicate: true })) log(`[임시] 경비병이 ${from}에서 나온 유물을 전해 주었다: ${nameOf(r)}`);
   }
 }
 
@@ -248,9 +249,12 @@ export function passHouseRelics(h: Building) {
   }
 }
 
+const heldBy = (n: Npc) => G.familyRelics.filter((r) => r.state.kind === 'held' && r.state.holderId === n.id);
+const clearRelics = (n: Npc) => { n.relicBag = n.wornRelics = n.relicArms = n.giftRelics = undefined; };
+
 /** 지닌 사람이 죽거나 떠났다. 주인공이 준 것은 주인공에게 돌아가고, 나머지는 같은 집 식구가 물려받는다. 식구가 없으면 주인공 것이 된다 */
 function leaveRelics(n: Npc) {
-  const held = G.familyRelics.filter((r) => r.state.kind === 'held' && r.state.holderId === n.id);
+  const held = heldBy(n);
   if (!held.length && !n.relicBag?.length && !n.relicArms?.length) return;
   const kin = n.home.visitor || n.home.id < 0 ? [] : family(n.home).filter((m) => m !== n);
   const left = `${n.name}의 유품`, gift = (key: string) => !!n.giftRelics?.includes(key);
@@ -270,9 +274,39 @@ function leaveRelics(n: Npc) {
     if (heir) (heir.relicArms ??= []).push(a);
     else leave({ key: `left:${n.id}:${a.key}`, seed: n.id, gear: a, state: { kind: 'shelf', at: G.mins } });
   }
-  n.relicBag = n.wornRelics = n.relicArms = n.giftRelics = undefined;
+  clearRelics(n);
 }
 relicHook.onGone = leaveRelics;
+
+/** 주인공이 함께한 싸움에서 잃은 주민에게서 주인공이 준 유물만 먼저 거둔다 (2027-01-01 사용자 결정). 나머지는 그 사람이 마을에서 빠질 때 leaveRelics가 식구에게 넘긴다 */
+export function recoverBattleRelics(casualties: readonly Npc[], survived: boolean): string[] {
+  const recovered: string[] = [];
+  for (const n of casualties) {
+    const gift = (key: string | undefined) => !!key && !!n.giftRelics?.includes(key);
+    const bodies = heldBy(n), held = bodies.filter((r) => gift(r.gear?.key ?? r.relicId));
+    const from = `${n.name}의 유품`;
+    const state = { kind: 'shelf', at: G.mins } as const;
+    const carried: StoreRelic[] = [
+      ...(n.relicBag ?? []).filter((id) => gift(id) && !bodies.some((r) => r.relicId === id))
+        .map((id) => ({ key: `left:${n.id}:${id}`, seed: n.id, relicId: id, why: G.relicOrigins[id], state })),
+      ...(n.relicArms ?? []).filter((a) => gift(a.key)).map((gear) => ({ key: `left:${n.id}:${gear.key}`, seed: n.id, gear, state })),
+    ];
+    n.relicBag = n.relicBag?.filter((id) => !gift(id));
+    n.wornRelics = n.wornRelics?.filter((id) => !gift(id));
+    n.relicArms = n.relicArms?.filter((a) => !gift(a.key));
+    n.giftRelics = undefined;
+    for (const r of [...held, ...carried]) {
+      if (survived && hand(r, P, { keepDuplicate: true, placeDaily: false })) {
+        recovered.push(nameOf(r));
+      } else {
+        if (survived) bequeath(r, from);
+        else toShelf(r);
+        if (!isBody(r)) shelf().push(r);
+      }
+    }
+  }
+  return recovered;
+}
 
 // ───────── 팔 ─────────
 /** 바꿔서 잘라 낸 팔. 가공비가 있으면 바로 유물이 되고, 없으면 영주가 재료로 산다. 집이 받은 돈과, 연대기 번호를 적어 둘 유물을 돌려준다 */
@@ -457,7 +491,9 @@ export function stepRelicTrade(d: number, t: number) {
   for (const r of G.familyRelics) if (r.state.kind === 'body' && !r.paid) raiseFee(r, d);
   if (t !== 8 * 60) return;
   // 전설은 하루 동안 보이기만 하고 유물 방으로 간다. 같은 아침에 만든 것은 내일까지 진열한다
-  for (const r of G.familyRelics) if (r.grade === '전설' && r.state.kind === 'shelf' && G.mins - r.state.at >= RELIC_WAIT) r.state = { kind: 'vault', makerId: NO_ONE };
+  for (const r of items()) {
+    if (r.state.kind === 'shelf' && isMade(r) && gradeOf(r) === '전설' && G.mins - r.state.at >= RELIC_WAIT) r.state = { kind: 'vault', makerId: NO_ONE };
+  }
   // 갈증의 낫은 주민이 들 수 없는 무기라 가공으로는 나오지 않는다. 세상에 없으면 잡화점에 하나 놓인다
   if (!idsInWorld().has(SCYTHE)) shelf().push({ key: `stock:${SCYTHE}`, seed: shelf().length, relicId: SCYTHE, state: { kind: 'shelf', at: G.mins } });
   deliverLegacies();
@@ -713,4 +749,4 @@ export function giveRelic(n: Npc, key: string): boolean {
 }
 
 /** 유물 방에서 꺼낸다. 얻은 유물 이름들. 주인공을 받아들이지 않는 것은 그 자리에 남는다 */
-export const takeVault = (): string[] => vaultRelics().filter((r) => !refuses(r)).map((r) => { hand(r, P); return nameOf(r); });
+export const takeVault = (): string[] => vaultRelics().filter((r) => !refuses(r) && hand(r, P, { keepDuplicate: true })).map(nameOf);

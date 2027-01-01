@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { carryOldGrowth } from '../src/game/rules/experience';
 import { STORY } from '../src/game/rules/storySwitch';
-import { act, actor, autoAct, canFlee, drain, unitOf, type Battle } from '../src/game/battle-dd/engine';
+import { act, actor, autoAct, canFlee, drain, roll, unitOf, type Battle } from '../src/game/battle-dd/engine';
 import { FOES as ROW_FOES } from '../src/game/battle-dd/monsters';
 import { fallenWord } from '../src/game/battle-dd/words';
 import { bodyRatio, heroFell, hurtBody, makeRowDuel, scriptEnding, setRowView, type RowDuel } from '../src/game/combat/rowDuel';
@@ -241,7 +241,7 @@ const close = (s: { done: () => void }) => { s.done(); assert.equal(duelOpen(), 
   assert.ok(G.foes.includes(robber) && dialogOpen(), '생포 처분');
   closeAll();
 }
-// 주인공은 싸움에서 달아날 수 없다 (2026-12-31 사용자 결정). 막힌 시도는 차례도 쓰지 않는다
+// 주인공이 평소 대열 전투에서 달아나면 적의 추격이 멈춘다
 {
   fresh();
   const bear = mk('bear', { name: '곰' });
@@ -249,12 +249,13 @@ const close = (s: { done: () => void }) => { s.done(); assert.equal(duelOpen(), 
   const s = start(bear);
   const b = s.row.battle;
   toHero(b);
-  const turn = b.turn, round = b.round;
-  assert.ok(!canFlee(b) && !act(b, { kind: 'retreat' }));
-  assert.ok(!b.outcome && b.turn === turn && b.round === round);
-  auto(b);
-  assert.notEqual(b.outcome, 'fled');
+  const round = b.round;
+  b.rng = Array.from({ length: 100 }, (_, rng) => rng).find((rng) => roll({ rng }) < 0.7)!;
+  assert.ok(canFlee(b) && act(b, { kind: 'retreat' }));
+  assert.equal(b.outcome, 'fled');
+  assert.equal(b.round, round);
   close(s);
+  assert.ok(bear.sleep > 0);
 }
 // 주인공이 쓰러지면 의원에서 깨어난다. 동료가 이겼으면 전리품은 남고, 동료의 상처도 남는다
 {

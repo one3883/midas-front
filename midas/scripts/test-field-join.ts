@@ -146,7 +146,7 @@ assert.equal(withoutJoining(true), withoutJoining(false));
   assert.equal(opened.joinedAfter, 2);
   assert.equal(opened.battle.round, 2);
   assert.equal(opened.battle.worldRounds, undefined);
-  assert.ok(!canFlee(engine), '주인공이 끼면 물러날 수 없다');
+  assert.ok(canFlee(engine), '주인공이 끼어든 뒤에도 물러날 수 있다');
   assert.equal(opened.hero.stress, P.stress);
   assert.deepEqual(opened.hero.profile, standard.hero.profile);
   assert.equal(G.mins, time);

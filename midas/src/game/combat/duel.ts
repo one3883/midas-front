@@ -64,6 +64,7 @@ import { fieldHasRoom, fieldParticipants, npcFieldBattle, takeFieldBattle, type 
 
 /** 판이나 적 하나의 결과: 쓰러뜨림·물러남·생포·쓰러짐·주인공이 달아남·적이 달아남 */
 export type Outcome = 'win' | 'calm' | 'subdued' | 'lose' | 'fled' | 'ran';
+const RETREAT_SLEEP = 20; // 물러난 뒤 적이 다시 따라오기까지의 세계 턴
 
 /** 대본 싸움 옵션 (프롤로그 새 1장 골목 싸움 등). 생략하면 평소 싸움과 완전히 같다 */
 export interface DuelScript {
@@ -352,7 +353,7 @@ function finishRow() {
   withClaim({ teach, mates: mates.filter((n) => n.follow), loner: mates.some((n) => n.loner), killer: killer && !isFoeUnit(killer) ? killer : null }, () => {
     applyRow(row);
     settleGratitude?.();
-    afterDuel(heroFell(row) ? 'lose' : row.battle.outcome, rowRounds(row), row.battle.broke ? '뒤틀린 자' : isFoeUnit(foe) ? foe.name : who(foe), mates, row.foes.map((s) => s.ref), rowEnds(row), !!row.battle.broke, () => {
+    afterDuel(row.battle.outcome, heroFell(row), rowRounds(row), row.battle.broke ? '뒤틀린 자' : isFoeUnit(foe) ? foe.name : who(foe), mates, row.foes.map((s) => s.ref), rowEnds(row), !!row.battle.broke, () => {
       const got = gainExp(P, grade);
       if (got) log(got);
       teach(grade);
@@ -365,21 +366,24 @@ const GRADES = ['일반', '희귀', '영웅', '전설'];
 const twistedGrade = (foes: Unit[], ends: FoeEnd[]) => Math.max(0, ...foes.map((f, i) => (isFoeUnit(f) && duelFoeId(f) === 'twisted' && ends[i].over === 'win' && ends[i].mine !== false ? GRADES.indexOf(bodyGradeOf(f)) + 1 : 0)));
 
 /** 뒷정리: 흐른 시간·의원에서 깨어나기·오른팔·생포 처분·범인. ends는 foes와 같은 순서다. broke = 뒤틀린 동료가 적을 다 죽이고 주인공을 눕힌 판 */
-function afterDuel(over: Outcome | null, ticks: number, foeName: string, mates: Npc[], foes: Unit[], ends: FoeEnd[], broke: boolean, learn: () => void) {
+function afterDuel(over: Outcome | null, fell: boolean, ticks: number, foeName: string, mates: Npc[], foes: Unit[], ends: FoeEnd[], broke: boolean, learn: () => void) {
   // 주인공이 쓰러졌어도 적이 다 죽었으면 자리는 빈다 (뒤틀린 동창이 도적을 죽인 판)
-  const cleared = over === 'win' || broke;
+  const cleared = (over === 'win' && !fell) || broke;
   postFought(foes.filter(isFoeUnit), cleared, foes.filter((f, i): f is Foe => isFoeUnit(f) && ends[i]?.over === 'calm'), over === 'fled');
   const post = foes.find((f): f is Foe => isFoeUnit(f) && !!f.post)?.post;
   const hired = cleared && questWon(post); // 여관 게시판의 의뢰 (village/questBoard.ts)
   if (cleared && !hired) learn(); // 의뢰로 이겼으면 품삯을 받을 때 쌓인다
   // 싸우는 동안 흐른 시간: 지도 전투처럼 2분씩 세계 시계를 돌린다
   for (let i = 0; i < ticks; i++) combatClock();
+  if (over === 'fled') foes.forEach((f, i) => {
+    if (!isFoeUnit(f) && ends[i].over === 'fled') f.retreatUntil = G.mins + 2 * RETREAT_SLEEP;
+  });
   G.paused = false;
   if (G.dead) {
     render();
     return;
   }
-  if (over === 'lose') {
+  if (fell || over === 'lose') {
     playSfx('hurt');
     outingFell(); // 외출 중이었으면 주운 것을 잃는다 (집으로 옮기기 전에)
     const rescuer = mates.find((n) => G.students.includes(n) && G.npcs.includes(n) && n.body.몸통.hp > 0 && n.body.머리.hp > 0);
@@ -536,7 +540,7 @@ export function applyOther(e: FoeEnd, foe: Foe, many: boolean): boolean {
       break;
     case 'fled':
       foe.provoked = false;
-      foe.sleep = Math.max(foe.sleep || 0, 20);
+      foe.sleep = Math.max(foe.sleep || 0, RETREAT_SLEEP);
       break;
     default:
       break;
@@ -569,7 +573,7 @@ export function applyForestKing(over: Outcome | null, foe: Foe) {
       break;
     case 'fled':
       foe.provoked = false;
-      foe.sleep = Math.max(foe.sleep || 0, 20);
+      foe.sleep = Math.max(foe.sleep || 0, RETREAT_SLEEP);
       stepAway(foe);
       log('바위산 계단을 굴러 내려왔다. 위에서 돌 부딪는 소리가 멎는다.');
       break;

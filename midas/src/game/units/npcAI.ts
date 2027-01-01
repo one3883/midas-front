@@ -42,7 +42,7 @@ import { stepServe } from '../village/innService';
 import { stepSupper } from '../village/supperService';
 import { stepTavernVisit } from '../village/tradeEconomy';
 import { fugitiveMeet } from '../village/visitors';
-import { canSee, face } from './awareness';
+import { canSee, face, justEscaped } from './awareness';
 import { IRON_KNIGHT } from './dialogue';
 import { PREDATOR_KINDS } from './foes';
 import { hardUp } from '../rules/hardship';
@@ -981,6 +981,7 @@ function stepNpcTurn(n: Npc, h: number) {
   if (
     !P.gone &&
     !pMonster() &&
+    !justEscaped(n) &&
     (n.arrest ||
       ((P.wantedLevel ?? 0) === 1 &&
         (n.job === '경비대장' || n.job === '경비병') &&
@@ -1024,7 +1025,7 @@ function stepNpcTurn(n: Npc, h: number) {
     noteRecent({ kind: 'twistedSeen' });
   }
   // 중범죄 지명수배범(너)을 추적한다
-  if (isF && !pMonster() && !P.gone && (P.wantedLevel ?? 0) >= 2 && (pd <= 16 && (p.duty || canSee(n, P))) && pd <= fd) {
+  if (isF && !pMonster() && !P.gone && !justEscaped(n) && (P.wantedLevel ?? 0) >= 2 && (pd <= 16 && (p.duty || canSee(n, P))) && pd <= fd) {
     if (n.job === '기사') knightGlow(n);
     n.key = 'fight';
     n.label = '지명수배범(너)을 추적한다';

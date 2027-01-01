@@ -123,6 +123,8 @@ export const partyMembers = () => [P, ...G.foes.filter((f) => f.follow)];
 
 export const roadParty = () => [...partyMembers(), ...G.npcs.filter(isCompanion)];
 
+export const justEscaped = (n: Npc) => (n.retreatUntil ?? 0) > G.mins;
+
 /**
  * 떠도는 적인가: 보자마자 싸움을 열지 않고 쫓아온다 (units/foes.ts updateFoe, 물속은 lakeLife.ts). 화면 밖에서 싸움이 걸리지 않게 한다 (2026-12-30 사용자 결정).
  * 숲의 왕, 구역을 지키는 적(남서·이터널 던전), 회관 던전의 적은 제자리를 지키므로 전처럼 보면 바로 연다
@@ -134,6 +136,7 @@ export function checkDiscovery() {
   if (G.paused || G.dead || P.gone || P.onDeck) return; // 골짜기 위 다리에 있으면 서로 닿지 않는다
   const party = partyMembers();
   for (const u of allUnits()) {
+    if (!isFoeUnit(u) && justEscaped(u)) continue;
     const road = isFoeUnit(u) ? roadPackById(u.post) : undefined;
     if (road && isFoeUnit(u)) {
       if (!P.spectator && !pMonster() && !u.sleep && postManned(road) && inZone(u, P.x, P.y) &&

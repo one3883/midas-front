@@ -98,8 +98,8 @@ export function tradeFamilyArrives({ job, shop }: { job: string; shop: Building 
   return folk;
 }
 
-/** 연방이 임명하는 자리. 물려받지 못한다 (세계관 22·33·39번) */
-const OFFICES: readonly { job: string; mat?: string; home?: Building }[] = [
+/** 연방이 임명하는 자리. 물려받지 못한다 (세계관 22·33·39번). people.ts와 서로 가져오므로 파일을 읽을 때가 아니라 부를 때 만든다 */
+const offices = (): { job: string; mat?: string; home?: Building }[] => [
   { job: '경비대장', mat: '강철 (2단계)', home: guardH },
   { job: '교사', mat: TEACHER_MAT },
   { job: '세금 실무자', home: lordH },
@@ -107,7 +107,7 @@ const OFFICES: readonly { job: string; mat?: string; home?: Building }[] = [
 
 /** 징세관이 오는 날, 빈 연방 직위마다 새로 임명된 사람이 함께 온다. 먼저 있던 사람의 이름·재질·능력은 이어받지 않는다 */
 export function appointOfficials(): Npc[] {
-  return OFFICES.filter((o) => !has(o.job)).map(({ job, mat, home }) => {
+  return offices().filter((o) => !has(o.job)).map(({ job, mat, home }) => {
     const n = arrive(job, home ?? houses.find((h) => h.name === '철의 기사 집')!, mat ? { mat } : {});
     if (!home) { // 교사는 영주의 빈집을 관사로 받는다. 빈집이 없으면 먼저 있던 교사의 집에 든다
       const { x, y } = n;
