@@ -49,6 +49,8 @@ import { restoreTalk } from './restore';
 
 /** 오른팔과 함께 보낸 밤이 이만큼 되면 학자를 만난다 */
 export const SCHOLAR_AFTER_BITES = 1; // 2026-12-17 3번에서 당겼다
+/** 연방이 서기 전에 이미 늙은 채 미다스를 받은 옛 세대다 (2027-01-01 사용자 결정. 전에는 47살의 젊은 모습이었다) */
+const SCHOLAR_AGE = 437;
 export const SCHOLAR_NAME = '떠돌이 학자';
 export const SCHOLAR_HOUSE = '떠돌이 학자의 집';
 /** 사람 마음을 키우는 약 (세계관 62번). 한 병뿐이다 */
@@ -125,7 +127,7 @@ function makeScholar(home: Building, x: number, y: number): Npc {
     portraitSeed: 412061,
     job: '학자',
     home,
-    age: 47,
+    age: SCHOLAR_AGE,
     mat: '알 수 없음',
     tr: { 연방신뢰: 4, 인정: 45, 자기보호: 72, 야망: 88, 의리: 55, 사교성: 40 },
     met: true,
@@ -190,6 +192,7 @@ export function clearScholarStory(boxes: readonly { items: Record<string, number
   if (STORY.scholar) return;
   const n = scholarOf();
   const stays = !!n && STORY.scholarMeet;
+  if (n) n.age = SCHOLAR_AGE; // 젊은 모습이던 저장도 노인으로 맞춘다
   if (n && !stays) {
     const h = n.home;
     removeNpc(n);

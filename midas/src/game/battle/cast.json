@@ -488,5 +488,12 @@
     "scale": 1.297
    }
   }
+ },
+ {
+  "id": "manorMaster-m-01",
+  "job": "manorMaster",
+  "gender": "M",
+  "src": "manorMaster-m-01_L.png",
+  "flip": true
  }
 ]

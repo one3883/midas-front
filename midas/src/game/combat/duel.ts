@@ -226,7 +226,8 @@ export function allyFighterKey(n: Npc): string {
 /** 제 대치 그림이 따로 있는 동료 */
 export const ownCast = (n: Npc) => (isClara(n) ? 'clara' : isClaraFriend(n) ? 'classmate' : undefined);
 
-export const npcCastId = (n: Npc) => castFor(allyFighterKey(n), n.gender ?? 'M', n.id)?.id;
+/** 저택 당주는 싸움 직업과 상관없이 제 그림으로 선다 (2027-01-01 사용자가 고른 그림) */
+export const npcCastId = (n: Npc) => castFor(n.job === '당주' ? 'manorMaster' : allyFighterKey(n), n.gender ?? 'M', n.id)?.id;
 
 /** 대열 전투를 연다 (combat.ts startCombat 또는 대본 장면이 부른다) */
 export function startDuel(foe: Unit, ally: Npc | null = null, pack: Unit[] = [], settleGratitude?: () => void, script?: DuelScript, beast: Foe | null = null, more: Npc[] = []) {

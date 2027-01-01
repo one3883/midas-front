@@ -345,6 +345,9 @@ assert.equal(doc.gender, 'F');
 doc.age = 60;
 for (const n of G.npcs.filter((n) => n.job === '교사')) assert.ok(!MATS.includes(n.mat), `교사는 쓸 만한 재질이다: ${n.mat}`);
 clearPortraitCache();
+// 사용자가 고른 세 사람의 초상화는 직업으로 잇는다 (2027-01-01)
+for (const [job, art] of [['영주의 딸', '4d170e4f'], ['당주', 'a0c47041'], ['학자', '4882f938']])
+  assert.ok((portraitOf({ ...doc, id: 92000, job }) as FakeImage | null)?.src.includes(art), `${job}는 제 초상화를 쓴다`);
 const docImg = portraitOf(doc) as FakeImage | null;
 // 의원 풀은 의원 그림과 학자 그림(ui/portrait.ts JOB_POOLS '의원')이고 그중 하나를 씨앗으로 고른다. 늙은이 그림이 아니면 된다
 const docSrc = docImg ? decodeURIComponent(docImg.src) : '';
@@ -10451,7 +10454,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.equal(poseOf('farmer-m-02'), 'farmer-m-01', '농부 남자 둘은 farmer-m-01 공격 그림을 함께 쓴다');
   assert.ok(!poseIds('scout-m-02').some((p) => p.startsWith('scout-f-')), 'poseFrom 없이 다른 성별 그림은 빌리지 않는다');
   for (const c of CAST) {
-    if (c.job === 'hero') continue;
+    if (c.job === 'hero' || c.job === 'manorMaster') continue; // 당주는 공격 그림이 아직 없어 손을 든 대기 그림으로 싸운다 (2027-01-01)
     assert.ok(poseOf(c.id), `${c.id}: 공격 그림(제 것이나 같은 직업·성별 것)이 있다`);
   }
 }
@@ -14922,7 +14925,7 @@ console.log('TEST SUITE PASSED:', {
   // 뒤틀린 자 전투 그림: 재질과 상관없이 기사 여덟을 돌려 쓰고, 한 사람은 늘 같은 그림이다 (battle/twistedArt.ts, 2027-01-01 사용자 결정)
   const artOf = (id: number, mat: string) => twistedArtKey({ life: { originId: id } as Foe['life'], mat });
   for (let id = 1; id <= 40; id++) assert.equal(artOf(id, '화강암'), artOf(id, '독'), '재질이 달라도 같은 사람은 같은 그림');
-  assert.equal(new Set(Array.from({ length: 200 }, (_, id) => artOf(id, '쇠'))).size, KNIGHTS.length, '여덟 그림이 모두 나온다');
+  assert.equal(new Set(Array.from({ length: 200 }, (_, id) => artOf(id, '쇠'))).size, KNIGHTS.length, '기사 그림이 모두 나온다');
   assert.ok(new Set(Array.from({ length: 9 }, (_, k) => twistedArtKey({ mat: '쇠', twistedPart: '팔', dungeon: k }))).size > 1, '번호가 없는 던전의 적도 하나로 몰리지 않는다');
   for (const k of KNIGHTS) assert.ok(existsSync(`art/combat/twisted/${k}.png`), `${k} 그림이 있다`);
 }

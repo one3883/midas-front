@@ -1,4 +1,4 @@
-# 뒤틀린 자 새 그림 · 새 대기 8장과 공격 8장
+# 뒤틀린 자 새 그림 · 새 대기 16장과 공격 8장
 
 이 파일은 `node scripts/gen-twisted-prompts.mjs`가 만든다. 손으로 고치지 말고 스크립트를 고친다. 적는 법은 [미드저니 프롬프트 적는 법](../midjourney-guide.md)에 있다. 보스는 [따로](prompts-bosses.md) 있다.
 
@@ -22,6 +22,8 @@
 3. 받은 이름 그대로 `art/combat/twisted/src/`에 넣는다. 앞말은 붙이지 않아도 된다. 이름 속 작업 번호로 그림을 찾으므로 뒤쪽을 지우지 않는다.
 
 ## 새 대기 그림
+
+17~24번은 2027-01-01에 뽑아 게임에 넣었다. 남은 것은 9~16번이다.
 
 ### 9. 큰 투구 기사 → 받은 이름 앞에 `big-helm-`
 
@@ -101,6 +103,86 @@ grotesque dark fantasy knight, medieval full plate armor with closed helmet, pau
 
 ```text
 grotesque dark fantasy knight, medieval full plate armor with closed helmet, pauldrons, breastplate, gauntlets and greaves, a tall elegant female knight in pale violet grey plate, endless long strands of dark wire-like hair pour out of the visor slit of her closed helmet down to the floor, the hair wraps around her waist and right arm and twists together into one long sharp spear pointing to the left, more hair drags far behind her like a train, the left hand holds the helmet as if it hurts, the armor has fused with the body and grown wrong, warped asymmetric plates, disturbing broken proportions, still clearly a knight, the plates grew out of the body as one continuous natural surface like shell or horn, edges flow into each other with no fastenings, one single figure, full body, nothing cropped, the figure is small in the frame, large empty white space above the head, below the feet and on both sides, both feet and every tip fully visible, three-quarter side profile facing left, heavy black ink lineart, cross-hatching shadows, muted dark fantasy anime illustration, isolated on a pure solid white background, no ground, no glow --no pixel art, cute, chibi, cartoon, handsome face, clean heroic knight, animal body, four legs, robot, text, cast shadow, second character, horse, glowing eyes, glowing cracks, lava, nudity, frame, leather straps, belts, buckles, rivets, laces, chainmail --ar 1:1 --raw --sref https://s.mj.run/_szD6LsqEug --v 9
+```
+
+### 17. 등 촉수 기사 → 받은 이름 앞에 `back-claws-`
+
+투구: 한쪽 눈구멍만 뚫린, 이를 드러낸 투구 · 무기: 등에서 돋은 검붉은 촉수 넷
+
+기괴한 점: 허리 뒤에서 비늘 덮인 굵은 촉수 넷이 갑옷을 찢고 나왔다
+
+```text
+grotesque dark fantasy knight, medieval full plate armor with closed helmet, pauldrons, breastplate, gauntlets and greaves, a slim agile knight in black plate, crouching low like a predator about to pounce, four huge muscular tentacles covered in dark crimson scales burst out of the lower back through the torn backplate, they arch high over the shoulders and all four sharp tips point to the left, the closed helmet has only one eye hole and a visor shaped like bare clenched teeth, clawed gauntlets spread open, short torn black cape, the armor has fused with the body and grown wrong, warped asymmetric plates, disturbing broken proportions, still clearly a knight, the plates grew out of the body as one continuous natural surface like shell or horn, edges flow into each other with no fastenings, one single figure, full body, nothing cropped, the figure is small in the frame, large empty white space above the head, below the feet and on both sides, both feet and every tip fully visible, three-quarter side profile facing left, heavy black ink lineart, cross-hatching shadows, muted dark fantasy anime illustration, isolated on a pure solid white background, no ground, no glow --no pixel art, cute, chibi, cartoon, handsome face, clean heroic knight, animal body, four legs, robot, text, cast shadow, second character, horse, glowing eyes, glowing cracks, lava, nudity, frame, leather straps, belts, buckles, rivets, laces, chainmail --ar 1:1 --raw --sref https://s.mj.run/_szD6LsqEug --v 9
+```
+
+### 18. 외날개 기사 → 받은 이름 앞에 `blade-wing-`
+
+투구: 부리처럼 뾰족한 가면 투구 · 무기: 한 팔을 감싼 검붉은 큰 칼날
+
+기괴한 점: 한쪽 어깨에서만 칼날 깃이 날개처럼 돋고, 그 줄기가 팔을 감아 칼이 되었다
+
+```text
+grotesque dark fantasy knight, medieval full plate armor with closed helmet, pauldrons, breastplate, gauntlets and greaves, a tall lean asymmetric knight in dark charcoal plate, from the right shoulder blade only grows one huge ragged wing made of jagged dark crimson shards like broken blades, thick sinewy strands from the same shoulder wrap around the left arm and harden into one massive curved organic blade longer than the leg, pointing to the left, smooth pointed mask-like helmet with a single narrow eye slit, the other arm hangs thin and limp, leaning forward in a hunting stride, the armor has fused with the body and grown wrong, warped asymmetric plates, disturbing broken proportions, still clearly a knight, the plates grew out of the body as one continuous natural surface like shell or horn, edges flow into each other with no fastenings, one single figure, full body, nothing cropped, the figure is small in the frame, large empty white space above the head, below the feet and on both sides, both feet and every tip fully visible, three-quarter side profile facing left, heavy black ink lineart, cross-hatching shadows, muted dark fantasy anime illustration, isolated on a pure solid white background, no ground, no glow --no pixel art, cute, chibi, cartoon, handsome face, clean heroic knight, animal body, four legs, robot, text, cast shadow, second character, horse, glowing eyes, glowing cracks, lava, nudity, frame, leather straps, belts, buckles, rivets, laces, chainmail --ar 1:1 --raw --sref https://s.mj.run/_szD6LsqEug --v 9
+```
+
+### 19. 꼬리 칼 기사 → 받은 이름 앞에 `tail-blade-`
+
+투구: 턱이 갈라진 매끈한 투구 · 무기: 세 갈래로 갈라진 거대한 꼬리
+
+기괴한 점: 꼬리뼈에서 몸보다 긴 꼬리가 자라 머리 위로 넘어온다
+
+```text
+grotesque dark fantasy knight, medieval full plate armor with closed helmet, pauldrons, breastplate, gauntlets and greaves, a lean knight in dark slate blue plate, one single enormous thick armored tail grows from the base of the spine, longer than the whole body, it curls up behind the back and over the head like a scorpion tail and splits at the end into three heavy dark crimson cleaver blades pointing to the left, smooth helmet with a split lower jaw, both clawed gauntlets hang loose, low wide fighting stance, the armor has fused with the body and grown wrong, warped asymmetric plates, disturbing broken proportions, still clearly a knight, the plates grew out of the body as one continuous natural surface like shell or horn, edges flow into each other with no fastenings, one single figure, full body, nothing cropped, the figure is small in the frame, large empty white space above the head, below the feet and on both sides, both feet and every tip fully visible, three-quarter side profile facing left, heavy black ink lineart, cross-hatching shadows, muted dark fantasy anime illustration, isolated on a pure solid white background, no ground, no glow --no pixel art, cute, chibi, cartoon, handsome face, clean heroic knight, animal body, four legs, robot, text, cast shadow, second character, horse, glowing eyes, glowing cracks, lava, nudity, frame, leather straps, belts, buckles, rivets, laces, chainmail --ar 1:1 --raw --sref https://s.mj.run/_szD6LsqEug --v 9
+```
+
+### 20. 어깨 송곳 기사 → 받은 이름 앞에 `shoulder-drill-`
+
+투구: 어깨에 파묻힌 낮은 투구 · 무기: 한 팔을 삼킨 나선 송곳
+
+기괴한 점: 어깨뼈 밑에서 나온 덩어리가 한 팔은 송곳, 한 팔은 방패로 삼켰다
+
+```text
+grotesque dark fantasy knight, medieval full plate armor with closed helmet, pauldrons, breastplate, gauntlets and greaves, a heavy stocky knight in dark iron plate, a massive dark wine red growth pours out from under the shoulder blades and swallows both arms, the left arm has become one gigantic spiral drill lance twisted like a horn and pointing to the left, the right arm is buried inside a thick layered slab like a shield of hardened muscle, low flat helmet sunk between the shoulders with a row of small slits, feet planted wide, the armor has fused with the body and grown wrong, warped asymmetric plates, disturbing broken proportions, still clearly a knight, the plates grew out of the body as one continuous natural surface like shell or horn, edges flow into each other with no fastenings, one single figure, full body, nothing cropped, the figure is small in the frame, large empty white space above the head, below the feet and on both sides, both feet and every tip fully visible, three-quarter side profile facing left, heavy black ink lineart, cross-hatching shadows, muted dark fantasy anime illustration, isolated on a pure solid white background, no ground, no glow --no pixel art, cute, chibi, cartoon, handsome face, clean heroic knight, animal body, four legs, robot, text, cast shadow, second character, horse, glowing eyes, glowing cracks, lava, nudity, frame, leather straps, belts, buckles, rivets, laces, chainmail --ar 1:1 --raw --sref https://s.mj.run/_szD6LsqEug --v 9
+```
+
+### 21. 지네 기사 → 받은 이름 앞에 `centipede-`
+
+투구: 얼굴 반쪽만 덮은 부리 가면 투구 · 무기: 등에서 나온 지네 두 마리
+
+기괴한 점: 등에서 마디마다 갈고리 다리가 달린 지네 몸통 둘이 나와 몸을 감는다
+
+```text
+grotesque dark fantasy knight, medieval full plate armor with closed helmet, pauldrons, breastplate, gauntlets and greaves, a thin hunched knight in bone white and black plate, two very long segmented centipede bodies with rows of hooked blade legs grow out of the lower back, one coils around the torso and the other rears up high above the head with its pincers pointing to the left, a long beaked mask helmet covers the face, black empty eye hole, long thin arms with claws nearly touching the floor, insane twisted posture, the armor has fused with the body and grown wrong, warped asymmetric plates, disturbing broken proportions, still clearly a knight, the plates grew out of the body as one continuous natural surface like shell or horn, edges flow into each other with no fastenings, one single figure, full body, nothing cropped, the figure is small in the frame, large empty white space above the head, below the feet and on both sides, both feet and every tip fully visible, three-quarter side profile facing left, heavy black ink lineart, cross-hatching shadows, muted dark fantasy anime illustration, isolated on a pure solid white background, no ground, no glow --no pixel art, cute, chibi, cartoon, handsome face, clean heroic knight, animal body, four legs, robot, text, cast shadow, second character, horse, glowing eyes, glowing cracks, lava, nudity, frame, leather straps, belts, buckles, rivets, laces, chainmail --ar 1:1 --raw --sref https://s.mj.run/_szD6LsqEug --v 9
+```
+
+### 22. 쌍날개 여기사 → 받은 이름 앞에 `twin-wings-`
+
+투구: 토끼 귀처럼 긴 깃이 선 가면 투구 · 무기: 두 어깨의 칼날 깃
+
+기괴한 점: 두 어깨에서 찢어진 불꽃 모양의 칼날 날개가 돋아 깃을 화살처럼 세운다
+
+```text
+grotesque dark fantasy knight, medieval full plate armor with closed helmet, pauldrons, breastplate, gauntlets and greaves, a small agile female knight in dark plum plate, two large ragged wings burst out of both shoulder blades, made of hundreds of sharp dull violet and crimson crystal shards swept back like torn flames, the front rows of shards bristle and aim to the left like arrows ready to fire, smooth mask helmet with two long upright crests, short torn coat tails, one knee raised, about to spring, the armor has fused with the body and grown wrong, warped asymmetric plates, disturbing broken proportions, still clearly a knight, the plates grew out of the body as one continuous natural surface like shell or horn, edges flow into each other with no fastenings, one single figure, full body, nothing cropped, the figure is small in the frame, large empty white space above the head, below the feet and on both sides, both feet and every tip fully visible, three-quarter side profile facing left, heavy black ink lineart, cross-hatching shadows, muted dark fantasy anime illustration, isolated on a pure solid white background, no ground, no glow --no pixel art, cute, chibi, cartoon, handsome face, clean heroic knight, animal body, four legs, robot, text, cast shadow, second character, horse, glowing eyes, glowing cracks, lava, nudity, frame, leather straps, belts, buckles, rivets, laces, chainmail --ar 1:1 --raw --sref https://s.mj.run/_szD6LsqEug --v 9
+```
+
+### 23. 부엉이 기사 → 받은 이름 앞에 `owl-grin-`
+
+투구: 크게 웃는 둥근 투구 · 무기: 두 팔 끝의 넓은 칼
+
+기괴한 점: 등과 어깨가 깃 같은 가시로 뒤덮였고 투구가 귀까지 찢어져 웃는다
+
+```text
+grotesque dark fantasy knight, medieval full plate armor with closed helmet, pauldrons, breastplate, gauntlets and greaves, a towering hulking knight, the whole body is covered by a second overgrown armor of dark grey and dull crimson spikes layered like owl feathers, a huge mane of long spikes rises from the back and shoulders, big round helmet with two wide empty eye holes and a grin of long metal teeth torn from ear to ear, both forearms end in broad heavy curved blades, slim waist, bent knees, head tilted to the side, the armor has fused with the body and grown wrong, warped asymmetric plates, disturbing broken proportions, still clearly a knight, the plates grew out of the body as one continuous natural surface like shell or horn, edges flow into each other with no fastenings, one single figure, full body, nothing cropped, the figure is small in the frame, large empty white space above the head, below the feet and on both sides, both feet and every tip fully visible, three-quarter side profile facing left, heavy black ink lineart, cross-hatching shadows, muted dark fantasy anime illustration, isolated on a pure solid white background, no ground, no glow --no pixel art, cute, chibi, cartoon, handsome face, clean heroic knight, animal body, four legs, robot, text, cast shadow, second character, horse, glowing eyes, glowing cracks, lava, nudity, frame, leather straps, belts, buckles, rivets, laces, chainmail --ar 1:1 --raw --sref https://s.mj.run/_szD6LsqEug --v 9
+```
+
+### 24. 반쯤 먹힌 기사 → 받은 이름 앞에 `half-eaten-`
+
+투구: 반은 멀쩡하고 반은 이빨 난 투구 · 무기: 멀쩡한 손의 장검과 부푼 괴물 팔
+
+기괴한 점: 몸 반쪽은 반듯한 기사인데 나머지 반쪽은 검붉은 갑주가 집어삼켰다
+
+```text
+grotesque dark fantasy knight, medieval full plate armor with closed helmet, pauldrons, breastplate, gauntlets and greaves, a knight split down the middle into two halves, the right half is a neat dignified knight in pale silver grey plate holding a straight longsword lowered, the left half has been devoured by a bulging dark crimson organic armor with spikes, teeth and a hugely swollen clawed arm reaching out to the left, the helmet is half clean visor and half snarling fanged mask, the clean hand tries to hold the monstrous arm back, torn half cape, the armor has fused with the body and grown wrong, warped asymmetric plates, disturbing broken proportions, still clearly a knight, the plates grew out of the body as one continuous natural surface like shell or horn, edges flow into each other with no fastenings, one single figure, full body, nothing cropped, the figure is small in the frame, large empty white space above the head, below the feet and on both sides, both feet and every tip fully visible, three-quarter side profile facing left, heavy black ink lineart, cross-hatching shadows, muted dark fantasy anime illustration, isolated on a pure solid white background, no ground, no glow --no pixel art, cute, chibi, cartoon, handsome face, clean heroic knight, animal body, four legs, robot, text, cast shadow, second character, horse, glowing eyes, glowing cracks, lava, nudity, frame, leather straps, belts, buckles, rivets, laces, chainmail --ar 1:1 --raw --sref https://s.mj.run/_szD6LsqEug --v 9
 ```
 
 ## 공격 그림

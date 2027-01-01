@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 const store = new Map<string, string>();
 Object.assign(globalThis, { localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) } });
 import linesData from '../data/dialogue/lines.json';
-import { mateProfile } from '../src/game/combat/rowDuel';
+import { foeOf, mateProfile } from '../src/game/combat/rowDuel';
 import { seedEvents } from '../src/game/core/random';
 import { G } from '../src/game/core/state';
 import { initVillage } from '../src/game/initVillage';
@@ -31,6 +31,7 @@ assert.ok(G.npcs.every((n) => n === master() || n.id < master().id));
 assert.deepEqual([master().home, master().gender, master().mat], [home, 'M', '허물 (3단계)']);
 assert.ok(isCrafted(master()) && !master().common);
 assert.equal(master().exp?.level, 3);
+for (const side of [mateProfile, (n: ReturnType<typeof master>) => foeOf(n)]) assert.equal(side(master()).art, 'manorMaster-m-01', '어느 편에 서든 제 그림이다');
 
 // 2) 저택 식구는 저마다 제 침대가 있고 걸어서 닿는다. 당주는 제자들과 다른 방에서 잔다
 const beds = family(home).map((n) => bedOf(n)!);

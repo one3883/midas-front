@@ -62,8 +62,13 @@ import catTraderUrl from '../../../art/portraits/src/new/고양이상인-sdf_tra
 import bardUrl from '../../../art/portraits/src/new/음유시인-sdf_cheerful_young_man_bard_looks_about_20_wavy_auburn_hair_h_06b454d4-0ddd-431f-b9a0-e62e1e41e474_3.png';
 import dancerUrl from '../../../art/portraits/src/new/무희-sdf_lively_young_woman_dancer_looks_about_20_long_golden_hair_384945b2-c53f-4299-9f02-0157ad432b13_0.png';
 import nunUrl from '../../../art/portraits/src/new/수녀-sdf_gentle_young_woman_nun_looks_about_20_pale_ash_blonde_hai_467f7114-f5ab-46b0-a0ed-d10662cbfc67_2.png';
+/** 영주의 딸 셀린 · 저택 당주 멜키오르 · 떠돌이 학자 (사용자가 고른 그림, 2027-01-01) */
+import wanderingScholarUrl from '../../../art/portraits/src/new/sdf_dangerous_charismatic_old_man_looks_about_65_deep_wrinkle_4882f938-1dab-42c0-8113-31462a69898a_0.png';
+import daughterUrl from '../../../art/portraits/src/new/sdf_beautiful_young_woman_looks_about_20_long_straight_silver_4d170e4f-4481-4e6b-9eb9-1900a303a360_0.png';
+import masterUrl from '../../../art/portraits/src/new/sdf_handsome_young_man_looks_about_20_long_glossy_black_hair__a0c47041-9406-43c0-822a-f01e4b623fea_0.png';
+
 /** 음유시인·무희·수녀는 아직 마을에 없다. 그 직업의 사람이 생기면 바로 이 그림을 쓴다 */
-const JOB_PORTRAITS: Readonly<Record<string, string>> = { 점술사: tellerUrl, '무역주 상인': catTraderUrl, 음유시인: bardUrl, 무희: dancerUrl, 수녀: nunUrl };
+const JOB_PORTRAITS: Readonly<Record<string, string>> = { 점술사: tellerUrl, '무역주 상인': catTraderUrl, 음유시인: bardUrl, 무희: dancerUrl, 수녀: nunUrl, '영주의 딸': daughterUrl, 당주: masterUrl, 학자: wanderingScholarUrl };
 const PARTY_PORTRAITS: Record<NonNullable<Npc['partyRole']>, string> = {
   blast: partyBlastUrl,
   tank: partyTankUrl,

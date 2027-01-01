@@ -20,7 +20,7 @@ import { objectiveJournal } from '../src/game/ui/objective';
 import { isCrafted } from '../src/game/units/crafted';
 import { FOREST_KING_CORE, forestKingOf } from '../src/game/units/forestKing';
 import { stepNpc } from '../src/game/units/npcAI';
-import { npcDie } from '../src/game/units/people';
+import { npcDie, oldBody } from '../src/game/units/people';
 import { plan, retarget } from '../src/game/units/schedule';
 import { canBeConfidant } from '../src/game/village/confidants';
 import { canVenture } from '../src/game/village/venture';
@@ -139,9 +139,12 @@ G.npcs = [...G.npcs.filter((n) => !n.scholar), sc];
 // 5) 저장하고 불러와도 그대로 산다. 옛 대본의 진행과 물건은 치우고 '만남'으로 되돌린다
 G.scholarStage = 8;
 const house = sc.home.name;
+assert.ok(oldBody(sc), '옛 세대 노인이다');
+sc.age = 47; // 젊은 모습이던 저장
 saveGame();
 loadGame();
 const back = scholarOf()!;
+assert.ok(oldBody(back), '젊은 모습이던 저장도 노인으로 맞춘다');
 assert.ok(back && back.home.name === house && back.home.householdLabel === SCHOLAR_HOUSE && !back.home.lordOwned);
 assert.deepEqual([G.scholarStage, G.scholarId, countItem(P.inv, FOREST_KING_CORE)], [2, back.id, 0]);
 // 다가오던 중에 저장해도 이어서 다가온다

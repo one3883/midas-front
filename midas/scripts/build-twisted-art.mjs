@@ -15,6 +15,15 @@ const KNIGHTS = {
   'bloom-helm': { job: 'af820a0b-08c9-4ca8-a86d-dda0facab58c_2', hole: 0.0001, erase: '580,980 655,980 655,1010 571,1010 574,996' },
   'face-crown': { job: '68ce4c83-77f4-4ad7-8c06-1f56424874b4_0', erase: '328,946 380,946 380,962 328,962|380,973 433,973 424,990 422,1000 380,1000|516,972 556,972 535,991 533,999 516,999|848,972 912,972 912,998 830,998 830,990' },
   'own-helm': { job: '4d28093e-61cc-4fde-8ccd-e86ff2bcd8ad_0', erase: '325,980 357,981 357,993 325,993|515,971 555,971 555,982 515,979|731,996 768,996 768,1010 727,1010' },
+  // 등과 어깨에서 포식 기관이 돋은 기사 여덟
+  'back-claws': { job: 'f9d132b0-f70a-4496-a474-1280e08b472e_1', hole: 0.0001 },
+  'blade-wing': { job: '46fefd9f-8469-40ca-b8a3-9ec28f7093f6_1' },
+  'tail-blade': { job: 'df47bfd0-33cc-44b3-a1bc-ab3b195c1cbb_1' },
+  'shoulder-drill': { job: '6f43733e-d2c4-4dbe-be25-285e6ee77cf3_1' },
+  centipede: { job: '8fe4317f-e200-4679-999d-a8f96b1da9c4_3', hole: 0.0001 },
+  'twin-wings': { job: '46fefd9f-8469-40ca-b8a3-9ec28f7093f6_0' },
+  'owl-grin': { job: '13160ee0-23b3-4655-a31c-75fae8c5d8db_1', hole: 0.0001 },
+  'half-eaten': { job: 'd169bc18-84bc-44b0-8eba-4c8ab6f97ca8_1', hole: 0.0001 },
 };
 const files = readdirSync(`${DIR}/src`);
 for (const [name, { job, hole = 0.00003, erase, more = [] }] of Object.entries(KNIGHTS)) {

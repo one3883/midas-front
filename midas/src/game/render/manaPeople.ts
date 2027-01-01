@@ -64,7 +64,6 @@ const WEAR: Record<string, Wear> = {
   마법사: { top: 43, legs: DARK, feet: DARK, over: ['robe', 44], neck: ['cloak', 52, 26], hat: ['wizard', 52, 26] },
   당주: { top: WHITE, legs: DARK, feet: DARK, over: ['robe', DARK], neck: ['cloak', 52, 26], hair: { M: 'ponytail' } },
   '마법사 제자': { top: WHITE, legs: DARK, feet: LEATHER, over: ['robe', 6], hat: ['wizard', 5, 25] },
-  학자: { top: 27, legs: BROWN, feet: LEATHER, over: ['robe', 23], extra: ['glasses', 2], neck: ['cloak', 26, 28] },
   '잡화점 주인': { top: WHITE, legs: BROWN, feet: LEATHER, over: ['vest', 15], hat: ['boater', 36, 19] },
   '잡화점 아들': { top: 34, legs: 5, feet: LEATHER, tee: true, over: ['suspenders', BROWN] },
 };
@@ -121,7 +120,7 @@ function folkOf({ id, gender, job, age = 0, role }: Who): Look | null {
   if (job === '영주') return as(women ? 'queen' : 'king', 2);
   if (job === '무역주 상인') return as('merchantD'); // 고양이 탈과 꼬리를 단 사람
   if (job === '점술사') return as('mysticA', 1);
-  if (age > 360 && job !== '현자') return as(women ? pick(['oldWomanA', 'oldWomanB', 'oldWomanC'] as const, id, 3) : pick(['oldManA', 'oldManB'] as const, id, 3)); // 옛 세대만 늙은 몸이다
+  if (age > 360 && job !== '현자' && job !== '학자') return as(women ? pick(['oldWomanA', 'oldWomanB', 'oldWomanC'] as const, id, 3) : pick(['oldManA', 'oldManB'] as const, id, 3)); // 옛 세대만 늙은 몸이다
   return null;
 }
 /** 토벌대 네 사람의 고정 복장 (docs/quest-board-party.md). 폭발은 검은 모자와 빨간 옷, 등 뒤로 넘긴 검은 망토에 옆머리가 긴 갈색 단발(2026-12-28 사용자 요청), 나머지 셋은 견본에서 확정 */
@@ -131,6 +130,9 @@ const PARTY_WEAR: Record<QuestPartyRole, readonly Piece[]> = {
   water: [['body', 0], ['boots', 13], ['shirtF', 0], ['dressF', 13], ['scarf', 18], ['longlush', 6]],
   wit: [['body', 0], ['boots', 32], ['pants', 33], ['shirt', 0], ['vest', 3], ['cloak', 18, 25], ['cloakBack', 18, 25], ['spiky1', INKY + 37]],
 };
+
+/** 떠돌이 학자: 옛 세대 노인. 희끗한 머리를 뒤로 묶고, 짙은 남색 겉옷에 목의 붕대 (2027-01-01) */
+const SCHOLAR_WEAR: readonly Piece[] = [['body', 0], ['shoes', LEATHER], ['pants', DARK], ['shirt', DARK], ['robe', INKY + 5], ['scarf', WHITE], ['ponytail', 1]];
 
 /** 약초꾼의 집 네 사람 (village/oddHouse.ts). 꼬리에는 바지와 신발을 입히지 않고, 버섯은 모자처럼 머리에 얹힌다 */
 const oddWear = ({ id, odd, hair, skin }: Who, women: boolean): Piece[] => {
@@ -152,6 +154,7 @@ export function lookOf(who: Who): Look {
   }
   if (role === 'clara') return { wear: inOrder([['body', 0], ['shoes', LEATHER], ['shirtF', WHITE], ['skirt', 2], ['mantle', 41], ['twintail', 47]]) };
   if (role === 'classmate') return { wear: inOrder([['body', 0], ['shoes', LEATHER], ['shirtF', WHITE], ['skirt', WHITE], ['mantle', 10], ['longwavy', 5]]) };
+  if (job === '학자') return { wear: inOrder(SCHOLAR_WEAR) };
   const suit = job === '경비병' ? guardSuit(id) : ARMOR[role === 'knight' ? '기사' : job];
   if (suit) return { wear: inOrder([['body', skinTone(who.skin)], ...suit]) };
   const women = who.gender === 'F';

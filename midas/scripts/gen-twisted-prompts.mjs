@@ -61,6 +61,23 @@ const FOES = [
     body: 'a broad upright knight in rusty orange brown plate, the whole torso has become a large round empty cage of bent iron bars, two thin armored hands reach from the black inside of the cage and grip the bars, a heavy padlock-shaped helmet sits on top, thick shoulders, one arm holds a long pole with a jailer hook pointing left, the other arm is wrapped around the cage to hold it shut' },
   { file: 'hair-visor', name: '머리카락 여기사', helm: '눈구멍에서 머리카락이 쏟아지는 투구', arm: '머리카락을 꼬아 만든 창', wrong: '투구 틈에서 쇠 머리카락이 끝없이 흘러나와 몸을 감고 창이 되었다', ar: '1:1',
     body: 'a tall elegant female knight in pale violet grey plate, endless long strands of dark wire-like hair pour out of the visor slit of her closed helmet down to the floor, the hair wraps around her waist and right arm and twists together into one long sharp spear pointing to the left, more hair drags far behind her like a train, the left hand holds the helmet as if it hurts' },
+  // 등에서 포식 기관이 돋은 기사 둘 (2027-01-01 사용자 요청 "도쿄구울같은 기사")
+  { file: 'back-claws', name: '등 촉수 기사', helm: '한쪽 눈구멍만 뚫린, 이를 드러낸 투구', arm: '등에서 돋은 검붉은 촉수 넷', wrong: '허리 뒤에서 비늘 덮인 굵은 촉수 넷이 갑옷을 찢고 나왔다', ar: '1:1',
+    body: 'a slim agile knight in black plate, crouching low like a predator about to pounce, four huge muscular tentacles covered in dark crimson scales burst out of the lower back through the torn backplate, they arch high over the shoulders and all four sharp tips point to the left, the closed helmet has only one eye hole and a visor shaped like bare clenched teeth, clawed gauntlets spread open, short torn black cape' },
+  { file: 'blade-wing', name: '외날개 기사', helm: '부리처럼 뾰족한 가면 투구', arm: '한 팔을 감싼 검붉은 큰 칼날', wrong: '한쪽 어깨에서만 칼날 깃이 날개처럼 돋고, 그 줄기가 팔을 감아 칼이 되었다', ar: '1:1',
+    body: 'a tall lean asymmetric knight in dark charcoal plate, from the right shoulder blade only grows one huge ragged wing made of jagged dark crimson shards like broken blades, thick sinewy strands from the same shoulder wrap around the left arm and harden into one massive curved organic blade longer than the leg, pointing to the left, smooth pointed mask-like helmet with a single narrow eye slit, the other arm hangs thin and limp, leaning forward in a hunting stride' },
+  { file: 'tail-blade', name: '꼬리 칼 기사', helm: '턱이 갈라진 매끈한 투구', arm: '세 갈래로 갈라진 거대한 꼬리', wrong: '꼬리뼈에서 몸보다 긴 꼬리가 자라 머리 위로 넘어온다', ar: '1:1',
+    body: 'a lean knight in dark slate blue plate, one single enormous thick armored tail grows from the base of the spine, longer than the whole body, it curls up behind the back and over the head like a scorpion tail and splits at the end into three heavy dark crimson cleaver blades pointing to the left, smooth helmet with a split lower jaw, both clawed gauntlets hang loose, low wide fighting stance' },
+  { file: 'shoulder-drill', name: '어깨 송곳 기사', helm: '어깨에 파묻힌 낮은 투구', arm: '한 팔을 삼킨 나선 송곳', wrong: '어깨뼈 밑에서 나온 덩어리가 한 팔은 송곳, 한 팔은 방패로 삼켰다', ar: '1:1',
+    body: 'a heavy stocky knight in dark iron plate, a massive dark wine red growth pours out from under the shoulder blades and swallows both arms, the left arm has become one gigantic spiral drill lance twisted like a horn and pointing to the left, the right arm is buried inside a thick layered slab like a shield of hardened muscle, low flat helmet sunk between the shoulders with a row of small slits, feet planted wide' },
+  { file: 'centipede', name: '지네 기사', helm: '얼굴 반쪽만 덮은 부리 가면 투구', arm: '등에서 나온 지네 두 마리', wrong: '등에서 마디마다 갈고리 다리가 달린 지네 몸통 둘이 나와 몸을 감는다', ar: '1:1',
+    body: 'a thin hunched knight in bone white and black plate, two very long segmented centipede bodies with rows of hooked blade legs grow out of the lower back, one coils around the torso and the other rears up high above the head with its pincers pointing to the left, a long beaked mask helmet covers the face, black empty eye hole, long thin arms with claws nearly touching the floor, insane twisted posture' },
+  { file: 'twin-wings', name: '쌍날개 여기사', helm: '토끼 귀처럼 긴 깃이 선 가면 투구', arm: '두 어깨의 칼날 깃', wrong: '두 어깨에서 찢어진 불꽃 모양의 칼날 날개가 돋아 깃을 화살처럼 세운다', ar: '1:1',
+    body: 'a small agile female knight in dark plum plate, two large ragged wings burst out of both shoulder blades, made of hundreds of sharp dull violet and crimson crystal shards swept back like torn flames, the front rows of shards bristle and aim to the left like arrows ready to fire, smooth mask helmet with two long upright crests, short torn coat tails, one knee raised, about to spring' },
+  { file: 'owl-grin', name: '부엉이 기사', helm: '크게 웃는 둥근 투구', arm: '두 팔 끝의 넓은 칼', wrong: '등과 어깨가 깃 같은 가시로 뒤덮였고 투구가 귀까지 찢어져 웃는다', ar: '1:1',
+    body: 'a towering hulking knight, the whole body is covered by a second overgrown armor of dark grey and dull crimson spikes layered like owl feathers, a huge mane of long spikes rises from the back and shoulders, big round helmet with two wide empty eye holes and a grin of long metal teeth torn from ear to ear, both forearms end in broad heavy curved blades, slim waist, bent knees, head tilted to the side' },
+  { file: 'half-eaten', name: '반쯤 먹힌 기사', helm: '반은 멀쩡하고 반은 이빨 난 투구', arm: '멀쩡한 손의 장검과 부푼 괴물 팔', wrong: '몸 반쪽은 반듯한 기사인데 나머지 반쪽은 검붉은 갑주가 집어삼켰다', ar: '1:1',
+    body: 'a knight split down the middle into two halves, the right half is a neat dignified knight in pale silver grey plate holding a straight longsword lowered, the left half has been devoured by a bulging dark crimson organic armor with spikes, teeth and a hugely swollen clawed arm reaching out to the left, the helmet is half clean visor and half snarling fanged mask, the clean hand tries to hold the monstrous arm back, torn half cape' },
 ];
 const box = (f) => `${HEAD}, ${f.body}, ${ARMOR}, ${f.worn ? '' : `${GROWN}, `}${f.worn ? TAIL : TAIL.replace('wide empty margin', ROOM)} --no ${NO}${f.worn ? '' : `, ${NO_WORN}`} --ar ${f.ar} --raw --sref ${STYLE} --v 9`;
 /** 공격 그림: 고른 대기 그림을 --edit으로 넣어 같은 몸으로 뽑는다 */
@@ -92,6 +109,8 @@ writeFileSync(new URL('../art/combat/prompts-twisted.md', import.meta.url), `# �
 3. 받은 이름 그대로 \`art/combat/twisted/src/\`에 넣는다. 앞말은 붙이지 않아도 된다. 이름 속 작업 번호로 그림을 찾으므로 뒤쪽을 지우지 않는다.
 
 ## 새 대기 그림
+
+17~24번은 2027-01-01에 뽑아 게임에 넣었다. 남은 것은 9~16번이다.
 
 ${next.map((f) => `${head(f, '', '')}
 
