@@ -19,8 +19,8 @@ import { initLifeStories, addHouseholdMembers } from '../village/lifeStories';
 import { furnishInnLoft, reshapeHomes } from '../village/townRoles';
 import { BANDAGE_EXTRA_DAYS, makeBody, markBandage, upgradeBody, type BodyTier } from './body';
 import { isCrafted } from './crafted';
-import { PLAYER_ID, rememberAlone } from './thoughts';
-import { blameForRoad, blameLeader } from '../village/traces';
+import { rememberAlone } from './thoughts';
+import { blameForRoad, lostOnMyWatch } from '../village/traces';
 import { P } from '../player/player';
 import { heldRelic } from '../player/relics';
 import { RESIDENT_MATS, matLabel, residentMat } from './residentMats';
@@ -647,7 +647,7 @@ export function npcDie(n: Npc, cause: string, besidePlayer = false, onFeet = fal
   const causeId = findPersonalCause(n.id, homeIdx)?.id;
   const entry = addChronicle({ kind: 'death', tpl: 'death', roles: { actor: n.id }, vars: { job: n.job, cause, actor: n.name }, text: `${n.job} ${J(n.name, '이', '가')} ${cause} 죽었다.`, who: [n.id], houses: [homeIdx], causeId, at: [n], witnessed: witnessed ? true : undefined }); // 이미 지도에서 빠졌으므로 쓰러진 자리를 넘긴다. 위에서 알린 죽음(곁·식구)은 본 것으로 둔다
   mournDeath(n, entry.id);
-  if (ledByPlayer) blameLeader(n, PLAYER_ID, entry.id); // 주인공을 따라나섰다가 죽었다
+  if (ledByPlayer) lostOnMyWatch(n); // 주인공을 따라나섰다가 죽었다
   else if (!byPlayer) blameForRoad(n, entry.id);
   // 이 사람이 빚은 유물을 주인공이 지니고 있으면, 손에 쥔 유물이 무겁게 느껴진다
   const held = heldRelic();

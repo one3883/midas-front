@@ -16,7 +16,7 @@ import { rescuerDeliver } from '../src/game/village/downedHelp';
 import { knightTripEvents } from '../src/game/village/knightTrip';
 import { LESSONS, schoolTurn, teacherOf } from '../src/game/village/knightSchool';
 import { privateParticipant } from '../src/game/village/secrets';
-import { blame, rootOf } from '../src/game/village/traces';
+import { blame, KIN_LOSS, rootOf } from '../src/game/village/traces';
 import { joinSchool } from '../src/game/village/knightSchool';
 import { stepRevenge } from '../src/game/village/socialDrama';
 
@@ -116,13 +116,16 @@ for (const [fond, blames] of [[80, false], [10, true]] as const) {
   assert.equal(kinds(pal, lead.id).includes('blame'), blames);
 }
 
-// 4) 주인공을 따라나섰다 죽어도 같은 규칙이다. 따라나선 사람이 아니거나 주인공이 죽였으면 이 길로는 탓하지 않는다
-for (const [follow, cause, blames] of [[true, '들개에게 당해', true], [false, '들개에게 당해', false], [true, '너와 싸우다', false]] as const) {
+// 4) 주인공을 따라나섰다 죽으면 식구와의 인연만 내려가고 탓은 남지 않는다 (2027-01-02 사용자 결정)
+for (const [follow, cause, drops] of [[true, '들개에게 당해', true], [false, '들개에게 당해', false], [true, '너와 싸우다', false]] as const) {
   fresh();
   const { dead, kin } = cast();
   dead.follow = follow;
+  for (const n of G.npcs) n.bond = 20;
   npcDie(dead, cause);
-  assert.equal(kin.every((n) => kinds(n, PLAYER_ID).includes('blame')), blames);
+  assert.ok(kin.length && kin.every((n) => n.bond === (drops ? 20 + KIN_LOSS : 20)));
+  assert.ok(G.npcs.every((n) => kin.includes(n) || n.bond === 20), '벗은 그대로다');
+  assert.ok(G.npcs.every((n) => !kinds(n, PLAYER_ID).includes('blame')));
 }
 
 // 5) 숨겨야 할 사람은 어느 쪽으로도 남기지 않는다

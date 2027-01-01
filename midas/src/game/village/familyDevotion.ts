@@ -51,12 +51,21 @@ function harshTeacher(n: Npc, teacher: Npc | undefined, d: number): Npc | undefi
   return teacher && isBonded(n) && feelings(n, teacher.id, d).sum <= REVENGE_THRESHOLD ? teacher : undefined;
 }
 
-export function note(h: Building, spot: { x: number; y: number }, kind: string, text: string, heard: string, who: number[], causeId?: number) {
+export function note(h: Building, spot: { x: number; y: number }, kind: string, text: string, heard: string | null, who: number[], causeId?: number) {
   const witnessed = awareOf(spot.x, spot.y, 'sight') === 'seen';
   const entry = addChronicle({ kind, text, who, houses: [h.id], witnessed, causeId });
   if (witnessed) quietly(() => log(text));
-  else rumor(heard, h.id, heard === text ? entry.id : undefined); // 이름 없는 소문이 연대기의 이름까지 밝히지 않는다
+  else if (heard !== null) rumor(heard, h.id, heard === text ? entry.id : undefined); // 이름 없는 소문이 연대기의 이름까지 밝히지 않는다
   return entry;
+}
+
+/**
+ * 온몸을 바꾸기로 마음먹은 사람인가. 바꾸기까지 이틀 동안, 그리고 바꾸는 동안 몸에서 빛이 난다 (2027-01-02 사용자 결정, render/render.ts).
+ * 소문으로는 알리지 않는다. 끼니·돈·위로가 닿아 그만두거나 거절하면 꺼진다
+ */
+export function wholeGlow(n: Npc): boolean {
+  const pressure = G.wholePressure[n.home.id];
+  return !!n.transforming?.wholeBody || (pressure?.personId === n.id && !pressure.refused);
 }
 
 /** 이 사람을 떠밀 식구들. 욕심이 의리보다 큰 사람이고, 앞사람이 가장 세게 떠민다 */
@@ -142,7 +151,7 @@ function stepFollowing(h: Building, d: number, reconsider: boolean, teacher: Npc
   if (!next) return false;
   G.wholePressure[h.id] = { personId: next.n.id, pressers: [], hunger: h.hunger, since: d, after: next.lost.origin.id };
   const text = `${shownPlace(h.name)}에서 식구 하나가 유물이 됐잖아. 남은 사람이 저도 온몸을 바꾸겠다고 했대.`;
-  note(h, next.n, 'wholePressure', text, text, [next.n.id], next.lost.deathId);
+  note(h, next.n, 'wholePressure', text, null, [next.n.id], next.lost.deathId);
   return true;
 }
 
@@ -180,7 +189,7 @@ export function stepFamilyDevotion(d: number, reconsider: boolean) {
       G.wholePressure[h.id] = chosen;
       person = candidates.find((n) => n.id === chosen.personId)!;
       const text = `${shownPlace(h.name)}에서 끼니를 잇지 못해 온몸을 바꾸자는 말까지 나왔대.`;
-      note(h, person, 'wholePressure', text, text, [person.id], findHouseChronicle(h.id, 'hunger')?.id);
+      note(h, person, 'wholePressure', text, null, [person.id], findHouseChronicle(h.id, 'hunger')?.id);
       continue; // 기존 부탁·이웃 도움으로 형편을 바꿀 수 있다
     }
     if (pressure) pressure.hunger = h.hunger;

@@ -81,6 +81,7 @@ import { glowStep } from '../ui/itemIcons';
 import { type Anim, type BubbleContent, EMOTION_COORDS, ICONS, carriedImg, corpseImg, devotedBodyImg, drawUnit, emotionFallbackImg, fishRippleImg, foeBubbleOf, foeSprite, livestockSprite, furnImg, groundItemImg, machineImg, npcBubbleOf, npcMoodOf, personSprite, playerMonsterSprite, playerSwimSprite, SIT_CUT, twistedCorpseImg } from './sprites';
 import { isSeated, playerSeat, seatOf } from '../units/seats';
 import { dishCarriedBy, dishHeldBy, INN_MENU } from '../village/dishes';
+import { wholeGlow } from '../village/familyDevotion';
 import { placeOf, supperCarriedBy, supperOf, tableOf } from '../village/supper';
 import { playerRemarkFacing } from '../units/speech';
 import { brawlFoe, chatPartner } from '../units/chat';
@@ -974,6 +975,10 @@ export function render() {
     if (steed) {
       drawHorse(stage, manaArt('horses'), 'shade', P.horse!.v, steed, X, Y, S);
       drawHorse(stage, manaArt('horses'), 'bottom', P.horse!.v, steed, X, Y, S);
+    }
+    if (bubble?.kind === 'npc' && wholeGlow(bubble.ref)) {
+      bodyGlow(X + S / 2, Y + S * 0.4); // 몸 뒤에 깔아야 얼굴과 몸의 선이 하얗게 날아가지 않는다
+      stage.tint = 0xffffff; // 스스로 빛나는 몸이라 밤에도 어두워지지 않는다
     }
     stage.setDepth(ud);
     const fishSheetInfo =

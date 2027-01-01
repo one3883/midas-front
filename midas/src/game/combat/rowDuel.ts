@@ -46,10 +46,10 @@ import { isCrafted } from '../units/crafted';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { addTension, isOliver, MERCY_CAUSE, npcDie, who } from '../units/people';
 import { PLAYER_ID } from '../units/thoughts';
-import { allChronicle } from '../village/chronicleStore';
 import { twistNpc } from '../village/economy';
 import { recoverBattleRelics } from '../village/relicTrade';
-import { blameLeader, thankSaver } from '../village/traces';
+import { foughtTogether } from '../village/gifts';
+import { lostOnMyWatch, thankSaver } from '../village/traces';
 import { isCompanion } from './combat';
 import { gearEndLine, allyFighterKey, applyForestKing, applyOther, duelFoeId, npcCastId, ownCast, personFate, tallyFoes, type DuelScript, type FoeEnd } from './duel';
 import { duelBackdrop, duelNight } from './duelBackdrop';
@@ -797,11 +797,11 @@ function wearUsed(row: RowDuel) {
   for (const m of row.foes) if (!isFoeUnit(m.ref)) wearHeld(m.ref, fightKey(m.ref), armUses(m.unit));
 }
 
-/** 따라나선 주민이 싸움에서 뒤틀렸다. 죽었을 때처럼 남은 식구와 벗이 데려간 주인공을 탓한다 (units/people.ts npcDie) */
+/** 따라나선 주민이 싸움에서 뒤틀렸다. 죽었을 때처럼 남은 식구와의 인연이 내려간다 (units/people.ts npcDie) */
 function twistCompanion(n: Npc): Foe {
   const foe = twistNpc(n, { wholeBody: true, aggr: true, away: true });
-  const entry = allChronicle().filter((e) => e.kind === 'twist' && e.who.includes(n.id)).at(-1);
-  if (entry) blameLeader(n, PLAYER_ID, entry.id);
+  lostOnMyWatch(n);
+  foe.ledOut = true;
   return foe;
 }
 /** 몸·긴장·물건·동료·적의 결과를 세계에 적는다 (화면 없이 테스트에서도 부른다) */
@@ -819,6 +819,8 @@ export function applyRow(row: RowDuel) {
     const gone = m === lost || b.turned?.[unit.id] || b.mercy?.includes(unit.id) || (!b.heroes.includes(unit) && !isCrafted(ref));
     return gone ? [ref] : [];
   });
+  // 함께 싸운 사람과는 가까워진다. 잃은 동료의 식구도 이 자리에 있었으면 그 뒤에 인연이 내려간다
+  if (!row.script) for (const { ref } of row.mates) if (!isFoeUnit(ref) && !casualties.includes(ref)) foughtTogether(ref);
   const recovered = recoverBattleRelics(casualties, b.heroes.length > 0);
   if (lost) {
     const ref = row.script!.mateBreaks!.twist(lost.ref as Npc);

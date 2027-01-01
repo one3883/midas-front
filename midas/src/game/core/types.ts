@@ -677,6 +677,7 @@ export interface Npc {
   threat?: ThreatMemory; // 알아챈 위험 (units/perception.ts). 1단계는 기억만 하고 행동은 바꾸지 않는다
   trauma?: number; // 누적 트라우마·분노 (0~100, 높으면 여관 난동·우발 뒤틀림 연쇄 위험)
   filled?: true; // 빈자리를 채우러 오거나 뽑힌 사람. 고정 인물이 아니다 (village/vacancies.ts)
+  foughtBeside?: true; // 주인공과 한 번이라도 함께 싸웠다 (village/gifts.ts foughtTogether)
   tension?: number; // 주인공과 싸우며 오르고 아직 가라앉지 않은 긴장 (0~200, 다음 싸움의 시작 긴장에 더한다. combat/mateTension.ts)
   traumaCorpseDay?: number; // 시체 목격 트라우마는 하루 1회만 반영
   grief?: Grief; // 가장 크게 아픈 일 (units/people.ts addTrauma가 남긴다. 대사·인물 기록에 쓴다)
@@ -955,6 +956,8 @@ export interface Foe {
   nameless?: boolean;
   origin?: string; // 마을 사람이 뒤틀렸다면 그 이름
   originHome?: Building | null;
+  /** 주인공을 따라나섰다가 뒤틀렸다. 식구와의 인연은 그때 이미 내려갔다 (village/traces.ts lostOnMyWatch) */
+  ledOut?: true;
   soul?: RelicSoul; // 뒤틀리던 순간의 버릇과 원한 (village/familyDevotion.ts twistedSoul)
   originJob?: string; // 뒤틀리기 전의 일 (옛 저장에는 없다)
   bodyGrade?: BodyGrade; // 굳은 몸의 등급을 따로 정했을 때만 (village/bodySpoils.ts)

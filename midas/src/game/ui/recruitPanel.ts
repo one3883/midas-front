@@ -17,6 +17,7 @@ import { COPING_TEXT, copingOf, griefLabel, mindWord } from '../units/coping';
 import { moodLine } from '../units/mood';
 import { traitText } from '../units/relations';
 import { MATE_MAX, canDismiss, matesNow, promisedMates, recruit, recruitState, type RecruitState } from '../village/classmateCompanion';
+import { knownTasteFacts } from '../village/gifts';
 import { quirkRecordLines } from '../village/quirks';
 import { equipMate, inParty, matePicks, mateWorn, type MateSlot } from '../village/relicTrade';
 import { gameRelic, WORN_SLOTS } from '../rules/gameRelics';
@@ -107,6 +108,7 @@ function sheet(n: Npc, skillId: string | null, reply: string, slot: MateSlot | n
       ${block('몸', `${bar(s.hp, s.max)}${npcBodyLines(n).map((l) => `<p>${esc(l.replace('[몸 상태] ', ''))}</p>`).join('')}`)}
       ${block('마음', `${pips(s.mind)}<p><b>${mindWord(s.mind)}</b> ${s.mind}/100</p><p>싸움에 안고 가는 긴장 ${mateTension(n)}${n.tension ? ` (지난 싸움에서 ${Math.round(n.tension)})` : ''}</p>${mood ? `<p>${esc(T(mood))}</p>` : ''}${grief ? `<p>원인: ${esc(grief)}</p>` : ''}`, 'mind')}</div></div>
     ${block('기벽', `<p>${esc(traitText(n))}</p><p class="bad">${COPING_TEXT[copingOf(n)]}</p>${quirkRecordLines(n).map((l) => `<p>${esc(T(l))}</p>`).join('')}`)}
+    ${block('취향', knownTasteFacts(n).map(([k, v]) => `<p>${k}: <b>${esc(T(v))}</b></p>`).join(''))}
     ${block('기본 능력치', `<dl>${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`)}
   </div><div class="col">
     ${block('전투 기술', `<div class="aim"><span>추천 위치<b>${lights([...s.stands].reverse(), 'us')}</b></span><span><b>${lights(s.reaches, 'them')}</b>추천 목표</span></div>

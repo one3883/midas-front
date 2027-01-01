@@ -77,6 +77,7 @@ import { armorBonus } from '../rules/weapons';
 import { gratitudeObserver, isDebtThought, PLAYER_ID, thoughtsAbout } from '../units/thoughts';
 import { addChronicle } from '../village/chronicle';
 import { privateParticipant } from '../village/secrets';
+import { KIN_LOSS } from '../village/traces';
 
 export type CombatReason = '발견' | '선제공격' | '대화' | '대본';
 
@@ -1239,7 +1240,7 @@ export function claimKills(kills: readonly Foe[], { others, by, say }: { others?
         rumor(`${J(r.origin, '이', '가')} 결국 뒤틀린 채 죽었대. ${by ? `${by}의 칼에.` : '그 집 식구들은 문을 닫아걸었어.'}`);
         noteRecent({ kind: 'twistedKilled', who: r.origin, byPlayer: false });
       } else if (r.origin) {
-        for (const m of family(r.originHome!)) addBond(m, -40);
+        if (!r.ledOut) for (const m of family(r.originHome!)) addBond(m, KIN_LOSS);
         rumor(`${J(r.origin, '이', '가')} 결국 뒤틀린 채 죽었대. ${P.name}의 칼에.`);
         noteRecent({ kind: 'twistedKilled', who: r.origin, byPlayer: true });
       }

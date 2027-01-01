@@ -61,7 +61,7 @@ import { askNews, canAskNews, pleaLine } from '../village/askNews';
 import { canComfortToday, comfort, comfortWays } from '../village/comfort';
 import { layerState, playBetrayScene, revealNextLayer } from '../village/innerLayers';
 import { canPointKeepsake, pointKeepsake } from '../village/quirks';
-import { canAskTaste, canGiftToday, giftableItems, giveGift, isFoodItem, itemName, tasteHintFrom } from '../village/gifts';
+import { canAskTaste, canGiftToday, giftableItems, giftCalm, giveGift, isFoodItem, itemName, tasteHintFrom } from '../village/gifts';
 import { fugitiveMeet } from '../village/visitors';
 import { cannotLearn, payToLearn, SCHOOL_FEE, teacherOf } from '../village/knightSchool';
 import { readSign } from '../village/wayfinding';
@@ -1578,8 +1578,11 @@ function tellDelivery(p: Npc, d: Delivery) {
 /** 가진 물건 가운데 하나를 골라 선물한다 (규칙: village/gifts.ts). foodOnly = 굶는 집 도움 메뉴에서 열었다 */
 function openGiftMenu(n: Npc, foodOnly = false, given = () => {}, back = () => {}) {
   const known = P.knownTastes?.[n.id];
-  const mark = (id: string) =>
-    known?.loved === id ? ' · 아주 좋아함' : known?.liked.includes(id) ? ' · 좋아함' : known?.disliked.includes(id) ? ' · 싫어함' : '';
+  const mark = (id: string) => {
+    const word = known?.loved === id ? '아주 좋아함' : known?.liked.includes(id) ? '좋아함' : known?.disliked.includes(id) ? '싫어함' : '';
+    const calm = word && Math.min(Math.round(n.tension ?? 0), giftCalm(n, id)); // 취향을 아는 것만 얼마나 풀릴지 안다
+    return `${word && ` · ${word}`}${calm ? ` · 긴장 -${calm}` : ''}`;
+  };
   const items = canGiftToday(n) ? giftableItems().filter((id) => !foodOnly || isFoodItem(id)) : [];
   choose(
     `${n.name}에게 무엇을 건넬까.`,

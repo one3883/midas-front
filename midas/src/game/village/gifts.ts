@@ -13,7 +13,7 @@ import { CROPS, ORDINARY_CROP_IDS } from '../map/crops';
 import { B } from '../map/map';
 import { dayOf, seasonOf } from '../core/time';
 import type { Building, KnownTaste, Npc } from '../core/types';
-import { addBond } from '../units/relations';
+import { addBond, bondHook, FRIEND_BOND } from '../units/relations';
 import { addTension, addTrauma, family } from '../units/people';
 import { log } from '../ui/log';
 import { EDIBLE_GOOD_ORDER, GOODS } from './goods';
@@ -133,6 +133,8 @@ export interface GiftResult {
   value: number; // 인연 변화
 }
 
+const weekly = (count: number) => (count === 0 ? 1 : count === 1 ? 0.5 : 0.2);
+
 /** 선물값 계산 (주지는 않는다). 화면에 미리 보여 주지 않고 반응으로만 드러난다 */
 export function judgeGift(n: Npc, id: string): GiftResult {
   const kind = tasteKindOf(n, id);
@@ -141,8 +143,15 @@ export function judgeGift(n: Npc, id: string): GiftResult {
   const count = giftDays(n).length;
   const base = { loved: 6, liked: 3, neutral: 1, disliked: -3 }[kind];
   const raw = base + (needed ? 8 : 0) + (warmWinter ? 4 : 0);
-  const mult = count === 0 ? 1 : count === 1 ? 0.5 : 0.2;
-  return { kind, needed, warmWinter, count, value: Math.round(raw * mult) };
+  return { kind, needed, warmWinter, count, value: Math.round(raw * weekly(count)) };
+}
+
+/** 반긴 선물이 싸움에서 남은 긴장을 내리는 양 (2027-01-02 사용자 결정). 좋아하는 것은 후퇴 한 번에 오르는 만큼, 아주 좋아하는 것은 그 두 배다. 나머지는 인연값과 같다 */
+const GIFT_CALM: Partial<Record<TasteKind, number>> = { loved: 40, liked: 20 };
+/** 이 선물로 내려갈 긴장. 한 주에 받은 횟수로 줄어드는 것은 인연과 같다 */
+export function giftCalm(n: Npc, id: string): number {
+  const r = judgeGift(n, id), calm = GIFT_CALM[r.kind];
+  return Math.max(0, calm === undefined ? r.value : Math.round(calm * weekly(r.count)));
 }
 
 function learn(n: Npc, id: string, kind: TasteKind) {
@@ -154,11 +163,27 @@ function learn(n: Npc, id: string, kind: TasteKind) {
   else if (kind === 'disliked' && !k.disliked.includes(id)) k.disliked.push(id);
 }
 
+/** 한 번 함께 싸우면 이만큼은 가까워진다 */
+export const FOUGHT_BOND = 10;
+/** 함께 싸운 사람이 좋아하는 물건과 꽃을 안다. 아주 좋아하는 것은 친한 사이(인연 30)가 되어야 안다 (2027-01-02 사용자 결정) */
+function learnByCompany(n: Npc) {
+  if (!n.foughtBeside) return;
+  const t = tasteOf(n);
+  for (const id of [...t.liked, t.flower]) learn(n, id, 'liked');
+  if ((n.bond ?? 0) >= FRIEND_BOND) learn(n, t.loved, 'loved');
+}
+bondHook.changed = learnByCompany;
+/** 주인공과 함께 싸우고 살아남았다 (combat/rowDuel.ts applyRow) */
+export function foughtTogether(n: Npc) {
+  n.foughtBeside = true;
+  addBond(n, Math.max(0, FOUGHT_BOND - (n.bond ?? 0)));
+}
+
 /** 선물을 건넨다. 그 사람이 하는 말을 돌려준다 (없으면 줄 수 없었다) */
 export function giveGift(n: Npc, id: string): string | null {
   if (!canGiftToday(n) || !removeItem(P.inv, id)) return null;
   const h = n.home;
-  const r = judgeGift(n, id);
+  const r = judgeGift(n, id), calm = giftCalm(n, id);
   P.giftLog ??= {};
   P.giftLog[n.id] = [...giftDays(n), dayOf()];
 
@@ -172,7 +197,7 @@ export function giveGift(n: Npc, id: string): string | null {
     h.fromPlayer[id] = (h.fromPlayer[id] ?? 0) + 1;
   }
   addBond(n, r.value);
-  if (r.value > 0) addTension(n, -r.value); // 반긴 만큼 싸움에서 남은 긴장이 풀린다. 먹을 것은 저녁상에 올라 한 번 더 내린다
+  if (calm) addTension(n, -calm); // 반긴 만큼 싸움에서 남은 긴장이 풀린다. 먹을 것은 저녁상에 올라 한 번 더 내린다
   learn(n, id, r.kind);
 
   const name = itemName(id);
@@ -223,17 +248,17 @@ export function tasteHintFrom(n: Npc): string | null {
   return fill(rpick(LINES.tasteHint), { who: target.name, item: itemName(loved) });
 }
 export function canAskTaste(n: Npc): boolean {
-  return (n.bond ?? 0) >= 10 && !!n.home && n.home !== P.home && family(n.home).some((m) => m !== n && P.knownTastes?.[m.id]?.loved === undefined);
+  return (n.bond ?? 0) >= FRIEND_BOND && !!n.home && n.home !== P.home && family(n.home).some((m) => m !== n && P.knownTastes?.[m.id]?.loved === undefined);
 }
 
-/** 인물 기록에 보일 입맛 줄. 모르는 것은 ?로 둔다 */
-export function knownTasteLine(n: Npc): string | null {
-  const k = P.knownTastes?.[n.id];
-  if (!k) return null;
-  const liked = k.liked.length ? k.liked.map(itemName).join(', ') : '?';
-  const disliked = k.disliked.length ? k.disliked.map(itemName).join(', ') : '?';
-  return `[입맛] 아주 좋아함: ${k.loved ? itemName(k.loved) : '?'} · 좋아함: ${liked} · 싫어함: ${disliked}`;
+/** 주인공이 아는 취향. 모르는 것은 ?로 둔다 (파티 창) */
+export function knownTasteFacts(n: Npc): [label: string, items: string][] {
+  const k = P.knownTastes?.[n.id], names = (ids: string[] = []) => ids.map(itemName).join(', ') || '?';
+  return [['아주 좋아함', names(k?.loved ? [k.loved] : [])], ['좋아함', names(k?.liked)], ['싫어함', names(k?.disliked)]];
 }
+/** 인물 기록에 보일 입맛 줄 */
+export const knownTasteLine = (n: Npc): string | null =>
+  P.knownTastes?.[n.id] ? `[입맛] ${knownTasteFacts(n).map(([k, v]) => `${k}: ${v}`).join(' · ')}` : null;
 
 // ───────── 저녁 식사: 선물이 식탁에 오른다 ─────────
 

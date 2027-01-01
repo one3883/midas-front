@@ -1183,7 +1183,9 @@ assert.ok(memoLine && !memoLine.includes('{') && !memoNpc.callback, '다음 날 
 // 식구에게 입맛 묻기
 P.knownTastes = {};
 gA.bond = 20;
-assert.ok(canAskTaste(gA), '인연 10 이상이면 식구 입맛을 물을 수 있음');
+assert.ok(!canAskTaste(gA));
+gA.bond = 30;
+assert.ok(canAskTaste(gA), '친한 사이(인연 30)면 식구 입맛을 물을 수 있음');
 const hint = tasteHintFrom(gA);
 assert.ok(hint && !hint.includes('{'), '식구 입맛 귀띔 대사');
 assert.ok(family(gA.home).some((m) => m !== gA && P.knownTastes![m.id]?.loved), '귀띔으로 다른 식구의 아주 좋아하는 것을 알게 돼야 함');

@@ -16,7 +16,7 @@ import { family } from '../src/game/units/people';
 import { NO_TARGET, THOUGHT_VALUES } from '../src/game/units/thoughts';
 import { pleaLine } from '../src/game/village/askNews';
 import { beginTransform, finishTransform } from '../src/game/village/economy';
-import { stepFamilyDevotion } from '../src/game/village/familyDevotion';
+import { stepFamilyDevotion, wholeGlow } from '../src/game/village/familyDevotion';
 import { craftRelics, settleRelics } from '../src/game/village/relicTrade';
 import { teacherOf } from '../src/game/village/knightSchool';
 import { ensureNpcRel, getNpcRelScore } from '../src/game/village/lifeStories';
@@ -86,6 +86,7 @@ function begin(person: Npc, fail = false) {
   stepFamilyDevotion(6, false);
   assert.ok(person.transforming?.wholeBody);
   assert.equal(person.transforming.fail, fail);
+  assert.ok(wholeGlow(person), '바꾸는 동안에도 빛난다');
 }
 
 function finish(n: Npc) {
@@ -97,7 +98,11 @@ function finish(n: Npc) {
 // 4일째 조짐은 기존 부탁에 붙고, 먹을 것을 받거나 돈이 생기면 그만둔다.
 {
   const { h, person } = setup();
+  const heard = G.rumorFeed.length;
+  assert.ok(!G.npcs.some(wholeGlow));
   stepFamilyDevotion(4, true);
+  assert.deepEqual(G.npcs.filter((n) => n.home === h && wholeGlow(n)), [person], '마음먹은 사람만 몸에서 빛이 난다');
+  assert.ok(G.chronicle.some((e) => e.kind === 'wholePressure') && G.rumorFeed.length === heard, '소문은 돌지 않는다');
   assert.ok(pleaLine(person, 'food').text.includes('온몸'));
   h.hunger = 5;
   at(5);
@@ -106,6 +111,7 @@ function finish(n: Npc) {
   h.hunger = 4;
   stepFamilyDevotion(5, false);
   assert.equal(G.wholePressure[h.id], undefined);
+  assert.ok(!wholeGlow(person), '먹을 것이 닿아 그만두면 꺼진다');
   assert.ok(!pleaLine(person, 'food').text.includes('온몸'));
   stepFamilyDevotion(5, true);
   h.money = 6;
@@ -148,7 +154,7 @@ for (const [why, money, hunger, sad, crafted, changes] of [
   h.hunger = 6;
   at(6);
   stepFamilyDevotion(6, false);
-  assert.ok(G.wholePressure[h.id].refused);
+  assert.ok(G.wholePressure[h.id].refused && !wholeGlow(person), '거절해도 꺼진다');
   assert.ok(!person.transforming && !presser.transforming);
   assert.equal(getNpcRelScore(person, presser.id), 1);
   assert.ok(person.thoughts!.some((t) => t.kind === 'refused' && t.targetId === presser.id));

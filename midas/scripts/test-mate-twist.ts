@@ -13,11 +13,13 @@ import { P } from '../src/game/player/player';
 import { loadGame, saveGame } from '../src/game/save';
 import { isCrafted } from '../src/game/units/crafted';
 import { addTension, addTrauma } from '../src/game/units/people';
+import { addBond } from '../src/game/units/relations';
 import { dayOf } from '../src/game/core/time';
 import { addItem } from '../src/game/player/inventory';
 import { copingOf } from '../src/game/units/coping';
 import { canComfortToday, comfort } from '../src/game/village/comfort';
-import { giveGift, judgeGift, tasteOf } from '../src/game/village/gifts';
+import { foughtTogether, giftCalm, giveGift, judgeGift, knownTasteFacts, tasteOf } from '../src/game/village/gifts';
+import { KIN_LOSS } from '../src/game/village/traces';
 import { stepWorld } from '../src/game/world';
 import { PLAYER_ID, rememberAlone } from '../src/game/units/thoughts';
 import { dialogKey, dialogOpen, frontChoiceLabels, pickLastChoice } from '../src/game/ui/choice';
@@ -55,6 +57,12 @@ const until = (b: Battle, ok: () => boolean) => { for (let i = 0; i < 3000 && !b
 const toHero = (b: Battle) => { for (let i = 0; i < 300 && actor(b)?.id !== 'hero0'; i++) { for (const f of b.foes) f.stunned = true; if (!act(b, { kind: 'pass' })) break; } assert.equal(actor(b)?.id, 'hero0'); assert.ok(unitOf(b, 'hero1')); for (const f of b.foes) f.stunned = true; };
 const finish = () => { done(); closeAll(); };
 
+// 데려간 사람을 잃으면 식구와의 인연만 한 번 내려가고, 탓하는 기억은 남지 않는다 (2027-01-02 사용자 결정)
+const kinOf = (mate: Npc) => G.npcs.filter((n) => { n.bond = 20; return n !== mate && n.home === mate.home; });
+const onlyKinDropped = (kin: Npc[]) => {
+  assert.ok(kin.length && kin.every((n) => n.bond === 20 + KIN_LOSS), '제 손으로 쓰러뜨려도 두 번 내려가지 않는다');
+  assert.ok(!G.npcs.some((n) => n.thoughts?.some((t) => t.kind === 'blame' && t.targetId === PLAYER_ID)));
+};
 // 1. 고정 인물도 뒤틀려 적의 맨 앞에 서고, 쓰러뜨리면 세계에서도 사라진다
 {
   const mate = meet(1), b = row.battle;
@@ -74,12 +82,13 @@ const finish = () => { done(); closeAll(); };
   for (const f of b.foes) f.hp = Math.min(f.hp, 1);
   until(b, () => false);
   assert.equal(b.outcome, 'win');
+  const kin = kinOf(mate);
   finish();
   assert.ok(!G.npcs.includes(mate), '직접 만든 주민도 마을에서 사라진다');
   assert.ok(!G.foes.some((f) => f.origin === mate.name), '쓰러뜨렸으면 돌아다니지 않는다');
   const entry = G.chronicle.filter((e) => e.kind === 'twist' && e.who.includes(mate.id));
   assert.equal(entry.length, 1);
-  assert.ok(G.npcs.some((n) => n.home === mate.home && n.thoughts?.some((t) => t.kind === 'blame' && t.targetId === PLAYER_ID && t.causeId === entry[0].id)), '식구가 데려간 주인공을 탓한다');
+  onlyKinDropped(kin);
 }
 // 2. 지면 뒤틀린 동료가 그 자리에 남고, 저장해도 남는다
 {
@@ -158,12 +167,13 @@ const finish = () => { done(); closeAll(); };
   until(b, () => false);
   assert.equal(b.outcome, 'win');
   P.stress = 0;
+  const kin = kinOf(mate);
   finish();
   assert.ok(!G.npcs.includes(mate) && !G.foes.some((f) => f.origin === mate.name));
   assert.ok(!G.chronicle.some((e) => e.kind === 'twist' && e.who.includes(mate.id)));
   const death = G.chronicle.find((e) => e.kind === 'death' && e.who.includes(mate.id))!;
   assert.ok(death && P.stress >= 25);
-  assert.ok(G.npcs.some((n) => n.thoughts?.some((t) => t.kind === 'blame' && t.targetId === PLAYER_ID && t.causeId === death.id)), '데려간 탓을 듣는다');
+  onlyKinDropped(kin);
 }
 // 6. 마지막 적이 쓰러진 참이어도 먼저 묻고, 그냥 두면 싸움이 이어진다. 주인공이 쓰러졌으면 묻지 않는다
 {
@@ -241,15 +251,46 @@ const finish = () => { done(); closeAll(); };
   addItem(P.inv, 'bread', 1); G.money = 100; P.stamina = 100;
   assert.ok(comfort(n, way).matched);
   assert.equal(n.tension, 46);
-  const gift = tasteOf(n).loved, value = (addItem(P.inv, gift, 1), judgeGift(n, gift).value);
-  assert.ok(value > 0 && giveGift(n, gift) !== null);
-  assert.equal(n.tension, 46 - value, '반긴 만큼 내린다');
+  const taste = tasteOf(n), gift = taste.loved, bond = n.bond ?? 0;
+  n.home.hunger = 0;
+  addItem(P.inv, gift, 1);
+  const { value } = judgeGift(n, gift);
+  assert.deepEqual([giftCalm(n, gift), giftCalm(n, taste.liked[0]), giftCalm(n, taste.flower), giftCalm(n, taste.disliked)], [40, 20, 20, 0]);
+  assert.ok(giveGift(n, gift) !== null);
+  assert.deepEqual([n.tension, n.bond], [6, bond + value], '아주 좋아하는 것은 긴장 40, 인연은 전과 같다');
+  assert.equal(giftCalm(n, gift), 20, '한 주에 두 번째는 절반');
   n.tension = 2; n.trauma = 0;
   addTrauma(n, -3);
   assert.ok(!('tension' in n) && mateTension(n) < 46);
   // 긴장이 풀린 채 끝난 싸움은 남은 긴장만 내리고 마음은 건드리지 않는다
   n.trauma = 30; addTension(n, -20);
   assert.deepEqual([n.trauma, n.tension], [30, undefined]);
+}
+// 8-2. 한 번 함께 싸우면 인연이 10까지 오르고 좋아하는 것을 안다. 아주 좋아하는 것은 친한 사이(인연 30)부터다 (2027-01-02 사용자 결정)
+{
+  const mate = meet(1), b = row.battle, t = tasteOf(mate);
+  mate.bond = 3;
+  P.knownTastes = {};
+  for (const f of b.foes) f.hp = 1;
+  until(b, () => false);
+  assert.equal(b.outcome, 'win');
+  finish();
+  const known = () => P.knownTastes![mate.id];
+  assert.ok(mate.bond === 10 && mate.foughtBeside);
+  assert.deepEqual([known().loved, [...known().liked].sort()], [undefined, [...t.liked, t.flower].sort()]);
+  assert.equal(knownTasteFacts(mate)[0][1], '?');
+  addBond(mate, 19);
+  assert.equal(known().loved, undefined);
+  addBond(mate, 1);
+  assert.equal(known().loved, t.loved);
+  addBond(mate, -20);
+  assert.equal(known().loved, t.loved, '한번 안 것은 잊지 않는다');
+  const other = G.npcs.find((n) => n !== mate && !n.foughtBeside)!;
+  other.bond = 0;
+  addBond(other, 60);
+  assert.equal(P.knownTastes![other.id], undefined, '함께 싸운 적이 없으면 저절로 알지 못한다');
+  foughtTogether(other);
+  assert.equal(other.bond, 60, '이미 가까우면 그대로다');
 }
 // 9. 밤을 넘기면 남은 긴장도 조금 가라앉는다
 {

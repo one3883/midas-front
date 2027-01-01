@@ -3,6 +3,7 @@
 //   탓(blame)     데리고 나간 사람만 살아 돌아왔다 → 죽은 사람을 슬퍼하는 이들이 앞장선 사람을 탓한다
 //                 돌아설 때든 오가는 길이든 같다. 앞장선 사람이 먼저 죽었으면 그다음으로 앞에 선 산 사람을 탓한다
 //                 다치고도 한 닢 못 받았다 → 계약한 사람이 철의 기사를 탓한다 (knightTrip.ts)
+//                 주인공을 따라나섰으면 탓 대신 남은 식구와의 인연만 내려간다 (2027-01-02 사용자 결정)
 //   뉘우침        앞장선 사람은 성향에 따라 남은 식구에게 미안해한다 (이미 있는 remorseStrength)
 //   신세(helped)  죽음의 문턱에서 치료해 준 사람, 업어다 준 사람, 돈을 받지 않고 가르친 사람
 //
@@ -14,6 +15,7 @@ import type { KnightTrip, Npc, Thought } from '../core/types';
 import { VISIT, indoor, insideTownWalls } from '../map/map';
 import { P, pMonster } from '../player/player';
 import { family } from '../units/people';
+import { addBond } from '../units/relations';
 import { addThought, PLAYER_ID, THOUGHT_VALUES } from '../units/thoughts';
 import { allChronicle } from './chronicleStore';
 import { rememberDebt, remorseStrength } from './debtMemory';
@@ -43,21 +45,30 @@ function thank(n: Npc, helperId: number, source: 'lesson' | 'savedInFight' | 'ca
 }
 
 /**
+ * 주인공을 따라나선 사람이 죽거나 뒤틀렸다 (2027-01-02 사용자 결정). 남은 식구와의 인연이 내려갈 뿐, 탓하는 기억은 남지 않는다.
+ * 크기는 뒤틀린 식구를 주인공이 죽였을 때와 같다 (combat/combat.ts claimKills)
+ */
+export const KIN_LOSS = -40;
+export function lostOnMyWatch(dead: Npc) {
+  if (dead.home === VISIT || dead.home === P.home) return;
+  for (const m of family(dead.home)) if (m !== dead) addBond(m, KIN_LOSS);
+}
+
+/**
  * 따라나선 사람이 죽었다(deathId = 그 죽음의 연대기 줄). 그 죽음을 슬퍼하는 사람이 앞장선 사람을 탓한다.
  * 식구가 아닌 벗은 죽은 사람보다 앞장선 사람과 더 가까우면 탓하지 않는다. 앞장선 사람도 죽었으면 탓할 사람이 없다.
  */
 export function blameLeader(dead: Npc, leaderId: number, deathId: number) {
   const leader = byId(leaderId);
-  if (leaderId !== PLAYER_ID && !leader) return;
+  if (!leader) return;
   for (const n of G.npcs) {
     if (!n.thoughts?.some((t) => t.kind === 'grief' && t.causeId === deathId)) continue;
     const kin = n.home === dead.home && n.home !== VISIT;
-    const fond = leaderId === PLAYER_ID ? n.bond ?? 0 : getNpcRelScore(n, leaderId);
-    if (!kin && fond >= getNpcRelScore(n, dead.id)) continue;
+    if (!kin && getNpcRelScore(n, leaderId) >= getNpcRelScore(n, dead.id)) continue;
     if (!speakable(n, leaderId)) continue;
     blame(n, leaderId, deathId);
-    const strength = leader ? remorseStrength(leader, n, dayOf()) : 0;
-    if (leader && strength) rememberDebt(leader, n.id, 'remorse', dayOf(), deathId, strength, 'lostMate');
+    const strength = remorseStrength(leader, n, dayOf());
+    if (strength) rememberDebt(leader, n.id, 'remorse', dayOf(), deathId, strength, 'lostMate');
   }
 }
 

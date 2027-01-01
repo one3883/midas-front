@@ -13,9 +13,13 @@ export function bondLabel(b?: number): string {
   return b < 0 ? '원수' : b < 10 ? '남' : b < FRIEND_BOND ? '아는 사이' : b < 60 ? '친한 사이' : '가까운 사람';
 }
 
+/** 인연이 바뀐 뒤에 부른다 (village/gifts.ts가 친해진 사람의 취향을 적는다) */
+export const bondHook: { changed?: (n: Npc) => void } = {};
+
 /** 인연을 v만큼 바꾼다 (-50 ~ 100) */
 export function addBond(n: Npc, v: number) {
   n.bond = Math.max(-50, Math.min(100, (n.bond || 0) + v));
+  bondHook.changed?.(n);
 }
 
 // ───────── 5대 욕구 ─────────
