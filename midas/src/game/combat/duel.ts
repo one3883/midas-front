@@ -32,11 +32,12 @@ import { panelOpen } from '../ui/panels';
 import { playSfx } from '../ui/sfx';
 import { grantHuntedForestCore, forestKingFell } from '../units/forestKing';
 import { postById, postSpec } from '../units/postZones';
+import { roadPackById } from '../map/southwestRoadPacks';
 import { bodyGradeOf } from '../village/bodySpoils';
 import { forestKingWon, questWon, withClaim } from '../village/questBoard';
 import { gainExp, gainMateExp } from '../rules/experience';
 import { isPartyMember } from '../village/questParty';
-import { postFought } from '../village/southwestPosts';
+import { makePostFoe, postFought } from '../village/southwestPosts';
 import type { Unit } from '../units/awareness';
 import { attitudeOf, isFoeUnit } from '../units/awareness';
 import { recordCombatEncounter } from '../village/lifeStories';
@@ -173,6 +174,9 @@ export function duelPack(leader: Unit, sides: { enemies: Unit[] }): Unit[] {
   if (duelFoeId(leader) === 'forestKing') return [];
   // 남서 구역의 적은 그 자리의 대열끼리만 싸운다 (map/southwestPosts.ts)
   const post = isFoeUnit(leader) ? leader.post : undefined;
+  const road = roadPackById(post);
+  if (road && isFoeUnit(leader)) return road.foes.flatMap((_, slot) =>
+    slot === leader.slot ? [] : [{ ...makePostFoe(road, slot), x: leader.x, y: leader.y }]);
   if (post) return G.foes.filter((f) => f !== leader && f.post === post && duelable(f) && !f.sleep).slice(0, MAX_PACK - 1);
   return sides.enemies.filter((u) => u !== leader && !(isFoeUnit(u) && u.post) && duelable(u) && duelFoeId(u) !== 'forestKing' && !(isFoeUnit(u) && u.hidden)).slice(0, MAX_PACK - 1);
 }
@@ -236,7 +240,7 @@ export function startDuel(foe: Unit, ally: Npc | null = null, pack: Unit[] = [],
   dropCarriedCorpse(true);
   const foes = [foe, ...pack];
   for (const f of foes) {
-    if (isFoeUnit(f)) f.provoked = true;
+    if (isFoeUnit(f)) { if (!roadPackById(f.post)) f.provoked = true; }
     else f.attitude = '적대';
   }
   if (!script?.noWriteBack) recordCombatEncounter(foes.filter(isFoeUnit));
@@ -364,7 +368,7 @@ const twistedGrade = (foes: Unit[], ends: FoeEnd[]) => Math.max(0, ...foes.map((
 function afterDuel(over: Outcome | null, ticks: number, foeName: string, mates: Npc[], foes: Unit[], ends: FoeEnd[], broke: boolean, learn: () => void) {
   // 주인공이 쓰러졌어도 적이 다 죽었으면 자리는 빈다 (뒤틀린 동창이 도적을 죽인 판)
   const cleared = over === 'win' || broke;
-  postFought(foes.filter(isFoeUnit), cleared, foes.filter((f, i): f is Foe => isFoeUnit(f) && ends[i]?.over === 'calm'));
+  postFought(foes.filter(isFoeUnit), cleared, foes.filter((f, i): f is Foe => isFoeUnit(f) && ends[i]?.over === 'calm'), over === 'fled');
   const post = foes.find((f): f is Foe => isFoeUnit(f) && !!f.post)?.post;
   const hired = cleared && questWon(post); // 여관 게시판의 의뢰 (village/questBoard.ts)
   if (cleared && !hired) learn(); // 의뢰로 이겼으면 품삯을 받을 때 쌓인다

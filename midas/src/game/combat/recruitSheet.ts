@@ -34,6 +34,9 @@ export function recruitHp(n: Npc, p = mateProfile(n)): { hp: number; max: number
 /** 늘 붙어 있는 장신구 효과만 더한다. 불빛·칸처럼 때를 타는 것은 싸움에서만 셈한다 */
 const worn = (p: Profile, s: Stat) => (p.worldGear ?? []).flatMap((t) => t.fx).reduce((sum, f) => sum + (f.stat === s && !f.if ? f.n : 0), 0);
 
+/** 싸울 때의 직업 이름. 마을에서 하는 일(Npc.job)과 다를 수 있다 */
+export const fightJobName = (n: Npc, p = mateProfile(n)) => p.job ?? HEROES.find((h) => h.key === fightKey(n))!.name;
+
 export function recruitSheet(n: Npc): RecruitSheet {
   const raw = mateProfile(n), key = fightKey(n), level = levelOf(n);
   const profile = mkUnit(raw, 'hero', 0).profile; // 유물 무기가 있으면 쥔 것으로 셈한다
@@ -43,7 +46,7 @@ export function recruitSheet(n: Npc): RecruitSheet {
   const count = (of: (s: Skill) => readonly number[]) => [1, 2, 3, 4].map((r) => hits.filter((s) => of(s).includes(r)).length);
   const r = profile.res;
   return {
-    profile, job: profile.job ?? HEROES.find((h) => h.key === key)!.name, level, mind: Math.round(n.trauma ?? 0), ...recruitHp(n, raw),
+    profile, job: fightJobName(n, profile), level, mind: Math.round(n.trauma ?? 0), ...recruitHp(n, raw),
     stats: { dodge: profile.dodge + worn(raw, 'dodge'), prot: profile.prot + worn(raw, 'prot'), spd: profile.spd + worn(raw, 'spd'), acc: worn(raw, 'acc'), crit: profile.crit + worn(raw, 'crit'), dmg: profile.dmg },
     res: [
       ['기절', r.stun + worn(raw, 'stunRes')], ['이동', r.move + worn(raw, 'moveRes')], ['중독', r.blight + worn(raw, 'blightRes')],

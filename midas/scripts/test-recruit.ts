@@ -1,6 +1,6 @@
 // 여관 게시판 [파티 모집] (village/classmateCompanion.ts recruitState·recruit, combat/recruitSheet.ts, ui/recruitPanel.ts)
 import assert from 'node:assert/strict';
-import { recruitHp, recruitSheet } from '../src/game/combat/recruitSheet';
+import { fightJobName, recruitHp, recruitSheet } from '../src/game/combat/recruitSheet';
 import { makeRowDuel } from '../src/game/combat/rowDuel';
 import { eventRandom, seedEvents } from '../src/game/core/random';
 import { G } from '../src/game/core/state';
@@ -40,6 +40,7 @@ at(5, 12 * 60);
   assert.ok(list.length > 30, '마을 사람이 나온다');
   for (const n of list) {
     const s = recruitSheet(n);
+    assert.equal(fightJobName(n), s.job, '목록과 상세 정보의 직업이 같다');
     assert.ok(s.max > 0 && s.hp >= 0 && s.hp <= s.max && s.job && s.skills.length && s.worn.length >= 2, n.name);
     assert.ok(s.skills.some((x) => x.picked), n.name);
   }

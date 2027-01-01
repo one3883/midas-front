@@ -5,6 +5,7 @@ import { shownPlace } from '../rules/shownNames';
 import { hallDungeonTurn, touchDungeonThing } from '../village/hallDungeon';
 import { eternalTurn, touchEternal } from '../village/eternal';
 import { dormant } from '../units/postZones';
+import { roadPackById } from '../map/southwestRoadPacks';
 import { partyFights } from '../units/questFight';
 import { touchSouthwest } from '../village/southwest';
 import { bringParty, caveDir, caveWay, deckStep, pitFall, pitHurt } from './deck';
@@ -1716,7 +1717,7 @@ export function throwDew() {
   if (!relicAwake(P, 'dew')) return log(asleepLine('dew'));
   if (!markDailyRelicUse(P, 'dew')) return log('오늘은 사흘 이슬을 이미 썼다.');
   f.sleep = 300;
-  f.provoked = true;
+  if (!roadPackById(f.post)) f.provoked = true;
   playSfx('relic_use');
   log(`사흘 이슬을 뿌렸다. ${J(f.name, '이', '가')} 비틀거리다 쓰러져 잠든다. 잠든 몸은 칼이 두 배로 든다.`);
   step();

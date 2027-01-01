@@ -14,13 +14,15 @@ import { hourOf } from '../core/time';
 import type { Attitude, Foe, Npc, Player } from '../core/types';
 import { I, tile } from '../map/map';
 import { cheb, clearLine } from '../map/path';
+import { roadPackById } from '../map/southwestRoadPacks';
 import { LAKE } from '../map/tiles';
 import { P, pMonster } from '../player/player';
-import { startCombat } from '../combat/combat';
+import { isCompanion, startCombat } from '../combat/combat';
 import { FIGHTERS } from './people';
 import { partyFights } from './questFight';
 import { foeFieldBattle } from '../combat/fieldRow';
-import { postRoused } from './postZones';
+import { inZone, postRoused, roadCalm } from './postZones';
+import { postManned } from '../village/southwestPosts';
 import { scentless, smallGame } from './unnoticed';
 
 /** 지도 위의 유닛 (플레이어 말고) */
@@ -66,6 +68,7 @@ export function attitudeOf(u: Unit): Attitude {
     if (u.nameless) return pMonster() ? '우호' : '중립';
     if (u.settled) return '중립';
     if (u.calmUntil !== undefined && G.mins < u.calmUntil) return '중립';
+    if (roadPackById(u.post)) return '적대';
     // 호수 생물: 주인공이 물에 들어와 헤엄칠 때만 덤빈다. 물가에 서 있으면 상관하지 않는다 (units/lakeLife.ts)
     if (u.aquatic) return !P.gone && tile[I(P.x, P.y)] === LAKE ? '적대' : '중립';
     // 영역 곰(den 있음): 주인공을 실제로 쫓고 있을 때만 적대(영역 밖·경고 중에는 먼저 전투를 열지 않는다)
@@ -118,6 +121,8 @@ export function canSee(viewer: Unit, t: { x: number; y: number }): boolean {
 /** 주인공 일행: 플레이어 + 따라오는 것들 */
 export const partyMembers = () => [P, ...G.foes.filter((f) => f.follow)];
 
+export const roadParty = () => [...partyMembers(), ...G.npcs.filter(isCompanion)];
+
 /**
  * 떠도는 적인가: 보자마자 싸움을 열지 않고 쫓아온다 (units/foes.ts updateFoe, 물속은 lakeLife.ts). 화면 밖에서 싸움이 걸리지 않게 한다 (2026-12-30 사용자 결정).
  * 숲의 왕, 구역을 지키는 적(남서·이터널 던전), 회관 던전의 적은 제자리를 지키므로 전처럼 보면 바로 연다
@@ -129,6 +134,15 @@ export function checkDiscovery() {
   if (G.paused || G.dead || P.gone || P.onDeck) return; // 골짜기 위 다리에 있으면 서로 닿지 않는다
   const party = partyMembers();
   for (const u of allUnits()) {
+    const road = isFoeUnit(u) ? roadPackById(u.post) : undefined;
+    if (road && isFoeUnit(u)) {
+      if (!P.spectator && !pMonster() && !u.sleep && postManned(road) && inZone(u, P.x, P.y) &&
+          (roadCalm(u) ? [P] : roadParty()).some((m) => inZone(u, m.x, m.y) && cheb(u, m) <= 1 && clearLine(u.x, u.y, m.x, m.y))) {
+        startCombat([u], '발견');
+        return;
+      }
+      continue;
+    }
     if (attitudeOf(u) !== '적대' || smallGame(u)) continue;
     if (isFoeUnit(u) && (u.fleeing || u.outing || (u.roadGuard && !u.roadPrompted) || (u.post && !postRoused(u)) || partyFights(u) || foeFieldBattle(u))) continue;
     if (party.some((m) => (!roams(u) || cheb(u, m) <= 1) && canSee(u, m))) {

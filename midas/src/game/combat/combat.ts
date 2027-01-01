@@ -68,6 +68,7 @@ import { receive } from '../player/pickup';
 import { forestKingWon } from '../village/questBoard';
 import { takeSpoils, type SpoilSay } from '../village/bodySpoils';
 import { postLoot } from '../village/southwestPosts';
+import { roadPackById } from '../map/southwestRoadPacks';
 import { seedDropOf } from '../rules/seedDrops';
 import { MAX_MATES, duelAllies, duelBeastAlly, duelOpen, duelPack, duelTarget, joinFieldDuel, startDuel } from './duel';
 import { LIMB_HOOK, LIMB_SHIELD, SHOT_COOL, SHOT_LIMBS, type ShotLimb } from '../battle/gear';
@@ -298,9 +299,11 @@ export function combatSides(participants: Unit[], script?: ScriptOpts) {
 
   // 1) 적 편: 처음 참가자 근처 8칸 안의 같은 편
   const enemies: Unit[] = [...participants];
+  const road = participants.some((u) => isFoeUnit(u) && roadPackById(u.post));
   const factions = new Set(participants.map(factionOf));
   const villageFight = factions.has('village'); // 마을 사람과 싸우면 마을 경비가 끼어든다
   for (const u of byDist) {
+    if (road || (isFoeUnit(u) && roadPackById(u.post))) continue;
     if (enemies.length >= MAX_ENEMY) break;
     if (enemies.includes(u) || smallGame(u) || !canFight(u) || !factions.has(factionOf(u))) continue;
     if (!near(u, participants)) continue;
@@ -321,6 +324,7 @@ export function combatSides(participants: Unit[], script?: ScriptOpts) {
   // 곁을 따르는 동료(셋까지)가 먼저 서고, 그때는 다른 반 친구가 끼지 않는다. 동료가 없으면 가까운 반 친구 한 사람만 선다.
   // 동료가 있으면 우리 편은 셋까지다 (duel.ts MAX_MATES)
   const mates = byDist.filter((u): u is Npc => !isFoeUnit(u) && isCompanion(u) && canFight(u) && near(u, [P, ...participants]));
+  if (road) return { enemies, allies: [...allies, ...mates.slice(0, MAX_MATES)], gratitude };
   const maxAlly = mates.length ? MAX_MATES : MAX_ALLY;
   let classmateIn = false;
   for (const u of [...mates, ...byDist.filter((v) => !mates.includes(v as Npc))]) {

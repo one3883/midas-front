@@ -4,7 +4,7 @@
 import { idleUrl, tintOf } from '../battle-dd/art';
 import { icon, skillIcon } from '../battle-dd/icons';
 import { T, gearText, skillCard } from '../battle-dd/words';
-import { recruitHp, recruitSheet } from '../combat/recruitSheet';
+import { fightJobName, recruitHp, recruitSheet } from '../combat/recruitSheet';
 import { levelOf, mateProfile } from '../combat/rowDuel';
 import { G } from '../core/state';
 import type { Npc } from '../core/types';
@@ -54,7 +54,7 @@ function faces(root: HTMLElement) {
 
 function row(n: Npc, on: boolean): string {
   const p = mateProfile(n), { hp, max } = recruitHp(n, p), s = recruitState(n), mind = Math.round(n.trauma ?? 0);
-  return `<button class="who ${s.kind}" data-who="${n.id}" aria-pressed="${on}"><img data-face="${n.id}" alt=""><span class="body"><b>${esc(n.name)}</b><small>${esc(T(n.job))}${n.common ? ' · 서민' : ''}</small>${bar(hp, max)}${pips(mind)}${grades(p.forge)}</span>
+  return `<button class="who ${s.kind}" data-who="${n.id}" aria-pressed="${on}"><img data-face="${n.id}" alt=""><span class="body"><b>${esc(n.name)}</b><small>${esc(T(fightJobName(n, p)))}</small>${bar(hp, max)}${pips(mind)}${grades(p.forge)}</span>
     <span class="side"><em aria-label="경험 ${levelOf(n)}단계">${levelOf(n)}</em><small>${tagOf(s)}</small></span></button>`;
 }
 
@@ -65,7 +65,7 @@ function sheet(n: Npc, skillId: string | null, reply: string): string {
   const pct = (v: number) => `${v}%`;
   const facts: [string, string | number][] = [['최대 체력', s.max], ['명중 보정', st.acc >= 0 ? `+${st.acc}` : st.acc], ['회피', st.dodge], ['치명타', pct(st.crit)], ['방어', pct(st.prot)], ['피해', st.dmg.join('-')], ['속도', st.spd]];
   const ask = state.kind === 'no' ? `<button disabled>${state.why}</button>` : state.kind === 'with' && !canDismiss(n) ? `<button disabled>${TAG.with}</button>` : `<button data-do="ask">${ASK[state.kind]}</button>`;
-  return `<div class="top"><img data-face="${n.id}" alt=""><div><h2>${esc(n.name)}</h2><p>${[...new Set([T(s.job), T(n.job)])].map(esc).join(' · ')} · 경험 ${s.level}단계</p></div><button class="shut" data-do="shut" aria-label="상세 정보 닫기">✕</button></div>
+  return `<div class="top"><img data-face="${n.id}" alt=""><div><h2>${esc(n.name)}</h2><p>${esc(T(s.job))} · 경험 ${s.level}단계</p></div><button class="shut" data-do="shut" aria-label="상세 정보 닫기">✕</button></div>
   <div class="cols"><div class="col">
     <div class="stage"><img src="${idleUrl(s.profile)}" alt="" style="filter:hue-rotate(${tintOf(s.profile)}deg)"><div>
       ${block('몸', `${bar(s.hp, s.max)}${npcBodyLines(n).map((l) => `<p>${esc(l.replace('[몸 상태] ', ''))}</p>`).join('')}`)}

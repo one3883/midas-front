@@ -15,6 +15,7 @@ import ochreUrl from '../../../art/bosses/ochre-mason-idle.png';
 import { BOSS_LOOKS, bossFrame, bossOf, type BossLook, type BossName } from './bossArt';
 import { BEAST_LOOKS, BEAST_ROW, beastDyed, beastFrame, beastTone, drawBeast, foeBeast, type BeastLook, type BeastName } from './manaBeast';
 import { darkCreatureTone, twistedSheetName } from '../battle/foeArt';
+import { roadPackById } from '../map/southwestRoadPacks';
 import { PLACEABLES } from '../player/placeables';
 import type { attackPose } from '../combat/effects';
 import { CROPS } from '../map/crops';
@@ -932,10 +933,18 @@ const tintDark = (src: HTMLCanvasElement, col: RGB) =>
   recolor(src, (r, g, b) => darkCreatureTone(r, g, b, col));
 
 /** 시트 이름으로 Anim. col이 있으면 그 색으로 물들인다, k < 1이면 어둡게 */
-function creature(name: string, col?: RGB, k = 1): Anim {
+function hueShift(src: HTMLCanvasElement, hue: number): HTMLCanvasElement {
+  const [c, g] = canvas(src.width, src.height);
+  g.filter = `hue-rotate(${hue}deg)`;
+  g.drawImage(src, 0, 0);
+  return c;
+}
+
+function creature(name: string, col?: RGB, k = 1, hue = 0): Anim {
   const prep = (im?: HTMLImageElement) => {
     let c = im ? toCanvas(im) : canvas(FR, FR * 4)[0];
     if (col) c = DARK_BODY.has(name) ? tintDark(c, col) : tint(c, col);
+    if (hue) c = hueShift(c, hue);
     if (k < 1) c = darken(c, k);
     return c;
   };
@@ -945,12 +954,13 @@ function creature(name: string, col?: RGB, k = 1): Anim {
 }
 
 /** 묶은 시트에서 한 마리를 오려 낸 Anim. col이 있으면 재질 색을 입힌다 */
-function seedBeast(name: BeastName, col: RGB | undefined, k: number): Anim {
+function seedBeast(name: BeastName, col: RGB | undefined, k: number, hue = 0): Anim {
   const look = BEAST_LOOKS[name], { w, h } = look;
   const [cut0, g] = canvas(w * 3, h * 4);
   g.drawImage(manaArt('beasts'), look.at[0], look.at[1], w * 3, h * 4, 0, 0, w * 3, h * 4);
   let c = cut0;
   if (col && beastDyed(name)) c = recolor(c, (r, gg, b) => beastTone(r, gg, b, col));
+  if (hue) c = hueShift(c, hue);
   if (k < 1) c = darken(c, k);
   const bb = bbox(c, [w, 0, w, h]) ?? [0, 0, w - 1, h - 1];
   const [icon, ig] = canvas(12, 12);
@@ -985,7 +995,8 @@ export function foeSprite(f: FoeLook): Anim | null {
     const a = (foeCache[boss] ??= bossSprite(boss)!);
     if (a) return a;
   }
-  const key = f.kind + (f.mat || '') + (f.sleep ? 'z' : '');
+  const hue = roadPackById(f.post)?.foes[f.slot ?? 0].tint ?? 0;
+  const key = f.kind + (f.mat || '') + (f.sleep ? 'z' : '') + (hue ? `:${hue}` : '');
   if (foeCache[key]) return foeCache[key];
   const k = f.sleep ? 0.6 : 1;
   if (f.kind === 'bandit' || f.kind === 'wandbandit') {
@@ -995,7 +1006,7 @@ export function foeSprite(f: FoeLook): Anim | null {
     return (foeCache[key] = makeAnim(darken(a.idle, k), darken(a.walk, k)));
   }
   const seed = manaOn && f.kind !== 'shark' ? foeBeast(f.kind, f.mat) : null; // 상어는 물 밑 그림자를 render.ts가 따로 그린다
-  if (seed) return (foeCache[key] = seedBeast(seed, f.color, k));
+  if (seed) return (foeCache[key] = seedBeast(seed, f.color, k, hue));
   if (f.kind === 'dog') return (foeCache[key] = creature('hyena', undefined, k));
   if (f.kind === 'beast') return (foeCache[key] = creature('wolf', f.color, k));
   if (f.kind === 'sixleg') return (foeCache[key] = creature('lobster', f.color || [150, 120, 90], k));
@@ -1015,7 +1026,7 @@ export function foeSprite(f: FoeLook): Anim | null {
   if (f.kind === 'snake' || f.kind === 'moose' || f.kind === 'fox' || f.kind === 'badger' || f.kind === 'squirrel') {
     return (foeCache[key] = creature(f.kind, f.color, k));
   }
-  return (foeCache[key] = creature(twistedSheetName(f.mat), f.color, k));
+  return (foeCache[key] = creature(twistedSheetName(f.mat), f.color, k, hue));
 }
 
 /** 헤엄치는 주인공 그림 (머리만 물 위로 나온다) */

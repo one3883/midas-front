@@ -144,6 +144,8 @@
 
 유물 무기의 정수 내구도는 `RelicArm.dur`에, 갈증의 낫은 `P.relicDur`에 저장한다. 홀수 번 사용해 올려 뺀 반 칸은 선택 필드 `RelicArm.halfWear`·`P.scytheHalfWear`로 이어 간다. 대열 전투는 `Arm`과 `Unit.used`에서 같은 마모 계산을 쓰고, 싸움 뒤 `rowDuel.ts`·주민의 `wearHeld`가 세계에 반영한다. `fieldRow.ts restoreFieldGear`는 저장 중이던 옛 판의 방어와 무기 자료만 새 규칙에 맞춘다.
 
+서쪽 큰길 무리의 계절·편성·지도 대표 순번은 `map/southwestRoadPacks.ts`에 있다. 의뢰와 주민 토벌은 `POSTS`를 읽는다. `village/southwestPosts.ts`가 본편의 `G.foes`와 관전의 화면용 목록에 대표를 하나씩 세우고 거둔다. 이긴 날은 기존 `G.swPosts.won`에, 달아난 날은 선택 필드 `G.swPosts.fled`에 적는다. `units/postZones.ts`는 이어진 걷는 칸에서 기존 구역을 빼고, `units/postFoes.ts`는 추격과 복귀를 적 객체별로 기억한다. `units/awareness.ts`가 접촉을 확인하고 `combat/duel.ts duelPack`이 나머지 적을 그 판에만 만든다. 옛 저장도 그대로 불러온다.
+
 ## 규칙과 화면의 경계
 
 남서 산의 절벽과 동굴 테두리는 그림 생성 때만 정한다. 로컬 `mana-seed/wilds/sw/south.mjs`가 `scripts/southwest-rocks.mjs`로 네 계절 바탕을 그리고, `export-game.mjs`가 `sw-ground-*.png`와 `render/southwestArt.ts`의 칸 번호를 함께 만든다. 이동 판정과 굴 연결은 그대로 지도 자료가 맡는다.

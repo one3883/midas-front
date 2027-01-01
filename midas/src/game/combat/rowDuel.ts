@@ -58,6 +58,7 @@ import { DINNER, famish, warnArmFull } from '../player/hunger';
 import { rungOf, spared } from './firstLadder';
 import { playerRelicStrikes } from './attacks';
 import { postById, postSpec } from '../units/postZones';
+import { roadPackById } from '../map/southwestRoadPacks';
 import { syncPostFoeState } from '../village/southwestPosts';
 import { baitInBag, isNamedTwisted, negotiateFoodName, negotiateFoodsInBag } from './pacify';
 
@@ -219,7 +220,7 @@ export function foeOf(u: Unit, script?: DuelScript, i = 0, nth = 0): Profile {
   const post = postSpec(u);
   if (post) {
     const row = ROW_FOES[script?.postRows?.[post.row] ?? post.row], tw = post.kind === 'tw';
-    const p = tw && !postById(u.post)!.foes.some((x) => x.boss) ? wise(row) : row;
+    const p = tw && !roadPackById(u.post) && !postById(u.post)!.foes.some((x) => x.boss) ? wise(row) : row;
     // 문을 지키는 보스와 졸개의 체력은 우리 자료가 정한다 (난이도 조절)
     return { ...p, name: post.name, art: post.art ?? p.art, tint: post.tint, hp: u.gate ? post.hp : p.hp, skills: renamed(p.skills, post.skills ?? {}), ...(post.brood ? { brood: post.brood } : {}) };
   }
@@ -506,7 +507,7 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
   const slots: FoeSlot[] = [];
   const spent: RowDuel['spent'] = { silver: 0, foods: [], bracelet: 0, relics: [], scares: {} };
   const battle = newBattle((Math.imul(G.mins | 0, 2654435761) ^ G.tick) | 0, party, foes.map((f) => f.p), {
-    noRetreat: true, // 달아나는 길은 나중에 유물로 따로 만든다
+    noRetreat: isFoeUnit(foe) && roadPackById(foe.post) ? undefined : true, // 큰길 무리에서는 물러날 수 있다
     light: lightNow(),
     heroHp: Object.fromEntries(crew.map((c, i) => [`hero${i}`, c.from])),
     // 의뢰 자리의 적과 숲의 왕도 지금 체력으로 맞는다 (상처 규칙: 더디게 아무는 적만 상처가 남는다)
@@ -813,9 +814,20 @@ export function applyRow(row: RowDuel) {
 
   const ends = rowEnds(row);
   const kills: Foe[] = [];
+  const road = isFoeUnit(lead) && !!roadPackById(lead.post);
+  const roadWon = road && !fell && b.outcome === 'win';
   ends.forEach((e, i) => {
     const f = foes[i];
     if (isFoeUnit(f)) {
+      if (road) {
+        // 무리가 남는 판에서는 개별 처치·제압을 세계에 적지 않는다.
+        if (roadWon && e.over === 'win' && applyOther(e, f, true)) kills.push(f);
+        else if (roadWon && e.over === 'subdued') {
+          if (e.gearEnd) log(gearEndLine(f.name, e.gearEnd));
+          else applyOther(e, { ...f }, true);
+        }
+        return;
+      }
       const scared = row.spent.scares[row.foes[i].unit.id];
       if (scared) f.scares = (f.scares ?? 0) + scared;
       if (e.over !== 'win' && !f.post && !f.forestKing) {
@@ -851,5 +863,6 @@ export function applyRow(row: RowDuel) {
   });
   const breaks = lost && row.script!.mateBreaks!;
   if (breaks && b.save) breaks.after?.(b.outcome === 'win'); // 구하러 온 사람은 말을 남기고 돌아간다. 몸을 고르는 창은 그 뒤에 뜬다
-  tallyFoes(foes, ends, kills, leadName, fell, breaks && { by: b.save && who(row.helper!.ref as Npc), say: breaks.spoils });
+  const recorded = road && !roadWon ? ends.map((e) => e.over === 'win' ? { ...e, over: null } : e) : ends;
+  tallyFoes(foes, recorded, kills, leadName, fell, breaks && { by: b.save && who(row.helper!.ref as Npc), say: breaks.spoils });
 }

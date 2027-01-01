@@ -20,7 +20,10 @@
 
 ## 남은 문장
 
-- (낱말) [파티 모집] 직업 옆 `서민`과 모집 거절 표시 `사이가 나쁘다`·`인연 30 필요` (2027-01-01 사용자 지정). `ui/recruitPanel.ts`, `village/classmateCompanion.ts`.
+- `map/southwestRoadPacks.ts` 서쪽 큰길 가을 무리 전투 시작 네 줄(1번 들개 셋, 2번 버섯 무리 셋, 3번 들개 넷, 4번 홀씨 뿌리는 자가 길에서 보이는 버섯 무리 넷).
+- `map/southwestRoadPacks.ts descriptions` 들개·버섯에 먹힌 자·홀씨 뿌리는 자의 짧은 설명.
+
+- (낱말) [파티 모집] 모집 거절 표시 `사이가 나쁘다`·`인연 30 필요` (2027-01-01 사용자 지정). `village/classmateCompanion.ts`.
 - `village/classmateCompanion.ts NO.hostile` 인연이 음수인 서민이 여관에서 내일 동행을 거절하는 대사 (2027-01-01). 지금은 `[임시] 사이가 나빠 동행을 거절한다.`
 
 - `ui/storePanel.ts` 유물 무기 설명 (2027-01-01). 보통 무기의 절반만 닳고 원래 주인의 버릇이 남는다는 뜻. 지금은 `[임시] 보통 무기의 절반만 닳는다. 버릇이 남아 있다.`
