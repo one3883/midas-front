@@ -106,7 +106,7 @@ export function mountSetup(stage: HTMLElement, go: (picks: Pick[], light: number
     else if (btn.dataset.boss) { const n = Number(btn.dataset.boss); course = { place: course.place, level: course.level, ...(n >= 0 ? { boss: n } : {}) }; }
     else if (btn.dataset.solo) course = { place: course.place, level: course.level, solo: btn.dataset.solo };
     else if (btn.dataset.step) {
-      const k = btn.dataset.step as keyof Tier;
+      const k = btn.dataset.step as Forge | 'level';
       const n = tiers[shown][k] + Number(btn.dataset.by);
       // 의지가 바뀌면 그 단계에서 할 수 있는 강화를 모두 한 것으로 본다
       tiers[shown] = k === 'level' ? fullTier(n) : { ...tiers[shown], [k]: n };

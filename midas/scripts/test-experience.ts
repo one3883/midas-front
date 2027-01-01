@@ -109,7 +109,7 @@ assert.ok(!buyGear(P, smith, 'greatsword').ok);
 delete P.home.chest.items.greatsword;
 assert.ok(buyGear(P, smith, 'greatsword').ok && weaponRank(P, 'greatsword') === 0);
 
-// 4. 갑옷은 경험이 허락하는 만큼만 힘이 나고, 까닭을 적는다. 유물 낫은 벼리지 못하고 경험 한도만 받는다
+// 4. 갑옷은 경험이 허락하는 만큼만 힘이 나고, 까닭을 적는다. 유물 낫은 벼리지 못하고, 경험 한도도 받지 않는다 (2027-01-01 사용자 결정)
 at(0);
 P.gear = { weapon: 'greatsword', body: 'plateArmor' };
 P.weaponTier = { ...P.weaponTier, plateArmor: 4 };
@@ -120,7 +120,11 @@ assert.ok(hero().hp > base.hp && gradeLine(P).endsWith('갑옷 5등급'));
 P.gear = { weapon: SCYTHE };
 assert.ok(!temperable(P).includes(SCYTHE) && weaponRank(P, SCYTHE) === 3);
 at(0);
-assert.deepEqual(hero().dmg, HEROES.find((h) => h.key === 'guard')!.dmg);
+const guardAt = (weapon: number) => grown(HEROES.find((h) => h.key === 'guard')!, { level: 6, weapon, armor: 0, skill: 0 }).dmg;
+assert.deepEqual([hero().dmg, gradeLine(P)], [guardAt(3), '무기 4등급 · 갑옷 1등급']);
+P.relicDur = { [SCYTHE]: 0 };
+assert.deepEqual([hero().dmg, gradeLine(P)], [guardAt(2), '무기 3등급 · 갑옷 1등급'], '내구도가 다하면 한 등급 낮다');
+P.relicDur = undefined;
 // 몸 바꾸기 단계는 싸움의 경험이 되지 않는다
 P.gear = {};
 P.stage = 3;

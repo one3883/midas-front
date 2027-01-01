@@ -5,8 +5,10 @@ import { act, actor, damageRange, mkUnit, newBattle, whyNot, type Battle, type U
 import { QUIRK_SAY, type Heirloom } from '../src/game/battle-dd/heirloom';
 import { FOES } from '../src/game/battle-dd/monsters';
 import { HEROES, type Profile } from '../src/game/battle-dd/roster';
+import { grown } from '../src/game/battle-dd/growth';
+import { heldForge, recruitSheet } from '../src/game/combat/recruitSheet';
 import { armUses, wearHeld } from '../src/game/combat/familyArms';
-import { applyRow, foeOf, makeRowDuel, fightKey, mateProfile, playerJobs } from '../src/game/combat/rowDuel';
+import { applyRow, foeOf, makeRowDuel, fightKey, levelOf, mateProfile, playerJobs } from '../src/game/combat/rowDuel';
 import { eventRandom, seedEvents } from '../src/game/core/random';
 import { RELIC_ARM_WEAR, RELIC_MAX, RELIC_WEAR } from '../src/game/rules/relicWear';
 import { G } from '../src/game/core/state';
@@ -17,7 +19,7 @@ import { P } from '../src/game/player/player';
 import { addItem } from '../src/game/player/inventory';
 import { armDur, armsOf, COLD, holdRelic, npcArm, PLATE, relicWorn, setTrinket } from '../src/game/rules/relicArms';
 import { armorBonus, equipGear } from '../src/game/rules/weapons';
-import { armorRankNow } from '../src/game/rules/experience';
+import { armorRankNow, gradeLine } from '../src/game/rules/experience';
 import { GAME_RELICS, receiveGameRelic } from '../src/game/rules/gameRelics';
 import { relicsOf } from '../src/game/rules/relicLore';
 import { loadGame, saveGame } from '../src/game/save';
@@ -186,7 +188,60 @@ const QUIET = { surprise: false };
   P.relicArms = P.relicWorn = P.wornRelics = P.relicBag = undefined;
 }
 
-// ── 주민 ── 쥔 유물만 닳는다. 유물 갑옷은 장신구만 더한다
+// ── 경험 한도 ── 유물은 쥔 사람의 경험과 상관없이 제 등급의 힘을 내고, 보통 장비는 전처럼 한도에 걸린다 (2027-01-01 사용자 결정)
+{
+  const rocks = buildQuestFoes('rocks')!.foes[0].ref;
+  const knight = (weapon: number, armor: number) => grown(HEROES.find((h) => h.key === 'knight')!, { level: 6, weapon, armor, skill: 0 });
+  const sword5: RelicArm = { key: 'arm:five', of: 'longsword', grade: '영웅', rank: 4 }, plate5: RelicArm = { key: 'arm:plate5', of: PLATE, grade: '영웅', rank: 4 };
+  const power = (p: Profile) => [p.dmg, p.crit, p.hp, p.forge];
+  const want = (weapon: number, armor: number) => { const k = knight(weapon, armor); return [k.dmg, k.crit, k.hp, [weapon + 1, armor + 1]]; };
+  const mine = () => makeRowDuel(rocks, [], [], null).hero;
+  const keep = { gear: P.gear, weaponTier: P.weaponTier };
+  setGrowth(0);
+  P.gear = { weapon: 'longsword', body: 'plateArmor' };
+  P.weaponTier = { longsword: 4, plateArmor: 4 };
+  assert.deepEqual(power(mine().profile), want(0, 0), '보통 무기와 갑옷은 경험 한도에 걸린다');
+  assert.deepEqual(mine().arms![0].ranks, [0, 0]);
+  P.relicArms = [sword5, plate5];
+  P.relicWorn = { weapon: sword5.key };
+  assert.deepEqual(power(mine().profile), want(4, 0), '유물만 한도를 벗어난다');
+  const skill = (p: Profile) => p.skills.find((s) => s.id === 'slash')!.acc;
+  assert.equal(skill(mine().profile), skill(knight(0, 0)), '기술 등급은 그대로다');
+  P.relicWorn.body = plate5.key;
+  assert.deepEqual([power(mine().profile), gradeLine(P)], [want(4, 4), '무기 5등급 · 갑옷 5등급']);
+  // 보통 무기로 바꿔 쥐면 그 무기는 다시 한도에 걸린다. 자동 전투가 견주는 등급도 실제로 내는 만큼이다
+  const u = mine();
+  assert.deepEqual(u.arms!.map((a) => [a.id, a.ranks, a.fresh.profile.forge![0]]), [[sword5.key, [4, 3], 5], ['longsword', [0, 0], 1]]);
+  sword5.dur = 0;
+  assert.deepEqual([power(mine().profile), gradeLine(P)], [want(3, 4), '무기 4등급 · 갑옷 5등급'], '내구도가 다하면 한 등급 낮다');
+  delete sword5.dur;
+  P.relicArms = P.relicWorn = undefined;
+  Object.assign(P, keep);
+
+  // 주민도 같다. 제 갑옷보다 낮은 유물 갑옷은 힘을 깎지 않는다
+  const n = G.npcs.find((x) => x !== samuel && fightKey(x) === 'knight' && levelOf(x) === 0 && !x.relicArms)
+    ?? Object.assign(G.npcs.find((x) => x.common && levelOf(x) === 0 && !armsOf(x).length)!, { fightJob: 'knight' });
+  const held = () => mkUnit(mateProfile(n), 'hero', 0);
+  assert.deepEqual(power(held().profile), want(0, 0));
+  n.relicArms = [sword5, plate5];
+  assert.deepEqual([held().arms![held().arm!].id, power(held().profile)], [sword5.key, want(4, 4)], '등급이 높은 유물을 쥐고 그 힘이 난다');
+  assert.deepEqual(power(mkUnit(foeOf(n), 'foe', 0).profile), want(4, 4), '맞은편에 서도 같다');
+  const sheet = recruitSheet(n);
+  assert.deepEqual([sheet.worn.slice(0, 2).map((w) => [w.name, w.grade]), sheet.stats.dmg, heldForge(mateProfile(n))], [[['유물 롱소드', 5], ['유물 갑옷', 5]], knight(4, 4).dmg, [5, 5]]);
+  plate5.dur = sword5.dur = 0;
+  assert.deepEqual(power(held().profile), want(3, 0), '다한 유물 갑옷은 막지 않아 제 갑옷으로 돌아간다');
+  const spare: RelicArm = { ...sword5, key: 'arm:spare', rank: 4, dur: undefined };
+  n.relicArms.push(spare);
+  assert.equal(npcArm(n, 'knight'), spare, '지금 내는 등급이 높은 유물을 고른다');
+  n.relicArms = [{ ...sword5, rank: 0, dur: undefined }];
+  assert.deepEqual([held().arms![held().arm!].id, recruitSheet(n).worn[0].name.includes('유물')], ['own', false], '등급이 같으면 제 무기를 쥐고, 모집 화면도 그렇게 적는다');
+  n.exp = { level: 6, have: 0 };
+  n.relicArms = [{ key: 'arm:low', of: PLATE, grade: '희귀', rank: 0 }];
+  assert.deepEqual(held().profile.forge, [5, 5], '낮은 유물 갑옷은 제 갑옷의 힘을 깎지 않는다');
+  n.relicArms = n.exp = undefined;
+}
+
+// ── 주민 ── 쥔 유물만 닳는다
 {
   const n = samuel, trinket = GAME_RELICS.find((r) => r.grade === '일반' && r.gear?.who === '')!.id;
   const plate: RelicArm = { key: 'arm:test', of: PLATE, grade: '희귀', rank: 0 };

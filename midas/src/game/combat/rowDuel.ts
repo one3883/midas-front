@@ -15,7 +15,7 @@ import { hourOf } from '../core/time';
 import type { Body, Foe, Npc, PartName, RelicArm } from '../core/types';
 import '../battle-dd/battle-dd.css';
 import { armUsed, battleSnapshot, canRetry, grip, joinWorldBattle, mkUnit, newBattle, resumeBattle, type BagItem, type Battle, type Offer, type Rescue, type Script, type Talk, type Arm, type ArmForm, type Unit as Fighter } from '../battle-dd/engine';
-import { TOP_LEVEL, forgeOf, fullTier, grown, type Tier } from '../battle-dd/growth';
+import { TOP_LEVEL, capOf, forgeOf, fullTier, grown, type Tier } from '../battle-dd/growth';
 import { FOES as ROW_FOES } from '../battle-dd/monsters';
 import { HEROES, LONG, type Profile, type Skill } from '../battle-dd/roster';
 import { mountBattle, type Kit } from '../battle-dd/view';
@@ -35,7 +35,7 @@ import { gainStamina, MAX_STAMINA } from '../player/stamina';
 import { outingLunch, takeLunch } from './outing';
 import { bondAppealChance, bribeFoodChance, bribeSilverCost, scareChance, surrenderChance, type ScareMethod } from '../rules/combatPeace';
 import { gearIcon, gearItemName } from '../rules/gearStages';
-import { armorRank, armorRankNow, expLevel, expLine, gearName, jobName, learnLevel, skillRank, weaponRank, weaponRankNow } from '../rules/experience';
+import { armorRank, expLevel, expLine, gearName, jobName, learnLevel, tierNow, weaponRank } from '../rules/experience';
 import { equippedIn } from '../rules/weapons';
 import { paintItem } from '../ui/itemIcons';
 import { portraitUrl } from '../ui/portrait';
@@ -300,10 +300,10 @@ function legacyRelicSkills(): Skill[] {
 /** 싸움 밖에서 쌓인 긴장. 들어서자마자 무너지지 않게 99까지만 들고 간다 */
 const startStress = () => Math.min(99, P.stress || 0);
 
-/** 손에 든 무기가 직업을, 경험과 벼린 등급이 세기를 정한다. 경험이 허락하지 않는 등급은 힘이 나지 않는다 (growth.ts grown) */
+/** 손에 든 무기가 직업을, 경험과 벼린 등급이 세기를 정한다. 경험이 허락하지 않는 등급은 힘이 나지 않지만, 유물은 늘 제 등급이다 (growth.ts grown) */
 function playerJob(bare = false): { job: string; tier: Tier } {
   if (bare) return { job: 'scout', tier: fullTier(0) };
-  return { job: jobNow(P), tier: { level: expLevel(P), weapon: relicWorn(P, 'weapon')?.rank ?? weaponRankNow(P, equippedIn(P, 'weapon')), armor: armorRankNow(P), skill: skillRank(P) } };
+  return { job: jobNow(P), tier: tierNow(P) };
 }
 
 /** 주인공이 지금 쓸 수 있는 직업: 쥔 무기의 직업, 오른팔이 있으면 오른팔도 (전용 장신구 고르기) */
@@ -416,15 +416,15 @@ function playerForRow(foes: Unit[], script?: DuelScript) {
   const scythe = !bare && heldKind(P) === SCYTHE;
   const worn = bare ? undefined : relicWorn(P, 'body'), set = setOf(worn);
   const gear = bare ? undefined : [...battleRelicGear(P, armOnly ? ['mika'] : armUp ? [job, 'mika'] : [job], set), ...legendGear()];
-  /** 그 등급의 무기를 쥔 몸. thirst = 낫이 아직 피를 마신다, relic = 버릇이 남은 유물 무기 */
-  const holding = (weapon: number, thirst: boolean, relic?: RelicArm): Profile => {
-    const base = heroOf(armOnly ? 'mika' : job, { ...tier, weapon }, pname(), P.gender === 'F' ? 'heroine' : 'mika');
+  /** 그 등급의 무기를 쥔 몸. free = 유물이라 경험 한도를 받지 않는다, thirst = 낫이 아직 피를 마신다, relic = 버릇이 남은 유물 무기 */
+  const holding = (weapon: number, free: boolean, thirst: boolean, relic?: RelicArm): Profile => {
+    const base = heroOf(armOnly ? 'mika' : job, { ...tier, weapon, relic: { ...tier.relic, weapon: free } }, pname(), P.gender === 'F' ? 'heroine' : 'mika');
     // 골라 둔 기술이 있으면 그것만 남긴다. 서는 칸도 남은 기술로 셈한다 (likes)
     const self = armOnly || bare ? base : withChosen(job, base);
     const me = bare ? { ...self, skills: renamed(self.skills.filter((s) => s.id in BARE), BARE) } : thirst ? { ...self, thirst: true as const } : self;
-    return { ...me, heirloom: relic && habitOfArm(relic, tier.level), worldGear: gear, ...(worn && { plate: { hits: creatorOn() ? 0 : plateHits(worn), trinket: set } }) };
+    return { ...me, heirloom: relic && habitOfArm(relic), worldGear: gear, ...(worn && { plate: { hits: creatorOn() ? 0 : plateHits(worn), trinket: set } }) };
   };
-  const profile = holding(tier.weapon, scythe && relicAwake(P, SCYTHE));
+  const profile = holding(tier.weapon, !!tier.relic?.weapon, scythe && relicAwake(P, SCYTHE));
   const from = bodyRatio(P.body, friendArm);
   const unit = (rank: number, id: number, stress: number) => {
     const fit = (profile: Profile): ArmForm => {
@@ -435,11 +435,13 @@ function playerForRow(foes: Unit[], script?: DuelScript) {
       return { profile, skills: [...kit, ...extra] };
     };
     const arm = (key: string, item: string, name: string, dur: number, rank: number, thirst: boolean, relic?: RelicArm): Arm => {
+      // 낫은 내구도가 다해도 유물이다. 보통 무기는 경험이 허락하는 만큼만 세므로, 고를 때 견주는 등급도 그만큼이다
+      const free = !!relic || thirst, power = (r: number) => (free ? r : Math.min(r, capOf(tier.level)));
       const wear = relic || thirst ? RELIC_ARM_WEAR : RELIC_WEAR;
       const halfWear = thirst ? P.scytheHalfWear : relic?.halfWear;
       return {
-        id: key, item, name, dur, wear: creatorOn() ? 0 : wear, halfWear, ranks: [rank, worndown(rank)], uses: creatorOn() ? Infinity : usesLeft(dur, wear, halfWear),
-        fresh: fit(holding(rank, thirst, relic)), spent: fit(holding(worndown(rank), false, relic)),
+        id: key, item, name, dur, wear: creatorOn() ? 0 : wear, halfWear, ranks: [power(rank), power(worndown(rank))], uses: creatorOn() ? Infinity : usesLeft(dur, wear, halfWear),
+        fresh: fit(holding(rank, free, thirst, relic)), spent: fit(holding(worndown(rank), free, false, relic)),
       };
     };
     const kind = heldKind(P), relics = bare || armOnly ? [] : armsAtHand(P).map((a) => arm(a.key, a.of, relicArmName(a), armDur(a), a.rank, false, a));

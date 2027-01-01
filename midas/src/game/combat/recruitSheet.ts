@@ -4,7 +4,7 @@ import { mkUnit, RULES } from '../battle-dd/engine';
 import { HEROES, type Profile, type Skill, type Stat } from '../battle-dd/roster';
 import type { Npc } from '../core/types';
 import { stageIcon, stageName } from '../rules/gearStages';
-import { JOB_ARM, PLATE, npcArm, npcPlate, relicArmName } from '../rules/relicArms';
+import { JOB_ARM, PLATE, npcPlate, relicArmName } from '../rules/relicArms';
 import { isDowned } from '../units/body';
 import { bodyRatio, fightKey, levelOf, likes, mateProfile, pickSkills } from './rowDuel';
 
@@ -37,11 +37,16 @@ const worn = (p: Profile, s: Stat) => (p.worldGear ?? []).flatMap((t) => t.fx).r
 /** 싸울 때의 직업 이름. 마을에서 하는 일(Npc.job)과 다를 수 있다 */
 export const fightJobName = (n: Npc, p = mateProfile(n)) => p.job ?? HEROES.find((h) => h.key === fightKey(n))!.name;
 
+/** 싸움에 나설 때 실제로 쥐는 것. 유물 무기와 제 무기 가운데 등급이 높은 쪽이다 (battle-dd/engine.ts bestArm) */
+const held = (p: Profile) => { const u = mkUnit(p, 'hero', 0), arm = u.arms?.[u.arm ?? 0]; return { profile: u.profile, relic: arm && arm.id !== 'own' ? arm : undefined }; };
+/** 지금 싸우면 내는 무기·갑옷 등급 (목록용) */
+export const heldForge = (p: Profile) => held(p).profile.forge;
+
 export function recruitSheet(n: Npc): RecruitSheet {
   const raw = mateProfile(n), key = fightKey(n), level = levelOf(n);
-  const profile = mkUnit(raw, 'hero', 0).profile; // 유물 무기가 있으면 쥔 것으로 셈한다
+  const { profile, relic: arm } = held(raw);
   const rank = Math.min(4, Math.max(1, Math.round(likes(raw)))), picked = new Set(pickSkills(raw, rank).map((s) => s.id));
-  const arm = npcArm(n, key), plate = npcPlate(n), [weapon, armor] = raw.forge ?? [1, 1], own = JOB_ARM[key];
+  const plate = npcPlate(n), [weapon, armor] = profile.forge ?? [1, 1], own = JOB_ARM[key];
   const hits = profile.skills.filter((s) => s.side === 'enemy');
   const count = (of: (s: Skill) => readonly number[]) => [1, 2, 3, 4].map((r) => hits.filter((s) => of(s).includes(r)).length);
   const r = profile.res;
@@ -53,7 +58,7 @@ export function recruitSheet(n: Npc): RecruitSheet {
       ['출혈', r.bleed + worn(raw, 'bleedRes')], ['약화', r.debuff + worn(raw, 'debuffRes')], ['문턱 버티기', Math.min(RULES.door.resistMax, RULES.door.resist + worn(raw, 'deathRes'))],
     ],
     worn: [
-      arm ? { slot: '무기', name: relicArmName(arm), icon: arm.of, grade: arm.rank + 1 } : { slot: '무기', name: own ? stageName(own, weapon - 1) : '', icon: own && stageIcon(own, weapon - 1), grade: weapon },
+      arm ? { slot: '무기', name: arm.name, icon: arm.item, grade: weapon } : { slot: '무기', name: own ? stageName(own, weapon - 1) : '', icon: own && stageIcon(own, weapon - 1), grade: weapon },
       plate ? { slot: '갑옷', name: relicArmName(plate), icon: PLATE, grade: armor } : { slot: '갑옷', name: stageName(PLATE, armor - 1), icon: stageIcon(PLATE, armor - 1), grade: armor },
       ...(raw.worldGear ?? []).map((t) => ({ slot: '장신구', name: t.name, icon: t.id })),
     ],

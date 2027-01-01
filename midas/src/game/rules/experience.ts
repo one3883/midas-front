@@ -1,6 +1,6 @@
 // 주인공이 싸움에서 세지는 길 (2026-12-31 사용자 결정, docs/growth-plan.md).
 //   직업          쥔 무기가 정하고, 경험과 기술 등급은 직업마다 따로 쌓는다. 무기를 바꾸면 그 직업은 0부터다 (2027-01-01 사용자 결정)
-//   경험(0~6단계)   토벌 의뢰의 품삯을 받을 때, 또는 의뢰 없이 뒤틀린 자를 이겼을 때 쌓인다. 벼릴 수 있는 무기와 힘이 나는 갑옷의 한도를 정한다.
+//   경험(0~6단계)   토벌 의뢰의 품삯을 받을 때, 또는 의뢰 없이 뒤틀린 자를 이겼을 때 쌓인다. 벼릴 수 있는 무기와, 대장간에서 만든 무기·갑옷이 내는 힘의 한도를 정한다. 유물에는 한도가 없다.
 //   무기·갑옷 등급(1~5)  새 무기는 나무(1등급), 첫 갑옷은 구리(2등급)이고, 대장간에서 주괴와 닢으로 한 단계씩 만든다(gearStages.ts). 등급은 그 무기에 붙는다.
 //   기술 등급(1~5)  경비대장에게 돈을 내고 훈련받아 올린다 (player/training.ts). 지금 쥔 무기의 직업에 붙는다.
 //   기술 일곱      넷은 처음부터 알고, 나머지는 그 직업의 경험 1·2·3단계에 하나씩 배운다 (learnLevel)
@@ -9,14 +9,14 @@
 import { G } from '../core/state';
 import { J } from '../core/korean';
 import type { Npc, Player } from '../core/types';
-import { TOP_LEVEL, capOf } from '../battle-dd/growth';
+import { TOP_LEVEL, capOf, type Tier } from '../battle-dd/growth';
 import { HEROES } from '../battle-dd/roster';
 import { BAG_FULL_MSG, ITEM_NAMES, countItem, hasRoom, removeItem } from '../player/inventory';
 import { SCYTHE } from './gameRelics';
-import { ARMOR, gearDur, mendGear, rankNow } from './gearWear';
+import { ARMOR, gearDur, mendGear, rankNow, worndown } from './gearWear';
 import { ARM } from './relicPrices';
-import { armDur, jobNow, jobOfKind, relicWorn } from './relicArms';
-import { RELIC_MAX, mended } from './relicWear';
+import { armDur, armRankNow, jobNow, jobOfKind, relicWorn } from './relicArms';
+import { RELIC_MAX, mended, relicAwake } from './relicWear';
 import { gearItemName, stageName } from './gearStages';
 import { GEAR, GEAR_IDS, armorBonus, equippedIn, newGear, ownsGear } from './weapons';
 
@@ -78,18 +78,26 @@ export const RELIC_WEAPON_RANK = Math.max(...Object.values(OLD_RANK));
 /** 무기와 갑옷의 등급. 벼리지 않았으면 처음 등급이다 (갑옷은 weapons.ts GEAR의 stats.armor) */
 export const weaponRank = (p: Player, id?: string) => (!id ? 0 : GEAR[id] ? p.weaponTier?.[id] ?? GEAR[id].stats?.armor ?? 0 : OLD_RANK[id] ?? 0);
 export const armorRank = (p: Player) => Math.min(4, armorBonus(p).armor);
-/** 지금 싸울 때 내는 등급. 내구도가 다하면 한 등급 낮다 (gearWear.ts) */
-export const weaponRankNow = (p: Player, id?: string) => (id && GEAR[id] ? rankNow(p, id, weaponRank(p, id)) : weaponRank(p, id));
+/** 내구도까지 본 등급. 다하면 한 등급 낮다 (gearWear.ts). 경험 한도는 tierNow가 가린다 */
+export const weaponRankNow = (p: Player, id?: string) => (id && GEAR[id] ? rankNow(p, id, weaponRank(p, id)) : id === SCYTHE && !relicAwake(p, id) ? worndown(weaponRank(p, id)) : weaponRank(p, id));
 /** 보통 갑옷은 내구도가 다하면 한 등급 낮아지고, 유물 갑옷은 막는 힘이 아주 멎는다 (weapons.ts armorBonus) */
 export const armorRankNow = (p: Player) => (relicWorn(p, 'body') ? armorRank(p) : rankNow(p, ARMOR, armorRank(p)));
+/** 주인공이 지금 든 장비로 내는 세기. 유물(대장간 유물 무기·유물 갑옷·갈증의 낫)에는 경험 한도를 걸지 않는다 (2027-01-01 사용자 결정) */
+export function tierNow(p: Player): Tier {
+  const arm = relicWorn(p, 'weapon'), own = equippedIn(p, 'weapon');
+  return {
+    level: expLevel(p), weapon: arm ? armRankNow(arm) : weaponRankNow(p, own), armor: armorRankNow(p), skill: skillRank(p),
+    relic: { weapon: !!arm || own === SCYTHE, armor: !!relicWorn(p, 'body') },
+  };
+}
 /** 그 등급이 힘을 내는 가장 낮은 경험 단계 */
 export const levelForRank = (rank: number) => [0, 1, 2, 3, 4, 5, 6].find((l) => capOf(l) >= rank)!;
 
-/** 예: 무기 3등급 · 갑옷 5등급 중 2등급 (경험 5단계 필요) */
+/** 예: 무기 3등급 · 갑옷 5등급 중 2등급 (경험 5단계 필요). 유물은 늘 제 등급이다 */
 export function gradeLine(p: Player): string {
-  const cap = capOf(expLevel(p));
-  const one = (name: string, rank: number) => (rank <= cap ? `${name} ${rank + 1}등급` : `${name} ${rank + 1}등급 중 ${cap + 1}등급 (경험 ${levelForRank(rank)}단계 필요)`);
-  return `${one('무기', relicWorn(p, 'weapon')?.rank ?? weaponRankNow(p, equippedIn(p, 'weapon')))} · ${one('갑옷', armorRankNow(p))}`;
+  const t = tierNow(p), cap = capOf(t.level);
+  const one = (name: string, rank: number, relic?: boolean) => (relic || rank <= cap ? `${name} ${rank + 1}등급` : `${name} ${rank + 1}등급 중 ${cap + 1}등급 (경험 ${levelForRank(rank)}단계 필요)`);
+  return `${one('무기', t.weapon, t.relic?.weapon)} · ${one('갑옷', t.armor, t.relic?.armor)}`;
 }
 
 // ───────── 무기와 갑옷의 다음 단계 만들기 ─────────

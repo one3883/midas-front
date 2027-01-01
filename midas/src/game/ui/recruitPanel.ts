@@ -4,7 +4,7 @@
 import { idleUrl, tintOf } from '../battle-dd/art';
 import { icon, skillIcon } from '../battle-dd/icons';
 import { T, gearText, skillCard } from '../battle-dd/words';
-import { fightJobName, recruitHp, recruitSheet } from '../combat/recruitSheet';
+import { fightJobName, heldForge, recruitHp, recruitSheet } from '../combat/recruitSheet';
 import { levelOf, mateProfile } from '../combat/rowDuel';
 import { G } from '../core/state';
 import type { Npc } from '../core/types';
@@ -54,7 +54,7 @@ function faces(root: HTMLElement) {
 
 function row(n: Npc, on: boolean): string {
   const p = mateProfile(n), { hp, max } = recruitHp(n, p), s = recruitState(n), mind = Math.round(n.trauma ?? 0);
-  return `<button class="who ${s.kind}" data-who="${n.id}" aria-pressed="${on}"><img data-face="${n.id}" alt=""><span class="body"><b>${esc(n.name)}</b><small>${esc(T(fightJobName(n, p)))}</small>${bar(hp, max)}${pips(mind)}${grades(p.forge)}</span>
+  return `<button class="who ${s.kind}" data-who="${n.id}" aria-pressed="${on}"><img data-face="${n.id}" alt=""><span class="body"><b>${esc(n.name)}</b><small>${esc(T(fightJobName(n, p)))}</small>${bar(hp, max)}${pips(mind)}${grades(heldForge(p))}</span>
     <span class="side"><em aria-label="경험 ${levelOf(n)}단계">${levelOf(n)}</em><small>${tagOf(s)}</small></span></button>`;
 }
 

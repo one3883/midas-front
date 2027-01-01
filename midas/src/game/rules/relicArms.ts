@@ -1,6 +1,7 @@
 // 유물 무기와 유물 갑옷 (2026-12-31 사용자 결정, docs/gear-village-plan.md 5단계).
 // 스스로 바꾼 온몸이든 뒤틀린 자의 굳은 몸이든 대장간에서 무기·갑옷·장신구 가운데 하나를 골라 만든다 (village/relicTrade.ts).
-//   등급  1~5 가운데 하나가 같은 확률로 나온다. 영웅·전설 몸에서는 3등급부터 나온다. 벼리지는 못한다
+//   등급  1~5 가운데 하나가 같은 확률로 나온다. 영웅·전설 몸에서는 3등급부터 나온다. 벼리지는 못한다.
+//         쥔 사람의 경험 단계와 상관없이 제 등급의 힘을 모두 낸다 (2027-01-01 사용자 결정)
 //   무기  몸이 되기 전 그 사람의 버릇이 남는다. 0이면 한 등급 낮아진다
 //   갑옷  장신구를 하나 더 끼운다. 보통 갑옷의 절반만 닳고, 0이면 막는 힘(다음 싸움부터)과 끼운 장신구가 모두 멎는다. 버릇은 없다
 // 되살리는 것은 굳은 팔이나 굳은 몸이다. 유물 하나는 한 곳에만 있다: 식구의 몸이면 FamilyRelic.gear, 나머지는 지닌 사람의 relicArms.
@@ -10,6 +11,7 @@ import type { Body, BodyGrade, Npc, Player, RelicArm } from '../core/types';
 import { ITEM_NAMES } from '../player/inventory';
 import { PLAYER_ID } from '../units/thoughts';
 import { SCYTHE, gameRelic } from './gameRelics';
+import { worndown } from './gearWear';
 import { rawOrigin } from './relicOrigin';
 import { carriesHalfWear, RELIC_ARM_WEAR, RELIC_MAX, wearAfter } from './relicWear';
 import { equippedIn, type GearSlot } from './weapons';
@@ -33,6 +35,8 @@ export function rollArmRank(grade: BodyGrade, seed: number, day: number): number
 export const isPlate = (a: RelicArm) => a.of === PLATE;
 export const relicArmName = (a: RelicArm) => `유물 ${kindName(a.of)}`;
 export const armDur = (a: RelicArm) => a.dur ?? RELIC_MAX;
+/** 유물 무기가 지금 내는 등급. 경험은 보지 않고, 내구도가 다하면 한 등급 낮다 */
+export const armRankNow = (a: RelicArm) => (armDur(a) > 0 ? a.rank : worndown(a.rank));
 /** 예: 유물 장검 3등급 (희귀) · 내구도 80/100 */
 export const relicArmLine = (a: RelicArm) => `${relicArmName(a)} ${a.rank + 1}등급 (${a.grade}) · 내구도 ${armDur(a)}/${RELIC_MAX}`;
 /** 유물 무기와 갑옷은 보통 장비의 절반만 닳는다 */
@@ -63,8 +67,8 @@ export function armsFit(a: Pick<RelicArm, 'of'>, body: Body): boolean {
   return a.of === 'bow' ? arms.length === 2 : arms.length > 0;
 }
 const usable = (who: Holder, a: RelicArm) => armAccepts(a, idOf(who)) && armsFit(a, who.body);
-/** 주민이 싸움에서 쥐는 유물 무기: 제 직업의 것 가운데 등급이 높은 것 */
-export const npcArm = (n: Npc, job: string) => armsOf(n).filter((a) => a.of === JOB_ARM[job] && usable(n, a)).sort((x, y) => y.rank - x.rank)[0] as RelicArm | undefined;
+/** 주민이 싸움에서 쥐는 유물 무기: 제 직업의 것 가운데 지금 내는 등급이 높은 것 */
+export const npcArm = (n: Npc, job: string) => armsOf(n).filter((a) => a.of === JOB_ARM[job] && usable(n, a)).sort((x, y) => armRankNow(y) - armRankNow(x))[0] as RelicArm | undefined;
 export const npcPlate = (n: Npc) => armsOf(n).find(isPlate);
 
 // ───────── 주인공의 장비 칸 ─────────
