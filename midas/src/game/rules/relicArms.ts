@@ -10,12 +10,11 @@ import type { Body, BodyGrade, Npc, Player, RelicArm } from '../core/types';
 import { ITEM_NAMES } from '../player/inventory';
 import { PLAYER_ID } from '../units/thoughts';
 import { SCYTHE } from './gameRelics';
-import { worndown } from './gearWear';
 import { rawOrigin } from './relicOrigin';
-import { carriesHalfWear, RELIC_ARM_WEAR, RELIC_MAX, wearAfter } from './relicWear';
-import { equippedIn, type GearSlot } from './weapons';
+import { carriesHalfWear, RELIC_ARM_WEAR, RELIC_MAX, wearAfter, worndown } from './relicWear';
+import { equippedIn } from './weapons';
 
-/** 대장간에서 만드는 보통 갑옷의 번호 */
+/** 갑옷이 물건이던 옛 저장의 번호 (rules/weapons.ts retireOldGear, village/oldRelics.ts) */
 export const PLATE = 'plateArmor';
 /** 유물 무기로 만들 수 있는 종류. 차례는 대장간에서 고르는 순서다 */
 export const ARM_KINDS = ['longsword', 'dagger', 'spear', 'bow', 'handAxe', 'flail', 'staff', 'greatsword'] as const;
@@ -38,7 +37,7 @@ export const armDur = (a: RelicArm) => a.dur ?? RELIC_MAX;
 export const armRankNow = (a: RelicArm) => (armDur(a) > 0 ? a.rank : worndown(a.rank));
 /** 예: 유물 장검 3등급 (희귀) · 내구도 80/100 */
 export const relicArmLine = (a: RelicArm) => `${relicArmName(a)} ${a.rank + 1}등급 (${a.grade}) · 내구도 ${armDur(a)}/${RELIC_MAX}`;
-/** 유물 무기는 보통 장비의 절반만 닳는다 */
+/** 유물 무기는 한 번에 반 칸씩 닳는다 */
 export const armAfter = (a: RelicArm, uses: number) => wearAfter(armDur(a), uses, RELIC_ARM_WEAR, a.halfWear);
 /** 닳는다. 이번에 힘이 다했으면 true */
 export function wearArm(a: RelicArm, uses: number): boolean {
@@ -67,8 +66,8 @@ const usable = (who: Holder, a: RelicArm) => armAccepts(a, idOf(who)) && armsFit
 export const npcArm = (n: Npc, job: string) => armsOf(n).filter((a) => a.of === JOB_ARM[job] && usable(n, a)).sort((x, y) => armRankNow(y) - armRankNow(x))[0] as RelicArm | undefined;
 
 // ───────── 주인공의 장비 칸 ─────────
-/** 그 칸에 든 유물. 보통 장비보다 앞선다. 갑옷 칸에 드는 유물은 없다 */
-export const relicWorn = (p: Player, slot: GearSlot = 'weapon') => (slot === 'body' || p.relicWorn?.weapon === undefined ? undefined : armsOf(p).find((a) => a.key === p.relicWorn!.weapon));
+/** 무기 칸에 든 유물. 보통 무기보다 앞선다 */
+export const relicWorn = (p: Player) => (p.relicWorn?.weapon === undefined ? undefined : armsOf(p).find((a) => a.key === p.relicWorn!.weapon));
 /** 지금 든 무기의 종류. 아무것도 들지 않았으면 늘 지닌 단검이다 */
 export const heldKind = (p: Player) => relicWorn(p)?.of ?? equippedIn(p, 'weapon') ?? 'dagger';
 /** 그 무기를 쥐면 하는 싸움 직업. 갈증의 낫은 창처럼 싸운다 */
@@ -89,7 +88,7 @@ export function holdRelic(p: Player, a: RelicArm): string | null {
   p.relicWorn = { weapon: a.key };
   return null;
 }
-export const dropRelic = (p: Player, slot: GearSlot) => { if (slot === 'weapon' && p.relicWorn) delete p.relicWorn.weapon; };
+export const dropRelic = (p: Player) => { if (p.relicWorn) delete p.relicWorn.weapon; };
 
 /** 이 유물이 누구였고 어쩌다 생겼나 */
 export function armOrigin(a: RelicArm): string {

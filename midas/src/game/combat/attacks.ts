@@ -20,7 +20,6 @@ import { LAKE } from '../map/tiles';
 import type { AttackMotion } from './effects';
 import { LIMB_HOOK, LIMB_SHOTS, SHOT_LIMBS } from '../battle/gear';
 import { LIMBS } from '../player/limbs';
-import { relicAwake } from '../rules/relicWear';
 import { shotsLeft, wornArmLimb, wornShotLimb } from './limbArms';
 
 export interface Attack {
@@ -62,7 +61,7 @@ export function playerRelicStrikes(): (Attack & { relic: string })[] {
     // 세기는 대검의 내려치기를 그대로 빌린다
     ...(canSwingLadder() ? [{ relic: 'firstLadder' as const, n: '첫 번째 사다리', range: 1, dmg: GEAR.greatsword.attacks![0].dmg, acc: GEAR.greatsword.attacks![0].acc, rung: true as const }] : []),
   ];
-  return strikes.filter((a) => P[a.relic] && equipped(a.relic) && relicAwake(P, a.relic));
+  return strikes.filter((a) => P[a.relic] && equipped(a.relic));
 }
 
 /** 공격 말고 플레이어만 하는 행동 */
@@ -151,7 +150,7 @@ function npcAttacks(r: Npc): Attack[] {
       return [
         { n: '활 쏘기', range: 4, dmg: [4, 6], acc: 88, motion: 'bow' },
         ...(r.item === '바람통 팔찌' ? [{ n: '공기포', range: 3, dmg: [4, 6], acc: 85, ignore: true, push: true } as Attack] : [{ n: '갑옷 틈 찌르기', range: 1, dmg: [2, 4], acc: 85, ignore: true } as Attack]),
-        ...(r.dew && relicAwake(r, 'dew') ? [{ n: '사흘 이슬', range: 2, dmg: [0, 0], acc: 95, sleep: true, uses: 'ndew', relic: 'dew' } as Attack] : []),
+        ...(r.dew ? [{ n: '사흘 이슬', range: 2, dmg: [0, 0], acc: 95, sleep: true, uses: 'ndew', relic: 'dew' } as Attack] : []),
       ];
     case '경비대장':
       return [
@@ -234,9 +233,9 @@ function playerAttacks(): Attack[] {
     s.push({ n: `${P.mat} 팔 후려치기`, range: 1, dmg: [5, 7], acc: 85, stun: 0.2 });
   }
   if (arms) s.push(...playerRelicStrikes());
-  if (G.pdew > 0 && equipped('dew') && relicAwake(P, 'dew')) s.push({ n: '사흘 이슬', range: 2, dmg: [0, 0], acc: 95, sleep: true, uses: 'dew', relic: 'dew' });
-  if ((P.soap ?? 0) > 0 && arms && equipped('soap') && relicAwake(P, 'soap')) s.push({ n: '비누 씻기', range: 2, dmg: [0, 0], acc: 95, wash: true, nonlethal: true, uses: 'soap', relic: 'soap' });
-  if ((P.rubberBand ?? 0) > 0 && arms && equipped('rubberBand') && relicAwake(P, 'rubberBand')) s.push({ n: '고무줄 포박', range: 3, dmg: [0, 0], acc: 92, bind: true, nonlethal: true, uses: 'rubberBand', relic: 'rubberBand' });
+  if (G.pdew > 0 && equipped('dew')) s.push({ n: '사흘 이슬', range: 2, dmg: [0, 0], acc: 95, sleep: true, uses: 'dew', relic: 'dew' });
+  if ((P.soap ?? 0) > 0 && arms && equipped('soap')) s.push({ n: '비누 씻기', range: 2, dmg: [0, 0], acc: 95, wash: true, nonlethal: true, uses: 'soap', relic: 'soap' });
+  if ((P.rubberBand ?? 0) > 0 && arms && equipped('rubberBand')) s.push({ n: '고무줄 포박', range: 3, dmg: [0, 0], acc: 92, bind: true, nonlethal: true, uses: 'rubberBand', relic: 'rubberBand' });
   s.push(...armAttacks()); // 오른팔에 묶인 친구의 스킬 (없으면 빈 목록)
   return s;
 }
@@ -252,7 +251,7 @@ export function playerSelfActions(): SelfAction[] {
     }
     if (CB.fighters.some((o) => o.side === 'e' && !o.dead && !o.fled && isWildlifeEnemy(o))) {
       if (baitInBag().length > 0) s.push({ n: '먹이 투척', id: 'feed' });
-      if (countItem(P.inv, 'torch') > 0 || (P.bracelet > 0 && equipped('bracelet') && relicAwake(P, 'bracelet'))) {
+      if (countItem(P.inv, 'torch') > 0 || (P.bracelet > 0 && equipped('bracelet'))) {
         s.push({ n: '위협 추방', id: 'scare' });
       }
     }

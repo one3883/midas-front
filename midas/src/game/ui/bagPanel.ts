@@ -29,7 +29,6 @@ import { playerRaws } from '../village/relicTrade';
 import { FISH_MAP, OLD_BOOT_ID, RODS } from '../village/fishing';
 import { refusedWhy, sellPrice } from '../rules/trade';
 import { RECIPES, craft, craftRows } from '../rules/recipes';
-import { kitBlock, mendWithKit } from '../rules/experience';
 import { duelOpen } from '../combat/duel';
 import { CB } from '../combat/combat';
 import { gearIcon } from '../rules/gearStages';
@@ -129,7 +128,7 @@ export function describeItem(id: string): string {
     return l ? `${LIMBS[l.id as LimbId].desc} ${durLabel(l)}${l.on ? ` · ${l.on}에 끼움` : ''}.` : '';
   }
   // 대장간에 맡길 굳은 팔·굳은 몸: 'raw:<이름>'. 같은 이름끼리 한 칸이다
-  if (id.startsWith('raw:')) return ['대장장이에게 맡기면 유물이 되거나, 닳은 유물을 되살린다.', ...rawsNamed(id).map((r) => r.origin)].join(' ');
+  if (id.startsWith('raw:')) return ['대장장이에게 맡기면 유물이 되거나, 닳은 유물 무기를 되살린다.', ...rawsNamed(id).map((r) => r.origin)].join(' ');
   if (id === 'endlessCan' || (id === 'wateringCan' && P.endlessCan)) return `희귀 유물. ${ENDLESS_CAN_DESC}`;
   const supply = LIMB_SUPPLIES.find((s) => s.item === id);
   if (supply) return supply.desc;
@@ -173,9 +172,7 @@ export function describeItem(id: string): string {
   if (id === 'flail') return '사슬 끝에 뭉치를 단 도리깨. 한손 무기. 들면 [도리깨 후려치기], 맞은 자가 가끔 멍해진다.';
   if (id === 'greatsword') return '두 손으로 드는 무거운 대검. 양손 무기. [대검 내려치기]는 세지만 자주 빗나가고, [대검 휩쓸기]는 붙은 적 모두를 친다.';
   if (id === 'spear') return '자루가 긴 창. 한손 무기. [창 찌르기]는 두 칸 떨어진 적에게 닿는다.';
-  if (id === 'plateArmor') return '몸통을 감싸는 갑옷. 단계가 오를수록 더 막는다. 무거워 덜 피하고 한 칸 덜 걷는다.';
   if (id === 'lockpick') return '대장간에서 맞춘 얇은 자물쇠 따개. 잠긴 남의 집 금고를 한 번 열 때 쓰인다.';
-  if (id === 'armorKit') return '성 밖에서도 입은 갑옷을 고친다. 하나에 내구도 50을 채운다. 싸우는 중에는 쓰지 못한다.';
   if (id === 'woodenLock') return '집 궤짝에 다는 1단계 나무 빗장. 엉성한 밤 도둑을 막아 준다.';
   if (id === 'ironLock') return '대장장이가 벼린 2단계 쇠 자물쇠. 어지간한 도둑은 열지 못한다.';
   if (id === 'chicken') return '주인공 집 닭장에 들이는 닭. 매일 아침 달걀을 낳고 번식할 수 있다.';
@@ -438,10 +435,6 @@ export function drawBag(close: () => void, onTab?: (tab: GrimTab) => void) {
     }
     const gear = bagGear().find((g) => g.kind === 'gear' && g.id === it.id);
     if (gear) button('bag-wear', x + W - 98, y + H - 22, '끼우기', () => changeGear(gear.slot, () => putOnGear(gear, !!CB || duelOpen())), {}, 42);
-    if (it.id === 'armorKit') {
-      const busy = !!CB || duelOpen();
-      button('bag-armor-kit', x + W - 118, y + H - 22, '갑옷 고치기', () => log(mendWithKit(P, !!CB || duelOpen()).msg), { disabled: !!kitBlock(P, busy) }, 62);
-    }
     if (foodInfo(it.id)) {
       button('bag-eat', x + W - 98, y + H - 22, '먹기', () => eatFromBag(it), {}, 42);
       if (!P.gone && !P.fugitive && P.home && !WILD_FOOD[it.id]) {

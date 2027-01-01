@@ -12,7 +12,7 @@ import { gainBody, sellableBodies, sellBodies, sellToStore, spareBody, storeBodi
 import assert from 'node:assert/strict';
 import { eventRandom, seedEvents } from '../src/game/core/random';
 import { G } from '../src/game/core/state';
-import { armsOf, JOB_ARM } from '../src/game/rules/relicArms';
+import { armDur, armsOf, JOB_ARM } from '../src/game/rules/relicArms';
 import type { FamilyRelic, Foe, Npc, RelicArm, StoreRelic } from '../src/game/core/types';
 import { initVillage } from '../src/game/initVillage';
 import { B, generalStore, houses, lordH, smithyH } from '../src/game/map/map';
@@ -246,7 +246,7 @@ function rich(n: Npc, money: number) {
   const tab = storeSnapshot();
   assert.ok(tab.open);
 
-  for (const mine of ['trinket', 'plateArmor', 'spear', undefined]) {
+  for (const mine of ['trinket', 'longsword', 'spear', undefined]) {
     const c = setup();
     G.money = 100;
     P.relicBag = [];
@@ -303,7 +303,7 @@ function rich(n: Npc, money: number) {
   n.relicBag = n.wornRelics = n.relicArms = undefined;
   const ids = GAME_RELICS.filter((r) => r.gear?.who === '' && !r.weapon && r.grade === '일반').slice(0, 3).map((r) => r.id);
   const own: RelicArm = { key: 'arm:t', of: JOB_ARM[fightKey(n)], grade: '영웅', rank: 3, dur: 40 };
-  P.relicBag = [...ids]; P.wornRelics = [ids[2], ids[0]]; P.relicDur = { [ids[1]]: 35 }; P.relicArms = [own]; P.relicWorn = { weapon: own.key };
+  P.relicBag = [...ids]; P.wornRelics = [ids[2], ids[0]]; P.relicArms = [own]; P.relicWorn = { weapon: own.key };
   // 식구의 몸으로 만들어 주인공이 지닌 장신구
   const hero = GAME_RELICS.find((r) => r.gear?.who === '' && r.grade === '영웅')!.id;
   G.familyRelics = [relic];
@@ -315,7 +315,7 @@ function rich(n: Npc, money: number) {
   assert.ok(giveRelic(n, own.key));
   assert.deepEqual([P.relicArms, armsOf(n)], [[], [own]]);
   assert.ok(giveRelic(n, ids[1]) && !giveRelic(n, ids[1]));
-  assert.deepEqual([P.relicBag, n.relicBag, n.relicDur?.[ids[1]]], [[ids[0], ids[2], hero], [ids[1]], 35]);
+  assert.deepEqual([P.relicBag, n.relicBag], [[ids[0], ids[2], hero], [ids[1]]]);
   assert.ok(giveRelic(n, hero) && !giveRelic(n, ids[0]), '장신구 칸은 둘이다');
   assert.deepEqual([n.wornRelics, relic.state], [[ids[1], hero], { kind: 'held', makerId: 1, holderId: n.id }]);
   saveGame(); loadGame();
@@ -325,12 +325,12 @@ function rich(n: Npc, money: number) {
   assert.ok(!P.relicBag!.includes(ids[1]), '바로 오지 않는다');
   saveGame(); loadGame();
   hour(21, 8);
-  assert.ok(P.relicBag!.includes(ids[1]) && P.relicDur![ids[1]] === 35);
+  assert.ok(P.relicBag!.includes(ids[1]));
   assert.deepEqual([armsOf(P).map((a) => a.key), P.relicBag!.includes(hero)], [['arm:t'], true]);
   assert.equal(armsOf(P).find((a) => a.key === 'arm:t')!.dur, 40);
   hour(22, 8);
   assert.equal(armsOf(P).length, 1, '한 번만 온다');
-  P.relicArms = P.relicWorn = P.wornRelics = P.relicDur = undefined;
+  P.relicArms = P.relicWorn = P.wornRelics = undefined;
 }
 // 관전에서는 전처럼 잡화점에 놓인다. 식구가 끊긴 집에 남은 유물도 같은 길을 간다
 for (const spectator of [true, undefined]) {
@@ -425,7 +425,7 @@ for (const spectator of [true, undefined]) {
   assert.ok(!find('smuggle:dew').onTrade(1).ok && !find('caravan:dew').onTrade(1).ok);
   assert.deepEqual([G.money, G.pdew], [4700, 1]);
   assert.deepEqual(Object.fromEntries(Object.values(GEAR).map((g) => [g.id, g.price])), {
-    staff: 30, dagger: 30, bow: 30, handAxe: 30, flail: 30, longsword: 30, spear: 30, greatsword: 30, plateArmor: 0,
+    staff: 30, dagger: 30, bow: 30, handAxe: 30, flail: 30, longsword: 30, spear: 30, greatsword: 30,
   });
 }
 
@@ -466,7 +466,7 @@ for (const spectator of [true, undefined]) {
 }
 console.log('유물이 도는 길: 가공비·이웃·선투자·팔·영주·진열·주인공·물려받기·전설·값·이주민 확인');
 
-// ── 발동하는 유물의 내구도 (rules/relicWear.ts) ──
+// ── 발동하는 유물은 닳지 않는다. 내구도는 유물 무기에만 있다 (2027-01-01 사용자 결정) ──
 {
   setup();
   const rocks = buildQuestFoes('rocks')!.foes[0].ref;
@@ -484,38 +484,27 @@ console.log('유물이 도는 길: 가공비·이웃·선투자·팔·영주·�
   assert.deepEqual(row().hero.gear.map((g) => [g.id, g.fx]), [['excalibur', gameRelic('ancestors_pen')!.gear!.fx], ['skyCloak', gameRelic('ancestors_coat')!.gear!.fx]]);
   assert.ok(lentLines('excalibur').length && !lentLines('wand').length);
 
-  // 쓴 만큼만 닳는다. 다 닳으면 발동만 멈추고 능력치는 남는다
+  // 아무리 써도 닳지 않고, 다음 싸움에서 또 쓴다. 한 싸움에 한 번은 전과 같다
   for (const id of ['bracelet', 'wand', 'dew', 'soap']) placeRelicQuietly(id);
-  const r = row();
-  Object.assign(r.hero.used, { 'item:excalibur': 1, 'item:bracelet': 1 });
-  r.spent.bracelet = 1; // 팔찌로 겁준 것은 used에도 적히므로 두 번 닳지 않는다
-  r.spent.relics.push('soap');
-  r.battle.outcome = 'fled';
-  applyRow(r);
-  assert.deepEqual(P.relicDur, { excalibur: RELIC_MAX - RELIC_WEAR, bracelet: RELIC_MAX - RELIC_WEAR, soap: RELIC_MAX - RELIC_WEAR });
-  const last = row();
-  Object.assign(last.hero.used, { 'item:excalibur': 19, 'item:bracelet': 19, 'item:wand': 19 });
-  last.battle.outcome = 'fled';
-  applyRow(last);
-  assert.deepEqual(['excalibur', 'bracelet', 'wand'].map(playerDur), [0, 0, RELIC_WEAR]);
-  P.relicDur = { excalibur: 0, bracelet: 0, soap: 0, dew: RELIC_WEAR };
-  assert.ok(!has('item:excalibur') && !has('item:bracelet') && has('item:wand') && has('item:skyCloak'));
-  assert.ok(row().hero.gear.some((g) => g.id === 'excalibur'));
-  assert.ok(!row().battle.talk!.bag().some((x) => x.id === 'soap' || x.id === 'bracelet'));
-  assert.ok(markDailyRelicUse(P, 'dew', 3) && !markDailyRelicUse(P, 'dew', 4), '이슬도 힘이 다하면 다음 날에도 나오지 않는다');
-  assert.equal(playerDur('skeletonKey'), undefined, '지니기만 하는 열쇠는 닳지 않는다');
-
-  // 저장해도 남고, 내구도가 없던 옛 저장은 가득이다
-  saveGame();
-  loadGame();
-  assert.equal(playerDur('excalibur'), 0);
-  assert.equal(playerDur('wand'), RELIC_MAX);
+  for (let i = 0; i < 30; i++) {
+    const r = row();
+    Object.assign(r.hero.used, { 'item:excalibur': 1, 'item:bracelet': 1, 'item:wand': 1 });
+    r.spent.relics.push('soap');
+    r.battle.outcome = 'fled';
+    applyRow(r);
+  }
+  assert.equal(P.relicDur, undefined);
+  assert.ok(['excalibur', 'bracelet', 'wand', 'skyCloak'].every((id) => has(`item:${id}`)));
+  assert.ok(['excalibur', 'skyCloak'].every((id) => row().hero.skills.find((s) => s.id === `item:${id}`)!.limit === 1), '한 싸움에 한 번');
+  assert.ok(row().battle.talk!.bag().some((x) => x.id === 'soap'));
+  assert.ok(markDailyRelicUse(P, 'dew', 3) && !markDailyRelicUse(P, 'dew', 3) && markDailyRelicUse(P, 'dew', 4), '이슬은 하루에 한 번이고 다음 날 또 나온다');
+  P.relicUseDay = undefined;
 }
 // 대장간: 굳은 팔은 50, 굳은 몸은 가득. 재료는 없어지고 돈은 대장장이에게 간다
 {
   const { relic, smith } = setup();
-  P.excalibur = P.wand = 1;
-  P.relicDur = { excalibur: 0, wand: 40 };
+  P.relicArms = [{ key: 'arm:a', of: 'longsword', grade: '영웅', rank: 3, dur: 0 }, { key: 'arm:b', of: 'bow', grade: '희귀', rank: 2, dur: 40 }];
+  const left = (key: string) => armDur(P.relicArms!.find((a) => a.key === key)!);
   G.money = 100;
   const tab = () => mendEntries(smith);
   assert.ok(tab().every((e) => e.maxQty === 0) && tab().length === 2, '재료가 없어도 무엇이 필요한지 보인다');
@@ -523,18 +512,18 @@ console.log('유물이 도는 길: 가공비·이웃·선투자·팔·영주·�
   relic.state = { kind: 'raw', at: G.mins, owner: PLAYER_ID };
   P.carryBody = 'body:9001'; // 굳은 몸은 들고 가야 맡길 수 있다
   const total = cash();
-  assert.ok(mendForPlayer(smith, 'excalibur', 'arm:1').ok);
-  assert.equal(playerDur('excalibur'), 50);
-  assert.ok(!mendForPlayer(smith, 'excalibur', 'arm:1').ok, '재료는 한 번뿐이다');
-  assert.ok(tab().find((e) => e.key === 'mend:wand:body:9001')!.onTrade(1).ok);
-  assert.equal(playerDur('wand'), RELIC_MAX);
+  assert.ok(mendForPlayer(smith, 'arm:a', 'arm:1').ok);
+  assert.equal(left('arm:a'), 50);
+  assert.ok(!mendForPlayer(smith, 'arm:a', 'arm:1').ok, '재료는 한 번뿐이다');
+  assert.ok(tab().find((e) => e.key === 'mend:arm:b:body:9001')!.onTrade(1).ok);
+  assert.equal(left('arm:b'), RELIC_MAX);
   assert.equal(relic.state.kind, 'spent');
   assert.deepEqual([G.money, cash(), playerRaws().length, wares().length], [100 - 5 - 30, total, 0, 0]);
   saveGame();
   loadGame();
   assert.equal(G.familyRelics[0].state.kind, 'spent');
 }
-// 주민도 같은 규칙이다: 힘이 다한 유물이 있으면 저녁에 굳은 팔을 사서 되살린다
+// 주민도 같은 규칙이다: 힘이 다한 유물 무기가 있으면 저녁에 굳은 팔을 사서 되살린다
 {
   const { relic, roamers } = setup();
   const n = roamers.find((x) => houses.includes(x.home) && !x.wornRelics?.length)!;
@@ -569,25 +558,26 @@ console.log('유물 내구도: 능력치·닳기·대장간·주민 확인');
     }
   }
   // 되살리기: 일반은 팔만큼, 희귀부터는 가득
-  P.wand = 1;
+  const blade = { key: 'arm:w', of: 'longsword', grade: '영웅' as const, rank: 3, dur: 0 };
+  P.relicArms = [blade];
   for (const grade of grades) {
     G.money = 30;
-    P.relicDur = { wand: 0 };
+    blade.dur = 0;
     G.storeRelics = [body(grade, 1)];
     P.carryBody = G.storeRelics[0].key;
-    assert.ok(mendForPlayer(smith, 'wand', G.storeRelics[0].key).ok);
-    assert.equal(playerDur('wand'), grade === '일반' ? 50 : RELIC_MAX);
+    assert.ok(mendForPlayer(smith, 'arm:w', G.storeRelics[0].key).ok);
+    assert.equal(armDur(blade), grade === '일반' ? 50 : RELIC_MAX);
   }
   // 스스로 온몸을 바꾼 주민은 영웅이다. 이름이 같은 것끼리 대장간 한 줄이다. 가방에 든 채 저장된 옛 기록의 몸은 발치에 놓인다
   relic.state = { kind: 'raw', at: G.mins, owner: PLAYER_ID };
   G.storeRelics = [body('일반', 1), body('일반', 2), body('영웅', 3), { key: 'arm:1', seed: 1, state: { kind: 'raw', at: G.mins, owner: PLAYER_ID } }];
-  P.relicDur = { wand: 0 };
+  blade.dur = 0;
   saveGame();
   loadGame();
   const names = playerRaws().map((r) => r.name);
   assert.deepEqual([...new Set(names)].sort(), ['굳은 몸 (영웅)', '굳은 몸 (일반)', '굳은 팔']);
   assert.equal(names.filter((n) => n === '굳은 몸 (영웅)').length, 2);
-  assert.equal(mendEntries(smith).filter((e) => e.key.startsWith('mend:wand:')).length, 3);
+  assert.equal(mendEntries(smith).filter((e) => e.key.startsWith('mend:arm:w:')).length, 3);
   assert.equal(outsideIcon('raw:굳은 팔'), 'rawArm');
   assert.equal(outsideIcon('raw:굳은 몸 (일반)'), 'rawTwisted', '뒤틀린 자의 몸은 제 아이콘을 쓴다');
   assert.equal(playerRaws().filter((r) => r.whole && !r.twisted).length, 1, '스스로 바꾼 온몸은 뒤틀린 자의 몸이 아니다');

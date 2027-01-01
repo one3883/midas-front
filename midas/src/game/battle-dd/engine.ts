@@ -67,8 +67,6 @@ export interface Unit {
   /** 고를 수 있는 무기와 지금 쥔 것의 차례. 마을 주인공과 유물 무기를 지닌 주민만 있다 (combat/rowDuel.ts) */
   arms?: Arm[];
   arm?: number;
-  /** 맞아서 다친 횟수. 갑옷이 이만큼 닳는다. 마을 주인공만 센다 */
-  knocks?: number;
   /** 장신구 조건이 보는 둘레. settle()이 바꿔 준다 */
   at: Around;
   /** 이번 싸움에서 움직인 횟수, 이번 라운드에 움직인 횟수, 기술마다 다시 쓰기까지 남은 차례 */
@@ -770,7 +768,6 @@ function landStrike(b: Battle, u: Unit, t: Unit, s: Skill, dmg: number, crit: bo
     const drunk = Math.min(dmg, t.tough ? 1 : t.hp);
     if (drunk > 0) { u.vigor = (u.vigor ?? 0) + drunk; u.drank = true; h.notes.push(`기력 +${drunk}`); }
   }
-  if (t.knocks !== undefined && dmg > 0 && u.side !== t.side) t.knocks++;
   const killed = hurt(b, t, dmg, crit, u);
   const list: { u: Unit; n: number }[] = [];
   if (u.side === 'hero') {

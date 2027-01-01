@@ -9,7 +9,7 @@ const ALL = ['test-no-kids', 'test-knight-school', 'test-knight-trip', 'test-ven
 /** 모두 한꺼번에 묶으면 파일을 너무 많이 열어 EMFILE로 멈춘다 */
 const LIMIT = 10;
 const wanted = process.argv.slice(2);
-ALL.push('test-dd-type', 'test-village-look', 'test-room-lamps', 'test-seats', 'test-field-row', 'test-field-join', 'test-tutorial', 'test-schoolmate', 'test-schoolmate-fight', 'test-body-sale', 'test-story-cut', 'test-row-skills', 'test-experience', 'test-gear-wear', 'test-gear-stages', 'test-gear-bag', 'test-town-roles', 'test-lord-daughter', 'test-manor-master', 'test-scholar-meet', 'test-recruit', 'test-homebound');
+ALL.push('test-dd-type', 'test-village-look', 'test-room-lamps', 'test-seats', 'test-field-row', 'test-field-join', 'test-tutorial', 'test-schoolmate', 'test-schoolmate-fight', 'test-body-sale', 'test-story-cut', 'test-row-skills', 'test-experience', 'test-gear-wear', 'test-gear-stages', 'test-armorer', 'test-gear-bag', 'test-town-roles', 'test-lord-daughter', 'test-manor-master', 'test-scholar-meet', 'test-recruit', 'test-homebound');
 for (const name of wanted) if (!ALL.includes(name)) throw Error(`없는 테스트: ${name}`);
 
 async function run(name) {

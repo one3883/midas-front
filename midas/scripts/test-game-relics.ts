@@ -165,12 +165,12 @@ assert.ok(!P.relicBag && !P.wornRelics && !P.seenRelics && !P.relicUseDay);
   const load = () => {
     loadGame();
     const n = (id: number) => G.npcs.find((x) => x.id === id)!;
-    return { bag: P.relicBag!, worn: P.wornRelics!, seen: P.seenRelics!, dur: P.relicDur!, n: n(normal.id), other: n(other.id), knight: n(knight.id),
+    return { bag: P.relicBag!, worn: P.wornRelics!, seen: P.seenRelics!, n: n(normal.id), other: n(other.id), knight: n(knight.id),
       store: G.storeRelics![0].relicId!, body: G.familyRelics[0].relicId!, origins: G.relicOrigins };
   };
   const now = load(), [mine] = now.bag;
   assert.ok(gameRelic(mine)?.gear?.who === '' && gameRelic(mine)!.grade === '일반' && mine !== health.id);
-  assert.deepEqual([now.bag, now.worn, now.seen, now.dur, now.origins], [[mine, health.id], [mine], [mine, health.id], { [mine]: 40 }, { [mine]: why }]);
+  assert.deepEqual([now.bag, now.worn, now.seen, now.origins], [[mine, health.id], [mine], [mine, health.id], { [mine]: why }]);
   assert.ok(gameRelic(now.n.wornRelics![0])!.grade === '희귀' && now.n.wornRelics![0] === now.n.relicBag![0]);
   assert.ok(gameRelic(now.store)!.grade === '일반' && now.store !== mine && gameRelic(now.body)!.grade === '영웅');
   assert.deepEqual([now.other.wornRelics, now.other.relicBag, now.knight.wornRelics], [[''], [restricted.id], [restricted.id]], '맞지 않는 직업의 주민은 벗는다');

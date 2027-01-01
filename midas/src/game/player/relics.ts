@@ -22,7 +22,6 @@ import { type Unit, attitudeOf, isFoeUnit } from '../units/awareness';
 import { who } from '../units/people';
 import { playerAttack, throwDew } from './actions';
 import { P, pMonster } from './player';
-import { asleepLine, playerDur } from './relicUse';
 import type { Trinket } from '../battle-dd/gear';
 import { GAME_RELICS, gameRelic } from '../rules/gameRelics';
 import { canSwingLadder, spared } from '../combat/firstLadder';
@@ -130,7 +129,6 @@ export function fireHeldRelic() {
   if (!id || CB || G.dead || G.paused || G.monthRun || P.gone) return;
   const r = RELICS[id];
   if (r.count() <= 0) return log(`${J(r.name, '이', '가')} 다 떨어졌다.`);
-  if (playerDur(id) === 0) return log(asleepLine(id));
   if (gameRelic(id)?.daily) return fieldRelic(id);
   if (id === 'dew') return throwDew();
   if (id === 'soap') { playSfx('relic_use'); return aim('비누 씻기', 2, '힘 씻는 비누에서 하얀 거품 기운이 피어오른다.'); }

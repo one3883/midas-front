@@ -3,7 +3,7 @@ import materials from '../../../data/codex/materials.json';
 import { isIdle, TRINKETS, type GearFx, type Trinket } from '../battle-dd/gear';
 import { HEROES, type Fx, type Skill } from '../battle-dd/roster';
 import { gearText, skillText } from '../battle-dd/words';
-import { relicAwake, type RelicOwner } from './relicWear';
+import { type RelicOwner } from './relicWear';
 
 export const RELIC_ICON_COLS = 32;
 const ranks = [1, 2, 3, 4];
@@ -137,6 +137,6 @@ export const battleRelicGear = (carrier: Carrier, jobs: readonly string[]) => (c
     return gear ? [gear] : [];
   });
 export const battleRelicSkills = (carrier: Carrier) => (carrier.relicBag ?? []).flatMap((id) => {
-  const skill = relicAwake(carrier, id) ? gameRelic(id)?.skill : undefined;
+  const skill = gameRelic(id)?.skill;
   return skill ? [skill] : [];
 });

@@ -425,7 +425,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
   /** 왼쪽 창: 얼굴·이름·기술 줄, 체력·긴장·능력치, 무기와 방어구 */
   function left(u: Unit, live: boolean) {
     // 무기를 바꿔 쥐거나 닳으면 카드를 다시 그린다
-    const key = [u.id, u.arm, u.awake, u.knocks, ...(u.arms ?? []).map((a) => armLeft(u, a))].join();
+    const key = [u.id, u.arm, u.awake, ...(u.arms ?? []).map((a) => armLeft(u, a))].join();
     if (shown !== key) {
       shown = key;
       const bust = watch?.face(u.id) ?? opts.world?.face?.(u.id);
@@ -467,7 +467,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     const k = opts.world?.kit?.(u.id) ?? {};
     const card = (g: Icon, name: string, rank: number | undefined, it?: { id: string; name: string; dur?: number }, tag = 'div') => `<${tag}><small>${icon(g)}${rank ?? ''}</small><span>${it && opts.world?.icon ? cell(it.id) : icon(g)}<b>${T(it?.name ?? name)}</b>${it?.dur === undefined ? '' : `<em class="${it.dur ? '' : 'out'}">${it.dur}/100</em>`}</span></${tag.split(' ')[0]}>`;
     const arm = u.arms?.[u.arm ?? 0];
-    return card('blade', '무기', u.profile.forge?.[0], arm ? { id: arm.item, name: arm.name, dur: armLeft(u, arm) } : k.weapon, u.arms && u.arms.length > 1 && !u.awake ? 'button data-do="arm"' : 'div') + card('shield', '갑옷', u.profile.forge?.[1], k.armor) + (u.gear.length ? `<ul>${u.gear.map((t) => `<li>${T(t.name)}</li>`).join('')}</ul>` : '');
+    return card('blade', '무기', u.profile.forge?.[0], arm ? { id: arm.item, name: arm.name, dur: arm.wear ? armLeft(u, arm) : undefined } : k.weapon, u.arms && u.arms.length > 1 && !u.awake ? 'button data-do="arm"' : 'div') + card('shield', '갑옷', u.profile.forge?.[1], k.armor) + (u.gear.length ? `<ul>${u.gear.map((t) => `<li>${T(t.name)}</li>`).join('')}</ul>` : '');
   }
   const cell = (id: string) => `<canvas width="16" height="16" data-icon="${id}"></canvas>`;
   function paintIcons(box: HTMLElement) {

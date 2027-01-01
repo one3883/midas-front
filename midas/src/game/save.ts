@@ -33,7 +33,7 @@ import { crop, decals, farmSoil, fieldOwner, graves, type Decal } from './map/tr
 import { HOTBAR_SLOTS, INV_LAYOUT, addStoryItem, countItem, padHotbar, relicMark, slotEmpty, startingInventory } from './player/inventory';
 import { carryOldGrowth } from './rules/experience';
 import { retireOldGear } from './rules/weapons';
-import { formsToGear, platesToTrinkets, restMisfits, swapRetired } from './village/oldRelics';
+import { forgetWear, formsToGear, platesToTrinkets, restMisfits, swapRetired } from './village/oldRelics';
 import { migrateLimbs } from './player/limbs';
 import { P, PROLOGUE_NAME } from './player/player';
 import { RELICS, ownedRelics } from './player/relics';
@@ -692,10 +692,11 @@ export function loadGame() {
   P.limbs = migrateLimbs(P.limbs);
   delete (P as { limb?: unknown }).limb;
   P.fishSkill ??= 0;
-  const refund = retireOldGear(P); // 투구·장화·방패·전투 도끼가 있던 판
+  const refund = retireOldGear(P); // 투구·장화·방패·전투 도끼·수리 도구가 있던 판. 갑옷은 몸의 단계가 된다
   formsToGear(); // 온몸 유물이 모양과 장신구를 함께 갖던 판
   swapRetired(); // 게임에서 뺀 장신구를 지닌 판
   platesToTrinkets(); // 유물 갑옷이 있던 판
+  forgetWear(); // 모든 장비가 닳던 판
   restMisfits(); // 직업 전용을 가리지 않던 판
   carryOldGrowth(P); // 경험이 없던 판과, 경험이 직업을 가리지 않던 판
   P.knownRecipes ??= []; // 제작법이 생기기 전에 저장한 판

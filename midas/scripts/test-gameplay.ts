@@ -8124,7 +8124,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   if (P.story === 'ch1' || P.story === 'ch2') P.story = 'ch6' as typeof P.story;
   P.inv = freshInv();
   P.gear = undefined;
-  assert.equal(GEAR_IDS.length, 9, '무기 여덟·갑옷 하나');
+  assert.equal(GEAR_IDS.length, 8, '무기 여덟');
   for (const id of GEAR_IDS) assert.ok(ITEM_NAMES[id] && hasItemIcon(id), `${id}는 이름과 그림이 있어야 함`);
   for (const id of GEAR_IDS) assert.ok(!describeItem(id).includes('변환'), `${id} 설명에 '변환'이 없어야 함`);
 
@@ -8148,10 +8148,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.equal(smithW.home.money, smithBefore + GEAR.longsword.price, '값은 대장장이 집 돈이 되어야 함');
   assert.equal(countItem(P.inv, 'longsword'), 1);
   assert.ok(buyGear(P, smithW, 'longsword').msg.includes('이미'), '같은 무기는 두 번 사지 않아야 함');
-  for (const id of GEAR_IDS.filter((id) => id !== 'longsword' && id !== 'plateArmor')) assert.ok(buyGear(P, smithW, id).ok, `${id}를 살 수 있어야 함`);
-  assert.ok(!buyGear(P, smithW, 'plateArmor').ok, '갑옷은 팔지 않고 구리 흉갑부터 만든다');
-  addItem(P.inv, 'plateArmor', 1);
-  P.weaponTier = { ...P.weaponTier, plateArmor: 1 };
+  for (const id of GEAR_IDS.filter((id) => id !== 'longsword')) assert.ok(buyGear(P, smithW, id).ok, `${id}를 살 수 있어야 함`);
 
   // 공격: 무기 칸이 비면 단검. 가방에 있기만 한 무기는 공격이 없다
   const pF = () => mkFighter(P, 'p');
@@ -8211,16 +8208,14 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.deepEqual(weaponAttacks(P, 1, -20)![0].dmg, [1, 2], '감점이 커도 피해는 최소 1~2');
   P.body = JSON.parse(JSON.stringify(keep.body));
 
-  // 방어구: 입은 것만 더한다
+  // 갑옷: 몸의 단계만큼 더한다
   const bare = pF();
-  assert.deepEqual(armorBonus(P), { armor: 0, dodge: 0, moveMax: 0 }, '가방에 있기만 한 방어구는 효과가 없어야 함');
-  assert.ok(equipGear(P, 'plateArmor').ok, '흉갑을 입을 수 있어야 함');
+  assert.deepEqual(armorBonus(P), { armor: 0, dodge: 0, moveMax: 0 }, '처음의 가죽 갑옷은 더하는 것이 없어야 함');
+  P.armorTier = 1;
   assert.deepEqual(armorBonus(P), { armor: 1, dodge: -5, moveMax: -1 }, '구리 흉갑: 갑옷 +1');
-  P.weaponTier = undefined;
-  assert.deepEqual(armorBonus(P), { armor: 2, dodge: -5, moveMax: -1 }, '등급이 적히지 않은 옛 저장의 판금 갑옷은 3등급 그대로');
-  P.weaponTier = { ...P.weaponTier, plateArmor: 4 };
+  P.armorTier = 4;
   const plated = pF();
-  assert.deepEqual(armorBonus(P), { armor: 4, dodge: -5, moveMax: -1 }, '5등급으로 벼린 흉갑: 갑옷 +4');
+  assert.deepEqual(armorBonus(P), { armor: 4, dodge: -5, moveMax: -1 }, '5등급 갑옷: 갑옷 +4');
   assert.equal(plated.armor, bare.armor + 4);
   assert.equal(plated.dodge, Math.max(0, bare.dodge - 5));
   assert.equal(plated.moveMax, Math.max(1, bare.moveMax - 1));
@@ -8241,6 +8236,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.equal(JSON.stringify(P.gear), gearSnap, '저장하고 불러와도 입은 장비가 그대로여야 함');
   const oldSave = JSON.parse(localStorage.getItem('midas-deungjan-v16')!);
   delete oldSave.P.gear;
+  delete oldSave.P.armorTier;
   localStorage.setItem('midas-deungjan-v16', JSON.stringify(oldSave));
   loadGame();
   assert.equal(P.gear, undefined, '옛 저장은 장비가 없어야 함');
@@ -8266,12 +8262,13 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   const killRounds = (id: string) => Math.ceil(kingHp / Math.max(...GEAR[id].attacks!.filter((a) => !a.area).map((a) => (Math.max(0, a.acc - kingF.dodge) / 100) * avgAfter(a.dmg, kingF.armor))));
   P.inv = freshInv();
   P.gear = { weapon: 'longsword' };
+  P.armorTier = 0;
   const inBare = incoming(pF());
-  P.weaponTier = undefined;
-  P.gear = { weapon: 'longsword', body: 'plateArmor' };
+  P.armorTier = 2;
   const inChest = incoming(pF());
-  P.weaponTier = { plateArmor: 4 };
+  P.armorTier = 4;
   const inFull = incoming(pF());
+  P.armorTier = undefined;
   const rounds = killRounds('longsword');
   const report = `롱소드 ${rounds}차례, 몸통 기대 피해 맨몸 ${(rounds * inBare * torsoShare).toFixed(1)} / 흉갑 ${(rounds * inChest * torsoShare).toFixed(1)} / 5등급 ${(rounds * inFull * torsoShare).toFixed(1)} (몸통 ${torsoHp})`;
   assert.ok(rounds * inChest * torsoShare < torsoHp, `롱소드 + 흉갑만 입어도 버틸 만해야 함: ${report}`);
@@ -14026,7 +14023,7 @@ function crisis(n: { thoughts?: Thought[] }) {
   assert.ok(fu.learn[0].includes('대장장이') && fu.learn.some((l) => l.includes('먼저') && l.includes('작업대')), '용광로 줄에 먼저 작업대');
   // 순서: 지금 만들 수 있는 것 → 배웠지만 막힌 것 → 안 배운 것
   P.inv = [{ id: 'wood', n: 10 }];
-  assert.deepEqual(craftRows(P).map((r) => r.id), ['chest', 'armorKit', 'workbench', 'furnace'], '만들 수 있는 상자가 맨 위, 누구나 아는 수리 도구가 그다음');
+  assert.deepEqual(craftRows(P).map((r) => r.id), ['chest', 'workbench', 'furnace'], '만들 수 있는 상자가 맨 위');
   P.inv = [];
   assert.equal(craftRows(P)[0].id, 'chest', '배운 것은 막혀도 안 배운 것보다 위');
   assert.ok(craftRows(P).every((r) => !r.ready));

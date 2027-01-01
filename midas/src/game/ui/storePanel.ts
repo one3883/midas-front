@@ -335,8 +335,8 @@ function relicEntries(list: Ware[]): ShopEntry[] {
     return {
       key: `relic:${w.key}`, icon: gear?.of ?? r?.id ?? rawIcon(whole, !('origin' in w.item) && !!w.item.body), name: gear ? relicArmName(gear) : r?.name ?? rawName(w.item), price: price ?? null,
       desc: (r ? [r.lines.filter((l) => !l.idle).map((l) => l.text).join(' · '), relicJobName(r.id) && `쓰는 사람: ${relicJobName(r.id)}`, originOf(r.id)]
-        : gear ? ['[임시] 보통 무기의 절반만 닳는다. 버릇이 남아 있다.', rawOrigin('origin' in w.item ? w.item : gear)]
-        : [rawOrigin(w.item), '대장장이에게 맡기면 유물이 되거나, 닳은 유물을 되살린다. 하루가 지나면 영주가 가져간다.']).filter(Boolean).join('\n'),
+        : gear ? ['[임시] 쓸수록 닳는다. 버릇이 남아 있다.', rawOrigin('origin' in w.item ? w.item : gear)]
+        : [rawOrigin(w.item), '대장장이에게 맡기면 유물이 되거나, 닳은 유물 무기를 되살린다. 하루가 지나면 영주가 가져간다.']).filter(Boolean).join('\n'),
       meta: gear ? `${w.grade} · ${gear.rank + 1}등급 · 내구도 ${armDur(gear)}/${RELIC_MAX}` : r ? w.grade : `재료 · 가공비 ${w.fee}닢`,
       badge: price === undefined ? '팔지 않음' : owned ? '보유' : undefined,
       countLabel: price === undefined ? '-' : `${price}`,

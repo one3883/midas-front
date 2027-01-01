@@ -61,12 +61,12 @@ assert.ok(questWon('altar'));
 P.gear = { weapon: 'longsword' };
 collectPay();
 assert.deepEqual([P.jobGrowth!.guard?.have, P.jobGrowth!.knight.have], [3, 1]);
-// 무기는 그 무기의 직업 경험으로, 갑옷은 어느 직업으로든 쌓은 경험으로 만든다
+// 무기는 그 무기의 직업 경험으로 만든다. 갑옷은 test-armorer.ts
 P.gear = { weapon: 'spear' };
 addItem(P.inv, 'longsword', 1);
 addItem(P.inv, 'ingotCopper', 5);
 G.money = 100;
-assert.deepEqual([temperBlock(P, 'spear'), temperBlock(P, 'longsword'), temperBlock(P, 'plateArmor')], ['경비병 경험 1단계가 되어야 한다', null, null]);
+assert.deepEqual([temperBlock(P, 'spear'), temperBlock(P, 'longsword')], ['경비병 경험 1단계가 되어야 한다', null]);
 P.inv = P.inv.map((it) => (it.id === 'longsword' || it.id === 'ingotCopper' ? { id: '', n: 0 } : it));
 P.gear = {};
 
@@ -111,13 +111,14 @@ assert.ok(buyGear(P, smith, 'greatsword').ok && weaponRank(P, 'greatsword') === 
 
 // 4. 갑옷은 경험이 허락하는 만큼만 힘이 나고, 까닭을 적는다. 유물 낫은 벼리지 못하고, 경험 한도도 받지 않는다 (2027-01-01 사용자 결정)
 at(0);
-P.gear = { weapon: 'greatsword', body: 'plateArmor' };
-P.weaponTier = { ...P.weaponTier, plateArmor: 4 };
+P.gear = { weapon: 'greatsword' };
+P.armorTier = 4;
 assert.equal(hero().hp, base.hp);
 assert.ok(gradeLine(P).includes('갑옷 5등급 중 1등급 (경험 5단계 필요)'));
 at(5);
 assert.ok(hero().hp > base.hp && gradeLine(P).endsWith('갑옷 5등급'));
 P.gear = { weapon: SCYTHE };
+P.armorTier = 0;
 assert.ok(!temperable(P).includes(SCYTHE) && weaponRank(P, SCYTHE) === 3);
 at(0);
 const guardAt = (weapon: number) => grown(HEROES.find((h) => h.key === 'guard')!, { level: 6, weapon, armor: 0, skill: 0 }).dmg;
@@ -289,7 +290,8 @@ assert.deepEqual(old(undefined), [0, 0]);
 assert.deepEqual(old({ weapon: 'staff' }), [1, 1]);
 assert.deepEqual(old({ weapon: 'greatsword' }), [3, 3]);
 assert.deepEqual(old({ weapon: 'greatsword', head: 'plateHelm', body: 'plateArmor', feet: 'plateBoots' } as typeof P.gear), [5, 3]);
-assert.deepEqual([P.gear, P.weaponTier?.plateArmor], [{ weapon: 'greatsword', body: 'plateArmor' }, 4]);
+assert.deepEqual([P.gear, P.weaponTier?.plateArmor, P.armorTier], [{ weapon: 'greatsword' }, undefined, 4]);
+P.armorTier = undefined;
 assert.deepEqual(old(undefined, 3), [3, 0]);
 P.gear = { weapon: 'staff' };
 addItem(P.inv, 'longsword', 1);

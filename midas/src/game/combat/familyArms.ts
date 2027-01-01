@@ -6,9 +6,7 @@ import { fullTier, grown, type Tier } from '../battle-dd/growth';
 import { HEROES, type Profile, type ProfileArm } from '../battle-dd/roster';
 import type { Npc, RelicArm } from '../core/types';
 import { armDur, JOB_ARM, kindName, npcArm, relicArmName, wearArm } from '../rules/relicArms';
-import { RELIC_ARM_WEAR, RELIC_MAX, usesLeft } from '../rules/relicWear';
-
-import { worndown } from '../rules/gearWear';
+import { RELIC_ARM_WEAR, RELIC_MAX, usesLeft, worndown } from '../rules/relicWear';
 
 type Lent = [job: string, skill: string];
 /** 겁쟁이가 막는 힘, 원한이 내는 피 */

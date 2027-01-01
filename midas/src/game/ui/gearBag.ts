@@ -1,5 +1,5 @@
 // 소지품 창의 [장비] 보기: 위에는 지금 낀 무기·갑옷·장신구, 아래에는 가방에 있는 장비.
-// 한 번 누르면 설명이 나오고 [끼우기]·[빼기]로 바꾼다. 규칙은 player/gearBag.ts
+// 한 번 누르면 설명이 나오고 [끼우기]·[빼기]로 바꾼다. 갑옷은 단계만 보인다. 규칙은 player/gearBag.ts
 
 import { CB } from '../combat/combat';
 import { duelOpen } from '../combat/duel';
@@ -20,6 +20,7 @@ const LABEL: Record<WearSlot, string> = { weapon: '무기', body: '갑옷', trin
 let picked = '', page = 0;
 
 function icon(g: BagGear, x: number, y: number) {
+  if (g.kind === 'armor') return drawItemIcon(g.icon, x + 6, y + 6);
   const id = g.kind === 'arm' ? g.arm.of : g.id;
   if (g.kind !== 'arm' && hasGameRelicIcon(id)) drawGameRelicIcon(id, x + 2, y + 2);
   else if (hasItemIcon(id)) drawItemIcon(g.kind === 'arm' ? id : gearIcon(P, id), x + 6, y + 6);
@@ -63,7 +64,7 @@ export function drawGearBag(x: number, y: number, w: number, bottom: number) {
     text(clip(g.name, 9, w), x, dy, 9, GOLD);
     g.desc.split('\n').flatMap((l) => wrap(l, 7, w)).slice(0, Math.max(1, Math.floor((bottom - dy - 14) / 9))).forEach((l, i) => text(l, x, dy + 12 + i * 9, 7, DIM));
     const busy = !!CB || duelOpen();
-    button('bag-gear-wear', x + w - 86, bottom, on ? '빼기' : '끼우기', () => changeGear(g.slot, () => (on ? takeOffGear(g.slot, busy) : putOnGear(g, busy))), {}, 42);
+    if (g.kind !== 'armor') button('bag-gear-wear', x + w - 86, bottom, on ? '빼기' : '끼우기', () => changeGear(g.slot, () => (on ? takeOffGear(g.slot, busy) : putOnGear(g, busy))), {}, 42);
   } else text(list.length ? '장비를 누르면 설명이 나온다.' : '가방에 장비가 없다.', x, dy, 7, DIM);
 
   if (pages > 1) {

@@ -114,8 +114,7 @@ import { skyTalk } from './skyIsland';
 import { armWorkExtra, legStepMul, noteLegSlow } from './limbLoss';
 import { SPRING_STEP_MUL, springLegs, springVillageStep } from './limbs';
 import { equipped } from './relics';
-import { relicAwake } from '../rules/relicWear';
-import { asleepLine, relicReady, markDailyRelicUse } from './relicUse';
+import { relicReady, markDailyRelicUse } from './relicUse';
 import { receive } from './pickup';
 import { bodyNearP, ladenWith, liftBody } from './bodyCarry';
 import { inspectBodies, laidNearP } from '../village/laidBodies';
@@ -1714,7 +1713,6 @@ export function throwDew() {
     log('이슬을 뿌릴 상대가 가까이 없다. 두 칸 안이어야 한다.');
     return;
   }
-  if (!relicAwake(P, 'dew')) return log(asleepLine('dew'));
   if (!markDailyRelicUse(P, 'dew')) return log('오늘은 사흘 이슬을 이미 썼다.');
   f.sleep = 300;
   if (!roadPackById(f.post)) f.provoked = true;

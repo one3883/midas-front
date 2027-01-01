@@ -49,7 +49,6 @@ import { type Unit, allUnits, attitudeOf, canSee, face, factionOf, isFoeUnit, pa
 import { hurt, legSlow, lostParts } from '../units/body';
 import { LIMBS, breakLimbAt, holdingIronLeg, limbTargets, springMoveBonus, wearDown, type LimbId } from '../player/limbs';
 import { spendRelic } from '../player/relicUse';
-import { wearRelic } from '../rules/relicWear';
 import { missingLegs } from '../player/limbLoss';
 import { equipped } from '../player/relics';
 import { plainMat } from '../rules/materials';
@@ -654,7 +653,6 @@ export function doAttack(c: Fighter, atk: Attack, t: Fighter) {
   if (atk.relic) {
     (c.relicUsed ??= []).push(atk.relic);
     if (c.isP) spendRelic(atk.relic);
-    else if (!c.isFoe) wearRelic(c.ref as Npc, atk.relic);
   }
   faceTo(c, t);
   if (c.charge?.atk && c.charge.atk.n === atk.n) {

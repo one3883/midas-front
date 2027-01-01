@@ -35,10 +35,10 @@ initVillage();
 Object.assign(P, { story: 'main', gone: false, creator: undefined, tester: undefined });
 Object.assign(G, { paused: false, foes: [], monthRun: null, dead: false });
 P.arm = null;
-const free = () => { P.relicUseDay = {}; P.relicDur = {}; };
+const free = () => { P.relicUseDay = {}; };
 const hold = (id: string) => { P.inv[0] = relicMark(id); P.hand = 0; };
-/** 손에 들고 쓴다. 닳은 만큼 돌려준다 */
-const fire = (id: string) => { const was = P.relicDur?.[id] ?? 100; G.paused = false; hold(id); fireHeldRelic(); return was - (P.relicDur?.[id] ?? 100); };
+/** 손에 들고 쓴다. 오늘 몫을 썼는가를 돌려준다 (2027-01-01부터 닳지 않는다) */
+const fire = (id: string) => { const was = P.relicUseDay?.[id]; G.paused = false; hold(id); fireHeldRelic(); return P.relicUseDay?.[id] !== was; };
 const street = B.find((b) => b === pillarH)!.door;
 const outside = () => { [P.x, P.y] = [street[0], street[1] + 3]; };
 const beast = (kind: Foe['kind']): Foe => ({ kind, name: '것', x: P.x, y: P.y + 2, hp: 10, max: 10, armor: 0, dmg: 1, hit: 1, sleep: 0, aggr: true, sight: 8, facing: [0, -1] } as unknown as Foe);
@@ -65,11 +65,11 @@ for (const id of fresh) receiveGameRelic(P, id);
 free(); outside();
 const back: Npc = { ...G.npcs[0], x: P.x, y: P.y + 2, facing: [0, 1], key: 'work', downSince: undefined } as Npc;
 assert.equal(senseOf(back, P), 'near', '등 뒤에 붙으면 기척을 안다');
-assert.equal(fire('use:hush_bell'), 5);
+assert.equal(fire('use:hush_bell'), true);
 assert.equal(senseOf(back, P), null, '방울을 흔들면 모른다');
 assert.equal(senseOf({ ...back, facing: [0, -1] } as Npc, P), 'sight', '눈앞에서는 보인다');
 G.paused = false;
-assert.equal(fire('use:hush_bell'), 0, '하루 한 번');
+assert.equal(fire('use:hush_bell'), false, '하루 한 번');
 const mins = G.mins;
 G.mins = P.hushUntil!;
 assert.equal(senseOf(back, P), 'near', '한 시간이 지나면 풀린다');
@@ -87,14 +87,14 @@ P.scentUntil = undefined;
 // ── 길 접는 지도 ──
 [P.x, P.y] = [MANOR_DUNGEON!.x + 27, MANOR_DUNGEON!.y + 52];
 const [dx, dy] = [P.x, P.y];
-assert.equal(fire('use:fold_map'), 0, '던전에서는 접히지 않고 닳지도 않는다');
+assert.equal(fire('use:fold_map'), false, '던전에서는 접히지 않고 하루 몫도 그대로다');
 assert.deepEqual([P.x, P.y], [dx, dy]);
 outside();
 P.carryDowned = 1;
-assert.equal(fire('use:fold_map'), 0, '사람을 업고는 못 쓴다');
+assert.equal(fire('use:fold_map'), false, '사람을 업고는 못 쓴다');
 P.carryDowned = undefined;
 outside();
-assert.equal(fire('use:fold_map'), 5);
+assert.equal(fire('use:fold_map'), true);
 assert.ok(indoor(P.x, P.y) && P.home.floors.some(([x, y]) => x === P.x && y === P.y), '집 안에 선다');
 
 // ── 눈알 ──
@@ -102,10 +102,10 @@ free(); outside();
 G.secrets = [];
 const m = G.mystery!;
 Object.assign(m, { stage: 0, nearNoticed: false }); G.mysteryEnd = undefined as never; G.clues = [];
-assert.equal(fire('use:memory_eye'), 5);
+assert.equal(fire('use:memory_eye'), true);
 assert.ok(G.clues.includes('start') && m.stage === 0 && !m.evidenceName, '살해 사건은 첫 단서까지만 비친다');
 free(); outside();
-assert.equal(fire('use:memory_eye'), 0, '비출 것이 없으면 닳지 않는다');
+assert.equal(fire('use:memory_eye'), false, '비출 것이 없으면 하루 몫이 그대로다');
 const house = houses.find((h) => h !== P.home && h !== lordH && h !== wizardH && family(h).length > 1 && family(h).every((n) => !n.job.includes('상인')))!, culprit = family(house)[0];
 const secret = createSecret({ kind: 'smuggle', house, culprit })!;
 assert.ok(secret && activeSecrets().length === 1);
@@ -126,7 +126,7 @@ const money = G.money;
 assert.ok(wickReady() && lightWick(house) && !house.noStone && house.coldNights === 0 && G.money === money, '돈 없이 하룻밤을 데운다');
 assert.ok(!wickReady() && !lightWick(P.home) && P.home.noStone, '하루 한 집이다');
 P.home.noStone = false; free();
-assert.equal(fire('use:wick'), 0, '춥지 않으면 켜지 않는다');
+assert.equal(fire('use:wick'), false, '춥지 않으면 켜지 않는다');
 G.mins = day;
 
 // ── 싸움용 둘 ──
@@ -149,7 +149,6 @@ for (const id of ['use:dazzle', 'use:cold_bone']) {
       P.stamina = 50; b.outcome = 'fled'; b.round = 0;
       applyRow(row);
       assert.equal(P.stamina, 50 + STAMINA_DINNER, '빼앗은 온기만큼 기력이 찬다');
-      assert.equal(P.relicDur![id], 95);
     }
   }
   assert.ok(stunned, `${id}: 한 차례 쉰다`);
@@ -182,7 +181,7 @@ assert.ok(!spareGear(P, 'weapon').includes(SCYTHE) && JSON.stringify(P.inv) === 
   }
   assert.ok(done);
 }
-assert.equal(P.relicDur?.[SCYTHE], 97, '한 번 휘두르면 보통 무기의 절반만 닳는다');
+assert.equal(P.relicDur?.[SCYTHE], 97, '한 번 휘두르면 반 칸씩 닳는다');
 // 기본 주인공(오른팔이 있는 몸)도 낫의 힘을 쓴다. 오른팔은 성 밖에서만 걷는다
 const inTownAt = [P.x, P.y];
 [P.x, P.y] = [137, 200];
@@ -270,7 +269,7 @@ Object.assign(P, { maxStamina: LADDER_FLOOR + 1, stamina: LADDER_FLOOR + 1 });
 const last = swing(man);
 last.b.outcome = 'fled'; last.b.round = 0;
 applyRow(last.row);
-assert.deepEqual([P.maxStamina, P.stamina, P.relicDur!.firstLadder], [LADDER_FLOOR, LADDER_FLOOR, 95]);
+assert.deepEqual([P.maxStamina, P.stamina], [LADDER_FLOOR, LADDER_FLOOR]);
 assert.ok(!playerRelicStrikes().some((a) => a.relic === 'firstLadder') && !makeRowDuel(wolf(), [], [], null).hero.skills.some((s) => s.id === LADDER), '50에서는 휘두르지 못한다');
 
 // ── 저장 ──

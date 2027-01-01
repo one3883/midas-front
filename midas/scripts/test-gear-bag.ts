@@ -26,11 +26,10 @@ P.inv = P.inv.map(() => ({ id: '', n: 0 }));
 P.gear = P.relicWorn = P.wornRelics = undefined;
 P.relicBag = [];
 assert.ok(buyGear(P, smith, 'longsword').ok);
-newGear(P, 'plateArmor');
 receiveGameRelic(P, a); receiveGameRelic(P, b); receiveGameRelic(P, c); receiveGameRelic(P, SCYTHE);
 P.relicArms = [arm('s', 'longsword')];
-assert.deepEqual([wornGear('weapon'), wornGear('body'), wornGear('trinket'), wornGear('trinket2')], [null, null, null, null]);
-assert.deepEqual(keys(), ['gear:longsword', `gear:${SCYTHE}`, 'arm:s', 'gear:plateArmor', `trinket:${a}`, `trinket:${b}`, `trinket:${c}`]);
+assert.deepEqual([wornGear('weapon'), wornGear('body'), wornGear('trinket'), wornGear('trinket2')].map((g) => g?.key ?? null), [null, 'armor', null, null], '갑옷 칸은 늘 지금 단계를 보인다');
+assert.deepEqual(keys(), ['gear:longsword', `gear:${SCYTHE}`, 'arm:s', `trinket:${a}`, `trinket:${b}`, `trinket:${c}`]);
 
 // 끼우면 목록에서 빠지고, 맞바꾸면 있던 것이 돌아온다
 assert.ok(put('gear:longsword').includes('들었다') && countItem(P.inv, 'longsword') === 0);
@@ -49,15 +48,15 @@ put('arm:s');
 assert.deepEqual([wornGear('weapon')?.key, keys()[0]], ['arm:s', 'gear:longsword']);
 assert.ok(put('gear:longsword').includes('들었다'));
 assert.deepEqual([wornGear('weapon')?.key, heldKind(P)], ['gear:longsword', 'longsword']);
-put('gear:plateArmor');
-assert.equal(wornGear('body')?.key, 'gear:plateArmor');
+P.armorTier = 1;
+assert.deepEqual([wornGear('body')?.name, wornGear('body')?.desc.includes('2등급')], ['구리 흉갑', true]);
 
-// 싸우는 중에는 못 바꾸고, 갑옷은 성 밖에서 못 바꾼다
+// 싸우는 중에는 못 바꾸고, 갑옷은 언제 눌러도 빠지지 않는다
 const before = JSON.stringify([P.gear, P.relicWorn, P.wornRelics]);
 for (const slot of ['weapon', 'body', 'trinket', 'trinket2'] as const) takeOffGear(slot, true);
 put('arm:s', true);
-[P.x, P.y] = gateT[0];
-assert.ok(takeOffGear('body', false).includes('성 안'));
+takeOffGear('body', false);
+assert.equal(wornGear('body')?.name, '구리 흉갑');
 assert.equal(JSON.stringify([P.gear, P.relicWorn, P.wornRelics]), before);
 
 // 빼면 가방으로 돌아온다

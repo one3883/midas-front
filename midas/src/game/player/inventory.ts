@@ -72,7 +72,6 @@ export const ITEM_NAMES: Record<string, string> = {
   skeletonKey: '만능 열쇠',
   endlessCan: '마르지 않는 물뿌리개', // 가방에는 wateringCan 그대로 두고 이름·그림만 바뀐다 (P.endlessCan)
   lockpick: '자물쇠 따개',
-  armorKit: '갑옷 수리 도구',
   staff: '나무 봉',
   longsword: '롱소드',
   greatsword: '대검',
@@ -80,7 +79,6 @@ export const ITEM_NAMES: Record<string, string> = {
   handAxe: '손도끼',
   flail: '쇠도리깨',
   thirst_scythe: '갈증의 낫',
-  plateArmor: '갑옷',
   matPart: '재질 조각',
   bambooRod: '대나무 낚싯대',
   fiberglassRod: '유리섬유 낚싯대',

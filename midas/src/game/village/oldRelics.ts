@@ -6,11 +6,11 @@ import { P } from '../player/player';
 import type { RelicArm, RelicWhy } from '../core/types';
 import { PLATE } from '../rules/relicArms';
 import { RELIC_WEAPON_RANK } from '../rules/experience';
-import { fitsJob, GAME_RELICS, gameRelic, receiveGameRelic, RELIC_SHEET, WORN_SLOTS } from '../rules/gameRelics';
+import { fitsJob, GAME_RELICS, gameRelic, receiveGameRelic, RELIC_SHEET, SCYTHE, WORN_SLOTS } from '../rules/gameRelics';
 
 /**
  * 게임에서 뺀 장신구를 같은 등급의, 누구나 쓰는 다른 장신구로 바꾼다. 세상에 아직 없는 것부터 고른다.
- * 같은 번호는 어디에 적혀 있든 같은 것으로 바뀌므로 가방·낀 것·내구도·내력이 어긋나지 않는다.
+ * 같은 번호는 어디에 적혀 있든 같은 것으로 바뀌므로 가방·낀 것·내력이 어긋나지 않는다.
  */
 export function swapRetired() {
   const folk = [P, ...G.npcs], items = [...G.familyRelics, ...(G.storeRelics ?? [])];
@@ -29,7 +29,6 @@ export function swapRetired() {
   for (const c of folk) {
     if (c.relicBag) c.relicBag = list(c.relicBag);
     if (c.wornRelics) c.wornRelics = c.wornRelics.map(now);
-    if (c.relicDur) c.relicDur = Object.fromEntries(Object.entries(c.relicDur).map(([id, n]) => [now(id), n]));
   }
   // 도감에서 본 것 가운데 바꿀 짝이 없는 것은 지운다
   if (P.seenRelics) P.seenRelics = list(P.seenRelics).filter((id) => gameRelic(id) || !RELIC_SHEET.some((r) => r.id === id));
@@ -118,4 +117,12 @@ export function platesToTrinkets() {
     if (c.relicArms) c.relicArms = c.relicArms.filter((a) => a.of !== PLATE);
   }
   delete (P.relicWorn as { body?: string } | undefined)?.body;
+}
+
+/** 보통 장비와 장신구도 닳던 저장 (2027-01-01 사용자 결정으로 유물 무기에만 남김): 남은 내구도를 지운다. 힘이 다해 잠들었던 것도 모두 깬다 */
+export function forgetWear() {
+  delete (P as { gearDur?: unknown }).gearDur;
+  const scythe = P.relicDur?.[SCYTHE];
+  P.relicDur = scythe === undefined ? undefined : { [SCYTHE]: scythe };
+  for (const n of G.npcs) delete (n as { relicDur?: unknown }).relicDur;
 }

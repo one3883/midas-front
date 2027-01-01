@@ -3,8 +3,8 @@
 import { mkUnit, RULES } from '../battle-dd/engine';
 import { HEROES, type Profile, type Skill, type Stat } from '../battle-dd/roster';
 import type { Npc } from '../core/types';
-import { stageIcon, stageName } from '../rules/gearStages';
-import { JOB_ARM, PLATE } from '../rules/relicArms';
+import { armorIcon, armorName, stageIcon, stageName } from '../rules/gearStages';
+import { JOB_ARM } from '../rules/relicArms';
 import { isDowned } from '../units/body';
 import { bodyRatio, fightKey, levelOf, likes, mateProfile, pickSkills } from './rowDuel';
 
@@ -59,7 +59,7 @@ export function recruitSheet(n: Npc): RecruitSheet {
     ],
     worn: [
       arm ? { slot: '무기', name: arm.name, icon: arm.item, grade: weapon } : { slot: '무기', name: own ? stageName(own, weapon - 1) : '', icon: own && stageIcon(own, weapon - 1), grade: weapon },
-      { slot: '갑옷', name: stageName(PLATE, armor - 1), icon: stageIcon(PLATE, armor - 1), grade: armor },
+      { slot: '갑옷', name: armorName(armor - 1), icon: armorIcon(armor - 1), grade: armor },
       ...(raw.worldGear ?? []).map((t) => ({ slot: '장신구', name: t.name, icon: t.id })),
     ],
     skills: profile.skills.map((skill) => ({ skill, picked: picked.has(skill.id) })),

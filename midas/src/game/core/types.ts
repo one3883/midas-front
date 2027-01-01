@@ -237,7 +237,7 @@ export interface FamilyRelic {
 /** spot = 주인공 것인 굳은 몸이 놓인 칸. 들고 있으면 없다 (player/bodyCarry.ts).
  * 영주 물건으로 잡화점에 놓였다. 재료(raw)를 산 사람이 있으면 owner(-1 = 주인공)이고 대장장이 손을 기다린다. brought = 산 주민이 대장간에 가져다 놓았다 */
 export type OnSale = { kind: 'raw'; at: number; owner?: number; brought?: true; spot?: Pos } | { kind: 'shelf'; at: number }
-  | { kind: 'legacy'; from: string; dur?: number }; // 임자를 잃어 주인공에게 가는 길이다. from = 남긴 사람이나 집, dur = 장신구의 남은 내구도
+  | { kind: 'legacy'; from: string }; // 임자를 잃어 주인공에게 가는 길이다. from = 남긴 사람이나 집
 /** 굳은 몸의 등급. 스스로 온몸을 바꾼 몸은 늘 영웅이고, 뒤틀린 자의 몸은 강함을 따른다 (2026-12-30 사용자 결정) */
 export type BodyGrade = '일반' | '희귀' | '영웅' | '전설';
 /** 몸이 되기 전 그 사람의 버릇과 원한. 유물 무기로 만들었을 때만 힘을 낸다 (battle-dd/heirloom.ts).
@@ -593,7 +593,6 @@ export interface Npc {
   relicBag?: string[];
   wornRelics?: string[];
   relicUseDay?: Record<string, number>;
-  relicDur?: Record<string, number>;
   giftRelics?: string[]; // 주인공이 준 유물: 장신구 이름이나 유물 무기의 key. 죽으면 주인공에게 돌아간다 (village/relicTrade.ts)
   thoughts?: Thought[];
   repayHistory?: { targetId: number; day: number }[];
@@ -645,6 +644,7 @@ export interface Npc {
 
   // 직업별 정보
   exp?: { level: number; have: number }; // 주인공과 함께 싸워 쌓은 경험 (rules/experience.ts gainMateExp). 없으면 직업 값
+  armorTier?: number; // 갑옷 단계 0~4 (village/armorer.ts). 없으면 경험 단계에 맞는 것 (combat/rowDuel.ts armorOf)
   loner?: true; // 혼자 다니는 싸움꾼 라그나 (고정 인물, village/loner.ts)
   ventureDay?: number; // 주인공과 외곽에 가기로 한 날 (village/classmateCompanion.ts)
   ventureOut?: true; // 그날 주인공과 성 밖에 나섰다
@@ -858,7 +858,7 @@ export interface Player {
   wornRelics?: string[]; // 장신구 칸에 낀 유물의 번호 (rules/gameRelics.ts WORN_SLOTS)
   seenRelics?: string[]; // 직접 얻었거나 진열에서 확인한 도감 번호
   relicUseDay?: Record<string, number>; // 싸움 밖에서 쓴 날
-  relicDur?: Record<string, number>; // 발동하는 유물의 남은 내구도 (rules/relicWear.ts)
+  relicDur?: Record<string, number>; // 갈증의 낫에 남은 내구도 (rules/relicWear.ts)
   scytheHalfWear?: true; // 갈증의 낫 내구도에서 올려서 뺀 반 칸
   wand?: number; // 옛 저장과 같은 보유 값
   excalibur?: number; // 대장장이 유물 '엑스칼리버'
@@ -877,14 +877,14 @@ export interface Player {
   knownRecipes?: string[]; // 배운 제작법 id (rules/recipes.ts RECIPES). 옛 저장에는 없어 빈 목록으로 채운다
   toolTier?: Record<'axe' | 'pickaxe' | 'hoe', 0 | 1 | 2 | 3>; // 연장 단계: 0 기본·1 구리·2 청동(옛 저장에만)·3 철 (rules/tools.ts). 옛 저장에는 없어 모두 기본
   toolUpgrade?: { tool: 'axe' | 'pickaxe' | 'hoe'; tier: 0 | 1 | 2 | 3; readyDay: number }; // 대장장이에게 맡긴 연장: readyDay(게임 날)부터 받는다 (rules/tools.ts)
-  gear?: { weapon?: string; body?: string }; // 입은 장비 (rules/weapons.ts). 없으면 단검·맨몸. 입은 물건은 inv에 없다
+  gear?: { weapon?: string }; // 든 무기 (rules/weapons.ts). 없으면 단검. 든 무기는 inv에 없다
+  armorTier?: number; // 갑옷 단계 0~4. 없으면 0 = 가죽 갑옷 (village/armorer.ts)
   jobGrowth?: Record<string, { level: number; have: number; skill: number }>; // 싸움 직업마다 따로 쌓는 경험 단계(0~6)·다음 단계까지 모은 것·훈련받은 기술 등급(0~4). 없는 직업은 모두 0 (rules/experience.ts)
   exp?: { level: number; have: number }; // 옛 저장만: 직업을 가리지 않던 경험. 불러올 때 jobGrowth로 옮기고 지운다 (rules/experience.ts carryOldGrowth)
   skillTier?: number; // 옛 저장만: 직업을 가리지 않던 기술 등급. 위와 같다
-  gearDur?: Record<string, number>; // 파는 무기(id마다)와 갑옷('armor' 하나)의 남은 내구도. 없으면 가득 (rules/gearWear.ts)
   relicArms?: RelicArm[]; // 굳은 몸으로 만든 유물 무기 (rules/relicArms.ts)
   relicWorn?: { weapon?: string }; // 무기 칸에 든 유물의 열쇠. 칸에 든 보통 장비보다 앞선다
-  weaponTier?: Record<string, number>; // 벼린 무기와 갑옷의 등급: id → 0~4. 새로 얻으면 0을 적는다. 없으면 무기 0, 옛 저장의 판금 갑옷 2 (rules/experience.ts)
+  weaponTier?: Record<string, number>; // 벼린 무기의 등급: id → 0~4. 새로 얻으면 0을 적는다. 없으면 0 (rules/experience.ts)
   rowSkills?: Record<string, string[]>; // 대열 전투에 들고 나갈 기술: 직업 열쇠 → 고른 기술 id. 없으면 자동 (combat/rowDuel.ts)
   rowOrder?: number[]; // 대열 전투에서 함께 다니는 사람들이 서는 순서, 앞부터. 주민 id이고 주인공은 PLAYER_ID. 없으면 자동 (combat/rowDuel.ts)
   knownArtisanShortages?: Record<number, MaterialGroup[]>; // 장인에게 직접 들은 품귀 (주민 id별)

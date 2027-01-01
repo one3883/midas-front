@@ -1,4 +1,4 @@
-// 유물 무기와 모든 장비의 내구도 (rules/gearWear.ts, rules/relicArms.ts, docs/combat.md 19장)
+// 유물 무기의 내구도와, 닳지 않는 보통 장비 (rules/relicWear.ts, rules/relicArms.ts, docs/combat.md 19장)
 import { setGrowth } from './growth-kit';
 import assert from 'node:assert/strict';
 import { act, actor, armLeft, autoAct, damageRange, skillsOf, targetsOf, whyNot, type Battle, type Unit } from '../src/game/battle-dd/engine';
@@ -9,20 +9,17 @@ import { initVillage } from '../src/game/initVillage';
 import { addItem, countItem } from '../src/game/player/inventory';
 import { P } from '../src/game/player/player';
 import { relicDurLabel, wornOutRelics } from '../src/game/player/relicUse';
-import { armorRankNow, expLevel, kitBlock, mendWithKit, repairGear, repairable, temperWeapon, weaponRank, weaponRankNow } from '../src/game/rules/experience';
+import { armorRank, expLevel, weaponRank } from '../src/game/rules/experience';
 import { GAME_RELICS, SCYTHE, gameRelic, receiveGameRelic } from '../src/game/rules/gameRelics';
-import { ARMOR, gearDur } from '../src/game/rules/gearWear';
 import { ARM_KINDS, armDur, PLATE, rollArmRank } from '../src/game/rules/relicArms';
 import { relicDur } from '../src/game/rules/relicWear';
-import { craft } from '../src/game/rules/recipes';
-import { BARN_ROOM, CABINS, LIBRARY, MANOR_DUNGEON, W, gateT, innH, inTown, lordH } from '../src/game/map/map';
-import { CAVE_RECTS } from '../src/game/map/caves';
-import { buyGear, equipGear, unequipGear } from '../src/game/rules/weapons';
+import { ENDLESS } from '../src/game/combat/familyArms';
+import { buyGear, equipGear } from '../src/game/rules/weapons';
 import { loadGame, saveGame } from '../src/game/save';
 import { dialogKey } from '../src/game/ui/choice';
 import { openWornSlot } from '../src/game/ui/gearPanel';
 import { closeStore, storeSnapshot } from '../src/game/ui/storePanel';
-import { forgeEntries, gearEntries, openArtisanStore, openHunterStore } from '../src/game/village/npcStores';
+import { forgeEntries, openArtisanStore, openHunterStore } from '../src/game/village/npcStores';
 import { forgeForPlayer, mendForPlayer, usesOf } from '../src/game/village/relicTrade';
 
 const storage = new Map<string, string>();
@@ -84,7 +81,7 @@ P.weaponTier = { longsword: 0 };
   assert.deepEqual(hero.arms!.map((a) => armLeft(hero, a)), [100, 97], '쥔 무기만 닳는다');
   b.outcome = 'fled';
   applyRow(row);
-  assert.deepEqual([gearDur(P, 'longsword'), armDur(arm)], [100, 97]);
+  assert.equal(armDur(arm), 97);
 }
 
 // 4. 39번까지 제 등급이고, 40번째 공격으로 닳으면 즉시 한 등급 낮아진다
@@ -120,43 +117,20 @@ assert.deepEqual(wornOutRelics().map((r) => [r.id, r.icon, r.dur]), [[arm.key, '
 assert.ok(mendForPlayer(smith, arm.key, raw('twisted:small', '일반')).ok);
 assert.equal(armDur(arm), 50);
 
-// 5. 보통 무기와 갑옷도 닳고, 0이면 한 등급 낮아지며, 주괴로 고친다
-P.weaponTier = { longsword: 2 };
+// 5. 보통 무기와 갑옷은 닳지 않는다 (2027-01-01 사용자 결정)
 P.relicArms = [];
-addItem(P.inv, 'plateArmor', 1);
-assert.ok(equipGear(P, 'plateArmor').ok);
-P.weaponTier = { longsword: 2, plateArmor: 2 };
+P.weaponTier = { longsword: 2 };
+P.armorTier = 2;
 {
-  const row = makeRowDuel(dog(), [dog()], [], null), { battle: b, hero } = row;
-  for (let i = 0; i < 2000 && !b.outcome; i++) autoAct(b);
-  const hits = hero.used['arm:longsword'] ?? 0, knocks = hero.knocks!;
-  assert.ok(hits > 0 && knocks > 0);
-  applyRow(row);
-  assert.deepEqual([gearDur(P, 'longsword'), gearDur(P, ARMOR)], [Math.max(0, 100 - 5 * hits), Math.max(0, 100 - 5 * knocks)]);
-}
-{
-  P.gearDur = undefined;
-  const row = makeRowDuel(dog(), [], [], null);
-  const blade = row.hero.arms![0];
-  assert.equal(blade.uses, 20);
-  strikes(row, 19);
-  assert.equal(armLeft(row.hero, blade), 5);
-  strikes(row, 1);
-  assert.deepEqual([armLeft(row.hero, blade), row.hero.profile.forge![0]], [0, 2]);
+  const row = makeRowDuel(dog(), [], [], null), blade = row.hero.arms![0], kept = JSON.stringify(P);
+  assert.deepEqual([blade.wear, blade.uses, blade.ranks], [0, ENDLESS, [2, 2]]);
+  strikes(row, 60);
+  assert.deepEqual([row.hero.arm, row.hero.profile.forge], [0, [3, 3]], '많이 때려도 등급이 그대로다');
   row.battle.outcome = 'fled';
+  const was = JSON.parse(kept);
   applyRow(row);
-  assert.equal(gearDur(P, 'longsword'), 0);
+  assert.deepEqual([P.weaponTier, P.armorTier, P.gear], [was.weaponTier, was.armorTier, was.gear]);
 }
-const forge = () => makeRowDuel(dog(), [], [], null).hero.profile.forge;
-P.gearDur = { longsword: 5, [ARMOR]: 5 };
-assert.deepEqual(forge(), [3, 3]);
-P.gearDur = { longsword: 0, [ARMOR]: 0 };
-assert.deepEqual([forge(), weaponRank(P, 'longsword'), weaponRankNow(P, 'longsword'), armorRankNow(P)], [[2, 2], 2, 1, 1], '벼린 등급은 그대로 남는다');
-assert.deepEqual(repairable(P), ['longsword', ARMOR]);
-assert.ok(!repairGear(P, smith, 'longsword').ok);
-addItem(P.inv, 'ingotBronze', 2);
-assert.ok(['longsword', PLATE].every((id) => gearEntries(smith, id).find((e) => e.key.startsWith('repair:'))!.onTrade(1).ok));
-assert.deepEqual([gearDur(P, 'longsword'), gearDur(P, ARMOR), countItem(P.inv, 'ingotBronze'), forge()], [50, 50, 0, [3, 3]]);
 
 // 6. 갈증의 낫도 40번 쓰고, 빗나가도 닳는다. 0이면 갈증이 멎고 한 등급 낮아진다
 receiveGameRelic(P, SCYTHE);
@@ -191,37 +165,19 @@ loadGame();
 
 // 7. 저장하고 불러와도 그대로다. 옛 저장에는 없어도 가득이다
 P.relicArms = [{ key: 'arm:x', of: 'longsword', grade: '희귀', rank: 3, dur: 35 } satisfies RelicArm];
-P.gearDur = { longsword: 40 };
 P.relicDur = { [SCYTHE]: 41 };
 G.mins = 40 * 1440 + 600;
 G.paused = false; saveGame();
-P.relicArms = undefined; P.gearDur = undefined; P.relicDur = undefined;
-assert.equal(gearDur(P, 'longsword'), 100);
+P.relicArms = undefined; P.relicDur = undefined;
 loadGame();
-assert.deepEqual([P.relicArms?.[0].dur, gearDur(P, 'longsword'), relicDur(P, SCYTHE)], [35, 40, 41]);
+assert.deepEqual([P.relicArms?.[0].dur, relicDur(P, SCYTHE)], [35, 41]);
 
-// 8. 갑옷은 팔지 않고, 대장간에서 구리 흉갑(2등급)부터 만들어 무기처럼 단계를 올리고, 방패와 양손 무기를 따지지 않는다
-P.gear = {}; P.weaponTier = undefined; P.gearDur = undefined; G.money = 5000;
-P.inv = P.inv.map((it) => (it.id === 'plateArmor' || it.id === 'longsword' ? { id: '', n: 0 } : it));
-P.gearDur = { [ARMOR]: 5 };
-{
-  const smithy = G.npcs.find((n) => n.job === '대장장이')!;
-  assert.ok(!buyGear(P, smithy, 'plateArmor').ok);
-  addItem(P.inv, 'ingotCopper', 5); addItem(P.inv, 'ingotBronze', 5); addItem(P.inv, 'ingotIron', 10);
-  for (const [rank, fee] of [[1, 100], [2, 200], [3, 400], [4, 700]]) {
-    const money = G.money, till = smithy.home.money;
-    assert.ok(gearEntries(smithy, PLATE).find((e) => e.key === 'temper:plateArmor')!.onTrade(1).ok);
-    if (rank === 1) assert.ok(equipGear(P, 'plateArmor').ok && gearDur(P, ARMOR) === 100, '새로 만든 갑옷은 닳지 않았다');
-    assert.deepEqual([armorRankNow(P), money - G.money, smithy.home.money - till], [rank, fee, fee]);
-  }
-  assert.ok(!temperWeapon(P, smithy, 'plateArmor').ok && countItem(P.inv, 'ingotIron') === 0);
-}
-
-// 9. 옛 저장: 투구·장화·방패는 어디에 있든 산 값을 돌려주고, 갑옷이 등급을 이어받고, 장신구는 낀 그대로다. 다시 불러와도 한 번뿐이다
+// 9. 옛 저장: 투구·장화·방패는 어디에 있든 산 값을 돌려주고, 갑옷은 거두어 몸의 단계가 되고, 장신구는 낀 그대로다. 다시 불러와도 한 번뿐이다
 {
   const [a, b] = GAME_RELICS.filter((r) => r.gear).map((r) => r.id), n = G.npcs[0];
   const old = P as unknown as { gear: Record<string, string> };
-  P.weaponTier = undefined; P.relicBag = [a, b]; P.wornRelics = ['', b];
+  P.gear = {}; P.weaponTier = P.armorTier = undefined; G.money = 5000; P.relicBag = [a, b]; P.wornRelics = ['', b];
+  P.inv = P.inv.map((it) => (it.id === 'longsword' ? { id: '', n: 0 } : it));
   n.relicBag = [a, b]; n.wornRelics = [a, b];
   old.gear = { body: 'plateArmor', head: 'plateHelm', shield: 'plateShield' };
   addItem(P.inv, 'plateBoots', 1);
@@ -231,16 +187,16 @@ P.gearDur = { [ARMOR]: 5 };
   for (let i = 0; i < 2; i++) {
     saveGame(); loadGame();
     assert.equal(G.money - money, 80 * 2 + 60 + 70 * 2);
-    assert.deepEqual([P.gear, armorRankNow(P)], [{ body: 'plateArmor' }, 4]);
+    assert.deepEqual([P.gear, armorRank(P), P.weaponTier?.plateArmor], [{}, 4, undefined]);
     assert.ok(!countItem(P.inv, 'plateBoots') && !P.home.chest!.items.plateHelm && !G.placedChests[0].items.plateShield);
     const m = G.npcs.find((x) => x.id === mate)!;
     assert.deepEqual([P.wornRelics, P.relicBag, m.wornRelics, m.relicBag], [['', b], [a, b], [a, b], [a, b]]);
   }
   // 갑옷 없이 투구만 쓰던 판은 값만 돌려받는다
-  P.gear = undefined; P.weaponTier = undefined; old.gear = { head: 'plateHelm' };
+  P.weaponTier = P.armorTier = undefined; old.gear = { head: 'plateHelm' };
   const was = G.money;
   saveGame(); loadGame();
-  assert.deepEqual([G.money - was, armorRankNow(P), P.weaponTier?.plateArmor], [80, 0, undefined]);
+  assert.deepEqual([G.money - was, armorRank(P)], [80, 0]);
 }
 // 10. 화면: 대장간 버튼은 넷이고, 무기는 종류부터 고르고, 굳은 몸이 없어도 유물 줄이 보인다. 장신구는 두 칸에 끼운다
 {
@@ -250,7 +206,7 @@ P.gearDur = { [ARMOR]: 5 };
   P.carryBody = body;
   openArtisanStore(smithy);
   assert.deepEqual([storeSnapshot().tab, storeSnapshot().kinds], ['weapon', [...ARM_KINDS]]);
-  assert.deepEqual(storeSnapshot().entries.map((e) => e.key), ['smith:dagger', 'temper:dagger', 'repair:dagger', `forge:dagger:${body}`], '지금 든 단검부터 보인다');
+  assert.deepEqual(storeSnapshot().entries.map((e) => e.key), ['smith:dagger', 'temper:dagger', `forge:dagger:${body}`], '지금 든 단검부터 보인다');
   openArtisanStore(smithy, 'armor');
   assert.ok(!storeSnapshot().entries.some((e) => e.key.startsWith('forge:')), '유물 갑옷은 만들지 않는다');
   closeStore();
@@ -268,10 +224,10 @@ P.gearDur = { [ARMOR]: 5 };
   assert.ok(none.maxQty === 0 && none.disabledReason?.includes('굳은 몸'), '몸이 없어도 줄은 보인다');
   closeStore();
 }
-// 11. 단검과 활: 단검은 대장간에서, 활은 대장간과 사냥꾼에게서 산다. 든 무기가 싸움 직업을 정하고, 산 단검만 벼리고 닳는다
+// 11. 단검과 활: 단검은 대장간에서, 활은 대장간과 사냥꾼에게서 산다. 든 무기가 싸움 직업을 정하고, 산 단검만 벼린다
 {
   const smithy = G.npcs.find((n) => n.job === '대장장이')!, archer = G.npcs.find((n) => n.job === '숲 사냥꾼')!;
-  P.relicArms = P.relicWorn = P.gear = P.weaponTier = P.gearDur = undefined; G.money = 500;
+  P.relicArms = P.relicWorn = P.gear = P.weaponTier = undefined; G.money = 500;
   const job = () => { const p = makeRowDuel(dog(), [], [], null).hero; return [p.profile.key, p.arms?.length ?? 0]; };
   assert.deepEqual(job(), ['scout', 0]);
   assert.ok(buyGear(P, smithy, 'dagger').ok && equipGear(P, 'dagger').ok);
@@ -291,61 +247,35 @@ P.gearDur = { [ARMOR]: 5 };
 // 12. 옛 저장의 전투 도끼는 어디에 있든 산 값과 벼린 수수료를 돌려받는다. 경험이 없던 판은 도끼의 세기로 경험을 받는다
 {
   const old = P as unknown as { gear: Record<string, string> };
-  old.gear = { weapon: 'battleAxe' }; P.weaponTier = { battleAxe: 2 }; P.gearDur = { battleAxe: 5 };
+  old.gear = { weapon: 'battleAxe' }; P.weaponTier = { battleAxe: 2 };
   const money = G.money;
   for (let i = 0; i < 2; i++) {
     saveGame(); loadGame();
-    assert.deepEqual([G.money - money, P.gear?.weapon, P.weaponTier?.battleAxe, P.gearDur?.battleAxe], [210 + 300, undefined, undefined, undefined]);
+    assert.deepEqual([G.money - money, P.gear?.weapon, P.weaponTier?.battleAxe], [210 + 300, undefined, undefined]);
   }
   old.gear = { weapon: 'battleAxe' }; P.weaponTier = P.jobGrowth = undefined;
   saveGame(); loadGame();
   assert.deepEqual([expLevel(P), P.weaponTier], [3, {}]);
 }
-// 13. 갑옷은 성 안에서만 바꾸고, 밖에서는 수리 도구로 고친다 (2026-12-31 사용자 결정)
+// 13. 모든 장비가 닳던 저장: 내구도를 지운다. 낫만 남고, 수리 도구는 산 값을 돌려받는다. 다시 불러와도 한 번뿐이다
 {
-  const smithy = G.npcs.find((n) => n.job === '대장장이')!, mid = (r: { x: number; y: number; w: number; h: number }) => [r.x + (r.w >> 1), r.y + (r.h >> 1)] as const;
-  const viking = CABINS.find((c) => c !== LIBRARY)!;
-  assert.ok([lordH.door, innH.upper!, BARN_ROOM!, LIBRARY, MANOR_DUNGEON!].every((r) => inTown(...(Array.isArray(r) ? r as [number, number] : 'floors' in r ? r.floors[0] as [number, number] : mid(r)))), '성 안 실내는 성 안이다');
-  assert.ok(![gateT[0], viking.floors[0], mid(CAVE_RECTS[0])].some(([x, y]) => inTown(x, y)), '굴과 바이킹 집은 성 밖이다');
-  const go = (at: readonly [number, number]) => { [P.x, P.y] = at; };
-  const home = [P.x, P.y] as const, out = gateT[0], [a] = GAME_RELICS.filter((r) => r.gear?.who === '').map((r) => r.id);
-  P.relicArms = P.relicWorn = P.wornRelics = P.weaponTier = P.gearDur = undefined; P.gear = {}; P.relicBag = [a]; G.money = 1000;
-  P.inv = P.inv.map(() => ({ id: '', n: 0 }));
-  addItem(P.inv, 'plateArmor', 1);
-  assert.ok(inTown(...home) && buyGear(P, smithy, 'longsword').ok);
-  go(out);
-  assert.ok(!equipGear(P, 'plateArmor').ok && equipGear(P, 'longsword').ok && unequipGear(P, 'weapon').ok, '무기는 밖에서도 바꾼다');
-  go(home); assert.ok(equipGear(P, 'plateArmor').ok);
-  go(out); assert.ok(!unequipGear(P, 'body').ok && P.gear?.body === 'plateArmor');
-
-  // 도구는 35닢에 사거나 작업대 곁에서 구리 주괴 하나로 만든다. 배우지 않아도 안다
-  assert.ok(kitBlock(P)?.includes('없다'));
-  openArtisanStore(smithy, 'armor');
-  const till = smithy.home.money, money = G.money;
-  assert.ok(storeSnapshot().entries.find((e) => e.key === 'smith:armorKit')!.onTrade(2).ok);
-  closeStore();
-  assert.deepEqual([money - G.money, smithy.home.money - till, countItem(P.inv, 'armorKit')], [70, 70, 2]);
-  addItem(P.inv, 'ingotCopper', 1);
-  assert.ok(!craft(P, 'armorKit').ok, '작업대가 있어야 한다');
-  G.placedMachines.push({ i: P.y * W + P.x + 1, kind: 'workbench' } as (typeof G.placedMachines)[number]);
-  assert.ok(craft(P, 'armorKit').ok);
-  G.placedMachines.pop();
-  assert.deepEqual([countItem(P.inv, 'armorKit'), countItem(P.inv, 'ingotCopper')], [3, 0]);
-
-  // 밖에서 고친다. 싸움 중이거나 멀쩡하면 도구가 줄지 않는다
-  assert.ok(!mendWithKit(P).ok);
-  P.gearDur = { [ARMOR]: 20 };
-  assert.ok(!mendWithKit(P, true).ok && countItem(P.inv, 'armorKit') === 3);
-  assert.ok(mendWithKit(P).ok);
-  assert.deepEqual([gearDur(P, ARMOR), countItem(P.inv, 'armorKit')], [70, 2]);
-  go(home);
+  const trinket = GAME_RELICS.find((r) => r.gear?.who === '')!.id, mate = G.npcs[0].id, money = G.money;
+  Object.assign(P, { gearDur: { longsword: 0, armor: 5 }, relicDur: { wand: 0, [trinket]: 0, [SCYTHE]: 41 } });
+  Object.assign(G.npcs[0], { relicDur: { [trinket]: 0 } });
+  addItem(P.inv, 'armorKit', 2);
+  for (let i = 0; i < 2; i++) {
+    saveGame(); loadGame();
+    assert.deepEqual([P.relicDur, 'gearDur' in P, 'relicDur' in G.npcs.find((n) => n.id === mate)!], [{ [SCYTHE]: 41 }, false, false]);
+    assert.deepEqual([G.money - money, countItem(P.inv, 'armorKit')], [70, 0]);
+  }
+  P.relicDur = undefined;
 }
 // 14. 유물 갑옷이 있던 저장: 같은 등급의 장신구가 되고, 갑옷에 끼웠던 것은 빈 칸으로 옮긴다. 다시 불러와도 한 번뿐이다 (2027-01-01 사용자 결정)
 {
   const [a, b, c] = GAME_RELICS.filter((r) => r.grade === '일반' && r.gear?.who === '').map((r) => r.id), n = G.npcs.find((m) => m.job === '대장장이')!;
   const plate = (key: string, grade: BodyGrade, more: Partial<RelicArm> = {}): RelicArm => ({ key, of: PLATE, grade, rank: 2, dur: 0, ...more });
   const why = { name: '누구', job: '농부', house: '집', day: 1, hunger: 0 } as RelicWhy;
-  P.relicBag = [a, b]; P.wornRelics = [a]; P.gear = { body: 'plateArmor' };
+  P.relicBag = [a, b]; P.wornRelics = [a]; P.armorTier = undefined; P.gear = { body: 'plateArmor' } as typeof P.gear; // 가려져 있던 보통 갑옷
   P.relicArms = [plate('mine', '희귀', { trinket: b, why })];
   P.relicWorn = { body: 'mine' } as typeof P.relicWorn;
   n.relicBag = [c]; n.wornRelics = undefined; n.relicArms = [plate('gift', '영웅', { trinket: c })]; n.giftRelics = ['gift'];
@@ -360,7 +290,7 @@ P.gearDur = { [ARMOR]: 5 };
     const m = G.npcs.find((x) => x.job === '대장장이')!, grade = (id?: string) => gameRelic(id ?? '')?.grade;
     const [held, made] = P.relicBag!.slice(2), got = m.relicBag![1], shop = G.storeRelics![0];
     assert.deepEqual([P.relicBag!.length, grade(held), grade(made), G.familyRelics[0].relicId], [4, '전설', '희귀', held]);
-    assert.deepEqual([P.wornRelics, P.relicArms, P.relicWorn, P.gear?.body], [[a, b], [], {}, 'plateArmor'], '끼웠던 장신구가 빈 칸으로 가고 보통 갑옷이 남는다');
+    assert.deepEqual([P.wornRelics, P.relicArms, P.relicWorn, P.armorTier], [[a, b], [], {}, 2], '끼웠던 장신구가 빈 칸으로 가고 보통 갑옷은 몸의 단계가 된다');
     assert.deepEqual([m.wornRelics, m.relicArms, grade(got), m.giftRelics], [[c, got], [], '영웅', [got]]);
     assert.deepEqual([shop.gear, grade(shop.relicId)], [undefined, '일반']);
     assert.deepEqual([G.relicOrigins[made].name, G.relicOrigins[shop.relicId!].name], ['누구', '누구'], '누구였는지 남는다');

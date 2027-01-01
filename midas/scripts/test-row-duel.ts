@@ -323,15 +323,16 @@ const tally = (n: number, make: () => RowDuel) => { let wins = 0; for (let s = 0
   const crew = chapter6();
   const gear = P.gear;
   for (const p of [...POSTS, ...ETERNAL_POSTS].filter((q) => q.gate)) {
-    const rate = [{ weapon: 'spear' }, { weapon: 'greatsword', body: 'plateArmor' }].map((g) => {
-      P.gear = g;
-      P.weaponTier = { plateArmor: 4 };
+    const rate = [{ weapon: 'spear', armor: 0 }, { weapon: 'greatsword', armor: 4 }].map(({ weapon, armor }) => {
+      P.gear = { weapon };
+      P.armorTier = armor;
       carryOldGrowth(P); // 경험이 생기기 전과 같은 세기 (경험 3단계, 무기 4등급. 판금은 5단계에서 5등급)
       return tally(100, () => { const f = p.foes.map((_, i) => makePostFoe(p, i)); return makeRowDuel(f[0], f.slice(1), [crew.mate, crew.guard], null); });
     });
     console.log(`${p.name} 창 ${rate[0]}% · 대검과 판금 ${rate[1]}%`);
   }
   P.gear = gear;
+  P.armorTier = undefined;
 }
 /** 숲의 왕과 붙는다. 튜토리얼은 pick번째 선택지로 넘긴다 */
 const meetKing = () => {

@@ -44,11 +44,9 @@ export const RECIPES: Record<string, Recipe> = {
   chest: { id: 'chest', name: '나무 상자', teacher: '목수', learnCost: 30, ingredients: { wood: 10 }, result: { item: 'chest', n: 1 }, placeable: true, teachLine: '“판자 열 장이면 돼. 모서리는 엇갈려 끼워야 무게를 버티지.”' },
   workbench: { id: 'workbench', name: '작업대', teacher: '목수', learnCost: 40, ingredients: { wood: 20, stone: 5 }, result: { item: 'workbench', n: 1 }, placeable: true, teachLine: '“다리는 짧게, 판은 두껍게. 망치질에 흔들리면 작업대가 아니야.”' },
   furnace: { id: 'furnace', name: '용광로', teacher: '대장장이', learnCost: 120, requires: { recipes: ['workbench'] }, ingredients: { stone: 25, oreCoal: 5 }, result: { item: 'furnace', n: 1 }, station: 'workbench', placeable: true, teachLine: '“바닥에 돌을 두 겹 깔아. 불은 아래로 새면 끝이야.”' },
-  // 사거나(대장간 35닢) 구리 주괴 하나로 만든다 (rules/experience.ts ARMOR_KIT)
-  armorKit: { id: 'armorKit', name: '갑옷 수리 도구', teacher: '대장장이', learnCost: 0, open: true, ingredients: { ingotCopper: 1 }, result: { item: 'armorKit', n: 1 }, station: 'workbench' },
 };
 // 나무 무기는 작업대에서 만든다 (2027-01-01 사용자 결정). 다음 단계와 갑옷은 대장간 몫이다 (rules/experience.ts TEMPER). 나무는 나무 상자와 같은 10
-for (const id of GEAR_IDS.filter((g) => GEAR[g].slot === 'weapon')) {
+for (const id of GEAR_IDS) {
   RECIPES[id] = { id, name: stageName(id, 0), teacher: '목수', learnCost: 0, open: true, after: 'workbench', ingredients: { wood: 10 }, result: { item: id, n: 1 }, station: 'workbench' };
 }
 
