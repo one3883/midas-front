@@ -107,8 +107,8 @@ export function toneOf(n: Npc): Tone {
 export const itemName = (id: string) => ITEM_NAMES[id] ?? GOODS[id]?.name ?? CROPS[id]?.name ?? id;
 export const isFoodItem = (id: string) => !!CROPS[id] || (GOODS[id]?.foodMeals ?? 0) > 0;
 const isFood = isFoodItem;
-/** 저녁상에 실제로 오르는 것 (곳간 작물 + 빵·따뜻한 식사·달걀·우유) */
-const eatenAtDinner = (id: string) => !!CROPS[id] || (EDIBLE_GOOD_ORDER as readonly string[]).includes(id);
+/** 선물하면 저녁상에 오르는 것 (곳간 작물 + 빵·따뜻한 식사·달걀·우유 + 고기) */
+const eatenAtDinner = (id: string) => !!CROPS[id] || id === 'meat' || (EDIBLE_GOOD_ORDER as readonly string[]).includes(id);
 /** 1단계로 굳힌 몸이 있다 (겨울에 살과 맞닿은 언저리가 쑤신다) */
 const hasHardened = (n: Npc) => Object.values(n.body.trans ?? {}).some(Boolean);
 
@@ -195,6 +195,7 @@ export function giveGift(n: Npc, id: string): string | null {
   if (eatenAtDinner(id)) {
     h.fromPlayer ??= {};
     h.fromPlayer[id] = (h.fromPlayer[id] ?? 0) + 1;
+    (h.giftTo ??= {})[id] = n.id;
   }
   addBond(n, r.value);
   if (calm) addTension(n, -calm); // 반긴 만큼 싸움에서 남은 긴장이 풀린다. 먹을 것은 저녁상에 올라 한 번 더 내린다
@@ -265,9 +266,9 @@ export const knownTasteLine = (n: Npc): string | null =>
 const stockOf = (h: Building, id: string) => (CROPS[id] ? h.pantry?.[id] : h.goods?.[id]) ?? 0;
 
 /**
- * 21시 저녁 식사 (economy.ts settle). 주인공이 준 것은 먼저 먹는다고 본다.
+ * 21시 저녁 식사 (economy.ts settle). 주인공이 준 것을 가장 먼저 먹는다 (farmEconomy.ts takeMeals).
  * 먹힌 만큼 fromPlayer를 줄이고, 1끼라도 먹었으면 식구 트라우마 -3·인연 +2,
- * 아주 좋아하는 것을 먹은 사람은 -5 더. 대표 한 사람이 다음 날 그 일을 꺼낸다.
+ * 아주 좋아하는 것을 먹은 사람은 -5, 좋아하는 것을 먹은 사람은 -3 더. 대표 한 사람이 다음 날 그 일을 꺼낸다.
  */
 export function eatDinnerWithGifts(h: Building) {
   return noteGiftsEaten(h, () => eatDinnerFromPantry(h));
@@ -285,7 +286,7 @@ export function noteGiftsEaten<T>(h: Building, eat: () => T): T {
     if (used > 0) eaten.push(id);
     // 판다거나 다른 데 써서 재고가 줄었으면 선물 몫도 그만큼만 남긴다
     h.fromPlayer![id] = Math.min(q - used, stockOf(h, id));
-    if (h.fromPlayer![id] <= 0) delete h.fromPlayer![id];
+    if (h.fromPlayer![id] <= 0) { delete h.fromPlayer![id]; delete h.giftTo?.[id]; }
   }
   const fam = family(h);
   if (!eaten.length || !fam.length) return result;
@@ -294,7 +295,9 @@ export function noteGiftsEaten<T>(h: Building, eat: () => T): T {
   for (const m of fam) {
     addTrauma(m, -3);
     addBond(m, 2);
-    if (eaten.includes(tasteOf(m).loved)) addTrauma(m, -5);
+    const t = tasteOf(m);
+    if (eaten.includes(t.loved)) addTrauma(m, -5);
+    else if (t.liked.some((id) => eaten.includes(id))) addTrauma(m, -3); // 2027-01-02 사용자 결정
   }
   const rep = fam.reduce((a, b) => ((b.bond ?? 0) > (a.bond ?? 0) ? b : a));
   const name = itemName(eaten[0]);

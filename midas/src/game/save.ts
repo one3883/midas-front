@@ -155,6 +155,7 @@ export function saveGame() {
       forSale: b.forSale ? { ...b.forSale } : undefined,
       goods: b.goods ? { ...b.goods } : undefined,
       fromPlayer: b.fromPlayer ? { ...b.fromPlayer } : undefined,
+      giftTo: b.giftTo ? { ...b.giftTo } : undefined,
       mealCredit: b.mealCredit,
       lastMealInfo: b.lastMealInfo,
       lastGoodsInfo: b.lastGoodsInfo,
@@ -420,6 +421,7 @@ export function loadGame() {
     b.forSale = undefined;
     b.goods = undefined;
     b.fromPlayer = undefined;
+    b.giftTo = undefined;
     b.mealCredit = 0;
     b.lastMealInfo = undefined;
     b.lastGoodsInfo = undefined;
@@ -501,7 +503,7 @@ export function loadGame() {
   // 정거장 숙소가 외지인 숙소가 되기 전 판: 거기 살던 경비대장 식구는 경비 초소로 옮긴다 (village/lodging.ts)
   if (lodgeH && G.npcs.some((n) => n.home === lodgeH)) {
     const from = lodgeH as unknown as Record<string, unknown>, to = guardH as unknown as Record<string, unknown>;
-    for (const k of ['money', 'hunger', 'hungerSince', 'noStone', 'coldNights', 'stonePaidDay', 'householdLabel', 'tier', 'livestock', 'pantry', 'seeds', 'forSale', 'goods', 'fromPlayer', 'mealCredit', 'todayLog', 'dailyEarned', 'dailySpent', 'lock', 'robbedLog']) {
+    for (const k of ['money', 'hunger', 'hungerSince', 'noStone', 'coldNights', 'stonePaidDay', 'householdLabel', 'tier', 'livestock', 'pantry', 'seeds', 'forSale', 'goods', 'fromPlayer', 'giftTo', 'mealCredit', 'todayLog', 'dailyEarned', 'dailySpent', 'lock', 'robbedLog']) {
       to[k] = from[k];
       from[k] = undefined;
     }
@@ -516,7 +518,7 @@ export function loadGame() {
     const oldH = B.find((b) => b.name === oldName), shopH = B.find((b) => b.name === shopName);
     if (!oldH || !shopH || oldH === P.home || !G.npcs.some((n) => n.home === oldH) || G.npcs.some((n) => n.home === shopH)) continue;
     const from = oldH as unknown as Record<string, unknown>, to = shopH as unknown as Record<string, unknown>;
-    for (const k of ['money', 'hunger', 'hungerSince', 'noStone', 'coldNights', 'stonePaidDay', 'lastName', 'householdLabel', 'tier', 'livestock', 'pantry', 'seeds', 'forSale', 'goods', 'fromPlayer', 'mealCredit', 'todayLog', 'dailyEarned', 'dailySpent', 'lock', 'chest', 'hidden', 'robbedLog']) {
+    for (const k of ['money', 'hunger', 'hungerSince', 'noStone', 'coldNights', 'stonePaidDay', 'lastName', 'householdLabel', 'tier', 'livestock', 'pantry', 'seeds', 'forSale', 'goods', 'fromPlayer', 'giftTo', 'mealCredit', 'todayLog', 'dailyEarned', 'dailySpent', 'lock', 'chest', 'hidden', 'robbedLog']) {
       to[k] = from[k];
       from[k] = undefined;
     }

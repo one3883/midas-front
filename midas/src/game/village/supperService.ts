@@ -39,16 +39,19 @@ export function stepSuppers() {
 
 /** 한 사람 몫을 곳간에서 꺼낸다. 하나도 없으면 빈손이다 */
 function takePlate(s: HomeSupper, n: Npc) {
-  const { fed, ids } = takeMeals(n.home, 2);
+  const given = Object.keys(n.home.fromPlayer ?? {});
+  const { fed, ids } = takeMeals(n.home, 2, n);
+  const gift = ids.find((id) => given.includes(id));
   // 앞사람 몫을 만들고 남은 자투리면 앞사람과 같은 음식이다
-  if (fed > 0) s.plates.push({ npcId: n.id, item: ids.length ? plateOf(ids[ids.length - 1]) : s.plates.at(-1)?.item ?? 'soup', meals: fed });
+  if (fed > 0) s.plates.push({ npcId: n.id, item: ids.length ? plateOf(gift ?? ids[ids.length - 1]) : s.plates.at(-1)?.item ?? 'soup', meals: fed });
   return fed;
 }
 
 /** 집에 온 식구 몫을 꺼낸다. 모자라면 먼저 받은 사람부터 먹는다 */
 function fillPot(s: HomeSupper, cook: Npc) {
   const here = family(cook.home).filter((m) => s.who.includes(m.id) && isHome(m) && !ateOutToday(m));
-  here.sort((a, b) => a.id - b.id);
+  const gifted = new Set(Object.values(cook.home.giftTo ?? {})); // 선물을 받은 사람이 먼저 꺼내고, 남는 몫을 식구가 나눈다
+  here.sort((a, b) => Number(gifted.has(b.id)) - Number(gifted.has(a.id)) || a.id - b.id);
   noteGiftsEaten(cook.home, () => { for (const m of here) takePlate(s, m); });
   s.stage = 'carry';
 }

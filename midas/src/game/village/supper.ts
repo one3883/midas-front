@@ -76,8 +76,8 @@ export const supperCarriedBy = (id: number) => G.suppers.find((s) => s.stage ===
 
 const GRAINS = ['lampWheat', 'torchCorn'];
 const READY = ['bread', 'stew', 'egg', 'milk'];
-/** 곳간에서 꺼낸 것이 상에 오르는 모습: 곡식은 빵, 다른 작물은 수프, 빵·식사·달걀·우유는 그대로 */
-export const plateOf = (id: string) => (GRAINS.includes(id) ? 'bread' : READY.includes(id) ? id : 'soup');
+/** 곳간에서 꺼낸 것이 상에 오르는 모습: 곡식은 빵, 다른 작물은 수프, 빵·식사·달걀·우유는 그대로, 선물한 고기는 따뜻한 식사 */
+export const plateOf = (id: string) => (id === 'meat' ? 'stew' : GRAINS.includes(id) ? 'bread' : READY.includes(id) ? id : 'soup');
 
 /** 손에 들고 있던 음식을 자투리 끼니로 되돌린다 */
 export function putBackPot(h: Building, s: HomeSupper) {

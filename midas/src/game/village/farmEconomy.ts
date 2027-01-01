@@ -1390,10 +1390,27 @@ export function resetDailyEconomyLogs() {
   }
 }
 
-/** 곳간에서 need끼를 꺼낸다: 자투리 끼니 → 싼 작물 → 빵·식사·달걀·우유. 남는 몫은 자투리로 둔다. ids = 실제로 꺼낸 것 */
-export function takeMeals(h: Building, need: number): { fed: number; ids: string[] } {
+/** 다음에 먹을 선물. 받은 사람이 아직 제 그릇을 받지 않았으면 남이 먼저 먹지 않는다. eater가 없으면(21시 결산) 가리지 않는다 */
+function giftMeal(h: Building, eater?: Npc): string | undefined {
+  const waiting = (id: number | undefined) => id !== undefined && id !== eater?.id && G.npcs.some((n) => n.id === id && n.home === h) &&
+    !G.suppers.some((s) => B[s.houseId] === h && s.plates.some((p) => p.npcId === id));
+  const ready = Object.keys(h.fromPlayer ?? {}).filter((id) => h.fromPlayer![id] > 0 && ((CROPS[id] ? h.pantry : h.goods)?.[id] ?? 0) > 0);
+  return ready.find((id) => eater && h.giftTo?.[id] === eater.id) ?? ready.find((id) => !eater || !waiting(h.giftTo?.[id]));
+}
+
+/** 곳간에서 need끼를 꺼낸다: 선물 → 자투리 끼니 → 싼 작물 → 빵·식사·달걀·우유. 남는 몫은 자투리로 둔다. ids = 실제로 꺼낸 것 */
+export function takeMeals(h: Building, need: number, eater?: Npc): { fed: number; ids: string[] } {
   const ids: string[] = [];
   let fed = 0;
+  // 0) 주인공이 선물한 음식을 가장 먼저 먹는다. 고기는 선물한 것만 상에 오른다 (2027-01-02 사용자 결정)
+  for (let id = giftMeal(h, eater); id && fed < need; id = giftMeal(h, eater)) {
+    addStock(CROPS[id] ? h.pantry! : h.goods!, id, -1);
+    addStock(h.fromPlayer!, id, -1);
+    ids.push(id);
+    const total = fed + (CROPS[id] ?? GOODS[id]).foodMeals;
+    if (total > need) h.mealCredit = (h.mealCredit ?? 0) + (total - need);
+    fed = Math.min(need, total);
+  }
   // 1) 남아 있던 반쪽 단 자투리 끼니 먼저 사용
   if ((h.mealCredit ?? 0) > 0) {
     const use = Math.min(need - fed, h.mealCredit!);

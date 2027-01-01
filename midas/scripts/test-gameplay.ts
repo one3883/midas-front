@@ -64,7 +64,7 @@ import { F_ALCHEMY, F_BAR_COUNTER, F_BARREL, F_BED, F_BIGBED, F_BOOKSHELF, F_CHA
 import { CROP_IDS, CROPS, WHEAT_ID } from '../src/game/map/crops';
 import * as cropRules from '../src/game/map/crops';
 import { GOODS } from '../src/game/village/goods';
-import { buyFoodAtMarket, dailyMealsOf, eatDinnerFromPantry, ensureHouseFields, keepSeedFromHarvest, marketOffersFor, pantryMealsOf, plotTilesOf, STORE_GRAIN_RESERVE_MEALS, STORE_INITIAL_MONEY, STORE_STOCK_CAP_MEALS, storeBuysFarmSurplus, storeExportsGrain, marketPlanFor } from '../src/game/village/farmEconomy';
+import { buyFoodAtMarket, dailyMealsOf, eatDinnerFromPantry, ensureHouseFields, keepSeedFromHarvest, marketOffersFor, pantryMealsOf, plotTilesOf, STORE_GRAIN_RESERVE_MEALS, STORE_INITIAL_MONEY, STORE_STOCK_CAP_MEALS, storeBuysFarmSurplus, storeExportsGrain, marketPlanFor, takeMeals } from '../src/game/village/farmEconomy';
 import { canOrder, dishCarriedBy, orderDish, takeDish } from '../src/game/village/dishes';
 import { stepDishes, stepServe } from '../src/game/village/innService';
 import { stepTavernVisit, stepTradeEconomy } from '../src/game/village/tradeEconomy';
@@ -1189,6 +1189,34 @@ assert.ok(canAskTaste(gA), '친한 사이(인연 30)면 식구 입맛을 물을 
 const hint = tasteHintFrom(gA);
 assert.ok(hint && !hint.includes('{'), '식구 입맛 귀띔 대사');
 assert.ok(family(gA.home).some((m) => m !== gA && P.knownTastes![m.id]?.loved), '귀띔으로 다른 식구의 아주 좋아하는 것을 알게 돼야 함');
+// 선물한 음식은 곳간이 넉넉해도 그날 가장 먼저 먹는다. 고기도 오르고, 좋아하는 것이면 3이 더 풀린다 (2027-01-02 사용자 결정)
+{
+  const eater = gA, kin = family(eater.home).find((m) => m !== eater)!, house = eater.home;
+  const keep = structuredClone({ pantry: house.pantry, goods: house.goods, mealCredit: house.mealCredit, fromPlayer: house.fromPlayer, giftTo: house.giftTo, hunger: house.hunger });
+  const tryGift = (id: string) => {
+    P.giftLog = {};
+    Object.assign(house, { pantry: { lampWheat: 50 }, goods: {}, mealCredit: 9, fromPlayer: {}, giftTo: {}, hunger: 0 });
+    for (const m of family(house)) { m.trauma = 50; delete m.tension; }
+    addItem(P.inv, id);
+    giveGift(eater, id);
+    assert.equal(house.giftTo![id], eater.id);
+    const other = takeMeals(house, 2, kin);
+    assert.ok(!other.ids.includes(id), '받은 사람이 아직 안 먹었으면 식구가 먼저 먹지 않는다');
+    eatDinnerWithGifts(house);
+    assert.deepEqual([house.fromPlayer![id], house.giftTo![id], house.goods![id]], [undefined, undefined, undefined]);
+    return family(house).map((m) => { const t = tasteOf(m); return [50 - m.trauma!, t.loved === id ? 8 : t.liked.includes(id) ? 6 : 3]; });
+  };
+  const seen = ['meat', 'bread', 'stew', 'egg', 'milk'].flatMap(tryGift);
+  for (const [got, want] of seen) assert.equal(got, want);
+  assert.ok(seen.some(([, want]) => want === 6), '좋아하는 사람이 있는 판이다');
+  // 제 그릇에 오른다
+  Object.assign(house, { pantry: { lampWheat: 50 }, goods: { bread: 1 }, mealCredit: 0, fromPlayer: { bread: 1 }, giftTo: { bread: eater.id } });
+  assert.deepEqual(takeMeals(house, 2, eater), { fed: 2, ids: ['bread'] });
+  assert.ok(!house.fromPlayer!.bread && house.mealCredit === 2, '남는 몫은 식구가 나눈다');
+  Object.assign(house, { pantry: {}, goods: { meat: 3 }, mealCredit: 0, fromPlayer: {}, giftTo: {} });
+  assert.deepEqual(takeMeals(house, 2, eater), { fed: 0, ids: [] }, '집이 가진 고기는 전처럼 먹지 않는다');
+  Object.assign(house, keep);
+}
 // 저장: 선물 몫이 남는다
 P.giftLog = {};
 addItem(P.inv, 'bread');
@@ -1199,6 +1227,7 @@ assert.ok((giftShare ?? 0) >= 1, '선물 몫이 쌓여야 함');
 saveGame();
 loadGame();
 assert.equal(G.npcs.find((n) => n.id === giftHomeId)!.home.fromPlayer?.bread, giftShare, '저장했다 불러와도 선물 몫이 남아야 함');
+assert.equal(G.npcs.find((n) => n.id === giftHomeId)!.home.giftTo?.bread, giftHomeId, '받은 사람도 남는다');
 
 // 19. 속사정 세 겹: 깊이 아는 이웃만, 인연 25·45·70 + 둘만 있을 때, 하루 한 겹. 3겹 뒤 지켜 주기·발설
 /** 대화창을 끝까지 넘긴다. pick이 있으면 선택지에서 그 번호를 고른다 */

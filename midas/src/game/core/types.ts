@@ -364,6 +364,8 @@ export interface Building {
   seeds?: Record<string, number>; // 씨앗 보관: seedItem → 보유 수량
   forSale?: Record<string, number>; // 장터에 내놓은 매물 (팔릴 때까지 집 소유)
   goods?: Record<string, number>; // 가축 산물·가공품·공산품 재고 (egg, milk, wool, meat, hide, flour, bread, stew, cloth, tool)
+  /** 선물한 음식마다 받은 사람. 그 사람 그릇에 먼저 오른다 (village/farmEconomy.ts giftMeal) */
+  giftTo?: Record<string, number>;
   fromPlayer?: Record<string, number>; // 주인공이 선물해 이 집 곳간·재고에 든 수량 (저녁에 먹히면 줄어든다. village/gifts.ts)
   mealCredit?: number; // 한 단의 남은 끼니 자투리
   lastMealInfo?: string; // 최근 저녁 식사 결과·이유
