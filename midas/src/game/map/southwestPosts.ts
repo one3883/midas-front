@@ -84,31 +84,34 @@ export const POSTS: readonly Post[] = [
     ],
   },
   {
-    id: 'rocks', name: '바위 무더기', gate: 'rocks', rect: [50, 194, 66, 201], days: 10, backdrop: 'plateau', open: '바위 뒤에서 뼈 비늘이 갈리는 소리가 난다. 바위인 줄 알았던 똬리가 풀리고, 손 하나가 멈추라는 듯 올라간다.',
+    id: 'rocks', name: '바위 무더기', gate: 'rocks', rect: [50, 194, 66, 201], days: 10, backdrop: 'plateau', open: '빈 갑옷 셋이 줄을 맞춰 길을 막는다. 그 뒤의 하얀 기사는 얼굴이 없다. 대신 손끝에 얹힌 눈알이 이쪽을 본다.',
     foes: [
-      ...([['낮은 빈 갑옷', 'pew_small_A', [58, 199], 25], ['빈 갑옷', 'pew_medium_A', [60, 199], 40], ['높은 빈 갑옷', 'pew_large_A', [59, 198], 55]] as const).map(([name, row, at, hp]): PostFoe => (
-        { at, kind: 'tw', mat: '화강암', name, row, hp, desc: '속이 빈 돌갑옷. 어깨에 이끼가 앉도록 바위 앞에 줄을 맞춰 서 있었다.', loot: { items: [['stone', 6]] } })),
-      { at: [59, 196], kind: 'tw', mat: '뼈', name: '뼈 사냥꾼', row: 'prophet_A', art: 'twisted/bone-hunter', tint: 0,
-        skills: { prophet_mark: '손 들어 사냥감 고르기', prophet_attack: '뼈칼 내리꽂기', eye_on_you: '투구 밑으로 노려보기', fulminate: '비늘 갈아 울리기' },
-        hp: 105, boss: true, desc: '등뼈가 뱀처럼 자라 바위를 감고 있는 뒤틀린 자. 뼈칼이 된 팔을 펼쳐 든 채, 빈손으로 바닥의 발자국을 더듬는다.', loot: { core: 1, money: [60, 80], items: [['ingotIron', 3]] } },
+      ...([['낮은 빈 갑옷', 'pew_small_A', [56, 199], 25, 'low'], ['빈 갑옷', 'pew_medium_A', [59, 199], 40, 'mid'], ['높은 빈 갑옷', 'pew_large_A', [62, 199], 55, 'tall']] as const).map(([name, row, at, hp, art]): PostFoe => (
+        { at, kind: 'tw', mat: '화강암', name, row, hp, art: `twisted/empty-armor-${art}`, tint: 0, desc: '안에 아무도 없는 갑옷. 조각마다 떨어진 채 땅에서 한 뼘 떠 있다. 어깨에 이끼가 앉도록 자리를 비우지 않았다.', loot: { items: [['stone', 6]] } })),
+      { at: [59, 196], kind: 'tw', mat: '뼈', name: '눈을 든 예언자', row: 'prophet_A', art: 'twisted/eye-prophet', tint: 0,
+        skills: { prophet_mark: '눈알로 자리 짚기', prophet_attack: '짚은 자리에 바위 떨어뜨리기', eye_on_you: '눈알로 들여다보기', fulminate: '무너진다고 외치기' },
+        hp: 105, boss: true, desc: '투구에 눈구멍이 없는 뒤틀린 자. 제 눈 하나를 손끝에 올려 들고 다닌다. 그 눈이 머문 자리에는 얼마 뒤 바위가 떨어진다.', loot: { core: 1, money: [60, 80], items: [['ingotIron', 3]] } },
     ],
   },
   {
-    id: 'ochre', name: '황토 바위밭', gate: 'ochre', rect: [66, 215, 89, 229], days: 10, backdrop: 'hills', open: '황토 언덕인 줄 알았던 것이 숨을 쉰다. 벽돌 박힌 어깨가 들리고, 그 밑에서 사람 얼굴이 이쪽을 본다.',
+    id: 'ochre', name: '황토 바위밭', gate: 'ochre', rect: [66, 215, 89, 229], days: 10, backdrop: 'hills', open: '붉은 기사가 언덕 위에서 기다리고 있었다. 한쪽 팔은 제 몸보다 크다. 나머지 손이 천천히 올라와 이쪽을 가리킨다.',
     foes: [
-      { at: [76, 220], kind: 'tw', mat: '황토', name: '황토 석공', row: 'swine_prince_A', art: 'twisted/ochre-mason', tint: 0,
-        skills: { obliterate_marked_one: '가리킨 놈 주먹으로 찍기', obliterate_marked_two: '가리킨 앞줄 주먹으로 찍기', obliterate_enraged: '두 주먹으로 다 내려치기', obliterate_blind: '아무 데나 내려치기' },
-        hp: 185, boss: true, desc: '성벽을 쌓던 두 팔이 집채만 하게 자란 뒤틀린 자. 돌을 하나씩 집어 벽처럼 쌓는다. 곁의 잡부가 가리키는 쪽부터 친다. 잡부가 쓰러지면 아무도 가리지 않는다.', loot: { core: 1, money: [80, 110], items: [['stone', 10], ['ingotCopper', 4]] } },
-      { at: [78, 221], kind: 'tw', mat: '진흙', name: '진흙 잡부', row: 'swine_piglet_A', art: 'twisted/clay', tint: 0, skills: { squeal: '다 같이 듣는 고함', wilbur_mark_1: '한 놈 가리키기', wilbur_mark_2: '앞줄 가리키기', squeal_single: '귀에 대고 고함치기' }, hp: 17, desc: '석공 곁을 떠나지 않는 뒤틀린 자. 돌 놓을 자리를 가리키던 손으로 사람을 가리킨다.', loot: { items: [['stone', 2]] } },
+      { at: [76, 220], kind: 'tw', mat: '쇠', name: '지목하는 기사', row: 'swine_prince_A', art: 'twisted/verdict-hand', tint: 0,
+        skills: { obliterate_marked_one: '가리킨 놈 철퇴 팔로 찍기', obliterate_marked_two: '가리킨 앞줄 철퇴 팔로 찍기', obliterate_enraged: '성나서 다 내려치기', obliterate_blind: '아무 데나 내려치기' },
+        hp: 132, boss: true, desc: '오른팔이 가시 박힌 철퇴로 자란 뒤틀린 자. 종자가 가리킨 사람부터 내려친다. 종자를 건드리면 아무도 가리지 않는다.', loot: { core: 1, money: [80, 110], items: [['stone', 10], ['ingotCopper', 4]] } },
+      { at: [80, 221], kind: 'tw', mat: '쇠', name: '깃발 든 종자', row: 'swine_piglet_A', art: 'twisted/banner-squire', tint: 0, skills: { squeal: '다 같이 듣는 고함', wilbur_mark_1: '한 놈 가리키기', wilbur_mark_2: '앞줄 가리키기', squeal_single: '귀에 대고 고함치기' }, hp: 17, desc: '투구가 주둥이처럼 길게 자란 작은 뒤틀린 자. 깃발을 메고 기사 곁에 붙어 칠 사람을 손가락으로 가리킨다.', loot: { items: [['stone', 2]] } },
     ],
   },
   {
-    id: 'crater', name: '크레이터', gate: 'crater', rect: [13, 227, 46, 236], days: 10, backdrop: 'quarry', open: '구덩이 바닥에서 말발굽 소리가 멎는다. 흑요석 활이 천천히 이쪽으로 돌아온다.',
+    id: 'crater', name: '크레이터', gate: 'crater', rect: [13, 227, 46, 236], days: 10, backdrop: 'quarry', open: '구덩이 바닥에서 사냥개 둘이 먼저 고개를 든다. 말발굽 소리가 멎는다. 흑요석 활이 천천히 이쪽으로 돌아온다.',
     foes: [
-      { at: [29, 232], kind: 'tw', mat: '흑요석', name: '흑요석 활 기사', row: 'shambler_A', art: 'twisted/obsidian-knight', tint: 0,
-        skills: { shamble_fwd: '조각 흩뿌리며 다가오기', shamble_back: '물러나며 화살 셋 쏘기', shambler_howl: '활시위 울리기' },
-        brood: { name: '돋아난 흑요석', art: 'twisted/obsidian-shard', tint: 0, skills: { tentacle_slap: '솟아 찌르기' } },
-        hp: 140, boss: true, desc: '말의 몸으로 자란 흑요석 갑옷 위에 사람 얼굴만 남은 뒤틀린 자. 활로 굳은 오른팔에 늘 화살 셋을 메기고 있다.', loot: { core: 1, money: [160, 200], items: [['ingotIron', 5], ['ingotCopper', 5]] } },
+      ...([[26, 232], [27, 234]] as const).map((at): PostFoe => (
+        { at, kind: 'tw', mat: '흑요석', name: '흑요석 사냥개', row: 'errant_flesh_dog_D', art: 'twisted/obsidian-hound', tint: 0,
+          skills: { errant_bite: '목덜미 물어뜯기', errant_nip: '달려들며 스쳐 물기', errant_pull: '물고 끌어내기' },
+          hp: 34, desc: '네발로 엎드린 채 굳은 뒤틀린 자. 투구가 주둥이처럼 자라 사람 얼굴은 남지 않았다. 활 기사의 앞을 떠나지 않는다.', loot: {} })),
+      { at: [30, 232], kind: 'tw', mat: '흑요석', name: '흑요석 활 기사', row: 'templar_ranged_mb_D', art: 'twisted/obsidian-knight', tint: 0,
+        skills: { templar_pinch: '말발굽으로 앞줄 짓밟기', templar_snipe: '한 사람 겨눠 쏘기', templar_aoe: '화살 셋 흩뿌려 쏘기', darkest_eye: '활시위 끝까지 당겨 쏘기' },
+        hp: 105, boss: true, desc: '말의 몸으로 자란 흑요석 갑옷 위에 사람 얼굴만 남은 뒤틀린 자. 활로 굳은 오른팔에 늘 화살 셋을 메기고 있다.', loot: { core: 1, money: [160, 200], items: [['ingotIron', 5], ['ingotCopper', 5]] } },
     ],
   },
 ];

@@ -13,6 +13,7 @@ import { hash01 } from '../core/random';
 import { G } from '../core/state';
 import { upperFolk } from './familyDevotion';
 import type { BodyGrade, Foe, Npc, RelicSoul, RelicWhy } from '../core/types';
+import { ETERNAL_POSTS } from '../map/eternalPosts';
 import { dropTwistedCorpse, tellCollect } from '../map/corpses';
 import { bodyName } from '../player/bodyCarry';
 import { pMonster } from '../player/player';
@@ -28,7 +29,7 @@ export function bodyGradeOf(f: Foe): BodyGrade {
   const spec = postSpec(f);
   if (!spec) return '희귀';
   if (!spec.boss) return '일반';
-  return spec.row.endsWith('_D') ? '전설' : '영웅'; // D는 이터널 던전의 마지막 보스 하나뿐이다
+  return f.post === ETERNAL_POSTS.at(-1)!.id ? '전설' : '영웅'; // 전설은 이터널 던전의 마지막 보스 하나뿐이다. 크레이터도 원작 D단계로 서지만 영웅이다
 }
 
 /** 이 몸이 누구였나. 이름을 모르면 없다 */

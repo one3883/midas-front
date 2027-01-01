@@ -118,6 +118,11 @@ export function southwestPostsTurn() {
       if (G.foes.some((f) => f.post === p.id)) removePostFoes(p.id);
       continue;
     }
+    // 자리의 적이 바뀌기 전의 저장이면 지금 자리표대로 다시 세운다
+    if (near && d <= FAR && !isRoadPack(p) && G.foes.some((f) => f.post === p.id && f.name !== p.foes[f.slot ?? 0]?.name)) {
+      removePostFoes(p.id);
+      for (const slot of visibleSlots(p)) { const f = makePostFoe(p, slot); if (f.hp > 0) G.foes.push(f); }
+    }
     if (!near && d <= NEAR) {
       G.swPosts ??= { near: [], won: {} };
       G.swPosts.near.push(p.id);

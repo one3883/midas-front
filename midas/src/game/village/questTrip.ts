@@ -219,9 +219,9 @@ function finish(d: number) {
     trip.result = 'rim';
     if (trip.fired) {
       const crater = POSTS.find((p) => p.id === 'crater');
-      const hp = crater ? Math.round(crater.foes[0].hp * 0.9) : 0;
-      if (crater) trip.foeState = { 0: { hp, at: G.mins, slowHeal: true } };
-      for (const f of G.foes) if (f.post === 'crater') { f.hp = Math.min(f.hp, hp); f.slowHeal = true; } // 곁에서 보고 있었으면 서 있던 보스도 그 자리에서 깎이고 더디게 아문다
+      const top = crater?.foes.findIndex((f) => f.boss) ?? 0, hp = crater ? Math.round(crater.foes[top].hp * 0.9) : 0;
+      if (crater) trip.foeState = { [top]: { hp, at: G.mins, slowHeal: true } };
+      for (const f of G.foes) if (f.post === 'crater' && f.slot === top) { f.hp = Math.min(f.hp, hp); f.slowHeal = true; } // 곁에서 보고 있었으면 서 있던 보스도 그 자리에서 깎이고 더디게 아문다
     }
     return;
   }

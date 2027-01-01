@@ -16,7 +16,7 @@ const HITS: [RegExp, SfxFileId][] = [
   [/쏘|화살|칼|검|베기|베어|긋기|찌르|꿰|창|송곳|가위|바늘|째기|끊기|작살|갈고리|가시|도끼|토막|쑤시|꽂기|핵 노리기|쇠못/, 'hit_slash'],
 ];
 /** 쇠를 두른 몸: 갑옷 입은 사람과 쇠로 굳은 뒤틀린 자, 판금 기사 모습의 뒤틀린 자 */
-const METAL = new RegExp(`^(knight|partyTank|captain|teacherKnight|ironKnight)|^twisted/(steel|${KNIGHTS.join('|')})$`);
+const METAL = new RegExp(`^(knight|partyTank|captain|teacherKnight|ironKnight)|^twisted/(steel|eye-prophet|verdict-hand|foot-soldier|banner-squire|empty-armor-(low|mid|tall)|${KNIGHTS.join('|')})$`);
 
 /** 날붙이를 휘두르는 기술. 짐승의 가시·이빨과 바늘 같은 잔 연장은 빼고 */
 const BLADE = /칼|검|베기|베어|긋기|째기|끊기|찌르|꿰|창/;

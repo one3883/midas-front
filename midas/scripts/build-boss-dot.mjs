@@ -17,6 +17,7 @@ const BOSSES = {
   'glass-fingers': { size: 128, seams: [92, 56] },
   'obsidian-knight-bow': {
     size: 128, seams: [90, 72],
+    over: 'obsidian-knight-armor-over', // 새 갑옷 (build-obsidian-dot.mjs)
     cape: [72, 100, 57, 81], tail: [109, 75, 94],
   },
 };
@@ -96,9 +97,11 @@ function sway(one, N, cape, tail, phase) {
   return b;
 }
 
-for (const [name, { size: N, seams: [low, high], drop = 0, cape, tail }] of Object.entries(BOSSES)) {
+for (const [name, { size: N, seams: [low, high], drop = 0, cape, tail, over }] of Object.entries(BOSSES)) {
   if (process.argv[2] && process.argv[2] !== name) continue;
   const one = shrink(PNG.sync.read(readFileSync(`art/bosses/${name}-dot.png`)), N, drop), sheet = new PNG({ width: N * LIFTS.length, height: N });
+  // 줄인 도트 위에 새로 그린 점을 덧씌운다. 분홍 점은 지운다
+  if (over) PNG.sync.read(readFileSync(`art/bosses/${over}.png`)).data.forEach((_, i, d) => { if (i % 4 === 0 && d[i + 3]) one.set(isBg(d[i], d[i + 1], d[i + 2]) ? [0, 0, 0, 0] : d.subarray(i, i + 4), i); });
   LIFTS.forEach((lift, k) => { const body = sway(one, N, cape, tail, (k * Math.PI) / 2); for (let y = 0; y < N; y++) {
     const from = y >= low ? y : lift > 1 && y + 1 <= high ? Math.min(y + 2, high) : Math.min(y + (lift ? 1 : 0), low - 1);
     body.copy(sheet.data, (y * N * LIFTS.length + k * N) * 4, from * N * 4, (from + 1) * N * 4);

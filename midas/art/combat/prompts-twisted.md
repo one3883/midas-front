@@ -1,4 +1,4 @@
-# 뒤틀린 자 새 그림 · 새 대기 16장과 공격 8장
+# 뒤틀린 자 새 그림 · 새 대기 29장과 공격 8장
 
 이 파일은 `node scripts/gen-twisted-prompts.mjs`가 만든다. 손으로 고치지 말고 스크립트를 고친다. 적는 법은 [미드저니 프롬프트 적는 법](../midjourney-guide.md)에 있다. 보스는 [따로](prompts-bosses.md) 있다.
 
@@ -23,7 +23,7 @@
 
 ## 새 대기 그림
 
-17~24번은 2027-01-01에 뽑아 게임에 넣었다. 남은 것은 9~16번이다.
+17~24번은 2027-01-01에 뽑아 게임에 넣었다. 남은 것은 9~16번과 26번(가마솥)이다. 25·27~32번은 2027-01-01에 뽑아 오렸다. 25~31번은 보스이고 32번은 대장 기사가 부르는 쫄병이다. 33번은 흑요석 활 기사의 사냥개, 34~36번은 눈을 든 예언자 앞의 빈 갑옷 셋, 37번은 지목하는 기사의 깃발 든 종자이고 모두 뽑아 게임에 세웠다. 보스는 몸의 가장 큰 부분이 그 보스가 하는 일을 보여 준다.
 
 ### 9. 큰 투구 기사 → 받은 이름 앞에 `big-helm-`
 
@@ -183,6 +183,162 @@ grotesque dark fantasy knight, medieval full plate armor with closed helmet, pau
 
 ```text
 grotesque dark fantasy knight, medieval full plate armor with closed helmet, pauldrons, breastplate, gauntlets and greaves, a knight split down the middle into two halves, the right half is a neat dignified knight in pale silver grey plate holding a straight longsword lowered, the left half has been devoured by a bulging dark crimson organic armor with spikes, teeth and a hugely swollen clawed arm reaching out to the left, the helmet is half clean visor and half snarling fanged mask, the clean hand tries to hold the monstrous arm back, torn half cape, the armor has fused with the body and grown wrong, warped asymmetric plates, disturbing broken proportions, still clearly a knight, the plates grew out of the body as one continuous natural surface like shell or horn, edges flow into each other with no fastenings, one single figure, full body, nothing cropped, the figure is small in the frame, large empty white space above the head, below the feet and on both sides, both feet and every tip fully visible, three-quarter side profile facing left, heavy black ink lineart, cross-hatching shadows, muted dark fantasy anime illustration, isolated on a pure solid white background, no ground, no glow --no pixel art, cute, chibi, cartoon, handsome face, clean heroic knight, animal body, four legs, robot, text, cast shadow, second character, horse, glowing eyes, glowing cracks, lava, nudity, frame, leather straps, belts, buckles, rivets, laces, chainmail --ar 1:1 --raw --sref https://s.mj.run/_szD6LsqEug --v 9
+```
+
+### 25. 무덤 부르는 기사 → 받은 이름 앞에 `grave-caller-`
+
+투구: 높은 뿔 관을 쓴 해골꼴 투구 · 무기: 묘비로 된 긴 지팡이
+
+기괴한 점: 끌리는 망토 자락이 통째로 무덤이 되어 쇠 손들이 기어 나온다
+
+싸움: 졸개를 불러낸다
+
+```text
+grotesque dark fantasy knight, medieval full plate armor with closed helmet, pauldrons, breastplate, gauntlets and greaves, an imposing tall boss knight in black and dull violet plate, a necromancer commander, one arm raised high with open clawed fingers as if pulling something up from the ground, the other hand holds a long staff topped with a cracked tombstone, the long heavy cape spreads behind on the floor and turns into a mound of broken coffin lids, many armored dead hands and half-buried empty helmets climb out of it, tall crowned helmet shaped like a skull, the armor has fused with the body and grown wrong, warped asymmetric plates, disturbing broken proportions, still clearly a knight, the plates grew out of the body as one continuous natural surface like shell or horn, edges flow into each other with no fastenings, one single figure, full body, nothing cropped, the figure is small in the frame, large empty white space above the head, below the feet and on both sides, both feet and every tip fully visible, three-quarter side profile facing left, heavy black ink lineart, cross-hatching shadows, muted dark fantasy anime illustration, isolated on a pure solid white background, no ground, no glow --no pixel art, cute, chibi, cartoon, handsome face, clean heroic knight, animal body, four legs, robot, text, cast shadow, second character, horse, glowing eyes, glowing cracks, lava, nudity, frame, leather straps, belts, buckles, rivets, laces, chainmail --ar 1:1 --raw --sref https://s.mj.run/_szD6LsqEug --v 9
+```
+
+### 26. 가마솥 기사 → 받은 이름 앞에 `cauldron-belly-`
+
+투구: 솥뚜껑처럼 넓적한 투구 · 무기: 긴 쇠 국자 갈고리
+
+기괴한 점: 배가 사람이 들어갈 만한 가마솥이 되었고 안에서 손 하나가 나와 있다
+
+싸움: 한 사람을 솥에 가두고 안에서 서서히 다치게 한다
+
+```text
+grotesque dark fantasy knight, medieval full plate armor with closed helmet, pauldrons, breastplate, gauntlets and greaves, an imposing huge hunched boss knight in sooty black iron and dirty green plate, the whole belly has grown into one gigantic open iron cauldron big enough to hold a person, thick dark stew spills over the rim, one desperate armored hand reaches out of the cauldron from inside, the knight holds a heavy round lid ready to slam it shut in one hand and a very long iron ladle with a hook pointing left in the other, wide flat lid-shaped helmet, the armor has fused with the body and grown wrong, warped asymmetric plates, disturbing broken proportions, still clearly a knight, the plates grew out of the body as one continuous natural surface like shell or horn, edges flow into each other with no fastenings, one single figure, full body, nothing cropped, the figure is small in the frame, large empty white space above the head, below the feet and on both sides, both feet and every tip fully visible, three-quarter side profile facing left, heavy black ink lineart, cross-hatching shadows, muted dark fantasy anime illustration, isolated on a pure solid white background, no ground, no glow --no pixel art, cute, chibi, cartoon, handsome face, clean heroic knight, animal body, four legs, robot, text, cast shadow, second character, horse, glowing eyes, glowing cracks, lava, nudity, frame, leather straps, belts, buckles, rivets, laces, chainmail --ar 1:1 --raw --sref https://s.mj.run/_szD6LsqEug --v 9
+```
+
+### 27. 거대 석궁 기사 → 받은 이름 앞에 `siege-bow-`
+
+투구: 좁은 조준 틈 하나뿐인 투구 · 무기: 몸보다 큰 공성 석궁
+
+기괴한 점: 한 팔이 통째로 석궁의 몸통이 되었고 등에는 말뚝만 한 화살이 꽂혀 있다
+
+싸움: 한 차례 시위를 감고 다음에 여럿을 꿰뚫는다
+
+```text
+grotesque dark fantasy knight, medieval full plate armor with closed helmet, pauldrons, breastplate, gauntlets and greaves, an imposing massive boss knight in dark gunmetal and dull bronze plate, carrying one absurdly gigantic medieval siege crossbow in both arms at hip height, the crossbow is wider than the knight is tall, a heavy wooden and iron stock, thick curved steel bow limbs, a taut thick rope string pulled back, one huge iron bolt as thick as a fence post loaded and pointing straight to the left, the front arm has grown into the stock and become one piece with it, the other hand turns a big iron winch crank, three more giant bolts stick out of the back like spines, wide braced stance leaning back against the weight, closed helmet with one single narrow aiming slit, the armor has fused with the body and grown wrong, warped asymmetric plates, disturbing broken proportions, still clearly a knight, the plates grew out of the body as one continuous natural surface like shell or horn, edges flow into each other with no fastenings, one single figure, full body, nothing cropped, the figure is small in the frame, large empty white space above the head, below the feet and on both sides, both feet and every tip fully visible, three-quarter side profile facing left, heavy black ink lineart, cross-hatching shadows, muted dark fantasy anime illustration, isolated on a pure solid white background, no ground, no glow --no pixel art, cute, chibi, cartoon, handsome face, clean heroic knight, animal body, four legs, robot, text, cast shadow, second character, horse, glowing eyes, glowing cracks, lava, nudity, frame, leather straps, belts, buckles, rivets, laces, chainmail --ar 1:1 --raw --sref https://s.mj.run/_szD6LsqEug --v 9
+```
+
+### 28. 지목하는 기사 → 받은 이름 앞에 `verdict-hand-`
+
+투구: 저울처럼 양쪽으로 벌어진 투구 · 무기: 집채만 한 철퇴가 된 팔
+
+기괴한 점: 한 팔은 가늘고 긴 손가락질, 다른 팔은 몸보다 큰 철퇴다
+
+싸움: 한 사람을 지목하고 그 사람을 철퇴로 크게 친다
+
+```text
+grotesque dark fantasy knight, medieval full plate armor with closed helmet, pauldrons, breastplate, gauntlets and greaves, an imposing broad boss knight in dark crimson and blackened gold plate, a cruel judge, the left arm is very long and thin and points straight at a victim to the left with one enormous accusing finger, the right arm has swollen into one colossal spiked mace bigger than the torso, raised high behind the head and ready to fall, helmet with two wide side plates like a pair of scales, torn long black judge robe under the armor, the armor has fused with the body and grown wrong, warped asymmetric plates, disturbing broken proportions, still clearly a knight, the plates grew out of the body as one continuous natural surface like shell or horn, edges flow into each other with no fastenings, one single figure, full body, nothing cropped, the figure is small in the frame, large empty white space above the head, below the feet and on both sides, both feet and every tip fully visible, three-quarter side profile facing left, heavy black ink lineart, cross-hatching shadows, muted dark fantasy anime illustration, isolated on a pure solid white background, no ground, no glow --no pixel art, cute, chibi, cartoon, handsome face, clean heroic knight, animal body, four legs, robot, text, cast shadow, second character, horse, glowing eyes, glowing cracks, lava, nudity, frame, leather straps, belts, buckles, rivets, laces, chainmail --ar 1:1 --raw --sref https://s.mj.run/_szD6LsqEug --v 9
+```
+
+### 29. 눈을 든 예언자 → 받은 이름 앞에 `eye-prophet-`
+
+투구: 눈구멍이 없는 매끈한 투구 · 무기: 손끝에 받쳐 든 커다란 눈 하나
+
+기괴한 점: 투구에는 눈구멍이 없고, 뽑아낸 커다란 눈 하나를 보석처럼 받쳐 들어 앞을 본다
+
+싸움: 차례 첫머리에 한 자리를 눈으로 찍고, 끝에 그 자리로 돌무더기를 무너뜨린다
+
+```text
+grotesque dark fantasy knight, medieval full plate armor with closed helmet, pauldrons, breastplate, gauntlets and greaves, an imposing tall slender boss knight in refined ivory white and dark antique gold plate with fine engraved lines, an aristocratic prophet with calm noble posture, the smooth closed helmet has no eye holes at all, one arm stretches forward to the left and presents one single huge eyeball as big as a human head, balanced elegantly on the fingertips like a precious jewel, the large dark iris stares to the left, thin gold claws and root-like nerves hold the eye and run back into the gauntlet, the other hand points one finger down at the ground to the left like a verdict, a broken ring of cracked cathedral stones has grown out of the shoulders behind the head, a long heavy white and gold robe of overlapping plates, the armor has fused with the body and grown wrong, warped asymmetric plates, disturbing broken proportions, still clearly a knight, the plates grew out of the body as one continuous natural surface like shell or horn, edges flow into each other with no fastenings, one single figure, full body, nothing cropped, the figure is small in the frame, large empty white space above the head, below the feet and on both sides, both feet and every tip fully visible, three-quarter side profile facing left, heavy black ink lineart, cross-hatching shadows, muted dark fantasy anime illustration, isolated on a pure solid white background, no ground, no glow --no pixel art, cute, chibi, cartoon, handsome face, clean heroic knight, animal body, four legs, robot, text, cast shadow, second character, horse, glowing eyes, glowing cracks, lava, nudity, frame, leather straps, belts, buckles, rivets, laces, chainmail --ar 1:1 --raw --sref https://s.mj.run/_szD6LsqEug --v 9
+```
+
+### 30. 홀리는 여기사 → 받은 이름 앞에 `siren-throat-`
+
+투구: 커다란 나팔꽃 모양으로 벌어진 투구 · 무기: 갈비뼈로 된 하프
+
+기괴한 점: 목과 투구가 거대한 나팔이 되었고 가슴은 줄이 걸린 하프다
+
+싸움: 노래로 한 사람을 홀려 제 편으로 만든다
+
+```text
+grotesque dark fantasy knight, medieval full plate armor with closed helmet, pauldrons, breastplate, gauntlets and greaves, an imposing elegant female boss knight in deep sea teal and tarnished silver plate, a cursed singer, her helmet and throat have opened into one huge curved war horn facing left like a giant flower, her open rib cage has become a harp with tight metal strings, she plays the strings with long thin armored fingers of one hand, the other hand beckons to the left with an inviting gesture, a long flowing skirt of overlapping plates like waves, the armor has fused with the body and grown wrong, warped asymmetric plates, disturbing broken proportions, still clearly a knight, the plates grew out of the body as one continuous natural surface like shell or horn, edges flow into each other with no fastenings, one single figure, full body, nothing cropped, the figure is small in the frame, large empty white space above the head, below the feet and on both sides, both feet and every tip fully visible, three-quarter side profile facing left, heavy black ink lineart, cross-hatching shadows, muted dark fantasy anime illustration, isolated on a pure solid white background, no ground, no glow --no pixel art, cute, chibi, cartoon, handsome face, clean heroic knight, animal body, four legs, robot, text, cast shadow, second character, horse, glowing eyes, glowing cracks, lava, nudity, frame, leather straps, belts, buckles, rivets, laces, chainmail --ar 1:1 --raw --sref https://s.mj.run/_szD6LsqEug --v 9
+```
+
+### 31. 대장 기사 → 받은 이름 앞에 `captain-`
+
+투구: 높은 깃털 장식이 선 대장 투구 · 무기: 갈고리 창날이 달린 군기
+
+기괴한 점: 등뼈가 군기 깃대로 자라 찢어진 깃발을 달고 있고, 한 팔은 그 갈고리 창과 하나가 되었다
+
+싸움: 뒤에 선 사람을 맨 앞으로 끌어낸 뒤 쫄병 기사를 불러 붙들게 한다
+
+```text
+grotesque dark fantasy knight, medieval full plate armor with closed helmet, pauldrons, breastplate, gauntlets and greaves, an imposing tall broad boss knight, a cruel army commander in blackened steel plate with dark blood red trim, a tall crest of ragged dark red feathers on the closed helmet, huge layered pauldrons, one arm is raised high giving the order to charge, the other arm has grown into one very long war banner pole with a big curved hook blade at the tip pointing to the left, a second broken banner pole grows out of the spine and carries a large torn dark red flag with a simple black cross, heavy ragged dark red cape, proud commanding stance with one foot forward, the armor has fused with the body and grown wrong, warped asymmetric plates, disturbing broken proportions, still clearly a knight, the plates grew out of the body as one continuous natural surface like shell or horn, edges flow into each other with no fastenings, one single figure, full body, nothing cropped, the figure is small in the frame, large empty white space above the head, below the feet and on both sides, both feet and every tip fully visible, three-quarter side profile facing left, heavy black ink lineart, cross-hatching shadows, muted dark fantasy anime illustration, isolated on a pure solid white background, no ground, no glow --no pixel art, cute, chibi, cartoon, handsome face, clean heroic knight, animal body, four legs, robot, text, cast shadow, second character, horse, glowing eyes, glowing cracks, lava, nudity, frame, leather straps, belts, buckles, rivets, laces, chainmail --ar 1:1 --raw --sref https://s.mj.run/_szD6LsqEug --v 9
+```
+
+### 32. 쫄병 기사 → 받은 이름 앞에 `foot-soldier-`
+
+투구: 한쪽이 깨진 싸구려 투구 · 무기: 사람을 붙드는 두 팔
+
+기괴한 점: 썩어 마른 몸이 부서진 갑옷 속에서 좀비처럼 비틀거리며 명령만 따른다
+
+싸움: 대장 기사가 부른다. 맨 앞 사람을 붙들고 놓지 않는다
+
+```text
+grotesque dark fantasy knight, medieval full plate armor with closed helmet, pauldrons, breastplate, gauntlets and greaves, a shambling undead zombie foot soldier knight, a lowly expendable minion, thin withered body in cheap dented blackened steel plate with faded dark red trim, half of the plates are missing or broken, a plain simple closed helmet cracked on one side and hanging crooked, a dirty torn dark red tabard with a simple black cross, two broken arrows stuck in the back, both arms reach out to the left with open clawed hands to grab and hold a victim, hunched back, one leg dragging behind, no weapon, the armor has fused with the body and grown wrong, warped asymmetric plates, disturbing broken proportions, still clearly a knight, the plates grew out of the body as one continuous natural surface like shell or horn, edges flow into each other with no fastenings, one single figure, full body, nothing cropped, the figure is small in the frame, large empty white space above the head, below the feet and on both sides, both feet and every tip fully visible, three-quarter side profile facing left, heavy black ink lineart, cross-hatching shadows, muted dark fantasy anime illustration, isolated on a pure solid white background, no ground, no glow --no pixel art, cute, chibi, cartoon, handsome face, clean heroic knight, animal body, four legs, robot, text, cast shadow, second character, horse, glowing eyes, glowing cracks, lava, nudity, frame, leather straps, belts, buckles, rivets, laces, chainmail --ar 1:1 --raw --sref https://s.mj.run/_szD6LsqEug --v 9
+```
+
+### 33. 흑요석 사냥개 → 받은 이름 앞에 `obsidian-hound-`
+
+투구: 주둥이처럼 길게 자란 투구 · 무기: 이빨 난 투구 턱과 손가락 갈고리
+
+기괴한 점: 사람이 네발로 뛰게 굳어 앞발이 사람 손이다
+
+싸움: 흑요석 활 기사 앞 1·2번 칸을 막는다. 물고, 할퀴고, 사람을 물어 끌어당긴다
+
+```text
+dark fantasy armored war hound, a lean fast hunting hound standing on four legs, side profile facing left, its whole body is covered in overlapping jagged black obsidian plates with a dull deep indigo sheen, sharp chipped edges like broken volcanic glass, layered like ragged feathers along the ribs and haunches, the head is a closed medieval knight helmet stretched forward into a long hound muzzle, the visor splits open as jaws full of long black glass fangs, narrow empty black eye slits, swept back spikes for ears, a row of tall obsidian shards along the spine, the two front paws are long human hands in black plate gauntlets with claw fingers pressed on the ground, slim plated hind legs, a short torn dark red cloth around the neck, a thin ragged pale ash blond tail, head lowered and shoulders raised, about to lunge and bite, the plates grew out of the body as one continuous natural surface, one single hound, full body, nothing cropped, the hound is small in the frame, large empty white space on every side, all four feet and the whole tail fully visible, heavy black ink lineart, cross-hatching shadows, muted dark fantasy anime illustration, isolated on a pure solid white background, no ground, no glow --no pixel art, cute, chibi, cartoon, puppy, fluffy fur, wolf fur, rider, human face, standing upright, extra legs, extra heads, robot, machine, leather straps, buckles, chains, text, cast shadow, second animal, glowing eyes, glowing cracks, lava, purple crystals, blood, frame --ar 3:2 --raw --sref https://s.mj.run/_szD6LsqEug --v 9
+```
+
+### 34. 낮은 빈 갑옷 → 받은 이름 앞에 `empty-armor-low-`
+
+투구: 고개 숙인 빈 투구 · 무기: 없음 (앞을 막기만 한다)
+
+기괴한 점: 무릎 꿇은 모양 그대로 떠 있다
+
+싸움: 눈을 든 예언자 앞에 줄지어 떠 있다. 공격하지 않는다
+
+```text
+supernatural haunted empty suit of medieval plate armor, completely hollow with no body inside, a low wide squat suit of armor floating in a kneeling prayer pose, both empty gauntlets clasped together in front of the chest, the empty helmet bowed down, short broad pauldrons, heavy knee plates folded under the body and hanging in the air, every armor piece is separate and hovers in the air held together by nothing, thin gaps of empty space between helmet, pauldrons, breastplate, gauntlets and greaves, the whole armor levitates above the ground with the pointed sabatons dangling downward, aged ivory white plates with tarnished dull gold edges, cracked like old stone, small patches of moss on the shoulders, a few torn ivory cloth strips drifting weightlessly upward, silent and eerie, no weapon, one single suit of armor, full body, nothing cropped, the armor is small in the frame, large empty white space above the head, below the feet and on both sides, three-quarter side profile facing left, heavy black ink lineart, cross-hatching shadows, muted dark fantasy anime illustration, isolated on a pure solid white background, no ground, no glow --no pixel art, cute, chibi, cartoon, person inside, face, skin, skeleton, skull, hair, weapon, sword, shield, robot, machine, strings, wires, chains, display stand, standing on ground, text, cast shadow, second figure, glowing eyes, glowing cracks, aura, flames, smoke, ghost, lava, frame --ar 1:1 --raw --sref https://s.mj.run/_szD6LsqEug --v 9
+```
+
+### 35. 빈 갑옷 → 받은 이름 앞에 `empty-armor-mid-`
+
+투구: 얼굴판이 열린 빈 투구 · 무기: 없음 (앞을 막기만 한다)
+
+기괴한 점: 몸통이 벌어져 속이 빈 것이 다 보인다
+
+싸움: 눈을 든 예언자 앞에 줄지어 떠 있다. 공격하지 않는다
+
+```text
+supernatural haunted empty suit of medieval plate armor, completely hollow with no body inside, a medium height broad suit of armor floating upright, both empty gauntlets crossed flat over the chest like a burial statue, the breastplate split open down the middle showing only black emptiness inside, the visor open on an empty black helmet, legs hanging loosely straight down, every armor piece is separate and hovers in the air held together by nothing, thin gaps of empty space between helmet, pauldrons, breastplate, gauntlets and greaves, the whole armor levitates above the ground with the pointed sabatons dangling downward, aged ivory white plates with tarnished dull gold edges, cracked like old stone, small patches of moss on the shoulders, a few torn ivory cloth strips drifting weightlessly upward, silent and eerie, no weapon, one single suit of armor, full body, nothing cropped, the armor is small in the frame, large empty white space above the head, below the feet and on both sides, three-quarter side profile facing left, heavy black ink lineart, cross-hatching shadows, muted dark fantasy anime illustration, isolated on a pure solid white background, no ground, no glow --no pixel art, cute, chibi, cartoon, person inside, face, skin, skeleton, skull, hair, weapon, sword, shield, robot, machine, strings, wires, chains, display stand, standing on ground, text, cast shadow, second figure, glowing eyes, glowing cracks, aura, flames, smoke, ghost, lava, frame --ar 1:1 --raw --sref https://s.mj.run/_szD6LsqEug --v 9
+```
+
+### 36. 높은 빈 갑옷 → 받은 이름 앞에 `empty-armor-tall-`
+
+투구: 뾰족하게 솟은 빈 투구 · 무기: 없음 (앞을 막기만 한다)
+
+기괴한 점: 조각들이 위아래로 벌어져 탑처럼 길다
+
+싸움: 눈을 든 예언자 앞에 줄지어 떠 있다. 공격하지 않는다
+
+```text
+supernatural haunted empty suit of medieval plate armor, completely hollow with no body inside, a very tall narrow suit of armor floating upright like a tower, the plates are stacked with wide gaps of empty air between them so the body is stretched far too long, a tall pointed empty helmet hovering high above the collar, both long arms spread slightly to the sides with open empty gauntlets to block the way, every armor piece is separate and hovers in the air held together by nothing, thin gaps of empty space between helmet, pauldrons, breastplate, gauntlets and greaves, the whole armor levitates above the ground with the pointed sabatons dangling downward, aged ivory white plates with tarnished dull gold edges, cracked like old stone, small patches of moss on the shoulders, a few torn ivory cloth strips drifting weightlessly upward, silent and eerie, no weapon, one single suit of armor, full body, nothing cropped, the armor is small in the frame, large empty white space above the head, below the feet and on both sides, three-quarter side profile facing left, heavy black ink lineart, cross-hatching shadows, muted dark fantasy anime illustration, isolated on a pure solid white background, no ground, no glow --no pixel art, cute, chibi, cartoon, person inside, face, skin, skeleton, skull, hair, weapon, sword, shield, robot, machine, strings, wires, chains, display stand, standing on ground, text, cast shadow, second figure, glowing eyes, glowing cracks, aura, flames, smoke, ghost, lava, frame --ar 2:3 --raw --sref https://s.mj.run/_szD6LsqEug --v 9
+```
+
+### 37. 깃발 든 종자 → 받은 이름 앞에 `banner-squire-`
+
+투구: 돼지 주둥이처럼 튀어나온 투구 · 무기: 등에서 자란 깃대와 가리키는 손가락
+
+기괴한 점: 주둥이 투구가 나팔처럼 벌어져 고함을 지른다
+
+싸움: 지목하는 기사 뒤에서 칠 사람을 가리키고, 고함으로 기절시킨다. 건드리면 기사가 성낸다
+
+```text
+grotesque dark fantasy squire knight, a short stocky hunched adult servant in medieval full plate armor, much smaller and weaker than a knight, dull crimson red plates with blackened gold edges, a round pig-faced bascinet helmet with a long protruding snout visor, the end of the snout flares open like a war horn to scream orders, two small ear-like plates on the helmet, one thin arm stretches far out to the left with a very long armored index finger pointing at a victim, the other arm hugs a tall crooked banner pole that has grown out of the back, a large torn black cloth banner with a simple crimson pointing hand symbol hangs from it, ragged black waist cloth, short bent legs, leaning forward eagerly like a cowardly tattletale, no sword, the plates grew out of the body as one continuous natural surface like shell or horn, one single figure, full body, nothing cropped, the figure is small in the frame, large empty white space above the banner, below the feet and on both sides, both feet and the whole banner fully visible, three-quarter side profile facing left, heavy black ink lineart, cross-hatching shadows, muted dark fantasy anime illustration, isolated on a pure solid white background, no ground, no glow --no pixel art, cute, chibi, cartoon, child, real pig, animal, fur, handsome face, human face, clean heroic knight, giant body, sword, robot, text, letters, cast shadow, second character, glowing eyes, glowing cracks, lava, blood, frame, leather straps, belts, buckles, chainmail --ar 1:1 --raw --sref https://s.mj.run/_szD6LsqEug --v 9
 ```
 
 ## 공격 그림

@@ -523,17 +523,18 @@ const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d,
   let d = 6;
   while (festivalOf(d)) d += 7;
   at(d, 510);
-  const trip = G.partyTrip!, boss = POSTS.find((p) => p.id === 'crater')!, hp = boss.foes[0].hp;
+  const trip = G.partyTrip!, boss = POSTS.find((p) => p.id === 'crater')!, top = boss.foes.findIndex((f) => f.boss), hp = boss.foes[top].hp;
   assert.ok(trip.rim);
   const [blast, tank, water, wit] = G.npcs.filter(isPartyMember);
   [P.x, P.y] = trip.spots[1];
   southwestPostsTurn();
-  const foe = G.foes.find((f) => f.post === 'crater')!;
+  const foe = G.foes.find((f) => f.post === 'crater' && f.slot === top)!;
   assert.equal(foe.hp, hp);
   for (const [k, n] of [blast, tank, water, wit].entries()) { [n.x, n.y] = trip.spots[k]; n.key = 'questFight'; }
   at(d, trip.back);
   assert.ok(trip.fired && foe.hp === Math.round(hp * 0.9) && foe.max === hp && foe.slowHeal);
-  assert.equal(makePostFoe(boss, 0).hp, foe.hp);
+  assert.equal(makePostFoe(boss, top).hp, foe.hp);
+  assert.ok(G.foes.filter((f) => f.post === 'crater' && f.slot !== top).every((f) => f.hp === f.max && !f.slowHeal), '곁의 사냥개는 맞지 않는다');
   assert.equal(wit.rescueId, blast.id);
   wit.rescueId = undefined;
   wit.jailedUntil = Infinity;
@@ -545,7 +546,7 @@ const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d,
   assert.equal(water.rescueId, blast.id);
   tank.jailedUntil = 0;
   G.mins = (d + 1) * 1440 + 600;
-  assert.equal(makePostFoe(boss, 0).hp, hp);
+  assert.equal(makePostFoe(boss, top).hp, hp);
   assert.ok(!isSpent(blast));
 }
 
