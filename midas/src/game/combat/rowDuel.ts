@@ -14,29 +14,29 @@ import { G } from '../core/state';
 import { hourOf } from '../core/time';
 import type { Body, Foe, Npc, PartName, RelicArm } from '../core/types';
 import '../battle-dd/battle-dd.css';
-import { armUsed, battleSnapshot, canRetry, grip, joinWorldBattle, mkUnit, newBattle, resumeBattle, type BagItem, type Battle, type Offer, type Rescue, type Script, type Talk, type Arm, type ArmForm, type Unit as Fighter } from '../battle-dd/engine';
+import { armsReady, armUsed, battleSnapshot, canRetry, chooseArm, grip, joinWorldBattle, mkUnit, newBattle, resumeBattle, shellUp, type BagItem, type Battle, type Offer, type Rescue, type Script, type Talk, type Arm, type ArmForm, type Unit as Fighter } from '../battle-dd/engine';
 import { TOP_LEVEL, capOf, forgeOf, fullTier, grown, type Tier } from '../battle-dd/growth';
 import { FOES as ROW_FOES } from '../battle-dd/monsters';
 import { HEROES, LONG, type Profile, type Skill } from '../battle-dd/roster';
 import { mountBattle, type Kit } from '../battle-dd/view';
 import { FOES, twistedFoe, type FoeId, type FoeProfile } from '../battle/foes';
 import { twistedArtKey } from '../battle/twistedArt';
-import { indoor } from '../map/map';
+import { indoor, parentsH } from '../map/map';
 import { leftArmAttackMul } from '../player/limbLoss';
 import { creatorAttackMul, creatorOn } from '../player/creatorMode';
 import { ITEM_NAMES, countItem, removeItem } from '../player/inventory';
 import { P, pname } from '../player/player';
 import { RELICS, equipped, legendGear } from '../player/relics';
-import { asleepText, spendRelic } from '../player/relicUse';
-import { RELIC_ARM_WEAR, RELIC_MAX, relicAwake, relicDur, usesLeft, worndown } from '../rules/relicWear';
-import { armDur, armsAtHand, armsOf, heldKind, jobNow, kindName, relicArmName, relicWorn, wearArm } from '../rules/relicArms';
+import { spendRelic } from '../player/relicUse';
+import { asleepText, RELIC_ARM_WEAR, RELIC_MAX, relicDur, usesLeft } from '../rules/relicWear';
+import { armDur, armsAtHand, armsOf, heldKind, jobNow, jobOfKind, kindName, relicArmName, relicWorn, wearArm } from '../rules/relicArms';
 import { gainStamina, MAX_STAMINA } from '../player/stamina';
 import { outingLunch, takeLunch } from './outing';
 import { bondAppealChance, bribeFoodChance, bribeSilverCost, scareChance, surrenderChance, type ScareMethod } from '../rules/combatPeace';
 import { armorIcon, armorName, gearIcon, gearItemName } from '../rules/gearStages';
 import { plainMat } from '../rules/materials';
-import { armorRank, expLevel, expLine, jobName, learnLevel, tierNow, weaponRank } from '../rules/experience';
-import { equippedIn } from '../rules/weapons';
+import { armorRank, expLevel, expLine, jobGrowth, jobName, learnLevel, tierNow, weaponRank } from '../rules/experience';
+import { equippedIn, readyWeapon } from '../rules/weapons';
 import { paintItem } from '../ui/itemIcons';
 import { portraitUrl } from '../ui/portrait';
 import { log } from '../ui/log';
@@ -126,13 +126,22 @@ const captainArt = 'knight-m-01';
 /** 제 전투 그림이 따로 있는 사람 (art/combat/cast/, scripts/build-four.mjs). 자리를 이어받은 다른 경비대장은 기사 그림이다 */
 const ownArt = (n: Npc) => (n.loner ? 'ragna' : isOliver(n) ? 'oliver' : undefined);
 const captainSword = (p: Profile): Profile => ({ ...p, skills: renamed(p.skills, { thrust: '칼 베기' }) });
+/** 유물 무기를 지닐 형편이 안 되는 일. 싸움 직업이 정해지지 않은 옛 저장에서만 본다 */
+const POOR_JOBS = new Set(['농부', '흙꾼', '운반꾼', '품꾼', '농사 품꾼', '강꾼', '학생']);
+/**
+ * 서민과 주인공 식구가 아니면 누구나 기본 유물 무기를 든다 (2027-01-02 사용자 결정). 그 사람에게 붙은 것이라 팔거나 물려받지 못하고, 닳지 않고, 버릇이 없다.
+ * 세기는 경험이 정하는 제 무기 등급 그대로이고, 재질 갑옷을 뚫는 것만 다르다. 빈자리를 채운 사람(Npc.filled)도 든다
+ */
+export const ownsRelicArm = (n: Npc): boolean => !n.common && n.home !== parentsH && n.home !== P.home && n !== G.students[0] && (!!n.fightJob || !POOR_JOBS.has(n.job));
+/** 무기 자체가 유물이거나 재질로 싸우는 주민: 기본 유물 무기, 냉기 재질, 때릴 때마다 몸을 근육으로 바꿨다 되돌리는 라그나 */
+const strongArm = (n: Npc) => (ownsRelicArm(n) || isOliver(n) || n.loner || fightKey(n) === 'frost' ? { power: true as const } : {});
 export function mateProfile(n: Npc, art?: string): Profile {
   const tier = tierOf(n);
   const captain = n === G.captain && n.job === '경비대장';
   const portrait = art ?? ownArt(n) ?? (captain ? captainArt : ownCast(n) ?? npcCastId(n));
   return withRelics(n, fightKey(n), tier, (t) => {
     const armed = withCraft(withOwnNames(withAce(heroOf(fightKey(n), t, who(n), portrait), n), n), n, t);
-    const p = { ...armed, worldGear: npcGear(n) };
+    const p = { ...armed, worldGear: npcGear(n), ...strongArm(n) };
     if (captain) {
       const riposte = HEROES.find((h) => h.key === 'captain')!.riposte;
       return { ...captainSword(p), lethalGuard: true, riposte, ...(isOliver(n) && { guardSay: OLIVER_GUARD }) };
@@ -198,7 +207,7 @@ function sweeping(p: Profile): Profile {
 }
 /** 여느 뒤틀린 자의 몸 */
 function twistedBody(f: Parameters<typeof twistedArtKey>[0] & { name: string }): Profile {
-  const p = sweeping(wise(ROW_FOES[TWISTED]));
+  const p = shellUp(sweeping(wise(ROW_FOES[TWISTED])));
   return { ...p, name: f.name, art: `twisted/${twistedArtKey(f)}`, tint: 0, skills: renamed(p.skills, TWISTED_NAMES) };
 }
 /**
@@ -231,13 +240,14 @@ export function foeOf(u: Unit, script?: DuelScript, i = 0, nth = 0): Profile {
     const captain = u === G.captain && u.job === '경비대장';
     return withRelics(u, fightKey(u), tierOf(u), (t) => {
       const p = withCraft(withOwnNames(withAce(rival(fightKey(u), t, who(u), ownArt(u) ?? (captain ? captainArt : npcCastId(u))), u), u), u, t);
-      return { ...(captain ? captainSword(p) : p), person: u.id, worldGear: npcGear(u) };
+      return { ...(captain ? captainSword(p) : p), person: u.id, worldGear: npcGear(u), ...strongArm(u) };
     });
   }
   // 남서 구역의 적: 수치는 원작 적, 이름과 그림은 우리 자료 (map/southwestPosts.ts)
   const post = postSpec(u);
   if (post) {
-    const row = ROW_FOES[script?.postRows?.[post.row] ?? post.row], tw = post.kind === 'tw';
+    const plain = ROW_FOES[script?.postRows?.[post.row] ?? post.row], tw = post.kind === 'tw';
+    const row = tw ? shellUp(plain) : plain; // 뒤틀린 자는 어디에 있든, 보스도 재질 갑옷이다. 큰길의 버섯 무리는 짐승이라 아니다
     const p = tw && !roadPackById(u.post) && !postById(u.post)!.foes.some((x) => x.boss) ? wise(row) : row;
     // 문을 지키는 보스와 졸개의 체력은 우리 자료가 정한다 (난이도 조절)
     return { ...p, name: post.name, art: post.art ?? p.art, tint: post.tint, hp: u.gate ? post.hp : p.hp, skills: renamed(p.skills, post.skills ?? {}), ...(post.brood ? { brood: post.brood } : {}) };
@@ -307,7 +317,7 @@ function legacyRelicSkills(): Skill[] {
   return playerRelicStrikes().map((atk) => ({
     id: `item:${atk.relic}`, item: atk.relic, name: atk.n, launch: [1, 2, 3, 4],
     side: 'enemy', ranks: atk.range === 1 ? [1, 2] : [1, 2, 3, 4],
-    dmg: 0, acc: atk.acc, crit: 0, range: atk.dmg, pierce: atk.ignore, ranged: atk.range > 1,
+    dmg: 0, acc: atk.acc, crit: 0, range: atk.dmg, pierce: atk.ignore, power: true, ranged: atk.range > 1,
     limit: 1, fx: atk.push ? [{ to: 'it', do: 'shove', n: 1 }] : atk.rung ? [{ to: 'it', do: 'strip' }] : [], rung: atk.rung,
     ...(atk.relic === 'wand' ? { el: 'spark' as const } : {}),
   }));
@@ -377,11 +387,20 @@ export function rowParty(mates: Npc[]): { id: number; name: string; level: numbe
   const me = { id: PLAYER_ID, name: pname(), p: withChosen(job, heroOf(job, tier, pname(), undefined)), level: tier.level };
   return lineUp([me, ...mates.map((n) => ({ id: n.id, name: who(n), p: mateProfile(n), level: levelOf(n) }))]).map(({ id, name, level }) => ({ id, name, level }));
 }
-/** 앞에서 at번째 사람과 그 뒷사람의 자리를 바꾼다. 지금 곁에 없는 사람의 자리는 그대로 둔다 */
-export function swapRow(mates: Npc[], at: number): boolean {
+/** 파티 창에 세울 사람들. 앞부터이고, skills는 그 칸에서 들고 나가는 기술이다 */
+export interface Seat { id: number; name: string; profile: Profile; skills: Skill[] }
+export function rowSeats(mates: Npc[]): Seat[] {
+  return rowParty(mates).map(({ id, name }, i) => {
+    if (id !== PLAYER_ID) { const profile = mateProfile(mates.find((n) => n.id === id)!); return { id, name, profile, skills: pickSkills(profile, i + 1) }; }
+    const { profile, picked } = rowLoadout(mates);
+    return { id, name, profile: { ...profile, art: P.gender === 'F' ? 'heroine' : 'mika' }, skills: profile.skills.filter((s) => picked.includes(s.id)) };
+  });
+}
+/** 앞에서 at번째 사람과 to번째 사람(없으면 바로 뒷사람)의 자리를 바꾼다. 지금 곁에 없는 사람의 자리는 그대로 둔다 */
+export function swapRow(mates: Npc[], at: number, to = at + 1): boolean {
   const next = rowParty(mates).map((x) => x.id);
-  if (at < 0 || at + 1 >= next.length) return false;
-  [next[at], next[at + 1]] = [next[at + 1], next[at]];
+  if (at === to || !(at in next) || !(to in next)) return false;
+  [next[at], next[to]] = [next[to], next[at]];
   const here = new Set(next);
   const kept = (P.rowOrder ?? []).map((id) => (here.has(id) ? next.shift()! : id));
   P.rowOrder = [...kept, ...next];
@@ -419,7 +438,7 @@ export function resetRowSkills() {
  */
 const ARM_FORM = grown(HEROES.find((h) => h.key === 'mika')!, fullTier(TOP_LEVEL));
 const armForm = (own: Profile): Skill[] => ARM_FORM.skills.filter((s) => s.id === 'wake' || s.mode === 'awake')
-  .map((s) => (s.side === 'enemy' ? { ...s, range: [...ARM_FORM.dmg] as [number, number], crit: s.crit + ARM_FORM.crit - own.crit } : s));
+  .map((s) => (s.side === 'enemy' ? { ...s, power: true, range: [...ARM_FORM.dmg] as [number, number], crit: s.crit + ARM_FORM.crit - own.crit } : s));
 
 /** 처음 나서는 판과 이어받는 판에서 주인공이 들고 나오는 몸과 기술 */
 function playerForRow(foes: Unit[], script?: DuelScript) {
@@ -431,33 +450,33 @@ function playerForRow(foes: Unit[], script?: DuelScript) {
   const { job, tier } = playerJob(bare);
   const scythe = !bare && heldKind(P) === SCYTHE;
   const gear = bare ? undefined : [...battleRelicGear(P, armOnly ? ['mika'] : armUp ? [job, 'mika'] : [job]), ...legendGear()];
-  /** 그 등급의 무기를 쥔 몸. free = 유물이라 경험 한도를 받지 않는다, thirst = 낫이 아직 피를 마신다, relic = 버릇이 남은 유물 무기 */
-  const holding = (weapon: number, free: boolean, thirst: boolean, relic?: RelicArm): Profile => {
-    const base = heroOf(armOnly ? 'mika' : job, { ...tier, weapon, relic: { weapon: free } }, pname(), P.gender === 'F' ? 'heroine' : 'mika');
+  /** 그 등급의 무기를 쥔 몸. free = 유물이라 경험 한도를 받지 않고 재질 갑옷을 뚫는다, thirst = 낫이 아직 피를 마신다, relic = 버릇이 남은 유물 무기 */
+  const holding = (weapon: number, free: boolean, thirst: boolean, relic?: RelicArm, as = { job, tier }): Profile => {
+    const base = heroOf(armOnly ? 'mika' : as.job, { ...as.tier, weapon, relic: { weapon: free } }, pname(), P.gender === 'F' ? 'heroine' : 'mika');
     // 골라 둔 기술이 있으면 그것만 남긴다. 서는 칸도 남은 기술로 셈한다 (likes)
-    const self = armOnly || bare ? base : withChosen(job, base);
+    const self = armOnly || bare ? base : withChosen(as.job, base);
     const me = bare ? { ...self, skills: renamed(self.skills.filter((s) => s.id in BARE), BARE) } : thirst ? { ...self, thirst: true as const } : self;
-    return { ...me, heirloom: relic && habitOfArm(relic), worldGear: gear };
+    return { ...me, ...(!bare && (free || armOnly) && { power: true as const }), heirloom: relic && habitOfArm(relic), worldGear: gear };
   };
-  const profile = holding(tier.weapon, !!tier.relic?.weapon, scythe && relicAwake(P, SCYTHE));
+  const profile = holding(tier.weapon, !!tier.relic?.weapon, scythe);
   const from = bodyRatio(P.body, friendArm);
   const unit = (rank: number, id: number, stress: number) => {
     const fit = (profile: Profile): ArmForm => {
-      const extra = bare ? [] : [...battleRelicSkills(P), ...legacyRelicSkills()];
+      const extra = bare ? [] : [...battleRelicSkills(P).map((s) => ({ ...s, power: true as const })), ...legacyRelicSkills()];
       const own = pickSkills(profile, rank);
       // 팔이 깨어 있는 동안은 무기 기술 대신 오른팔 기술이 나온다
       const kit = armUp && !armOnly ? [...own.map((s) => ({ ...s, mode: 'calm' as const })), ...armForm(profile)] : own;
       return { profile, skills: [...kit, ...extra] };
     };
     const arm = (key: string, item: string, name: string, dur: number, rank: number, thirst: boolean, relic?: RelicArm): Arm => {
-      // 낫은 내구도가 다해도 유물이다. 보통 무기는 경험이 허락하는 만큼만 세므로, 고를 때 견주는 등급도 그만큼이다
-      const free = !!relic || thirst, power = (r: number) => (free ? r : Math.min(r, capOf(tier.level)));
+      // 보통 무기는 경험이 허락하는 만큼만 세므로, 고를 때 견주는 등급도 그만큼이다
+      const free = !!relic || thirst;
       // 보통 무기는 닳지 않는다 (2027-01-01 사용자 결정)
-      const wear = free && !creatorOn() ? RELIC_ARM_WEAR : 0, tired = free ? worndown(rank) : rank;
+      const wear = free && !creatorOn() ? RELIC_ARM_WEAR : 0;
       const halfWear = thirst ? P.scytheHalfWear : relic?.halfWear;
       return {
-        id: key, item, name, dur, wear, halfWear, ranks: [power(rank), power(tired)], uses: wear ? usesLeft(dur, wear, halfWear) : ENDLESS,
-        fresh: fit(holding(rank, free, thirst, relic)), spent: fit(holding(tired, free, false, relic)),
+        id: key, item, name, dur, wear, halfWear, rank: free ? rank : Math.min(rank, capOf(tier.level)), uses: wear ? usesLeft(dur, wear, halfWear) : ENDLESS,
+        fresh: fit(holding(rank, free, thirst, relic)),
       };
     };
     const kind = heldKind(P), relics = bare || armOnly ? [] : armsAtHand(P).map((a) => arm(a.key, a.of, relicArmName(a), armDur(a), a.rank, false, a));
@@ -465,8 +484,15 @@ function playerForRow(foes: Unit[], script?: DuelScript) {
       ? [arm(kind, gearIcon(P, kind), gearItemName(P, kind), scythe ? relicDur(P, SCYTHE) : RELIC_MAX, weaponRank(P, kind), scythe)]
       // 늘 지닌 단검은 유물 단검이 있을 때만 골라 쥘 일이 있다
       : kind === 'dagger' && relics.length ? [arm(kind, kind, kindName(kind), RELIC_MAX, 0, false)] : [];
+    // 유물의 힘이 싸움 중에 다하면 쥘 것: 유물에 가려진 보통 무기, 없으면 늘 지닌 단검. 그 무기의 직업으로 싸운다
+    const plain = readyWeapon(P), under = plain && plain !== SCYTHE ? plain : 'dagger';
+    const backup = (): Arm => {
+      const as = { job: jobOfKind(under), tier: { ...tier, level: expLevel(P, jobOfKind(under)), skill: jobGrowth(P, jobOfKind(under)).skill } }, rank = weaponRank(P, under);
+      return { id: under, item: under === 'dagger' ? under : gearIcon(P, under), name: under === 'dagger' ? kindName(under) : gearItemName(P, under), dur: RELIC_MAX, wear: 0, rank: Math.min(rank, capOf(as.tier.level)), uses: ENDLESS, backup: true, fresh: fit({ ...holding(rank, false, false, undefined, as), hp: held[0].fresh.profile.hp }) }; // 몸은 그대로라 체력은 바뀌지 않는다
+    };
     // 칸에 든 것부터 쥔다
-    const arms = relicWorn(P) ? [...relics, ...owned] : [...owned, ...relics];
+    const held = relicWorn(P) ? [...relics, ...owned] : [...owned, ...relics];
+    const arms = held.length && held.every((a) => a.wear) ? [...held, backup()] : held;
     const first = arms.length ? arms[0].fresh : fit(profile);
     const u = mkUnit(first.profile, 'hero', id, first.skills);
     if (arms.length) { u.arms = arms; grip(u, 0); }
@@ -533,12 +559,22 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
     ...(breaks && { surprise: false }), // 기습은 대열을 뒤섞으므로 이 대본에서는 어느 쪽도 하지 못한다
   });
   foes.forEach((f, i) => slots.push({ ref: f.ref, unit: battle.foes.find((u) => u.id === `foe${i}`)! }));
+  crew.forEach((c, i) => { const u = c.ref && battle.heroes.find((x) => x.id === `hero${i}`); if (u) firstGrip(battle, c.ref!, u); });
   return {
     battle, hero: unitOf(0), from: player.from, stress, friendArm: player.friendArm, foes: slots, spent, script,
     helper: help && { ref: breaks!.helper!.npc, unit: help.unit, from: help.ratio },
     mates: crew.slice(1).map((c, i) => ({ ref: c.ref!, unit: unitOf(i + 1), from: c.from, stress: script || isFoeUnit(c.ref!) ? undefined : mateTension(c.ref!) })),
   };
 }
+
+/** 주인공이 끼워 준 유물 무기를 쥔다. 없으면 false */
+export function gripGift(ref: Npc | Foe, u: Fighter): boolean {
+  const i = isFoeUnit(ref) ? undefined : armsReady(u).find((k) => ref.giftRelics?.includes(u.arms![k].id));
+  if (i !== undefined) grip(u, i);
+  return i !== undefined;
+}
+/** 싸움을 시작하며 쥐는 무기: 끼워 준 것이 있으면 그것, 없으면 상대를 보고 알아서 고른다 (2027-01-02 사용자 결정) */
+const firstGrip = (b: Battle, ref: Npc | Foe, u: Fighter) => { if (!gripGift(ref, u)) chooseArm(b, u); };
 
 export const joiningRank = (battle: Battle, profile: Profile) => battle.heroes.filter((u) => likes(u.profile) <= likes(profile)).length + 1;
 export const rowRounds = (row: RowDuel) => row.battle.round - (row.joinedAfter ?? 0);
@@ -563,6 +599,7 @@ export function makeJoinedRow(battle: Battle, mates: Mate[], foes: FoeSlot[], co
   battle.talk = talkOf(foes, spent, hero.id);
   delete battle.worldRounds;
   delete battle.noRetreat;
+  for (const m of mates) if (companions.includes(m.ref as Npc)) firstGrip(battle, m.ref, m.unit);
   battle.judge = hero.id;
   battle.events = [{ t: 'round', snap: battleSnapshot(battle) }];
   return { battle, hero, from: hero.hp / hero.max, stress, friendArm: player.friendArm, foes, mates, spent, joinedAfter: battle.round };
@@ -574,7 +611,7 @@ function rescuer({ npc, say }: { npc: Npc; say: string[] }): Rescue {
   return { unit: mkUnit(p, 'hero', 2, pickSkills(p, 1)), ratio: bodyRatio(npc.body), at: 0, say };
 }
 /** 길잡이의 동창이 뒤틀리면 서는 몸: 수정 날개가 돋은 기사. 여느 뒤틀린 자와 달리 제 수치와 그림이 있다 (2027-01-01 사용자 결정, docs/combat.md 17장) */
-const twistedMate = (): Profile => ({ ...ROW_FOES.thing_from_the_stars_A, name: '뒤틀린 자' });
+const twistedMate = (): Profile => ({ ...shellUp(ROW_FOES.thing_from_the_stars_A), name: '뒤틀린 자' });
 /** 대본 → 판의 규칙. 대본 싸움은 주인공이 쓰러지면 거기서 끝난다 */
 const ruleOf = (s: DuelScript): Script => ({ lead: 'hero0', rounds: s.unbeatable?.rounds ?? s.surviveRounds, unbeatable: !!s.unbeatable, noFlee: s.noFlee ?? true });
 /** 대본 싸움의 끝 카드 */
@@ -694,7 +731,7 @@ type RowView = (row: RowDuel, onDone: () => void) => { destroy: () => void };
 const kitOf = (row: RowDuel, id: string): Kit => {
   if (id !== row.hero.id || row.script?.bareHands) return {};
   const relic = relicWorn(P);
-  const weapon = equippedIn(P, 'weapon'), armor = armorRank(P);
+  const weapon = readyWeapon(P), armor = armorRank(P);
   return { weapon: relic ? { id: relic.of, name: relicArmName(relic) } : weapon ? { id: gearIcon(P, weapon), name: gearItemName(P, weapon) } : { id: 'dagger', name: '단검' }, armor: { id: armorIcon(armor), name: armorName(armor) } };
 };
 const domView: RowView = (row, onDone) => {

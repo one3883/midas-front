@@ -124,7 +124,7 @@ at(0);
 const guardAt = (weapon: number) => grown(HEROES.find((h) => h.key === 'guard')!, { level: 6, weapon, armor: 0, skill: 0 }).dmg;
 assert.deepEqual([hero().dmg, gradeLine(P)], [guardAt(3), '무기 4등급 · 갑옷 1등급']);
 P.relicDur = { [SCYTHE]: 0 };
-assert.deepEqual([hero().dmg, gradeLine(P)], [guardAt(2), '무기 3등급 · 갑옷 1등급'], '내구도가 다하면 한 등급 낮다');
+assert.deepEqual([hero().key, gradeLine(P)], ['scout', '무기 1등급 · 갑옷 1등급'], '내구도가 다한 낫은 쥐지 못하고 늘 지닌 단검으로 싸운다');
 P.relicDur = undefined;
 // 몸 바꾸기 단계는 싸움의 경험이 되지 않는다
 P.gear = {};

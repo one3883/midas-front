@@ -2,7 +2,7 @@
 // 스스로 바꾼 온몸이든 뒤틀린 자의 굳은 몸이든 대장간에서 무기나 장신구를 골라 만든다 (village/relicTrade.ts).
 //   등급  1~5 가운데 하나가 같은 확률로 나온다. 영웅·전설 몸에서는 3등급부터 나온다. 벼리지는 못한다.
 //         쥔 사람의 경험 단계와 상관없이 제 등급의 힘을 모두 낸다 (2027-01-01 사용자 결정)
-//   무기  몸이 되기 전 그 사람의 버릇이 남는다. 0이면 한 등급 낮아진다
+//   무기  뒤틀린 자의 재질 갑옷을 뚫고, 몸이 되기 전 그 사람의 버릇이 남는다. 0이면 되살릴 때까지 쥐지 못한다
 // 되살리는 것은 굳은 팔이나 굳은 몸이다. 유물 하나는 한 곳에만 있다: 식구의 몸이면 FamilyRelic.gear, 나머지는 지닌 사람의 relicArms.
 import { lot01 } from '../core/lot';
 import { G } from '../core/state';
@@ -11,8 +11,8 @@ import { ITEM_NAMES } from '../player/inventory';
 import { PLAYER_ID } from '../units/thoughts';
 import { SCYTHE } from './gameRelics';
 import { rawOrigin } from './relicOrigin';
-import { carriesHalfWear, RELIC_ARM_WEAR, RELIC_MAX, wearAfter, worndown } from './relicWear';
-import { equippedIn } from './weapons';
+import { asleepText, carriesHalfWear, RELIC_ARM_WEAR, RELIC_MAX, wearAfter } from './relicWear';
+import { readyWeapon } from './weapons';
 
 /** 갑옷이 물건이던 옛 저장의 번호 (rules/weapons.ts retireOldGear, village/oldRelics.ts) */
 export const PLATE = 'plateArmor';
@@ -33,8 +33,8 @@ export function rollArmRank(grade: BodyGrade, seed: number, day: number): number
 }
 export const relicArmName = (a: RelicArm) => `유물 ${kindName(a.of)}`;
 export const armDur = (a: RelicArm) => a.dur ?? RELIC_MAX;
-/** 유물 무기가 지금 내는 등급. 경험은 보지 않고, 내구도가 다하면 한 등급 낮다 */
-export const armRankNow = (a: RelicArm) => (armDur(a) > 0 ? a.rank : worndown(a.rank));
+/** 아직 쓸 힘이 남았나. 다 닳으면 되살릴 때까지 쥐지 못한다 */
+export const armAwake = (a: RelicArm) => armDur(a) > 0;
 /** 예: 유물 장검 3등급 (희귀) · 내구도 80/100 */
 export const relicArmLine = (a: RelicArm) => `${relicArmName(a)} ${a.rank + 1}등급 (${a.grade}) · 내구도 ${armDur(a)}/${RELIC_MAX}`;
 /** 유물 무기는 한 번에 반 칸씩 닳는다 */
@@ -61,15 +61,16 @@ export function armsFit(a: Pick<RelicArm, 'of'>, body: Body): boolean {
   const arms = (['왼팔', '오른팔'] as const).filter((arm) => body[arm].hp > 0 && !body.trans?.[arm]);
   return a.of === 'bow' ? arms.length === 2 : arms.length > 0;
 }
-const usable = (who: Holder, a: RelicArm) => armAccepts(a, idOf(who)) && armsFit(a, who.body);
-/** 주민이 싸움에서 쥐는 유물 무기: 제 직업의 것 가운데 지금 내는 등급이 높은 것 */
-export const npcArm = (n: Npc, job: string) => armsOf(n).filter((a) => a.of === JOB_ARM[job] && usable(n, a)).sort((x, y) => armRankNow(y) - armRankNow(x))[0] as RelicArm | undefined;
+const usable = (who: Holder, a: RelicArm) => armAwake(a) && armAccepts(a, idOf(who)) && armsFit(a, who.body);
+/** 주민이 싸움에서 쥐는 유물 무기: 제 직업의 것 가운데 힘이 남은 것. 주인공이 준 것이 먼저이고, 그다음은 등급이 높은 것이다 */
+export const npcArm = (n: Npc, job: string) => armsOf(n).filter((a) => a.of === JOB_ARM[job] && usable(n, a))
+  .sort((x, y) => Number(!!n.giftRelics?.includes(y.key)) - Number(!!n.giftRelics?.includes(x.key)) || y.rank - x.rank)[0] as RelicArm | undefined;
 
 // ───────── 주인공의 장비 칸 ─────────
-/** 무기 칸에 든 유물. 보통 무기보다 앞선다 */
-export const relicWorn = (p: Player) => (p.relicWorn?.weapon === undefined ? undefined : armsOf(p).find((a) => a.key === p.relicWorn!.weapon));
+/** 무기 칸에 든 유물. 보통 무기보다 앞선다. 다 닳으면 되살릴 때까지 밑에 든 보통 무기가 나온다 */
+export const relicWorn = (p: Player) => (p.relicWorn?.weapon === undefined ? undefined : armsOf(p).find((a) => a.key === p.relicWorn!.weapon && armAwake(a)));
 /** 지금 든 무기의 종류. 아무것도 들지 않았으면 늘 지닌 단검이다 */
-export const heldKind = (p: Player) => relicWorn(p)?.of ?? equippedIn(p, 'weapon') ?? 'dagger';
+export const heldKind = (p: Player) => relicWorn(p)?.of ?? readyWeapon(p) ?? 'dagger';
 /** 그 무기를 쥐면 하는 싸움 직업. 갈증의 낫은 창처럼 싸운다 */
 export const jobOfKind = (of: string) => (of === SCYTHE ? 'guard' : Object.keys(JOB_ARM).find((job) => JOB_ARM[job] === of) ?? 'scout');
 /** 주인공의 지금 싸움 직업. 쥔 무기가 정한다 */
@@ -84,6 +85,7 @@ export const COLD = '날이 서늘하게 식어 쥐어지지 않는다.';
 /** 유물 무기를 든다. 못 들면 까닭 */
 export function holdRelic(p: Player, a: RelicArm): string | null {
   if (!armAccepts(a, PLAYER_ID)) return COLD;
+  if (!armAwake(a)) return asleepText(relicArmName(a));
   if (!armsFit(a, p.body)) return '쥘 팔이 모자라다.';
   p.relicWorn = { weapon: a.key };
   return null;

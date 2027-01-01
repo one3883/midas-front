@@ -42,6 +42,7 @@ import { type GrimTab, dimBehindPanel, drawGrimTabs } from './grimTabs';
 import { drawSocial, hideSocialPortraits } from './socialPanel';
 import { drawGearStrip } from './gearPanel';
 import { closeRelicBook, openRelicBook, relicBookOpen } from './relicBook';
+import { closePartyPanel, partyPanelOpen } from './recruitPanel';
 import { closeSkillPanel, skillPanelOpen } from './skillPanel';
 import { logLines } from './log';
 import { joystickOn, toggleJoystick } from './joystick';
@@ -68,7 +69,7 @@ export function openLife() {
   playSfx('panel_open');
 }
 /** 창이 떠 있나 (잡화점 진열대·인물 기록 창도 친다) */
-export const panelOpen = () => panel.kind !== null || storeOpen() || recordOpen() || limbShopOpen() || furnaceOpen() || relicBookOpen() || skillPanelOpen();
+export const panelOpen = () => panel.kind !== null || storeOpen() || recordOpen() || limbShopOpen() || furnaceOpen() || relicBookOpen() || skillPanelOpen() || partyPanelOpen();
 
 export function openMenu() {
   panel.kind = panel.kind === 'menu' ? null : 'menu';
@@ -130,6 +131,7 @@ export function setLogFilter(next: 'all' | 'rumor') {
 export function closePanel() {
   closeRelicBook();
   closeSkillPanel();
+  closePartyPanel();
   if (panel.kind !== null || storeOpen() || recordOpen()) playSfx('panel_open');
   panel.kind = null;
   placePortraitOverlay('menu', null, 0, 0, 0, 0);

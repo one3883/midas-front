@@ -2,7 +2,6 @@ import { PLAYER_ID } from '../src/game/units/thoughts';
 import assert from 'node:assert/strict';
 import { setTimeout as wait } from 'node:timers/promises';
 import { canFlee, act, actor, autoAct, drain, resumeBattle, type Outcome } from '../src/game/battle-dd/engine';
-import { FOES as ROW_FOES } from '../src/game/battle-dd/monsters';
 import { defaultMelee } from '../src/game/combat/attacks';
 import { CB, checkEnd, combatSides, earlyAllyOnly, hit, JOIN_RANGE, startCombat } from '../src/game/combat/combat';
 import { duelOpen, joinFieldDuel } from '../src/game/combat/duel';
@@ -193,7 +192,7 @@ assert.equal(withoutJoining(true), withoutJoining(false));
   assert.deepEqual(lostParts(guard.body), []);
 }
 
-// 저장 중이던 옛 싸움은 새 방어와 마모 규칙으로 이어지고 지난 라운드는 다시 청구하지 않는다.
+// 저장 중이던 옛 싸움은 재질 갑옷을 그대로 두고 새 마모 규칙으로 이어지고 지난 라운드는 다시 청구하지 않는다.
 {
   const { crew: [guard], foes: [foe] } = fixture(['경비병'], 1, false);
   guard.relicArms = [{ key: 'old', of: 'spear', grade: '영웅', rank: 3, dur: 95 }];
@@ -210,7 +209,7 @@ assert.equal(withoutJoining(true), withoutJoining(false));
   saveGame();
   loadGame();
   const restored = G.fieldBattles![0], restoredHero = restored.engine.heroes[0], restoredEnemy = restored.engine.foes[0];
-  assert.equal(restoredEnemy.profile.prot, ROW_FOES[restoredEnemy.profile.key].prot);
+  assert.deepEqual([restoredEnemy.profile.prot, restoredEnemy.profile.foe!.shell, restoredHero.arms![1].fresh.profile.power], [80, true, true]);
   assert.deepEqual([restoredHero.arms![1].dur, restoredHero.arms![1].wear, restoredHero.used['arm:old'], restored.members[0].relic],
     [95, RELIC_ARM_WEAR, undefined, undefined]);
   assert.equal(G.npcs.find((n) => n.id === guard.id)!.relicArms![0].dur, 95);

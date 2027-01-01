@@ -1,7 +1,6 @@
-import { J } from '../core/korean';
 import { dayOf } from '../core/time';
 import { gameRelic, SCYTHE } from '../rules/gameRelics';
-import { carriesHalfWear, relicAwake, relicDur, RELIC_ARM_WEAR, RELIC_MAX, wearAfter } from '../rules/relicWear';
+import { asleepText, carriesHalfWear, relicAwake, relicDur, RELIC_ARM_WEAR, RELIC_MAX, wearAfter } from '../rules/relicWear';
 import { armDur, armsOf, relicArmName } from '../rules/relicArms';
 import { payLadder } from '../combat/firstLadder';
 import { log } from '../ui/log';
@@ -28,7 +27,6 @@ export function spendRelic(id: string, uses = 1) {
     if (!dur) log(asleepText(gameRelic(id)!.name));
   }
 }
-export const asleepText = (name: string) => `${J(name, '은', '는')} 힘이 다해 잠잠하다. 대장장이에게 굳은 팔이나 굳은 몸을 맡기면 되살아난다.`;
 
 export const relicReady = (owner: Owner, id: string, day = dayOf()) => owner.relicUseDay?.[id] !== day;
 

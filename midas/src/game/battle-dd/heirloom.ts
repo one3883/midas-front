@@ -35,5 +35,5 @@ export const heirloomPrey = (u: Unit, reach: readonly Unit[]): Unit[] => (fresh(
   ? reach.filter((t) => !t.corpse && t.hp / t.max < BLOOD).sort((x, y) => x.hp - y.hp) : []);
 /** 원한: 이 상대를 보면 날이 피를 낸다 */
 export const heirloomHates = (u: Unit, t: Unit) => u.profile.heirloom?.habit === 'grudge' && t.profile.person !== undefined && !!u.profile.heirloom.hates?.includes(t.profile.person);
-/** 헌신: 동료 대신 몸을 던질 수 있나 */
+/** 헌신: 동료 대신 몸을 던질 수 있나. 던지면 쥔 무기가 조금 더 닳는다 (rules/relicWear.ts GUARD_USES) */
 export const heirloomWilling = (u: Unit) => fresh(u, 'loyal');

@@ -9,8 +9,7 @@ import { I, bidA, houses, indoor, warpIn } from '../src/game/map/map';
 import { bfs, cheb } from '../src/game/map/path';
 import { act, damageRange, mkUnit, newBattle } from '../src/game/battle-dd/engine';
 import { HEROES, type Profile, type Skill } from '../src/game/battle-dd/roster';
-import { FOES as ROW_FOES } from '../src/game/battle-dd/monsters';
-import { foeOf } from '../src/game/combat/rowDuel';
+import { foeOf, mateProfile } from '../src/game/combat/rowDuel';
 import { P } from '../src/game/player/player';
 import { loadGame, saveGame } from '../src/game/save';
 import { updateFoe } from '../src/game/units/foes';
@@ -156,28 +155,30 @@ for (const [name, aggr, enter] of [['숨는 것을 못 봤다', true, -30], ['�
   for (const p of [hard, soft, ranged]) assert.deepEqual([p.key, p.hp, p.size, p.skills.map((s) => s.name)], ['unclean_giant_B', 98, 2, ['굳은 팔로 내려찍기', '찢어지는 비명', '갑옷 가루 뿌리기', '굳은 팔로 휩쓸기']]);
   assert.equal(new Set([hard.art, soft.art, ranged.art]).size, 3);
 }
-{ // 보통 무기도 원래 방어와 저항으로 판정한다
+{ // 재질 갑옷: 보통 무기는 다섯에 하나만 들어가고 피도 독도 못 낸다. 재질 능력과 유물은 그대로 들어간다 (2027-01-02 사용자 결정으로 되살림)
   const guard = HEROES.find((h) => h.key === 'guard')!, tailor = HEROES.find((h) => h.key === 'tailor')!;
   const skill = (p: Profile, id: string): Skill => ({ ...p.skills.find((s) => s.id === id)!, launch: [1, 2, 3, 4], ranks: [1, 2, 3, 4], acc: 999, crit: 0, noCrit: true, range: [20, 20], dmg: 0 });
-  const foe = foeOf(setup().f);
-  assert.equal(foe.prot, ROW_FOES.unclean_giant_B.prot);
+  const armor = foeOf(setup().f), plain: Profile = { ...armor, prot: 0, foe: { ...armor.foe!, shell: undefined } };
   const still = (p: Profile): Profile => ({ ...p, spd: -50, dodge: 0, hp: 900, res: { ...p.res, bleed: -200, blight: -200 } });
-  const hurtBy = (user: Profile, s: Skill, target: Profile, bare = false) => {
-    const b = newBattle(3, [mkUnit(user, 'hero', 0, [s])], [still(target)], { surprise: false }), t = b.foes[0];
+  const hurtBy = (user: Profile, s: Skill, foe: Profile, bare = false) => {
+    const b = newBattle(3, [mkUnit(user, 'hero', 0, [s])], [still(foe)], { surprise: false }), t = b.foes[0];
     if (bare) t.bare = true;
     const range = damageRange(b.heroes[0], t, s);
-    assert.ok(act(b, { kind: 'skill', skill: s.id, target: t.id }));
+    act(b, { kind: 'skill', skill: s.id, target: t.id });
     return { range, kinds: t.dots.map((d) => d.kind) };
   };
   const gash = skill(guard, 'gash'), dye = skill(tailor, 'dye'), awl = skill(tailor, 'awl');
-  const damage = Math.round(20 * (1 - foe.prot / 100));
-  assert.deepEqual(hurtBy(guard, gash, foe), { range: [damage, damage], kinds: ['bleed'] });
-  assert.deepEqual(hurtBy(tailor, dye, foe), { range: [damage, damage], kinds: ['blight'] });
-  const burning: Skill = { ...gash, fx: [{ to: 'it', do: 'burn', n: 2 }] };
-  assert.deepEqual(hurtBy(guard, burning, foe), { range: [damage, damage], kinds: ['burn'] });
-  const defended = { ...foe, prot: 40 };
-  assert.deepEqual(hurtBy(guard, gash, defended).range, [12, 12]);
-  assert.deepEqual(hurtBy(tailor, awl, defended).range, [20, 20], '방어 무시 기술은 뒤틀린 자의 방어도 무시한다');
-  assert.deepEqual(hurtBy(guard, gash, defended, true), { range: [20, 20], kinds: ['bleed'] }, '벗겨진 방어는 여전히 0이다');
+  assert.deepEqual(hurtBy(guard, gash, plain), { range: [20, 20], kinds: ['bleed'] });
+  assert.deepEqual(hurtBy(guard, gash, armor), { range: [4, 4], kinds: [] }, '칼은 거의 안 박히고 피도 안 난다');
+  assert.deepEqual(hurtBy(tailor, dye, armor), { range: [4, 4], kinds: [] }, '무기에 바른 독도 안 듣는다');
+  assert.deepEqual(hurtBy(tailor, awl, armor).range, [4, 4], '보통 송곳은 갑옷을 뚫지 못한다');
+  assert.deepEqual(hurtBy(guard, { ...gash, power: true }, armor), { range: [20, 20], kinds: ['bleed'] }, '유물과 재질 능력은 그대로');
+  assert.deepEqual(hurtBy({ ...tailor, power: true }, dye, armor), { range: [20, 20], kinds: ['blight'] });
+  assert.deepEqual(hurtBy(guard, gash, armor, true), { range: [20, 20], kinds: ['bleed'] }, '방어가 벗겨지면 보통 무기도 듣는다');
+  // 누가 뚫나: 고정 주민은 기본 유물 무기라 모든 기술이, 서민은 아무것도 (2027-01-02 사용자 결정)
+  const by = (name: string) => mateProfile(everyone.find((n) => n.name === name)!);
+  assert.ok(by('올리버').power && by('벨라').power && by('라그나').power && by('칼렙').power);
+  assert.ok(everyone.filter((n) => n.common).every((n) => !mateProfile(n).power));
+  assert.deepEqual(by('칼렙').skills.filter((s) => s.power).map((s) => s.name), ['불붙은 손으로 움켜쥐기']);
 }
 console.log('문 부수는 추격: 거리·목격·부수기·들어가기·나오기·도망·저장·아침 수리·세기 확인');

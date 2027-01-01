@@ -14,7 +14,7 @@ import { deliverGoodToHouse, directDeliveryPrice, refreshVillageShortages, sellP
 import { describeItem } from '../ui/bagPanel';
 import { openCatalogStore, rawIcon, type ShopEntry } from '../ui/storePanel';
 import { ARM, CARAVAN_PRICE, WHOLE } from '../rules/relicPrices';
-import { TRINKET, forgeForPlayer, mendForPlayer, playerRaws, usesOf, sellableBodies, sellBodies } from './relicTrade';
+import { TRINKET, forgeFee, forgeForPlayer, mendForPlayer, playerRaws, usesOf, sellableBodies, sellBodies } from './relicTrade';
 import { wornOutRelics } from '../player/relicUse';
 import { MEND, RELIC_MAX } from '../rules/relicWear';
 import { SELLABLE } from '../units/people';
@@ -931,7 +931,7 @@ export function openBakeryInnStore(n: Npc, initialTab: 'buy' | 'deliver' = 'buy'
 
 const NO_BODY = '굳은 몸이 있어야 한다';
 const RELIC_DESC = {
-  weapon: '[임시] 굳은 몸으로 유물 무기를 만든다. 1~5등급 가운데 하나가 나오고, 영웅 등급의 몸부터는 3등급 이상이다. 쓸수록 닳고 벼릴 수 없다.',
+  weapon: '[임시] 굳은 몸으로 유물 무기를 만든다. 1~5등급 가운데 하나가 나오고, 영웅 등급의 몸부터는 3등급 이상이다. 뒤틀린 자의 재질 갑옷을 뚫는다. 쓸수록 닳고 벼릴 수 없다.',
   trinket: '가공비를 치르면 그 자리에서 유물로 만든다. 무엇이 나올지는 만들어 봐야 안다.',
 };
 /** 맡길 재료마다 한 줄. 재료가 없어도 줄은 보여 무엇이 필요한지 알린다 */
@@ -942,11 +942,12 @@ export function forgeEntries(smith: Npc, use: string): ShopEntry[] {
     key: `forge:${use}`, icon: rawIcon(true, true), name, price: WHOLE.craft, desc, badge: '유물', countLabel: '', maxQty: 0, actionLabel: '맡기기',
     disabledReason: use === TRINKET ? '굳은 팔이나 굳은 몸이 있어야 한다' : NO_BODY, onTrade: () => ({ ok: false, msg: NO_BODY }),
   }];
-  return raws.map(({ key, whole, twisted, name: raw, fee }): ShopEntry => {
+  return raws.map(({ key, whole, twisted, name: raw, fee: full }): ShopEntry => {
+    const fee = forgeFee(key, use) ?? full;
     const why = usesOf(key).find((u) => u.use === use)?.blocked ?? (G.money < fee ? `돈이 모자란다 (${fee}닢 필요)` : undefined);
     return {
       key: `forge:${use}:${key}`, icon: rawIcon(whole, twisted), name: `${name} · ${raw}`, price: fee, desc, badge: '유물',
-      countLabel: `${fee}`, maxQty: why ? 0 : 1, actionLabel: '맡기기', disabledReason: why, onTrade: () => forgeForPlayer(smith, key, use),
+      countLabel: `${fee}`, maxQty: why ? 0 : 1, actionLabel: '맡기기', disabledReason: why, ...(!fee && { meta: '첫 유물 무기는 가공비가 없다' }), onTrade: () => forgeForPlayer(smith, key, use),
     };
   });
 }

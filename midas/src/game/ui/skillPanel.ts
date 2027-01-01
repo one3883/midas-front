@@ -11,7 +11,7 @@ import { ROW_SKILLS, resetRowOrder, resetRowSkills, rowLoadout, rowParty, swapRo
 import { G } from '../core/state';
 import { P } from '../player/player';
 import { gearItemName } from '../rules/gearStages';
-import { equippedIn } from '../rules/weapons';
+import { readyWeapon } from '../rules/weapons';
 import { playSfx } from './sfx';
 import './skillPanel.css';
 
@@ -26,7 +26,7 @@ export function closeSkillPanel() {
 }
 
 /** 함께 싸울 동료. 우연히 곁에 있던 주민은 주인공이 자리를 정하지 못한다 */
-const company = () => G.npcs.filter((n) => isCompanion(n) && canFight(n)).slice(0, MAX_MATES);
+export const company = () => G.npcs.filter((n) => isCompanion(n) && canFight(n)).slice(0, MAX_MATES);
 
 /** 서는 순서. 싸움 화면처럼 적이 오른쪽이라, 맨 앞(1번 칸)을 오른쪽 끝에 둔다 */
 function orderRow(): string {
@@ -38,7 +38,7 @@ function orderRow(): string {
 
 function draw(box: HTMLDialogElement) {
   const { jobName, profile, picked, auto, locked } = rowLoadout(company());
-  const weapon = equippedIn(P, 'weapon');
+  const weapon = readyWeapon(P);
   const full = picked.length >= ROW_SKILLS;
   const top = box.querySelector('.skill-list')?.scrollTop ?? 0;
   box.innerHTML = `<header><h2 id="skill-panel-title">싸움 기술</h2><p>${T(weapon ? gearItemName(P, weapon) : '빈손')} · ${T(jobName)}</p><button data-do="close">닫기</button></header>${orderRow()}

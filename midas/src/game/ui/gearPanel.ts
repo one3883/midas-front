@@ -23,6 +23,7 @@ import { addHit } from './hits';
 import { drawItemIcon, hasItemIcon } from './itemIcons';
 import { log } from './log';
 import { playSfx } from './sfx';
+import { openPartyPanel } from './recruitPanel';
 import { openSkillPanel } from './skillPanel';
 import { DIM, INK, text, textWidth } from './text';
 import { button } from './widgets';
@@ -69,6 +70,7 @@ export function drawGearStrip(x: number, y: number): number {
     addHit(`worn-relic-${slot}`, sx, y, S, S + 10, () => openWornSlot(slot));
   }
   button('row-skills', x + (2 + WORN_SLOTS) * GAP, y + 1, '싸움 기술', openSkillPanel);
+  button('row-party', x + (2 + WORN_SLOTS) * GAP, y + 19, '파티', openPartyPanel);
   return S + 48;
 }
 

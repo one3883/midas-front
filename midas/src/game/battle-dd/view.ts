@@ -5,7 +5,7 @@ import { statureOf } from '../battle/cast';
 import { growOf } from '../battle/castArt';
 import { attackUrl, facesLeft, hitUrl, idleUrl, isBeast, sceneUrl, skillUrls, tintOf, usesPose } from './art';
 import {
-  act, actor, afterFight, armLeft, canEat, canFlee, critChance, damageRange, drain, eat, hitChance, isGentle, moveTargets, newTrip, ranksIn, skillFullIssue, skillsOf, startFight, stat, targetsOf, unitOf, whyNot,
+  act, actor, afterFight, armLeft, armsReady, canEat, canFlee, critChance, damageRange, drain, eat, hitChance, isGentle, moveTargets, newTrip, ranksIn, shelled, skillFullIssue, skillsOf, startFight, stat, targetsOf, unitOf, whyNot,
   type BagItem, type Battle, type BattleEvent, type Offer, type Pick, type Snap, type Trip, type Unit,
   canRetry, retry,
 } from './engine';
@@ -507,11 +507,13 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
       + row('피해', `${Math.round(p.dmg[0] * dmg)}~${Math.round(p.dmg[1] * dmg)}`, dmg - 1) + row('회피', stat(u, 'dodge'), stat(u, 'dodge') - p.dodge)
       + row('방어', `${stat(u, 'prot')}%`, stat(u, 'prot') - p.prot) + row('속도', stat(u, 'spd'), stat(u, 'spd') - p.spd);
   }
+  /** 지금 쥔 것 다음으로 쥘 수 있는 무기 */
+  const nextArm = (u: Unit) => { const on = armsReady(u); return on[(on.indexOf(u.arm ?? 0) + 1) % on.length]; };
   function kit(u: Unit): string {
     const k = opts.world?.kit?.(u.id) ?? {};
     const card = (g: Icon, name: string, rank: number | undefined, it?: { id: string; name: string; dur?: number }, tag = 'div') => `<${tag}><small>${icon(g)}${rank ?? ''}</small><span>${it && opts.world?.icon ? cell(it.id) : icon(g)}<b>${T(it?.name ?? name)}</b>${it?.dur === undefined ? '' : `<em class="${it.dur ? '' : 'out'}">${it.dur}/100</em>`}</span></${tag.split(' ')[0]}>`;
     const arm = u.arms?.[u.arm ?? 0];
-    return card('blade', '무기', u.profile.forge?.[0], arm ? { id: arm.item, name: arm.name, dur: arm.wear ? armLeft(u, arm) : undefined } : k.weapon, u.arms && u.arms.length > 1 && !u.awake ? 'button data-do="arm"' : 'div') + card('shield', '갑옷', u.profile.forge?.[1], k.armor) + (u.gear.length ? `<ul>${u.gear.map((t) => `<li>${T(t.name)}</li>`).join('')}</ul>` : '');
+    return card('blade', '무기', u.profile.forge?.[0], arm ? { id: arm.item, name: arm.name, dur: arm.wear ? armLeft(u, arm) : undefined } : k.weapon, armsReady(u).length > 1 && !u.awake ? 'button data-do="arm"' : 'div') + card('shield', '갑옷', u.profile.forge?.[1], k.armor) + (u.gear.length ? `<ul>${u.gear.map((t) => `<li>${T(t.name)}</li>`).join('')}</ul>` : '');
   }
   const cell = (id: string) => `<canvas width="16" height="16" data-icon="${id}"></canvas>`;
   function paintIcons(box: HTMLElement) {
@@ -583,6 +585,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
       if (t) {
         const [lo, hi] = damageRange(u, t, s);
         out.push(`${T(t.profile.name)}: 명중 ${Math.round(hitChance(u, t, s))}%`, hi ? `피해 ${lo}~${hi}` : '피해 없음');
+        if (!t.corpse && shelled(u, t, s)) out.push('재질 갑옷에 막힘');
         if (critChance(u, t, s)) out.push(`치명 ${critChance(u, t, s)}%`);
       }
     }
@@ -798,7 +801,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     else if (skill) pressSkill(skillsOf(u).filter((s) => !s.item).findIndex((s) => s.id === skill));
     else if (what === 'gentle') { act(b, { kind: 'gentle' }); panel(); }
     else if (what === 'arm') {
-      if (!act(b, { kind: 'arm', arm: ((u.arm ?? 0) + 1) % (u.arms?.length ?? 1) })) return;
+      if (!act(b, { kind: 'arm', arm: nextArm(u) })) return;
       // 고른 기술은 그대로 두고 새 무기의 값으로 바꾼다. 예상 피해가 바로 바뀐다
       const was = choice?.kind === 'skill' ? choice.s.id : undefined, s = skillsOf(u).find((x) => x.id === was);
       if (was) choice = s ? { kind: 'skill', s } : null;

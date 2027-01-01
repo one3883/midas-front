@@ -36,6 +36,7 @@ import { roadPackById } from '../map/southwestRoadPacks';
 import { bodyGradeOf } from '../village/bodySpoils';
 import { forestKingWon, questWon, withClaim } from '../village/questBoard';
 import { gainExp, gainMateExp } from '../rules/experience';
+import { jobNow } from '../rules/relicArms';
 import { isPartyMember } from '../village/questParty';
 import { makePostFoe, postFought } from '../village/southwestPosts';
 import type { Unit } from '../units/awareness';
@@ -351,10 +352,11 @@ function finishRow() {
     }
   };
   withClaim({ teach, mates: mates.filter((n) => n.follow), loner: mates.some((n) => n.loner), killer: killer && !isFoeUnit(killer) ? killer : null }, () => {
+    const job = jobNow(P); // 유물 무기가 이 싸움에서 다해도 경험은 싸운 직업에 쌓인다
     applyRow(row);
     settleGratitude?.();
     afterDuel(row.battle.outcome, heroFell(row), rowRounds(row), row.battle.broke ? '뒤틀린 자' : isFoeUnit(foe) ? foe.name : who(foe), mates, row.foes.map((s) => s.ref), rowEnds(row), !!row.battle.broke, () => {
-      const got = gainExp(P, grade);
+      const got = gainExp(P, grade, job);
       if (got) log(got);
       teach(grade);
     });

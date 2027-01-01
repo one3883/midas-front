@@ -1586,7 +1586,7 @@ function openGiftMenu(n: Npc, foodOnly = false, given = () => {}, back = () => {
     [
       ...(foodOnly ? [] : relicsFor(n)).map((r) => ({
         label: `유물 · ${r.name}`,
-        fn: () => choose(`[임시] ${r.name}\n${J(n.name, '이', '가')} 살아 있는 동안에는 돌려받지 못한다. 건넬까?`, [
+        fn: () => choose(`[임시] ${r.name}\n${J(n.name, '이', '가')} 함께 다니는 동안에만 파티 창에서 도로 받을 수 있다. 건넬까?`, [
           { label: '건넨다', fn: () => {
             if (giveRelic(n, r.key)) { log(`${J(n.name, '에게', '에게')} ${J(r.name, '을', '를')} 건넸다.`); choose('“[임시] 고맙다. 잘 쓰겠다.”', [{ label: '고개를 끄덕인다', fn: () => {} }], n); }
           } },

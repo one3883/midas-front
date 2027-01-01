@@ -42,7 +42,7 @@ export function withCraft(p: Profile, n: Npc, tier: Tier): Profile {
   if (!c || !n.mat || plainMat(n.mat) !== c.mat) return p;
   const learn = ({ name, from, as }: Lent): Skill => {
     const lent = grown(HEROES.find((h) => h.key === from[0])!, tier).skills.find((s) => s.id === from[1])!;
-    return { ...(as?.(lent) ?? lent), name };
+    return { ...(as?.(lent) ?? lent), name, power: true };
   };
   const own = learn(c);
   if (c.kit) return { ...p, skills: [own, ...c.kit.map(learn)] };

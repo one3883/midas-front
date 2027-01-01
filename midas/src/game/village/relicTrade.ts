@@ -16,13 +16,13 @@ import { dayOf, hourOf } from '../core/time';
 import type { BodyGrade, Building, FamilyRelic, Npc, RelicArm, RelicSoul, StoreRelic } from '../core/types';
 import { vaultRelics } from '../map/dungeonCrates';
 import { B, generalStore, houses, lordH, smithyH, insideHome } from '../map/map';
-import { bodyAtHand, bodyGrade, bodyName, itemKey, takeBody } from '../player/bodyCarry';
+import { bodyAtHand, bodyGrade, bodyName, itemKey, ownBodies, takeBody } from '../player/bodyCarry';
 import { P } from '../player/player';
 import { placeRelicQuietly } from '../player/relics';
 import { wornOutRelics } from '../player/relicUse';
 import { rawOrigin } from '../rules/relicOrigin';
 import { MEND, RELIC_MAX, mended } from '../rules/relicWear';
-import { ARM_KINDS, armAccepts, armDur, armsFit, armsOf, COLD, JOB_ARM, kindName, npcArm, relicArmLine, relicArmName, rollArmRank } from '../rules/relicArms';
+import { ARM_KINDS, armAccepts, armAwake, armDur, armsFit, armsOf, COLD, JOB_ARM, kindName, npcArm, relicArmLine, relicArmName, rollArmRank } from '../rules/relicArms';
 import { fitsJob, GAME_RELICS, gameRelic, receiveGameRelic, SCYTHE, WORN_SLOTS, wearGameRelic } from '../rules/gameRelics';
 import { ARM, BODY_SELL, bodyShelfPrice, buyback, FINISHED, FIRST_SHELF, LEGEND_WHOLE, RARE_ARM, RELIC_WAIT, WHOLE } from '../rules/relicPrices';
 import { log } from '../ui/log';
@@ -659,6 +659,11 @@ export function playerUses(r: Item): { use: string; name: string; blocked?: stri
   // 무기 종류가 많아 선택지가 두 쪽이 되므로 장신구를 앞에 둔다
   return bodyGrade(r) ? [{ use: TRINKET, name: '장신구' }, ...ARM_KINDS.map((of) => ({ use: of as string, name: kindName(of), blocked: cold }))] : [{ use: TRINKET, name: '장신구' }];
 }
+/** 무기로 만들 수 있는 주인공의 굳은 몸이 있나. 멀리 내려놓은 몸도 센다 (prologue/firstArm.ts) */
+export const hasArmBody = () => ownBodies().some((r) => playerUses(r).some((u) => u.use !== TRINKET && !u.blocked));
+/** 주인공이 대장장이에게 치를 가공비. 굳은 몸으로 처음 만드는 유물 무기 하나는 받지 않는다 (2027-01-02 사용자 결정) */
+const feeFor = (r: Item, use: string) => (use !== TRINKET && !P.forgedArm ? 0 : costOf(r).craft);
+export const forgeFee = (key: string, use: string): number | undefined => { const r = rawOf(key); return r && feeFor(r, use); };
 const rawOf = (key: string) => items().find((x) => itemKey(x) === key && usable(x));
 export const usesOf = (key: string) => { const r = rawOf(key); return r ? playerUses(r) : []; };
 /** 대장장이 앞에서 재료를 맡긴다. 그 자리에서 고른 유물이 된다 */
@@ -667,14 +672,15 @@ export function forgeForPlayer(smith: Npc, key: string, use = TRINKET): Deal {
   if (!r || !pickUse) return { ok: false, msg: '맡길 재료가 없다.' };
   if (pickUse.blocked) return { ok: false, msg: pickUse.blocked };
   if (!canWorkNpc(smith)) return { ok: false, msg: '대장장이가 일할 형편이 아니다.' };
-  const fee = costOf(r).craft;
+  const fee = feeFor(r, use);
   if (G.money < fee) return poor(fee);
-  paySmith(smith, fee);
+  if (fee) paySmith(smith, fee);
   forge(r, use);
+  if (r.gear) P.forgedArm = true;
   if (isBody(r)) tellMade(r, smith);
   const name = r.gear ? `${r.gear.rank + 1}등급 ${nameOf(r)}` : `유물 ${nameOf(r)}`, grade = gradeOf(r);
   hand(r, P);
-  return { ok: true, msg: `${fee}닢을 치르고 ${grade} ${J(name, '을', '를')} 받았다.` };
+  return { ok: true, msg: `${fee ? `${fee}닢을 치르고` : '가공비 없이'} ${grade} ${J(name, '을', '를')} 받았다.` };
 }
 
 /** 대장장이가 재료 하나로 주인공의 닳은 유물 무기를 되살린다. 재료는 없어진다 */
@@ -720,31 +726,82 @@ export function payFeeAsPlayer(r: FamilyRelic, use?: string): Deal {
 }
 
 // ───────── 주인공이 주민에게 준다 ─────────
+/** 주인공이 끼지 않은, 이 사람의 직업이 쓸 수 있는 장신구 */
+const canGiveTrinket = (n: Npc, id: string) => !!gameRelic(id)?.gear && !gameRelic(id)!.weapon && suits(n, id) && !P.wornRelics?.includes(id) && !n.relicBag?.includes(id);
+const trinketLine = (id: string) => `${gameRelic(id)!.name} (${gameRelic(id)!.grade})`;
 /** 이 주민이 받아 쓸 수 있는 주인공의 유물. 지금 들거나 낀 것은 빼고, 쓰지 못할 것은 받지 않는다 */
 export function relicsFor(n: Npc): { key: string; name: string }[] {
   if (n.outsider || n.job === '학생' || isDowned(n.body)) return [];
   const held = P.relicWorn?.weapon;
   return [
-    ...armsOf(P).filter((a) => a.key !== held && takesGear(n, a)).map((a) => ({ key: a.key, name: relicArmLine(a) })),
-    ...(hasSlot(n) ? P.relicBag ?? [] : []).filter((id) => gameRelic(id)?.gear && !gameRelic(id)!.weapon && suits(n, id) && !P.wornRelics?.includes(id))
-      .map((id) => ({ key: id, name: `${gameRelic(id)!.name} (${gameRelic(id)!.grade})` })),
+    ...armsOf(P).filter((a) => a.key !== held && armAwake(a) && takesGear(n, a)).map((a) => ({ key: a.key, name: relicArmLine(a) })),
+    ...(hasSlot(n) ? P.relicBag ?? [] : []).filter((id) => canGiveTrinket(n, id)).map((id) => ({ key: id, name: trinketLine(id) })),
   ];
+}
+/** 주인공과 주민 사이에서 유물 하나를 옮긴다. slot = 주민이 낄 장신구 칸 */
+function pass(from: Npc | typeof P, to: Npc | typeof P, key: string, slot?: number) {
+  const id = (who: typeof from) => (who === P ? PLAYER_ID : (who as Npc).id);
+  const gear = armsOf(from).find((a) => a.key === key);
+  const body = G.familyRelics.find((r) => r.state.kind === 'held' && r.state.holderId === id(from) && (gear ? r.gear === gear : r.relicId === key));
+  if (body?.state.kind === 'held') body.state.holderId = id(to);
+  if (gear) {
+    if (body) return;
+    from.relicArms = from.relicArms!.filter((a) => a !== gear);
+    (to.relicArms ??= []).push(gear);
+    return;
+  }
+  from.relicBag = from.relicBag!.filter((x) => x !== key);
+  if (from.wornRelics?.includes(key)) from.wornRelics = from.wornRelics.map((x) => (x === key ? '' : x));
+  if (to === P) receiveGameRelic(P, key);
+  else if (slot === undefined) wear(to as Npc, key);
+  else {
+    (to.relicBag ??= []).push(key);
+    wearGameRelic(to, key, slot);
+  }
 }
 /** 준다. 그 사람이 죽으면 식구가 있어도 주인공에게 돌아온다 */
 export function giveRelic(n: Npc, key: string): boolean {
   if (!relicsFor(n).some((x) => x.key === key)) return false;
-  const gear = armsOf(P).find((a) => a.key === key);
-  const body = G.familyRelics.find((r) => r.state.kind === 'held' && r.state.holderId === PLAYER_ID && (gear ? r.gear === gear : r.relicId === key));
-  if (body?.state.kind === 'held') body.state.holderId = n.id;
-  if (gear) {
-    if (!body) {
-      P.relicArms = P.relicArms!.filter((a) => a !== gear);
-      (n.relicArms ??= []).push(gear);
-    }
-  } else {
-    P.relicBag = P.relicBag!.filter((id) => id !== key);
-    wear(n, key);
+  pass(P, n, key);
+  (n.giftRelics ??= []).push(key);
+  return true;
+}
+
+// ───────── 파티 창에서 동료의 장비를 바꾼다 (ui/recruitPanel.ts, 2027-01-02 사용자 결정) ─────────
+// 주인공이 준 것(Npc.giftRelics)만 도로 뺀다. 원래 지닌 것은 빼지 못하고, 무기는 준 것을 먼저 쥔다 (rules/relicArms.ts npcArm).
+/** 무기 칸 하나와 장신구 칸 둘 */
+export type MateSlot = 'weapon' | number;
+/** 오늘 함께 다니거나 함께 가기로 약속한 동료 */
+export const inParty = (n: Npc): boolean => !!n.follow || (n.ventureDay !== undefined && n.ventureDay >= dayOf());
+/** 그 칸에 든 유물. gift = 주인공이 준 것이라 도로 뺄 수 있다 */
+export function mateWorn(n: Npc, slot: MateSlot): { key: string; gift: boolean } | undefined {
+  const given = (key: string) => !!n.giftRelics?.includes(key);
+  const held = npcArm(n, fightKey(n)); // 준 것이 다 닳아 제 무기를 쥐고 있어도 도로 뺄 수 있게 준 것을 보인다
+  const key = slot === 'weapon' ? (held && given(held.key) ? held : armsOf(n).find((a) => given(a.key)) ?? held)?.key : n.wornRelics?.[slot];
+  return key ? { key, gift: given(key) } : undefined;
+}
+/** 가방에서 그 칸에 끼워 줄 수 있는 것 */
+export function matePicks(n: Npc, slot: MateSlot): { key: string; name: string }[] {
+  if (!inParty(n) || isDowned(n.body)) return [];
+  const worn = mateWorn(n, slot);
+  if (slot === 'weapon') {
+    return armsOf(P).filter((a) => a.key !== P.relicWorn?.weapon && armAwake(a) && a.of === JOB_ARM[fightKey(n)] && armAccepts(a, n.id) && armsFit(a, n.body))
+      .map((a) => ({ key: a.key, name: relicArmLine(a) }));
   }
+  if (worn ? !worn.gift : !hasSlot(n)) return [];
+  return (P.relicBag ?? []).filter((id) => canGiveTrinket(n, id)).map((id) => ({ key: id, name: trinketLine(id) }));
+}
+/** 그 칸의 것을 도로 빼고(key = null), 또는 다른 것으로 바꿔 끼운다. 준 것이 아니면 빼지 못한다 */
+export function equipMate(n: Npc, slot: MateSlot, key: string | null): boolean {
+  const worn = mateWorn(n, slot);
+  if (!inParty(n) || (key === null ? !worn?.gift : !matePicks(n, slot).some((x) => x.key === key))) return false;
+  if (worn?.gift) {
+    if (slot !== 'weapon' && P.relicBag?.includes(worn.key)) return false; // 같은 것을 이미 지녔다
+    pass(n, P, worn.key);
+    n.giftRelics = n.giftRelics!.filter((x) => x !== worn.key);
+  }
+  if (key === null) return true;
+  pass(P, n, key, slot === 'weapon' ? undefined : slot);
   (n.giftRelics ??= []).push(key);
   return true;
 }

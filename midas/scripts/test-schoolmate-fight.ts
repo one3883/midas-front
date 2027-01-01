@@ -19,6 +19,7 @@ import { startChapter6 } from '../src/game/prologue/ch6';
 import { classmateFriend } from '../src/game/prologue/classmate';
 import { isOliver } from '../src/game/units/people';
 import { schoolmate, schoolmateFight } from '../src/game/prologue/schoolmate';
+import { firstArmEntry } from '../src/game/prologue/firstArm';
 import { startTutorial } from '../src/game/prologue/tutorial';
 import { dialogKey, dialogOpen, frontChoiceLabels, frontSpeakerName, frontText } from '../src/game/ui/choice';
 import { collectPay, takeQuest } from '../src/game/village/questBoard';
@@ -29,6 +30,7 @@ const CUT = POSTS.find((p) => p.id === 'shortcut')!;
 const store = new Map<string, string>();
 Object.assign(globalThis, { localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) } });
 const close = () => { for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Enter'); G.paused = false; };
+const PURSE: number[] = [];
 let ROW: RowDuel, done: () => void;
 setRowView((row, onDone) => { ROW = row; done = onDone; return { destroy() {} }; });
 
@@ -251,11 +253,14 @@ for (const seed of [412, 7, 42]) {
   assert.ok(P.y < 240, '주인공은 그 자리에 서 있다');
   assert.ok(G.npcs.includes(bystander));
   assert.ok(G.questBoard!.taken?.won, '의뢰는 끝난 것이 된다');
+  assert.equal(firstArmEntry(), null, '품삯을 받기 전에는 의뢰 목표만 보인다');
   close();
   const money = G.money;
   collectPay();
   assert.equal(G.money, money + 20);
   assert.equal(P.tutorial, 'done');
+  assert.ok(firstArmEntry()?.next.includes('대장간'), '동창의 몸을 대장간에 맡기라고 알린다');
+  PURSE.push(G.money);
   collectPay();
   assert.equal(G.money, money + 20, '두 번 받지 않는다');
   close();
@@ -309,5 +314,6 @@ for (const one of [true, false]) {
   assert.ok(ROW.battle.foes.every((u) => u.profile.key.endsWith('_A')), '여느 날의 도적은 그대로다');
   assert.ok(G.npcs.includes(mate));
 }
+console.log('길잡이를 마친 지갑(가공비 30닢)', PURSE);
 console.log('길잡이의 2대4 싸움 통과');
 process.exit(0);

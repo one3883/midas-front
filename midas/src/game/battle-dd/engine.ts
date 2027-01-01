@@ -7,7 +7,7 @@
 // - 긴장 100이면 붕괴(75%)나 각성(25%), 200이면 심장이 멎는다. 주인공을 따라나선 주민은 그 자리에서 뒤틀려 적이 된다 (crossOver).
 // - 적은 죽으면 시체로 남아 칸을 막는다(치명타로 죽거나 시체가 없는 적이면 남지 않는다).
 // - 적이 기술과 상대를 고르는 법은 자료의 두뇌 줄(roster.ts Want)을 읽어 정한다. 두목마다 따로 짠 코드는 없다.
-import { wearAfter } from '../rules/relicWear';
+import { GUARD_USES, wearAfter } from '../rules/relicWear';
 import { shockOf, trialOf } from './elements';
 import { lightOf, trinketOf, type Cond, type Trinket } from './gear';
 import { forgeOf, fullTier, grown, type Tier } from './growth';
@@ -93,17 +93,22 @@ export interface Unit {
   vigor?: number;
   drank?: true;
 }
-/** 싸움 중에 골라 쥐는 무기 하나. 쓴 횟수는 Unit.used['arm:<id>']에 있어 되돌리기(retry)도 따라간다. uses를 다 쓰면 spent가 된다 */
-export interface Arm { id: string; item: string; name: string; dur: number; wear: number; halfWear?: true; ranks?: readonly [fresh: number, worn: number]; uses: number; fresh: ArmForm; spent: ArmForm }
+/** 싸움 중에 골라 쥐는 무기 하나. 쓴 횟수는 Unit.used['arm:<id>']에 있어 되돌리기(retry)도 따라간다. uses를 다 쓰면 그 무기는 더 쥐지 못한다 (2027-01-02 사용자 결정). backup은 나머지를 다 못 쓸 때만 쥔다 */
+export interface Arm { id: string; item: string; name: string; dur: number; wear: number; halfWear?: true; rank?: number; uses: number; backup?: true; fresh: ArmForm }
 export interface ArmForm { profile: Profile; skills: Skill[] }
 const armKey = (a: Arm) => `arm:${a.id}`;
 export const armUsed = (u: Unit, a: Arm) => u.used[armKey(a)] ?? 0;
 export const armLeft = (u: Unit, a: Arm) => wearAfter(a.dur, armUsed(u, a), a.wear, a.halfWear);
-const armForm = (u: Unit, a: Arm) => (armUsed(u, a) >= a.uses ? a.spent : a.fresh);
+const armGone = (u: Unit, a: Arm) => armUsed(u, a) >= a.uses;
+/** 지금 쥘 수 있는 무기들의 순번 */
+export const armsReady = (u: Unit): number[] => {
+  const ready = (u.arms ?? []).flatMap((a, i) => (armGone(u, a) ? [] : [i])), main = ready.filter((i) => !u.arms![i].backup);
+  return main.length ? main : ready;
+};
 /** 그 무기를 쥔다. 체력·상처·힘은 그대로이고 때리는 값과 기술만 바뀐다 */
 export function grip(u: Unit, i: number) {
   u.arm = i;
-  ({ profile: u.profile, skills: u.skills } = armForm(u, u.arms![i]));
+  ({ profile: u.profile, skills: u.skills } = u.arms![i].fresh);
 }
 /** 이로운 값을 뺀 나머지. 벗겨진 사람에게는 해로운 것만 붙는다 */
 const harmOnly = (buff: Buffs): Buffs => Object.fromEntries(Object.entries(buff).filter(([key, value]) => buffSign({ [key]: value }) < 0));
@@ -282,7 +287,7 @@ export function mkUnit(profile: Profile, side: Side, i: number, skills = profile
   const u = bareUnit(profile, side, i, skills);
   if (profile.arms) {
     const fit = (p: Profile): ArmForm => ({ profile: { ...profile, ...p, arms: undefined }, skills: skills.map((s) => p.skills.find((x) => x.id === s.id) ?? s) });
-    u.arms = profile.arms.map((a) => ({ ...a, fresh: fit(a.fresh), spent: fit(a.spent) }));
+    u.arms = profile.arms.map((a) => ({ ...a, fresh: fit(a.fresh) }));
     grip(u, bestArm(u));
   }
   return u;
@@ -723,13 +728,28 @@ export function critChance(u: Unit, t: Unit, s: Skill): number {
 }
 /** 쥔 무기로 치는 기술인가. 아이템과 의수, 깨운 오른팔은 무기를 쓰지 않는다 */
 const weaponBlow = (s: Skill) => bites(s) && !s.item && !s.id.startsWith('use:') && s.mode !== 'awake';
+/** 쥔 무기를 n번 쓴 만큼 닳게 한다. 힘이 다하면 그 자리에서 남은 무기로 바꿔 쥔다 */
+function wearArm(b: Battle, u: Unit, n = 1) {
+  const arm = u.arms?.[u.arm ?? 0];
+  if (!arm) return;
+  u.used[armKey(arm)] = armUsed(u, arm) + n;
+  if (!armGone(u, arm)) return;
+  emit(b, { t: 'say', id: u.id, text: '[임시] 유물 무기가 잠잠해져 다른 무기를 쥔다' });
+  grip(u, bestArm(u));
+}
+/** 재질 갑옷에 막히는 보통 무기인가. 방어가 벗겨진(strip) 몸은 막지 못한다 */
+export const shelled = (u: Unit, t: Unit, s: Skill) => !!t.profile.foe?.shell && !t.bare && !s.power && !u.profile.power;
+/** 재질 갑옷을 입힌다: 보통 무기는 다섯에 하나만 들어간다 (원작 방어의 상한). 재질 능력과 유물은 그대로 들어간다 (2027-01-02 사용자 결정으로 되살림) */
+export const shellUp = (p: Profile): Profile => ({ ...p, prot: 80, foe: { ...p.foe!, shell: true } });
+/** 갑옷에 막힌 무기는 피도 독도 남기지 못한다 */
+const soaked = (u: Unit, t: Unit, s: Skill, f: Fx) => (f.do === 'bleed' || f.do === 'blight' || f.do === 'burn') && shelled(u, t, s);
 export function damageRange(u: Unit, t: Unit, s: Skill): [number, number] {
   if (s.dmg <= -100 || t.profile.foe?.ghost || (s.el === 'blast' && t.wet > 0)) return [0, 0]; // 젖은 폭약은 터지지 않는다
   if (t.tough) return [1, 1];
   const [lo, hi] = s.range ?? u.profile.dmg;
   const up = s.dmg + stat(u, 'dmg', s, t) + (s.vs && has(t, s.vs.on) ? s.vs.dmg : t.wet > 0 ? shockOf(s) : 0) + (s.also && has(t, s.also.on) ? s.also.dmg : 0) + (s.vsKind && !t.corpse && t.profile.kinds.includes(s.vsKind.kind) ? s.vsKind.dmg : 0) + (s.rung && !t.corpse ? t.profile.rung ?? 0 : 0)
     + (t.mark > 0 ? stat(u, 'dmgMarked') : 0) + (has(t, 'bleed') ? stat(u, 'dmgBleeding') : 0) + (u.guard ? stat(u, 'dmgGuarded') : 0);
-  const k = Math.max(0, 1 + up / 100) * (1 + stat(t, 'dmgTaken') / 100) * (s.pierce ? 1 : 1 - clamp(stat(t, 'prot', undefined, u), 0, 80) / 100);
+  const k = Math.max(0, 1 + up / 100) * (1 + stat(t, 'dmgTaken') / 100) * ((t.profile.foe?.shell ? !shelled(u, t, s) : s.pierce) ? 1 : 1 - clamp(stat(t, 'prot', undefined, u), 0, 80) / 100);
   const mul = k * (u.attackMul ?? 1);
   return [Math.round(lo * mul), Math.round(hi * mul)];
 }
@@ -738,7 +758,7 @@ function strike(b: Battle, u: Unit, t: Unit, s: Skill, struck?: readonly Unit[])
   if (!pct(b, realHit(hitChance(u, t, s)))) {
     // 잇달아 빗나가면 둘째부터 조금씩 잘 맞는다
     if (u.hero) u.buffs.push({ buff: u.buffs.some((x) => x.from === 'miss') ? { acc: RULES.missAcc } : {}, turns: LONG, from: 'miss' });
-    for (const f of s.fx) if (f.to === 'it' && f.always && here(b, t)) apply(b, u, t, f, h);
+    for (const f of s.fx) if (f.to === 'it' && f.always && here(b, t) && !soaked(u, t, s, f)) apply(b, u, t, f, h);
     return { ...h, miss: true };
   }
   u.buffs = u.buffs.filter((x) => x.from !== 'miss');
@@ -766,6 +786,7 @@ function strike(b: Battle, u: Unit, t: Unit, s: Skill, struck?: readonly Unit[])
     const g = guardTarget(t, lineOf(b, t.side).find((x) => x !== t && heirloomWilling(x) && !x.stuck && !x.charm), struck);
     if (g !== t) {
       g.quirk = 'done';
+      wearArm(b, g, GUARD_USES);
       b.rng = damageDice.rng;
       emit(b, { t: 'say', id: g.id, text: QUIRK_SAY.loyal });
       const taken = attackDamage(b, u, g, s, crit);
@@ -798,7 +819,7 @@ function landStrike(b: Battle, u: Unit, t: Unit, s: Skill, dmg: number, crit: bo
   if (crit && u.profile.onCrit) addBuff(b, u, u.profile.onCrit.buff, u.profile.onCrit.turns);
   if (s.el === 'blast' && t.wet > 0) { h.notes.push('안 터짐'); return h; }
   const freezes = s.el === 'cold' && t.wet > 0 && !s.fx.some((f) => f.to === 'it' && f.do === 'stun');
-  if (!killed && here(b, t)) for (const f of s.fx) if (f.to === 'it') apply(b, u, t, f, h, crit);
+  if (!killed && here(b, t)) for (const f of s.fx) if (f.to === 'it') { if (!t.corpse && soaked(u, t, s, f)) h.notes.push(`${WORD[f.do]} 버팀`); else apply(b, u, t, f, h, crit); }
   if (freezes && !killed && here(b, t)) apply(b, u, t, { to: 'it', do: 'stun' }, h, crit);
   // 아랫사람에게서 깎인 절반은 주인에게 돌아온다
   if (s.rung && !wasCorpse && t.profile.rung === -50 && dmg > 0) {
@@ -944,7 +965,12 @@ const callable = (b: Battle, who: readonly Called[], side: Side) => {
   return who.filter(([k, , limit]) => FOES[k].size <= room && (!limit || alive.filter((x) => x.profile.base === FOES[k].base).length < limit));
 };
 /** 불러낸 이가 제 부하의 겉모습을 정해 두었으면 이름과 그림만 갈아입힌다 */
-const dressed = (p: Profile, brood: Profile['brood']): Profile => (brood
+const dressed = (p: Profile, by: Profile): Profile => {
+  const look = named(p, by.brood);
+  // 뒤틀린 자가 불러낸 뒤틀린 자(그림이 twisted/)도 재질 갑옷이다. 물짐승이나 사람은 아니다
+  return by.foe?.shell && look.art.startsWith('twisted/') ? shellUp(look) : look;
+};
+const named = (p: Profile, brood: Profile['brood']): Profile => (brood
   ? { ...p, name: brood.name, art: brood.art, tint: brood.tint, skills: p.skills.map((s) => ({ ...s, name: brood.skills[s.id] ?? s.name })) } : p);
 function summon(b: Battle, by: Unit, f: Fx) {
   for (let i = 0; i < (f.n ?? 1); i++) {
@@ -953,7 +979,7 @@ function summon(b: Battle, by: Unit, f: Fx) {
     const [key, , , ranks] = weighted(b, list, (x) => x[1]);
     const p = FOES[key];
     if (by.side === 'hero') { // 뒤틀린 동료가 아직 우리 줄에서 싸운다. 불러낸 것도 그 뒤에 선다
-      const u = Object.assign(mkUnit(dressed(p, by.profile.brood), 'foe', b.next++), { side: 'hero' as const });
+      const u = Object.assign(mkUnit(dressed(p, by.profile), 'foe', b.next++), { side: 'hero' as const });
       b.heroes.push(u);
       settleAll(b);
       if (f.roll) addInitiative(b, [u]);
@@ -962,7 +988,7 @@ function summon(b: Battle, by: Unit, f: Fx) {
     const body = f.swap ? b.foes.findIndex((x) => x.corpse && x.profile.size >= p.size) : -1;
     if (body >= 0) removeUnit(b, b.foes[body]);
     if (!makeRoom(b, p.size)) return;
-    const look = dressed(p, by.profile.brood);
+    const look = dressed(p, by.profile);
     const u = enlist(b, look, body >= 0 ? body : ranks && ranks !== '4' ? Number(ranks[0]) - 1 : b.foes.length);
     if (f.roll) addInitiative(b, [u]);
   }
@@ -1006,8 +1032,7 @@ function runSkill(b: Battle, u: Unit, s: Skill, target: Unit, pool = targetsOf(b
   const hits = list.filter((t) => here(b, t)).map((t) => (s.side === 'enemy' ? strike(b, u, t, s, list) : help(b, u, t, s)));
   const arm = u.arms?.[u.arm ?? 0];
   if (arm && weaponBlow(s)) {
-    u.used[armKey(arm)] = armUsed(u, arm) + 1;
-    grip(u, u.arm ?? 0);
+    wearArm(b, u);
   }
   const landed = s.side !== 'enemy' || hits.some((h) => !h.miss);
   for (const f of s.fx) {
@@ -1585,7 +1610,7 @@ function worth(u: Unit, x: Unit, s: Skill): number {
   if (x.corpse) return 0.1;
   if (s.el === 'blast' && x.wet > 0) return 0;
   const [lo, hi] = damageRange(u, x, s);
-  const dot = s.fx.reduce((n, f) => n + (f.to === 'it' && (f.do === 'bleed' || f.do === 'blight' || (f.do === 'burn' && !x.wet)) ? (f.n ?? 0) * 2 : 0), 0);
+  const dot = s.fx.reduce((n, f) => n + (f.to === 'it' && !soaked(u, x, s, f) && (f.do === 'bleed' || f.do === 'blight' || (f.do === 'burn' && !x.wet)) ? (f.n ?? 0) * 2 : 0), 0);
   const stunning = (s.fx.some((f) => f.do === 'stun') || (s.el === 'cold' && x.wet > 0)) && !x.stunned && stat(x, 'stunRes') < 60 ? 3.5 : 0;
   // 졸음은 저항을 굴리지 않으니 기절만큼 값지다
   const lulling = s.fx.some((f) => f.do === 'drowsy') && !x.drowsy && !x.stunned ? 3.5 : 0;
@@ -1618,7 +1643,7 @@ function bonusWorth(b: Battle, u: Unit, t: Unit, s: Skill): number {
 }
 /** 기술과 상대를 하나씩 짝지어 값을 매기고, 값진 것이 자주 나오게 고른다. 늘 최선만 두지는 않아 사람처럼 흔들린다 */
 function jobTurn(b: Battle, u: Unit) {
-  chooseArm(u);
+  chooseArm(b, u);
   const list: { s: Skill; t: Unit; v: number }[] = [];
   for (const s of skillsOf(u)) {
     if (s.free || !sensible(b, u, s)) continue;
@@ -1693,7 +1718,7 @@ export function act(b: Battle, a: { kind: 'arm'; arm: number } | { kind: 'skill'
   }
   // 무기를 바꿔 쥐는 데는 차례가 들지 않는다
   if (a.kind === 'arm') {
-    if (!u.arms?.[a.arm] || u.awake) return false;
+    if (!armsReady(u).includes(a.arm) || u.awake) return false;
     grip(u, a.arm);
     return true;
   }
@@ -1787,19 +1812,18 @@ export function eat(t: Trip, u: Unit): boolean {
   return true;
 }
 
-/** 등급이 같으면 닳지 않는 무기부터 고른다. */
-function bestArm(u: Unit) {
-  const rank = (a: Arm) => a.ranks?.[armUsed(u, a) >= a.uses ? 1 : 0] ?? armForm(u, a).profile.forge?.[0] ?? 0;
-  return u.arms!.reduce((top, arm, i, all) => {
-    const previous = all[top];
-    const higher = rank(arm) - rank(previous);
+/** 재질 갑옷 앞에서는 뚫는 무기부터, 아니면 등급이 높은 무기부터 고른다. 등급이 같으면 닳지 않는 무기다 */
+function bestArm(u: Unit, shell = false) {
+  const rank = (a: Arm) => (shell && a.fresh.profile.power ? 100 : 0) + (a.rank ?? a.fresh.profile.forge?.[0] ?? 0);
+  return armsReady(u).reduce((top, i) => {
+    const arm = u.arms![i], previous = u.arms![top], higher = rank(arm) - rank(previous);
     return higher > 0 || (higher === 0 && !arm.wear && previous.wear) ? i : top;
-  }, 0);
+  });
 }
 
-function chooseArm(u: Unit) {
+export function chooseArm(b: Battle, u: Unit) {
   if (!u.arms || u.arms.length < 2 || u.awake) return;
-  const best = bestArm(u);
+  const best = bestArm(u, living(b, u.side === 'hero' ? 'foe' : 'hero').some((x) => x.profile.foe?.shell && !x.bare));
   if (best !== u.arm) grip(u, best);
 }
 
@@ -1809,7 +1833,7 @@ export function autoAct(b: Battle) {
   if (b.ask) { act(b, { kind: 'offer', target: [...b.heroes].sort((x, y) => x.hp - y.hp)[0].id }); return; }
   const u = actor(b);
   if (!u) return;
-  chooseArm(u);
+  chooseArm(b, u);
   const ready = skillsOf(u).filter((s) => !whyNot(b, u, s));
   const go = (s: Skill, t: Unit) => act(b, { kind: 'skill', skill: s.id, target: t.id });
   const wake = ready.find((s) => s.id === 'wake');

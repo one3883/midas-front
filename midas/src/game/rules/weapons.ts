@@ -11,7 +11,7 @@ import { J } from '../core/korean';
 import type { Npc, Player } from '../core/types';
 import { BAG_FULL_MSG, addItem, countItem, hasRoom, removeItem } from '../player/inventory';
 import { SCYTHE } from './gameRelics';
-import { relicAwake } from './relicWear';
+import { asleepText, relicAwake } from './relicWear';
 import { AXE_RANK, temperPaid } from './experience';
 import { dropRelic, PLATE } from './relicArms';
 import { gearItemName, stageName } from './gearStages';
@@ -104,6 +104,8 @@ const gearOf = (p: Player) => p.gear ?? {};
 
 /** 지금 그 칸에 든 것 (없으면 undefined) */
 export const equippedIn = (p: Player, slot: GearSlot): string | undefined => gearOf(p)[slot] || undefined;
+/** 무기 칸의 보통 장비 가운데 지금 쥘 수 있는 것. 힘이 다한 갈증의 낫은 칸에 있어도 쥐지 못한다 (2027-01-02 사용자 결정) */
+export const readyWeapon = (p: Player) => { const id = equippedIn(p, 'weapon'); return id === SCYTHE && !relicAwake(p, id) ? undefined : id; };
 
 const boxesOf = (p: Player) => [p.home?.chest, p.home?.hidden, ...G.placedChests];
 /** 우리 집 궤짝이나 놓아 둔 상자에 있다 */
@@ -117,9 +119,9 @@ export const ownsGear = (p: Player, id: string) => countItem(p.inv, id) > 0 || O
  * 무기가 없거나 팔이 모자라면(양손 무기에 한 팔) null — 부르는 쪽이 단검(팔이 없으면 물어뜯기)을 넣는다
  */
 export function weaponAttacks(p: Player, arms: number, ad = 0): GearAttack[] | null {
-  const g = gearInfo(equippedIn(p, 'weapon'));
+  const g = gearInfo(readyWeapon(p));
   if (!g?.attacks || arms < (g.hands ?? 1)) return null;
-  return g.attacks.map((a) => ({ ...a, ...(a.thirst && !relicAwake(p, SCYTHE) && { thirst: undefined }), dmg: [Math.max(1, a.dmg[0] + ad), Math.max(2, a.dmg[1] + ad)] as [number, number] }));
+  return g.attacks.map((a) => ({ ...a, dmg: [Math.max(1, a.dmg[0] + ad), Math.max(2, a.dmg[1] + ad)] as [number, number] }));
 }
 
 /** 갑옷 단계가 지도 싸움에서 바꾸는 값. 첫 단계인 가죽은 가벼워 회피와 이동을 깎지 않는다 */
@@ -148,6 +150,7 @@ export function equipGear(p: Player, id: string, inCombat = false): { ok: boolea
   const name = gearItemName(p, id), why = changeBlock(inCombat);
   if (why) return { ok: false, msg: why };
   if (isRelic(id) ? !p.relicBag?.includes(id) : countItem(p.inv, id) <= 0) return { ok: false, msg: `가방에 ${J(name, '이', '가')} 없다.` };
+  if (id === SCYTHE && !relicAwake(p, id)) return { ok: false, msg: asleepText(name) };
   const cur = equippedIn(p, g.slot);
   // 가방을 먼저 복사해 맞춰 보고, 다 들어가면 그때 바꾼다
   const inv = p.inv.map((it) => ({ ...it }));

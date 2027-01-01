@@ -9,7 +9,6 @@ export interface RoadPack extends Post {
 }
 
 export const ROAD_PACK_RANGE = 10;
-const clay = POSTS.find((p) => p.id === 'pitBottom')!;
 const yard = POSTS.find((p) => p.id === 'yard')!;
 const dog = 'rabid_dog_A', bloat = 'fungal_bloat_A', artillery = 'fungal_artillery_A';
 const descriptions: Record<string, string> = {
@@ -27,10 +26,11 @@ function pack(n: number, at: PostFoe['at'], visible: number, rows: readonly stri
     foes: rows.map((row, slot) => {
       const profile = FOES[row];
       const { name, art, tint, skills } = LOOKS.get(profile.base)!;
-      const loot = row === dog ? (slot === 0 ? yard.foes[0].loot : {}) : clay.foes.find((f) => f.row === row)!.loot;
+      const loot = row === dog && slot === 0 ? yard.foes[0].loot : {};
       return {
         at, row, name, art, tint, skills, loot, hp: profile.hp,
-        kind: row === dog ? 'dog' : 'tw', mat: row === dog ? undefined : '진흙',
+        // 버섯 무리는 뒤틀린 자가 아니라 짐승이다: 재질 갑옷도 굳은 몸도 없다 (2027-01-02 사용자 결정)
+        kind: row === dog ? 'dog' : 'beast',
         desc: descriptions[row],
       };
     }),

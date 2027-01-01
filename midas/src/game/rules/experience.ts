@@ -14,10 +14,9 @@ import { TOP_LEVEL, capOf, type Tier } from '../battle-dd/growth';
 import { HEROES } from '../battle-dd/roster';
 import { ITEM_NAMES, countItem, removeItem } from '../player/inventory';
 import { SCYTHE } from './gameRelics';
-import { armRankNow, jobNow, jobOfKind, relicWorn } from './relicArms';
-import { relicAwake, worndown } from './relicWear';
+import { jobNow, jobOfKind, relicWorn } from './relicArms';
 import { gearItemName, stageName } from './gearStages';
-import { GEAR, GEAR_IDS, equippedIn, ownsGear } from './weapons';
+import { GEAR, GEAR_IDS, equippedIn, ownsGear, readyWeapon } from './weapons';
 
 // ───────── 경험 ─────────
 
@@ -78,13 +77,11 @@ export const RELIC_WEAPON_RANK = Math.max(...Object.values(OLD_RANK));
 /** 무기의 등급. 벼리지 않았으면 처음 등급이다 */
 export const weaponRank = (p: Player, id?: string) => (!id ? 0 : GEAR[id] ? p.weaponTier?.[id] ?? 0 : OLD_RANK[id] ?? 0);
 export const armorRank = (p: Player) => p.armorTier ?? 0;
-/** 내구도까지 본 등급. 갈증의 낫만 닳고, 다하면 한 등급 낮다 (relicWear.ts). 경험 한도는 tierNow가 가린다 */
-export const weaponRankNow = (p: Player, id?: string) => (id === SCYTHE && !relicAwake(p, id) ? worndown(weaponRank(p, id)) : weaponRank(p, id));
 /** 주인공이 지금 든 장비로 내는 세기. 유물(대장간 유물 무기·갈증의 낫)에는 경험 한도를 걸지 않는다 (2027-01-01 사용자 결정) */
 export function tierNow(p: Player): Tier {
-  const arm = relicWorn(p), own = equippedIn(p, 'weapon');
+  const arm = relicWorn(p), own = readyWeapon(p);
   return {
-    level: expLevel(p), weapon: arm ? armRankNow(arm) : weaponRankNow(p, own), armor: armorRank(p), skill: skillRank(p),
+    level: expLevel(p), weapon: arm ? arm.rank : weaponRank(p, own), armor: armorRank(p), skill: skillRank(p),
     relic: { weapon: !!arm || own === SCYTHE },
   };
 }

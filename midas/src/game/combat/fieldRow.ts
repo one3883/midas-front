@@ -2,7 +2,6 @@ import {
   act, actor, autoAct, battleSnapshot, canFlee, drain, joinWorldBattle, leaveWorldBattle,
   mkUnit, newBattle, roll, RULES, startWorldRound, type Battle, type BattleEvent,
 } from '../battle-dd/engine';
-import { FOES as ROW_FOES } from '../battle-dd/monsters';
 import { J } from '../core/korean';
 import { hash01 } from '../core/random';
 import { G } from '../core/state';
@@ -83,16 +82,9 @@ export const fieldParticipants = (b: FieldBattle) => b.members.flatMap((m) => re
 export const fieldHasRoom = (b: FieldBattle) => b.members.filter((m) => typeof m.ref === 'number').length < RULES.ranks;
 export const fieldFootage = (b: FieldBattle): BattleEvent[] => footage.get(b) ?? [{ t: 'round', snap: battleSnapshot(b.engine) }];
 
-/** 옛 저장에 라운드 사이의 재질 갑옷과 무기 판 자료가 남아 있을 수 있다. */
+/** 옛 저장에 라운드 사이의 무기 판 자료가 남아 있을 수 있다. 재질 갑옷 없이 벌어지던 싸움은 그대로 끝까지 간다 */
 export function restoreFieldGear() {
   for (const { engine, members } of G.fieldBattles ?? []) {
-    for (const u of engine.foes) {
-      const rules = u.profile.foe;
-      if (!rules || !('shell' in rules) || !rules.shell) continue;
-      const base = ROW_FOES[u.profile.key];
-      if (base) u.profile = { ...u.profile, prot: base.prot };
-      delete rules.shell;
-    }
     for (const u of engine.heroes) {
       if (!u.arms?.some((a) => a.id !== 'own' && a.wear === RELIC_WEAR)) continue;
       const member = members.find((m) => m.unit === u.id);

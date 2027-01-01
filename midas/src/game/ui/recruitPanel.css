@@ -1,6 +1,6 @@
 /* 여관 게시판 [파티 모집] (ui/recruitPanel.ts). .quest-board의 종이용 그림·글자 양식을 여기서 되돌린다 */
 .quest-board .wood.crew { padding: 10px; align-items: stretch; justify-content: center; overflow: hidden; }
-.recruit { --gold: #c9a961; flex: 1; min-width: 0; max-width: 1500px; display: flex; gap: 10px; color: #cfc6b4; font: 15px/1.45 serif; word-break: keep-all; }
+.recruit { --gold: #c9a961; flex: 1; min-width: 0; max-width: 1500px; display: flex; flex-direction: column; gap: 8px; color: #cfc6b4; font: 15px/1.45 serif; word-break: keep-all; }
 .recruit :is(h2, h3, p, ol, ul, dl, dd) { margin: 0; padding: 0; list-style: none; }
 .quest-board .recruit img { width: auto; max-width: 100%; filter: none; mix-blend-mode: normal; object-fit: cover; }
 .quest-board .recruit canvas { width: 40px; height: 40px; margin: 0; filter: none; flex: none; }
@@ -8,6 +8,23 @@
 .recruit button:focus-visible { outline: 2px solid #ffdb89; outline-offset: -2px; }
 .recruit .dd-ico { display: inline-block; width: 1em; height: 1em; vertical-align: -.12em; }
 .recruit .roster, .recruit .sheet { background: #0d0b0af2; border: 2px solid #6d5a35; box-shadow: 0 0 0 2px #000, 0 6px 24px #000c; }
+
+.recruit .main { flex: 1; min-height: 0; display: flex; gap: 10px; }
+
+/* 서는 자리 */
+.recruit .line { flex: none; padding: 6px 10px; background: #0d0b0af2; border: 2px solid #6d5a35; box-shadow: 0 0 0 2px #000; }
+.recruit .line > div { display: flex; justify-content: center; gap: 6px; }
+.recruit .line > p { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 30px; margin-top: 4px; color: #b9ad95; }
+.recruit .line > p button { min-height: 30px; padding: 2px 12px; color: #ffdb89; background: #302a22; border: 1px solid #8f8067; }
+.recruit .seat { position: relative; flex: 0 1 190px; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; background: linear-gradient(#1b1815, #26211b); border: 1px solid #3d3423; }
+.recruit .seat.none { border-style: dashed; opacity: .5; }
+.recruit .seat[aria-pressed=true] { border-color: #ffdb89; box-shadow: 0 0 0 1px #ffdb89; }
+.recruit .seat em { position: absolute; top: 4px; left: 6px; font: 600 17px/1 serif; color: var(--gold); }
+.quest-board .recruit .seat img { height: clamp(60px, 15dvh, 130px); object-fit: contain; object-position: 50% 100%; }
+.recruit .seat b { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #e5d3a4; }
+.recruit .seat span { display: flex; gap: 4px; }
+.recruit .seat i { width: 24px; height: 24px; display: grid; place-items: center; font-size: 17px; color: #4b453b; background: #0d0b0a; border: 1px solid #2c2720; }
+.recruit .seat i.on { color: #f2a65a; border-color: #8a6a35; }
 
 /* 사람 줄 */
 .recruit .roster { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -85,8 +102,17 @@
 .recruit .ask button { min-height: 44px; padding: 5px 20px; color: #ffdb89; background: #4a1410; border: 1px solid #a8823f; }
 .recruit .ask button:disabled { cursor: default; color: #9a917f; background: #1c1916; border-color: #3d3423; }
 
+.recruit .slots { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.recruit .slots button { flex: 1 1 150px; display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 4px 8px; text-align: left; background: #1c1916; border: 1px solid #62513a; }
+.recruit .slots button[aria-pressed=true] { border-color: #ffdb89; }
+.recruit .slots b { display: block; color: #efe5cc; }
+.recruit .picks { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.recruit .picks button { min-height: 44px; padding: 4px 10px; text-align: left; color: #ffdb89; background: #302a22; border: 1px solid #8f8067; }
+@media (max-height: 480px) { .recruit .line { padding: 2px 6px; } .quest-board .recruit .seat img { height: 34px; } .recruit .line > p { min-height: 0; margin: 0; } }
+
 @media (max-width: 1000px) { .recruit .cols { grid-template-columns: 1fr; } .recruit.open .roster { flex-basis: 270px; } }
 @media (max-width: 720px) {
+  .recruit .seat span { flex-wrap: wrap; justify-content: center; }
   .quest-board .wood.crew { padding: 4px; }
   .recruit.open .roster { display: none; }
   .recruit .sheet { padding: 10px 12px; }

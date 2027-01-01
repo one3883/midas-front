@@ -10,6 +10,7 @@ import { initVillage } from '../src/game/initVillage';
 import { innH, lordH, B } from '../src/game/map/map';
 import { P } from '../src/game/player/player';
 import { loadGame, saveGame } from '../src/game/save';
+import { isCrafted } from '../src/game/units/crafted';
 import { plan } from '../src/game/units/schedule';
 import { mateOptions, mateTurn } from '../src/game/village/classmateCompanion';
 import { simulateCrew } from '../src/game/village/crewTrip';
@@ -231,7 +232,7 @@ const whole = (d: number, cut: boolean) => {
     assert.ok(!t || (t.result && t.pay === 0));
     for (const c of t?.fight?.crew ?? []) {
       const n = G.npcs.find((m) => m.id === c.id);
-      assert.equal(!!n, c.after > 0);
+      assert.equal(!!n, c.after > 0 || (!!n && isCrafted(n)), '고정 주민은 쓰러져도 크게 다친 채 돌아온다');
       if (n && c.after < c.from - 0.05) assert.ok(bodyRatio(n.body) < 1);
     }
   }

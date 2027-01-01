@@ -10,6 +10,7 @@ import { fullBand } from '../player/hunger';
 import { P, pMonster } from '../player/player';
 import { debtCreditor } from '../player/debt';
 import { cropGoalEntry } from '../prologue/cropGoal';
+import { firstArmEntry } from '../prologue/firstArm';
 import { firstStepsEntry } from '../prologue/firstSteps';
 import { tutorialEntry } from '../prologue/tutorial';
 import { ch3CardTutActive } from '../prologue/ch3';
@@ -177,6 +178,8 @@ function sideGoals(): JournalGoal[] {
   if (!townLife) return goals;
   const guide = tutorialEntry();
   if (guide) goals.push(guide);
+  const firstArm = firstArmEntry();
+  if (firstArm) goals.push(firstArm);
   const quest = questObjective();
   if (quest) goals.push({ id: 'quest', ...quest }); // 여관 게시판에서 맡은 의뢰
   const lessons = schoolObjective();

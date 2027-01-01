@@ -20,6 +20,7 @@ import { dialogKey } from '../src/game/ui/choice';
 import { openWornSlot } from '../src/game/ui/gearPanel';
 import { closeStore, storeSnapshot } from '../src/game/ui/storePanel';
 import { forgeEntries, openArtisanStore, openHunterStore } from '../src/game/village/npcStores';
+import { firstArmEntry } from '../src/game/prologue/firstArm';
 import { forgeForPlayer, mendForPlayer, usesOf } from '../src/game/village/relicTrade';
 
 const storage = new Map<string, string>();
@@ -52,17 +53,37 @@ const soul = { habit: 'grudge', hates: [7], refuses: [-1] } as RelicSoul;
 Object.assign(G.storeRelics!.find((r) => r.key === key)!, { soul });
 assert.deepEqual([forgeEntries(smith, 'bow')[0].maxQty, forgeEntries(smith, 'trinket')[0].maxQty], [0, 1], '손을 거부하는 몸은 무기 줄만 막힌다');
 assert.ok(!forgeForPlayer(smith, key, 'longsword').ok && usesOf(key).filter((u) => u.blocked).length === ARM_KINDS.length);
+// 첫 유물 무기 안내: 길잡이를 마치고 맡길 수 있는 몸을 지녔을 때만 나오고, 무기를 만들면 사라진다
+P.tutorial = 'done';
+assert.equal(firstArmEntry(), null, '무기로 만들 수 없는 몸이면 안내하지 않는다');
 soul.refuses = [];
+assert.ok(firstArmEntry()!.next.includes('가공비가 없다'));
+P.x += 20;
+assert.ok(firstArmEntry(), '몸을 내려놓고 멀리 가도 목표는 남는다');
+P.x -= 20;
+P.tutorial = 'on';
+assert.equal(firstArmEntry(), null, '길잡이 동안은 의뢰 목표만 보인다');
+P.tutorial = undefined;
+assert.equal(firstArmEntry(), null, '길잡이가 없는 옛 저장은 전과 같다');
 assert.ok(buyGear(P, smith, 'longsword').ok && equipGear(P, 'longsword').ok);
-const till = smith.home.money;
+const till = smith.home.money, purse = G.money;
+G.money = 0;
+assert.deepEqual([forgeEntries(smith, 'longsword')[0].price, forgeEntries(smith, 'trinket')[0].price, forgeEntries(smith, 'trinket')[0].maxQty], [0, 30, 0], '첫 무기만 가공비가 없고 장신구는 받는다');
 assert.ok(forgeForPlayer(smith, key, 'longsword').ok);
 const arm = P.relicArms![0];
-assert.deepEqual([P.relicArms!.length, arm.of, arm.grade, armDur(arm), smith.home.money - till], [1, 'longsword', '영웅', 100, 30]);
+assert.deepEqual([P.relicArms!.length, arm.of, arm.grade, armDur(arm), smith.home.money - till, G.money], [1, 'longsword', '영웅', 100, 0, 0], '빈손이어도 첫 무기는 만든다');
+G.money = purse;
 assert.deepEqual(arm.soul, soul);
 delete arm.soul; // 아래는 버릇 없이 피해와 내구도만 본다
+P.tutorial = 'done';
+raw('twisted:next', '영웅');
+assert.deepEqual([P.forgedArm, firstArmEntry()], [true, null], '한 번 만들면 다시 안내하지 않는다');
+assert.equal(forgeEntries(smith, 'longsword')[0].price, 30, '두 번째 무기부터는 받는다');
+G.storeRelics = G.storeRelics!.filter((r) => r.key !== 'twisted:next');
+P.tutorial = undefined;
 assert.ok(!G.storeRelics!.some((r) => r.key === key), '몸은 재료로 쓰여 없어진다');
 
-// 3. 싸움 중에 차례를 쓰지 않고 바꿔 쥐고, 같은 등급이면 같은 피해를 준다
+// 3. 싸움 중에 차례를 쓰지 않고 바꿔 쥐고, 유물 무기만 재질 갑옷을 뚫는다
 arm.rank = 0;
 P.weaponTier = { longsword: 0 };
 {
@@ -75,7 +96,7 @@ P.weaponTier = { longsword: 0 };
   assert.equal(actor(b), hero, '바꿔 쥐어도 차례가 남는다');
   assert.equal(b.round, round);
   const relic = damageRange(hero, foe, skillsOf(hero).find((x) => x.id === s.id)!);
-  assert.deepEqual(relic, plain);
+  assert.ok(relic[1] >= plain[1] * 3, `같은 등급이면 갑옷을 뚫는 만큼만 다르다: ${plain} → ${relic}`);
   assert.ok(!act(b, { kind: 'arm', arm: 2 }));
   assert.ok(act(b, { kind: 'skill', skill: s.id, target: foe.id }));
   assert.deepEqual(hero.arms!.map((a) => armLeft(hero, a)), [100, 97], '쥔 무기만 닳는다');
@@ -84,7 +105,7 @@ P.weaponTier = { longsword: 0 };
   assert.equal(armDur(arm), 97);
 }
 
-// 4. 39번까지 제 등급이고, 40번째 공격으로 닳으면 즉시 한 등급 낮아진다
+// 4. 39번까지 쥐고 싸우고, 40번째 공격으로 닳으면 그 자리에서 보통 무기로 바꿔 쥔다. 되살리기 전에는 쥐지 못한다 (2027-01-02 사용자 결정)
 arm.rank = 2;
 arm.dur = 100;
 delete arm.halfWear;
@@ -106,16 +127,39 @@ const strikes = (row: ReturnType<typeof makeRowDuel>, count: number) => {
   strikes(row, 39);
   assert.deepEqual([armLeft(hero, weapon), hero.profile.forge![0]], [2, 3]);
   strikes(row, 1);
-  assert.deepEqual([armLeft(hero, weapon), hero.profile.forge![0]], [0, 2]);
+  assert.deepEqual([armLeft(hero, weapon), hero.arm, hero.profile.forge![0], hero.profile.power], [0, 0, 1, undefined], '보통 무기로 바뀌고 갑옷을 뚫지 못한다');
+  assert.ok(mine(b, hero) && !act(b, { kind: 'arm', arm: 1 }), '다시 쥘 수 없다');
   b.outcome = 'fled';
   applyRow(row);
   assert.equal(armDur(arm), 0);
 }
 arm.rank = 0;
-assert.equal(makeRowDuel(tw(), [], [], null).hero.arms![1].spent.profile.forge![0], 1);
+assert.deepEqual(makeRowDuel(tw(), [], [], null).hero.arms!.map((a) => a.id), ['longsword'], '다음 싸움에는 들고 나가지 못한다');
 assert.deepEqual(wornOutRelics().map((r) => [r.id, r.icon, r.dur]), [[arm.key, 'longsword', 0]]);
 assert.ok(mendForPlayer(smith, arm.key, raw('twisted:small', '일반')).ok);
 assert.equal(armDur(arm), 50);
+assert.equal(makeRowDuel(tw(), [], [], null).hero.arms!.length, 2, '되살리면 다시 쥔다');
+// 유물만 든 사람은 힘이 다하면 늘 지닌 단검으로 싸운다
+{
+  const gear = P.gear, was = { ...arm };
+  P.gear = {};
+  P.relicWorn = { weapon: arm.key };
+  arm.dur = 2;
+  const row = makeRowDuel(tw(), [], [], null), { battle: b, hero } = row;
+  assert.deepEqual(hero.arms!.map((a) => [a.id, a.backup]), [[arm.key, undefined], ['dagger', true]]);
+  assert.ok(mine(b, hero) && !act(b, { kind: 'arm', arm: 1 }), '힘이 남은 동안에는 바꿔 쥘 무기가 아니다');
+  const body = [hero.hp, hero.max, hero.profile.hp];
+  strikes(row, 1);
+  assert.deepEqual([hero.hp, hero.max, hero.profile.hp], body, '무기가 바뀌어도 체력은 그대로다');
+  assert.deepEqual([hero.arms![hero.arm!].id, hero.profile.key, hero.profile.power], ['dagger', 'scout', undefined]);
+  strikes(row, 1);
+  b.outcome = 'fled';
+  applyRow(row);
+  assert.equal(armDur(arm), 0);
+  Object.assign(arm, was);
+  P.gear = gear;
+  P.relicWorn = undefined;
+}
 
 // 5. 보통 무기와 갑옷은 닳지 않는다 (2027-01-01 사용자 결정)
 P.relicArms = [];
@@ -123,7 +167,7 @@ P.weaponTier = { longsword: 2 };
 P.armorTier = 2;
 {
   const row = makeRowDuel(dog(), [], [], null), blade = row.hero.arms![0], kept = JSON.stringify(P);
-  assert.deepEqual([blade.wear, blade.uses, blade.ranks], [0, ENDLESS, [2, 2]]);
+  assert.deepEqual([blade.wear, blade.uses, blade.rank], [0, ENDLESS, 2]);
   strikes(row, 60);
   assert.deepEqual([row.hero.arm, row.hero.profile.forge], [0, [3, 3]], '많이 때려도 등급이 그대로다');
   row.battle.outcome = 'fled';
@@ -132,7 +176,7 @@ P.armorTier = 2;
   assert.deepEqual([P.weaponTier, P.armorTier, P.gear], [was.weaponTier, was.armorTier, was.gear]);
 }
 
-// 6. 갈증의 낫도 40번 쓰고, 빗나가도 닳는다. 0이면 갈증이 멎고 한 등급 낮아진다
+// 6. 갈증의 낫도 40번 쓰고, 빗나가도 닳는다. 0이면 갈증이 멎고 단검으로 바뀐다
 receiveGameRelic(P, SCYTHE);
 assert.ok(equipGear(P, SCYTHE).ok);
 {
@@ -157,10 +201,11 @@ loadGame();
   strikes(row, 38);
   assert.deepEqual([armLeft(row.hero, blade), row.hero.profile.thirst, row.hero.profile.forge![0]], [2, true, 4]);
   strikes(row, 1);
-  assert.deepEqual([armLeft(row.hero, blade), row.hero.profile.thirst, row.hero.profile.forge![0]], [0, undefined, 3]);
+  assert.deepEqual([armLeft(row.hero, blade), row.hero.profile.thirst, row.hero.profile.key], [0, undefined, 'scout']);
   row.battle.outcome = 'fled';
   applyRow(row);
   assert.equal(relicDur(P, SCYTHE), 0);
+  assert.ok(!equipGear(P, SCYTHE).ok, '되살리기 전에는 들 수 없다');
 }
 
 // 7. 저장하고 불러와도 그대로다. 옛 저장에는 없어도 가득이다

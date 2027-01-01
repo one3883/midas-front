@@ -3,7 +3,6 @@ import { canFlee } from '../src/game/battle-dd/engine';
 import { FOES, LOOKS } from '../src/game/battle-dd/monsters';
 import { combatSides } from '../src/game/combat/combat';
 import { setRowView, type RowDuel } from '../src/game/combat/rowDuel';
-import { hash01 } from '../src/game/core/random';
 import { G } from '../src/game/core/state';
 import { dayOf, SEASON_DAYS, seasonOf } from '../src/game/core/time';
 import { initVillage } from '../src/game/initVillage';
@@ -26,9 +25,9 @@ import { southwestPostsTurn, watchFoes } from '../src/game/village/southwestPost
 
 const expected = [
   { at: [106, 190], map: 'dog', slot: 0, rows: ['rabid_dog_A', 'rabid_dog_A', 'rabid_dog_A'] },
-  { at: [74, 198], map: 'tw', slot: 0, rows: ['fungal_bloat_A', 'fungal_bloat_A', 'fungal_artillery_A'] },
+  { at: [74, 198], map: 'beast', slot: 0, rows: ['fungal_bloat_A', 'fungal_bloat_A', 'fungal_artillery_A'] },
   { at: [50, 214], map: 'dog', slot: 0, rows: ['rabid_dog_A', 'rabid_dog_A', 'rabid_dog_A', 'rabid_dog_A'] },
-  { at: [22, 216], map: 'tw', slot: 2, rows: ['fungal_bloat_A', 'fungal_bloat_A', 'fungal_artillery_A', 'fungal_artillery_A'] },
+  { at: [22, 216], map: 'beast', slot: 2, rows: ['fungal_bloat_A', 'fungal_bloat_A', 'fungal_artillery_A', 'fungal_artillery_A'] },
 ] as const;
 const pos = (i: number) => ({ x: i % W, y: Math.floor(i / W) });
 const roadFoes = () => G.foes.filter((f) => roadPackById(f.post));
@@ -75,8 +74,7 @@ for (const [i, pack] of ROAD_PACKS.entries()) {
   if (expected[i].map === 'dog') {
     assert.deepEqual(pack.foes.flatMap((f) => f.loot.items ?? []), [['hide', 1]]);
   } else {
-    const pit = POSTS.find((p) => p.id === 'pitBottom')!;
-    for (const f of pack.foes) assert.deepEqual(f.loot, pit.foes.find((other) => other.row === f.row)!.loot);
+    for (const f of pack.foes) assert.deepEqual(f.loot, {}, '뒤틀린 자가 아니라 굳은 몸을 남기지 않는다');
   }
 }
 for (let day = autumn; day < autumn + SEASON_DAYS; day++) {
@@ -149,7 +147,7 @@ function encounter(i: number) {
   [foe.x, foe.y] = [x, y];
   assert.equal(foe.kind, expected[i].map);
   assert.equal(foe.sight, 8);
-  if (foe.kind === 'tw') assert.equal(foe.mat, '진흙');
+  assert.equal(foe.mat, undefined);
   assert.ok(!isThreatFoe(foe) && !partyFights(foe));
   const target = [...postCells(pack)].map(pos).find((p) => cheb(foe, p) >= 4 && cheb(foe, p) <= 8 && clearLine(x, y, p.x, p.y))!;
   assert.ok(target, pack.id);
@@ -182,7 +180,8 @@ function encounter(i: number) {
   assert.deepEqual(open.row.foes.filter((s) => G.foes.some((f) => f === s.ref)).map((s) => s.ref), [foe]);
   assert.deepEqual(open.row.foes.map((s) => s.unit.profile.key), expected[i].rows);
   for (const [slot, { unit }] of open.row.foes.entries()) {
-    const original = FOES[expected[i].rows[slot]];
+    const original = FOES[expected[i].rows[slot]]; // 버섯 무리는 뒤틀린 자가 아니라 원래 방어다
+    assert.ok(!original.foe?.shell);
     const look = LOOKS.get(original.base)!;
     assert.deepEqual(unit.profile, { ...original, tint: look.tint, rung: unit.profile.rung });
     assert.equal(unit.hp, original.hp);
@@ -193,13 +192,6 @@ function encounter(i: number) {
 
 for (const i of [0, 3, 2, 1]) {
   const pack = ROAD_PACKS[i];
-  if (i === 3) {
-    // 평소라면 첫 적이 굳은 몸을 남기는 날이어도 도주 뒤에는 받지 않는다.
-    const day = Array.from({ length: SEASON_DAYS - 1 }, (_, n) => autumn + n).find((d) =>
-      hash01(d, 0, pack.rect[1] + 77) < pack.foes[0].loot.core!);
-    assert.notEqual(day, undefined);
-    G.mins = noon(day!);
-  }
   const { row, done } = encounter(i);
   const hide = countItem(P.inv, 'hide');
   const cores = bodies().length;
@@ -220,7 +212,7 @@ for (const i of [0, 3, 2, 1]) {
   duel = undefined;
   done();
   assert.equal(G.money, cash, `${pack.id} 닢`);
-  assert.equal(bodies().length, cores, `${pack.id} 핵`);
+  assert.equal(bodies().length, cores, `${pack.id} 굳은 몸`);
   if (i !== 2) {
     assert.equal(countItem(P.inv, 'hide'), hide);
     assert.equal(G.swPosts?.won[pack.id], undefined);

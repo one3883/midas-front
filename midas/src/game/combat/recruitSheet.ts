@@ -4,9 +4,9 @@ import { mkUnit, RULES } from '../battle-dd/engine';
 import { HEROES, type Profile, type Skill, type Stat } from '../battle-dd/roster';
 import type { Npc } from '../core/types';
 import { armorIcon, armorName, stageIcon, stageName } from '../rules/gearStages';
-import { JOB_ARM } from '../rules/relicArms';
+import { JOB_ARM, kindName } from '../rules/relicArms';
 import { isDowned } from '../units/body';
-import { bodyRatio, fightKey, levelOf, likes, mateProfile, pickSkills } from './rowDuel';
+import { bodyRatio, fightKey, gripGift, levelOf, likes, mateProfile, pickSkills } from './rowDuel';
 
 export interface Worn { slot: string; name: string; icon?: string; /** 1~5. 장신구에는 없다 */ grade?: number }
 export interface RecruitSheet {
@@ -37,14 +37,14 @@ const worn = (p: Profile, s: Stat) => (p.worldGear ?? []).flatMap((t) => t.fx).r
 /** 싸울 때의 직업 이름. 마을에서 하는 일(Npc.job)과 다를 수 있다 */
 export const fightJobName = (n: Npc, p = mateProfile(n)) => p.job ?? HEROES.find((h) => h.key === fightKey(n))!.name;
 
-/** 싸움에 나설 때 실제로 쥐는 것. 유물 무기와 제 무기 가운데 등급이 높은 쪽이다 (battle-dd/engine.ts bestArm) */
-const held = (p: Profile) => { const u = mkUnit(p, 'hero', 0), arm = u.arms?.[u.arm ?? 0]; return { profile: u.profile, relic: arm && arm.id !== 'own' ? arm : undefined }; };
+/** 싸움에 나설 때 실제로 쥐는 것. 주인공이 끼워 준 것이 먼저이고, 없으면 유물 무기와 제 무기 가운데 등급이 높은 쪽이다 (battle-dd/engine.ts bestArm) */
+const held = (n: Npc, p: Profile) => { const u = mkUnit(p, 'hero', 0); gripGift(n, u); const arm = u.arms?.[u.arm ?? 0]; return { profile: u.profile, relic: arm && arm.id !== 'own' ? arm : undefined }; };
 /** 지금 싸우면 내는 무기·갑옷 등급 (목록용) */
-export const heldForge = (p: Profile) => held(p).profile.forge;
+export const heldForge = (n: Npc, p: Profile) => held(n, p).profile.forge;
 
 export function recruitSheet(n: Npc): RecruitSheet {
   const raw = mateProfile(n), key = fightKey(n), level = levelOf(n);
-  const { profile, relic: arm } = held(raw);
+  const { profile, relic: arm } = held(n, raw);
   const rank = Math.min(4, Math.max(1, Math.round(likes(raw)))), picked = new Set(pickSkills(raw, rank).map((s) => s.id));
   const [weapon, armor] = profile.forge ?? [1, 1], own = JOB_ARM[key];
   const hits = profile.skills.filter((s) => s.side === 'enemy');
@@ -58,7 +58,7 @@ export function recruitSheet(n: Npc): RecruitSheet {
       ['출혈', r.bleed + worn(raw, 'bleedRes')], ['약화', r.debuff + worn(raw, 'debuffRes')], ['문턱 버티기', Math.min(RULES.door.resistMax, RULES.door.resist + worn(raw, 'deathRes'))],
     ],
     worn: [
-      arm ? { slot: '무기', name: arm.name, icon: arm.item, grade: weapon } : { slot: '무기', name: own ? stageName(own, weapon - 1) : '', icon: own && stageIcon(own, weapon - 1), grade: weapon },
+      arm ? { slot: '무기', name: arm.name, icon: arm.item, grade: weapon } : { slot: '무기', name: profile.power ? `유물 ${own ? kindName(own) : '무기'}` : own ? stageName(own, weapon - 1) : '', icon: own && stageIcon(own, weapon - 1), grade: weapon },
       { slot: '갑옷', name: armorName(armor - 1), icon: armorIcon(armor - 1), grade: armor },
       ...(raw.worldGear ?? []).map((t) => ({ slot: '장신구', name: t.name, icon: t.id })),
     ],
