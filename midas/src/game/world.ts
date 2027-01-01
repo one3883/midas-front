@@ -251,7 +251,7 @@ function* worldTurn(): Generator<void, void> {
     questMidnight(); // 기한이 지난 의뢰 (village/questBoard.ts)
     regrowGathered(); // 벤 지 오래된 나무가 다시 자라고, 캔 광맥이 다시 드러난다 (rules/gathering.ts)
     // 하룻밤 자고 나면 괴로움이 조금 가라앉는다 (괴로움이 한없이 쌓여 마을이 무너지는 것을 막는다)
-    for (const n of G.npcs) if ((n.trauma ?? 0) > 0) addTrauma(n, -3);
+    for (const n of G.npcs) if ((n.trauma ?? 0) > 0 || n.tension) addTrauma(n, -3);
     const { wilted, died, merged } = growFarmOvernight(G.weather);
     if (!G.monthRun) {
       if (merged) log(merged > 1 ? `밤사이 한몸박이 넷씩 살을 맞대고 큰 박 ${merged}개가 되었다.` : '밤사이 한몸박 넷이 살을 맞대고 큰 박 하나가 되었다.');

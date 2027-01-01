@@ -581,15 +581,24 @@ export const crimeHook: { onMurder?: (victim: Npc, combatSurvivors: Npc[]) => vo
  * NPC의 트라우마·분노 수치를 delta만큼 바꾼다 (0 ~ 100).
  * cause를 주면 가장 크게 아픈 일(n.grief)로 남긴다: 지금 것보다 크거나, 지금 것이 2주 넘게 지났을 때만 바꾼다.
  * 트라우마가 20 아래로 내려가면 그 일은 잊는다(대사에 더 나오지 않는다).
+ * 마음을 달래고 남은 몫은 싸움에서 남은 긴장을 내린다. 그래서 밥·술·위로·잠이 둘을 함께 내리되 같은 몫을 두 번 세지 않는다.
  */
 export function addTrauma(n: Npc, delta: number, cause?: GriefCause, name?: string): number {
-  n.trauma = Math.max(0, Math.min(100, (n.trauma ?? 0) + delta));
+  const before = n.trauma ?? 0;
+  n.trauma = Math.max(0, Math.min(100, before + delta));
+  if (before + delta < 0) addTension(n, before + delta);
   if (delta > 0 && cause) {
     const g = n.grief;
     if (!g || delta >= g.weight || dayOf() - g.day > 14) n.grief = { cause, name, day: dayOf(), weight: delta };
   }
   if (n.trauma < 20) delete n.grief;
   return n.trauma;
+}
+
+/** 싸움에서 남은 긴장을 바꾼다 (주인공의 긴장처럼 0~200) */
+export function addTension(n: Npc, delta: number) {
+  const left = Math.max(0, Math.min(200, (n.tension ?? 0) + delta));
+  if (left) n.tension = left; else delete n.tension;
 }
 
 /** 죽음이 주인공의 인생 연대기에 남는 인연 */
@@ -617,11 +626,14 @@ function badlyHurt(n: Npc, cause: string, witnessed: boolean, onFeet: boolean) {
   addChronicle({ kind: 'injury', text, who: [n.id], houses: [B.indexOf(n.home)], witnessed: witnessed ? true : undefined });
 }
 
+/** 따라나선 동료가 뒤틀리기 직전에 주인공이 죽였다 (combat/rowDuel.ts). 살인으로 치지 않지만, 데려간 탓은 듣는다 */
+export const MERCY_CAUSE = '뒤틀리기 전에 네 손에';
+
 /** NPC가 죽는다. 직접 만든 주민은 주인공이 제 손으로 죽인 때가 아니면 크게 다치기만 하고 undefined를 돌려준다. 그 자리에 시체가 남는다. 식구가 묻거나 경비병이 태울 때까지 (map/corpses.ts) */
 export function npcDie(n: Npc, cause: string, besidePlayer = false, onFeet = false) {
   const witnessed = besidePlayer || n.home === P.home || cause === '너와 싸우다' || cause === '뒤틀린 것(너)에게 당해' || awareOf(n.x, n.y, 'sight');
   const byPlayer = cause === '너와 싸우다' || cause === '뒤틀린 것(너)에게 당해';
-  if (isCrafted(n) && !byPlayer) {
+  if (isCrafted(n) && !byPlayer && cause !== MERCY_CAUSE) {
     badlyHurt(n, cause, !!witnessed, onFeet);
     return undefined;
   }

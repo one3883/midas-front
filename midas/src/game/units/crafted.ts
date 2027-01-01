@@ -1,4 +1,5 @@
 // 직접 만든 주민 (2026-12-29 사용자 결정): 죽거나 뒤틀리지 않고 크게 다치기만 한다.
+// 예외: 주인공을 따라나섰다가 대열 전투에서 긴장 200에 닿으면 이 사람들도 뒤틀린다 (2027-01-01 사용자 결정, combat/rowDuel.ts twistCompanion). 그 직전에 주인공이 죽이면 정말 죽는다 (people.ts MERCY_CAUSE).
 // 재질표에 한 명씩 적은 사람과 토벌대·라그나·클라라·점술사·떠돌이 학자다. 이름만 채운 품일꾼(EXTRA_ADULTS)과 이주민은 아니다.
 import { G } from '../core/state';
 import type { Npc } from '../core/types';

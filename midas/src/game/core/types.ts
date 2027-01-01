@@ -674,6 +674,7 @@ export interface Npc {
   scaredUntil?: number;
   threat?: ThreatMemory; // 알아챈 위험 (units/perception.ts). 1단계는 기억만 하고 행동은 바꾸지 않는다
   trauma?: number; // 누적 트라우마·분노 (0~100, 높으면 여관 난동·우발 뒤틀림 연쇄 위험)
+  tension?: number; // 주인공과 싸우며 오르고 아직 가라앉지 않은 긴장 (0~200, 다음 싸움의 시작 긴장에 더한다. combat/mateTension.ts)
   traumaCorpseDay?: number; // 시체 목격 트라우마는 하루 1회만 반영
   grief?: Grief; // 가장 크게 아픈 일 (units/people.ts addTrauma가 남긴다. 대사·인물 기록에 쓴다)
   comfortDay?: number; // 주인공이 마지막으로 위로한 날 (하루 한 번. village/comfort.ts)

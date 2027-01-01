@@ -117,7 +117,9 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
       if (f && f.dataset.look !== u.profile.key) { f.remove(); f = undefined; }
       if (!f) { f = figure(u); figs.set(u.id, f); }
       const at = ranksIn(s[side], u).reduce((n, r) => n + r, 0) / u.profile.size - 1;
-      const x = side === 'heroes' ? 42.5 - at * 11 : 57.5 + at * 11;
+      // 동료가 뒤틀려 넘어가면 적이 네 칸을 넘기도 한다. 화면 밖으로 나가지 않게 촘촘히 세운다
+      const gap = Math.min(11, 33 / Math.max(1, s[side].reduce((n, v) => n + v.profile.size, 0) - 1));
+      const x = side === 'heroes' ? 42.5 - at * 11 : 57.5 + at * gap;
       f.style.left = `${x}%`;
       f.style.zIndex = String(10 - i);
       stand(f, u);
@@ -240,7 +242,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
         bubble.remove();
         return;
       }
-      case 'twist': playSfx('twist_roar'); stage.classList.add('quake'); if (shown === e.id) { const lead = e.snap.heroes.find((x) => x.id === playerId); if (lead) left(lead, false); } /* 뒤틀린 사람은 아래 창에서 내린다 */ draw(e.snap); figs.get(e.id)?.classList.add('flash'); shout(e.name, 'bad big'); await wait(1500); stage.classList.remove('quake'); return;
+      case 'twist': playSfx('twist_roar'); stage.classList.add('quake'); if (shown === (e.from ?? e.id)) { const lead = e.snap.heroes.find((x) => x.id === playerId); if (lead) left(lead, false); } /* 뒤틀린 사람은 아래 창에서 내린다 */ draw(e.snap); figs.get(e.id)?.classList.add('flash'); shout(e.name, 'bad big'); await wait(1500); stage.classList.remove('quake'); return;
       // 구하러 온 사람: 그림과 말을 띄우고, 누르면 싸움이 이어진다
       case 'rescue': {
         // 싸우던 자리의 배경 위에 구하러 온 사람이 막아서는 그림을 겹친다
@@ -477,8 +479,8 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
   /** 오른쪽 창: 위에는 누른 상대, 아래에는 아이템이나 행동 */
   function right() {
     for (const btn of stage.querySelectorAll<HTMLElement>('.dd-tabs button')) btn.classList.toggle('on', btn.dataset.tab === tab);
-    // 뒤틀리는 대본은 판이 먼저 끝까지 간다. 보여 주는 동안에는 화면에 선 적의 정보를 둔다
-    const all = busy && b.broke && drawn ? [...drawn.foes, ...drawn.heroes] : null;
+    // 동료가 뒤틀리면 판이 화면보다 먼저 간다. 보여 주는 동안에는 화면에 선 적의 정보를 둔다
+    const all = busy && (b.broke || b.turned) && drawn ? [...drawn.foes, ...drawn.heroes] : null;
     const it = all ? all.find((u) => u.id === looked) ?? all.find((u) => !u.corpse) : (looked && unitOf(b, looked)) || living()[0];
     $('.dd-it').innerHTML = it ? info(it) : '';
     const box = $('.dd-box');
@@ -595,7 +597,21 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     if (looked && !unitOf(b, looked)) looked = null;
     autoChoose();
     panel();
+    if (b.plea) plea(b.plea);
     if (b.outcome) ending();
+  }
+  /** 동료가 뒤틀리기 직전이다. 지금 죽일지 그냥 둘지 고를 때까지 싸움이 멈춘다 */
+  function plea(id: string) {
+    const u = unitOf(b, id);
+    if (!u?.into) return;
+    const card = el('dd-plea', `<div><p>${T(`[임시] ${u.profile.name}의 몸이 빛나기 시작했다. 지금 막지 않으면 뒤틀린다.`)}</p>
+      <button data-kill="1"><b>${T('뒤틀리기 전에 죽인다')}</b><small>${T('굳은 몸이 남지 않는다')}</small></button>
+      <button data-kill=""><b>${T('그냥 둔다')}</b><small>${T(`체력 ${u.into.hp}의 적이 된다`)}</small></button></div>`);
+    stage.append(card);
+    for (const btn of card.querySelectorAll('button')) btn.addEventListener('click', () => {
+      card.remove();
+      void go({ kind: 'mercy', kill: !!btn.dataset.kill });
+    }, { once: true });
   }
   function ending() {
     const won = b.outcome === 'win';

@@ -34,6 +34,7 @@ import { gainStamina, MAX_STAMINA } from '../player/stamina';
 import { outingLunch, takeLunch } from './outing';
 import { bondAppealChance, bribeFoodChance, bribeSilverCost, scareChance, surrenderChance, type ScareMethod } from '../rules/combatPeace';
 import { armorIcon, armorName, gearIcon, gearItemName } from '../rules/gearStages';
+import { plainMat } from '../rules/materials';
 import { armorRank, expLevel, expLine, jobName, learnLevel, tierNow, weaponRank } from '../rules/experience';
 import { equippedIn } from '../rules/weapons';
 import { paintItem } from '../ui/itemIcons';
@@ -42,14 +43,17 @@ import { log } from '../ui/log';
 import type { Unit } from '../units/awareness';
 import { isFoeUnit } from '../units/awareness';
 import { IRON_KNIGHT } from '../units/dialogue';
-import { isOliver, npcDie, who } from '../units/people';
+import { addTension, isOliver, MERCY_CAUSE, npcDie, who } from '../units/people';
 import { PLAYER_ID } from '../units/thoughts';
-import { thankSaver } from '../village/traces';
+import { allChronicle } from '../village/chronicleStore';
+import { twistNpc } from '../village/economy';
+import { blameLeader, thankSaver } from '../village/traces';
 import { isCompanion } from './combat';
 import { gearEndLine, allyFighterKey, applyForestKing, applyOther, duelFoeId, npcCastId, ownCast, personFate, tallyFoes, type DuelScript, type FoeEnd } from './duel';
 import { duelBackdrop, duelNight } from './duelBackdrop';
 import { withCraft } from './materialSkills';
 import { armHidden } from './rightArm';
+import { mateTension } from './mateTension';
 import { ENDLESS, armUses, habitOfArm, wearHeld, withRelics } from './familyArms';
 import { battleRelicGear, battleRelicSkills, SCYTHE } from '../rules/gameRelics';
 import { DINNER, famish, warnArmFull } from '../player/hunger';
@@ -190,6 +194,17 @@ function sweeping(p: Profile): Profile {
     foe: { ...p.foe!, brain: { ...brain, cd: { ...brain.cd, arm_sweep: 1 } } },
   };
 }
+/** 여느 뒤틀린 자의 몸 */
+function twistedBody(f: Parameters<typeof twistedArtKey>[0] & { name: string }): Profile {
+  const p = sweeping(wise(ROW_FOES[TWISTED]));
+  return { ...p, name: f.name, art: `twisted/${twistedArtKey(f)}`, tint: 0, skills: renamed(p.skills, TWISTED_NAMES) };
+}
+/**
+ * 주인공을 따라나선 주민이 긴장 200에서 뒤틀리면 설 몸. 직접 만든 주민도 뒤틀린다 (2027-01-01 사용자 결정).
+ * 지나가다 끼어든 주민과 짐승은 전처럼 심장이 멎는다
+ */
+const breaksInto = (ref: Npc | Foe): Pick<Fighter, 'into'> => (isFoeUnit(ref) || !isCompanion(ref) ? {}
+  : { into: { ...twistedBody({ name: '뒤틀린 자', life: ref.life, origin: ref.name, mat: plainMat(ref.mat) }), ...(spared(ref) && { spared: true as const }) } });
 /** 도적 무리: 몇 번째 도적인지에 따라 직업이 갈린다. 혼자면 첫째다 [직업, 그림] */
 const BANDITS: [job: string, art: string][] = [['scout', 'hunter-m-03'], ['archer', 'scout-m-02'], ['hunter', 'hunter-m-01']];
 /** 사람인 적: 우리 편과 같은 직업·기술로 싸운다. 문턱과 긴장은 없고 체력이 0이면 쓰러진다 (engine.ts jobTurn) */
@@ -231,10 +246,7 @@ export function foeOf(u: Unit, script?: DuelScript, i = 0, nth = 0): Profile {
     return rival(script?.foeJob?.[0] ?? job, fullTier(script?.foeJob?.[1] ?? 0), u.name, art);
   }
   if (info.id === 'wandBandit') { const p = rival('frost', fullTier(0), u.name, 'wandMage-m-01'); return { ...p, skills: thunder(p.skills) }; }
-  if (info.twisted) {
-    const p = sweeping(wise(ROW_FOES[TWISTED]));
-    return { ...p, name: u.name, art: `twisted/${twistedArtKey(u as Foe)}`, tint: 0, skills: renamed(p.skills, TWISTED_NAMES) };
-  }
+  if (info.twisted) return twistedBody(u as Foe);
   const look = LOOK[info.id]!;
   const p = ROW_FOES[look.base];
   // 산송장의 수치를 빌린 짐승은 짐승으로 친다 (장신구·기술의 상대 종류)
@@ -262,7 +274,7 @@ export function hurtBody(body: Body, lost: number, friendArm = false) {
 
 // ───────── 판 ─────────
 
-export interface Mate { ref: Npc | Foe; unit: Fighter; from: number; /** 지도에서 싸우는 동안 이미 닳은 몫 */ wornUses?: number }
+export interface Mate { ref: Npc | Foe; unit: Fighter; from: number; /** 지도에서 싸우는 동안 이미 닳은 몫 */ wornUses?: number; /** 함께 싸우기 시작한 때의 긴장. 대본 싸움에는 없고, 없으면 오른 긴장을 세계에 남기지 않는다 */ stress?: number }
 export interface FoeSlot { ref: Unit; unit: Fighter; peace?: FoeEnd['peace']; gearEnd?: FoeEnd['gearEnd']; from?: number }
 type Relic = 'dew' | 'soap' | 'rubberBand';
 export interface RowDuel {
@@ -488,7 +500,7 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
     if (!c.ref) return player.unit(at + 1, c.i, stress);
     const u = mkUnit(c.p, 'hero', c.i, pickSkills(c.p, at + 1));
     u.hp = Math.max(1, Math.round(u.max * c.from));
-    return u;
+    return script ? u : Object.assign(u, breaksInto(c.ref), isFoeUnit(c.ref) ? {} : { stress: mateTension(c.ref) });
   });
   // 판은 party 배열을 그대로 대열로 쓴다. 첫 차례 전에 쓰러져 대열에서 빠져도 찾을 수 있게 따로 적어 둔다
   const all = [...party];
@@ -510,6 +522,7 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
   const spent: RowDuel['spent'] = { silver: 0, foods: [], bracelet: 0, relics: [], scares: {} };
   const battle = newBattle((Math.imul(G.mins | 0, 2654435761) ^ G.tick) | 0, party, foes.map((f) => f.p), {
     noRetreat: isFoeUnit(foe) && roadPackById(foe.post) ? undefined : true, // 큰길 무리에서는 물러날 수 있다
+    judge: 'hero0',
     light: lightNow(),
     heroHp: Object.fromEntries(crew.map((c, i) => [`hero${i}`, c.from])),
     // 의뢰 자리의 적과 숲의 왕도 지금 체력으로 맞는다 (상처 규칙: 더디게 아무는 적만 상처가 남는다)
@@ -522,7 +535,7 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
   return {
     battle, hero: unitOf(0), from: player.from, stress, friendArm: player.friendArm, foes: slots, spent, script,
     helper: help && { ref: breaks!.helper!.npc, unit: help.unit, from: help.ratio },
-    mates: crew.slice(1).map((c, i) => ({ ref: c.ref!, unit: unitOf(i + 1), from: c.from })),
+    mates: crew.slice(1).map((c, i) => ({ ref: c.ref!, unit: unitOf(i + 1), from: c.from, stress: script || isFoeUnit(c.ref!) ? undefined : mateTension(c.ref!) })),
   };
 }
 
@@ -541,12 +554,15 @@ export function makeJoinedRow(battle: Battle, mates: Mate[], foes: FoeSlot[], co
   for (const n of companions) {
     const p = mateProfile(n), at = placeAt(line(hero), { id: orderId(n), p }) + 1;
     const unit = joinWorldBattle(battle, mkUnit(p, 'hero', nextHero++, pickSkills(p, at)), bodyRatio(n.body), at - 1);
+    unit.stress = mateTension(n);
     mates.push({ ref: n, unit, from: unit.hp / unit.max });
   }
+  for (const m of mates) { Object.assign(m.unit, breaksInto(m.ref)); m.stress = m.unit.stress; }
   const spent: RowDuel['spent'] = { silver: 0, foods: [], bracelet: 0, relics: [], scares: {} };
   battle.talk = talkOf(foes, spent, hero.id);
   delete battle.worldRounds;
   battle.noRetreat = true;
+  battle.judge = hero.id;
   battle.events = [{ t: 'round', snap: battleSnapshot(battle) }];
   return { battle, hero, from: hero.hp / hero.max, stress, friendArm: player.friendArm, foes, mates, spent, joinedAfter: battle.round };
 }
@@ -743,6 +759,13 @@ function wearUsed(row: RowDuel) {
   for (const m of row.foes) if (!isFoeUnit(m.ref)) wearHeld(m.ref, fightKey(m.ref), armUses(m.unit));
 }
 
+/** 따라나선 주민이 싸움에서 뒤틀렸다. 죽었을 때처럼 남은 식구와 벗이 데려간 주인공을 탓한다 (units/people.ts npcDie) */
+function twistCompanion(n: Npc): Foe {
+  const foe = twistNpc(n, { wholeBody: true, aggr: true, away: true });
+  const entry = allChronicle().filter((e) => e.kind === 'twist' && e.who.includes(n.id)).at(-1);
+  if (entry) blameLeader(n, PLAYER_ID, entry.id);
+  return foe;
+}
 /** 몸·긴장·물건·동료·적의 결과를 세계에 적는다 (화면 없이 테스트에서도 부른다) */
 export function applyRow(row: RowDuel) {
   const b = row.battle;
@@ -755,6 +778,15 @@ export function applyRow(row: RowDuel) {
       row.mates.push(row.helper!);
       row.foes.push({ ref, unit: b.save.foe[0] });
     }
+  }
+  // 긴장을 못 이겨 뒤틀린 동료도 세계의 뒤틀린 자가 된다. 아래에서 여느 적처럼 결과를 적는다
+  const turned = new Set<Unit>();
+  for (const m of row.mates) {
+    const unit = b.turned?.[m.unit.id];
+    if (!unit || isFoeUnit(m.ref)) continue;
+    const ref = twistCompanion(m.ref);
+    turned.add(ref);
+    row.foes.push({ ref, unit });
   }
   const foes = row.foes.map((s) => s.ref);
   const lead = foes[0];
@@ -777,7 +809,7 @@ export function applyRow(row: RowDuel) {
   // 동료: 숨이 끊어졌으면 세계에서도 죽는다. 살았으면 다친 몸으로 일과에 돌아간다
   const alive: Npc[] = [];
   for (const m of row.mates) {
-    if (m === lost) continue;
+    if (m === lost || b.turned?.[m.unit.id]) continue;
     const dead = !b.heroes.includes(m.unit);
     const part = m.unit.hp / m.unit.max;
     if (isFoeUnit(m.ref)) {
@@ -787,9 +819,13 @@ export function applyRow(row: RowDuel) {
         G.foes = G.foes.filter((x) => x !== beast);
         if (G.sel === beast) G.sel = null;
       } else beast.hp = Math.max(1, Math.min(beast.hp, Math.round(beast.max * part)));
+    } else if (b.mercy?.includes(m.unit.id)) {
+      npcDie(m.ref, MERCY_CAUSE, true);
+      P.stress = Math.min(200, P.stress + 25); // 마을 사람을 죽였을 때와 같다 (duel.ts personFate)
     } else if (dead) npcDie(m.ref, `${leadName}에게 당해`, true);
     else {
       hurtBody(m.ref.body, m.from - part);
+      if (m.stress !== undefined) addTension(m.ref, m.unit.stress - m.stress); // 오르내린 긴장이 다음 싸움까지 남는다
       m.ref.key = null;
       m.ref.path = [];
       alive.push(m.ref);
@@ -810,7 +846,7 @@ export function applyRow(row: RowDuel) {
   ends.forEach((e, i) => {
     const f = foes[i];
     if (isFoeUnit(f)) {
-      if (road) {
+      if (road && !turned.has(f)) {
         // 무리가 남는 판에서는 개별 처치·제압을 세계에 적지 않는다.
         if (roadWon && e.over === 'win' && applyOther(e, f, true)) kills.push(f);
         else if (roadWon && e.over === 'subdued') {
@@ -854,6 +890,6 @@ export function applyRow(row: RowDuel) {
   });
   const breaks = lost && row.script!.mateBreaks!;
   if (breaks && b.save) breaks.after?.(b.outcome === 'win'); // 구하러 온 사람은 말을 남기고 돌아간다. 몸을 고르는 창은 그 뒤에 뜬다
-  const recorded = road && !roadWon ? ends.map((e) => e.over === 'win' ? { ...e, over: null } : e) : ends;
+  const recorded = road && !roadWon ? ends.map((e, i) => e.over === 'win' && !turned.has(foes[i]) ? { ...e, over: null } : e) : ends;
   tallyFoes(foes, recorded, kills, leadName, fell, breaks && { by: b.save && who(row.helper!.ref as Npc), say: breaks.spoils });
 }

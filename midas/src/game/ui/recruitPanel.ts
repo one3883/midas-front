@@ -5,6 +5,7 @@ import { idleUrl, tintOf } from '../battle-dd/art';
 import { icon, skillIcon } from '../battle-dd/icons';
 import { T, gearText, skillCard } from '../battle-dd/words';
 import { fightJobName, heldForge, recruitHp, recruitSheet } from '../combat/recruitSheet';
+import { mateTension } from '../combat/mateTension';
 import { levelOf, mateProfile } from '../combat/rowDuel';
 import { G } from '../core/state';
 import type { Npc } from '../core/types';
@@ -69,7 +70,7 @@ function sheet(n: Npc, skillId: string | null, reply: string): string {
   <div class="cols"><div class="col">
     <div class="stage"><img src="${idleUrl(s.profile)}" alt="" style="filter:hue-rotate(${tintOf(s.profile)}deg)"><div>
       ${block('몸', `${bar(s.hp, s.max)}${npcBodyLines(n).map((l) => `<p>${esc(l.replace('[몸 상태] ', ''))}</p>`).join('')}`)}
-      ${block('마음', `${pips(s.mind)}<p><b>${mindWord(s.mind)}</b> ${s.mind}/100</p>${mood ? `<p>${esc(T(mood))}</p>` : ''}${grief ? `<p>원인: ${esc(grief)}</p>` : ''}`, 'mind')}</div></div>
+      ${block('마음', `${pips(s.mind)}<p><b>${mindWord(s.mind)}</b> ${s.mind}/100</p><p>싸움에 안고 가는 긴장 ${mateTension(n)}${n.tension ? ` (지난 싸움에서 ${Math.round(n.tension)})` : ''}</p>${mood ? `<p>${esc(T(mood))}</p>` : ''}${grief ? `<p>원인: ${esc(grief)}</p>` : ''}`, 'mind')}</div></div>
     ${block('기벽', `<p>${esc(traitText(n))}</p><p class="bad">${COPING_TEXT[copingOf(n)]}</p>${quirkRecordLines(n).map((l) => `<p>${esc(T(l))}</p>`).join('')}`)}
     ${block('기본 능력치', `<dl>${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`)}
   </div><div class="col">

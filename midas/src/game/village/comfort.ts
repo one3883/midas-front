@@ -29,7 +29,7 @@ import { setCallback } from './callbacks';
 /** 위로하는 방법 */
 export type ComfortWay = 'listen' | 'food' | 'drink' | 'work';
 
-/** 이만큼 쌓인 사람에게 [위로한다]가 보인다 */
+/** 마음과 싸움에서 남은 긴장을 합쳐 이만큼 쌓인 사람에게 [위로한다]가 보인다 */
 export const COMFORT_MIN_TRAUMA = 40;
 const DRINK_PRICE = 4;
 const WORK_STAMINA = 15;
@@ -46,7 +46,7 @@ const MATCH: Record<Coping, ComfortWay> = {
 
 /** 오늘 이 사람을 위로할 수 있는지 */
 export function canComfortToday(n: Npc): boolean {
-  return (n.trauma ?? 0) >= COMFORT_MIN_TRAUMA && n.comfortDay !== dayOf();
+  return (n.trauma ?? 0) + (n.tension ?? 0) >= COMFORT_MIN_TRAUMA && n.comfortDay !== dayOf();
 }
 
 /** 가방에서 두고 갈 수 있는 먹을 것 (없으면 undefined) */

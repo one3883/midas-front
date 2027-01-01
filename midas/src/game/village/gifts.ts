@@ -14,7 +14,7 @@ import { B } from '../map/map';
 import { dayOf, seasonOf } from '../core/time';
 import type { Building, KnownTaste, Npc } from '../core/types';
 import { addBond } from '../units/relations';
-import { addTrauma, family } from '../units/people';
+import { addTension, addTrauma, family } from '../units/people';
 import { log } from '../ui/log';
 import { EDIBLE_GOOD_ORDER, GOODS } from './goods';
 import { addStock, eatDinnerFromPantry, ensureHouseFields, relieveHouseHunger } from './farmEconomy';
@@ -172,6 +172,7 @@ export function giveGift(n: Npc, id: string): string | null {
     h.fromPlayer[id] = (h.fromPlayer[id] ?? 0) + 1;
   }
   addBond(n, r.value);
+  if (r.value > 0) addTension(n, -r.value); // 반긴 만큼 싸움에서 남은 긴장이 풀린다. 먹을 것은 저녁상에 올라 한 번 더 내린다
   learn(n, id, r.kind);
 
   const name = itemName(id);
