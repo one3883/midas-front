@@ -90,11 +90,11 @@ export interface DuelScript {
   /** 동료 그림을 정해 둘 때 (cast.json id 또는 'clara' 클라라·'classmate' 클라라의 반 친구 그림). 없으면 직업에 맞는 출연진 */
   allyCast?: string;
   /**
-   * 함께 온 동료 한 사람이 1번 칸에 서고 적은 그 사람만 노린다. 그 사람이 무너지면 뒤틀린 몸으로 적과 싸우다 주인공에게 달려든다 (prologue/schoolmate.ts).
+   * 함께 온 동료 한 사람이 1번 칸에 서고 적은 그 사람만 노린다. 그 사람은 긴장 stress로 시작하고, 200에 닿아 무너지면 뒤틀린 몸으로 적과 싸우다 주인공에게 달려든다 (prologue/schoolmate.ts).
    * helper가 있으면 그때 끼어들어 대신 맞고 같은 판에서 주인공과 함께 싸우며, 지면 그 순간부터 다시 한다. 없으면 거기서 진다.
    * twist는 판이 끝난 뒤 세계에서 그 사람을 뒤틀리게 한다. after는 helper가 왔던 판의 뒤끝이고, spoils는 굳은 몸을 가져가거나 두고 갈 때의 나레이션이다
    */
-  mateBreaks?: { say: string; cries?: Cries; twist: (n: Npc) => Foe; helper?: { npc: Npc; say: string[] }; after?: (won: boolean) => void; spoils?: SpoilSay };
+  mateBreaks?: { stress: number; say: string; cries?: Cries; twist: (n: Npc) => Foe; helper?: { npc: Npc; say: string[] }; after?: (won: boolean) => void; spoils?: SpoilSay };
   /** 구역의 적이 이 싸움에서만 빌릴 다른 단계의 수치 (battle-dd/monsters.ts의 열쇠끼리 잇는다). 이름과 그림은 그대로다 */
   postRows?: Record<string, string>;
   /** acted: 주인공이 한 번이라도 직접 행동을 골랐다. felled: 적을 모두 쓰러뜨려 이겼다 (버티기만 했으면 false) */

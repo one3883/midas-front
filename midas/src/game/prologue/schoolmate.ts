@@ -6,7 +6,7 @@
 //   - 저장에 남는 것은 P.tutorialMate(번호, 말을 나눴나)와 Npc.follow다. 고른 사람은 온몸 바꾸기·이사 같은 다른 일에서 빠진다
 //     (extras.ts, familyDevotion.ts, economy.ts desperate, wants.ts).
 //   - 크게 다치거나 사라지면 다른 동창이 온다. 아무도 없으면 화살표만 따라가면 된다.
-//   - 지름길의 도적과는 둘이서 넷과 싸운다. 도적은 동창만 노리고, 동창은 체력이 다하거나 마지막 도적이 쓰러지려 하면 꼭 뒤틀린다 (2026-12-30 사용자 결정. schoolmateFight, 판은 battle-dd/engine.ts breakDown).
+//   - 지름길의 도적과는 둘이서 넷과 싸운다. 도적은 동창만 노리고, 동창은 긴장 180으로 시작해 200에 닿으면 뒤틀린다. 체력이 다하거나 마지막 도적이 쓰러지려 해도 긴장이 200까지 차며 꼭 뒤틀린다 (2026-12-30, 2027-01-02 사용자 결정. schoolmateFight, 판은 battle-dd/engine.ts breakDown).
 //   - 뒤틀린 동창은 수정 날개의 몸(thing_from_the_stars_A)으로 도적과 싸우다가 주인공에게 달려든다. 그 순간 올리버가 빛으로 나타나 대신 맞고 함께 싸운다 (2026-12-31 사용자 결정).
 //   - 걸음은 units/npcAI.ts pursue가 옮기고, 여기서는 다음 칸만 정한다.
 import { CB } from '../combat/combat';
@@ -138,6 +138,8 @@ function meet(n: Npc) {
   say(n, '“도적이 나온다는 그 지름길, 내가 길을 알아. 같이 가자. 앞장설게.”');
 }
 
+/** 동창이 안고 시작하는 긴장 (2027-01-02 사용자 결정). 여느 동료의 한도 99(combat/mateTension.ts)는 이 대본에 걸리지 않는다 */
+const MATE_STRESS = 180;
 /**
  * 길잡이의 도적 넷은 여느 날의 길목 도적보다 세다. 칼 든 둘은 원작의 중간 단계, 활 든 둘은 가장 어려운 단계다 (2026-12-30 사용자 결정).
  * 동창이 다 이긴 싸움에서 갑자기 뒤틀리지 않고, 밀리다가 쓰러지며 뒤틀리게 하려는 것이다
@@ -150,6 +152,7 @@ export function schoolmateFight(foe: Unit): { mate: Npc; script: DuelScript } | 
   if (!mate || !isSchoolmate(mate) || isDowned(mate.body) || !tutorialHunting() || !isFoeUnit(foe) || foe.post !== TUTORIAL_POST || !samePlayerSpace(mate.x, mate.y)) return null;
   const oliver = freeOliver(), from = oliver && { x: oliver.x, y: oliver.y };
   return { mate, script: { noFlee: true, noParley: true, postRows: STRONG_BANDITS, mateBreaks: {
+    stress: MATE_STRESS,
     say: '이젠 싫어…',
     cries: {
       twist: [[BLADE, '저 녀석, 뒤틀렸어!'], [BOW, '이건 계획에 없는데.'], [BLADE, '물러서지 마! 등을 보이면 죽는다!']],

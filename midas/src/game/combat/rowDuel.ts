@@ -531,7 +531,8 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
     if (!c.ref) return player.unit(at + 1, c.i, stress);
     const u = mkUnit(c.p, 'hero', c.i, pickSkills(c.p, at + 1));
     u.hp = Math.max(1, Math.round(u.max * c.from));
-    return script ? u : Object.assign(u, breaksInto(c.ref), isFoeUnit(c.ref) ? {} : { stress: mateTension(c.ref) });
+    if (script) return breaks && c.i === 1 ? Object.assign(u, { stress: breaks.stress }) : u;
+    return Object.assign(u, breaksInto(c.ref), isFoeUnit(c.ref) ? {} : { stress: mateTension(c.ref) });
   });
   // 판은 party 배열을 그대로 대열로 쓴다. 첫 차례 전에 쓰러져 대열에서 빠져도 찾을 수 있게 따로 적어 둔다
   const all = [...party];

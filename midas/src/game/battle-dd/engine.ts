@@ -167,7 +167,8 @@ export interface Script {
   /** 적은 이 사람만 노린다 */
   prey?: string;
   /**
-   * 이 사람은 체력이 0이 되거나 마지막 적이 쓰러지려 하면 뒤틀린다. 문턱에는 서지 않는다.
+   * 이 사람은 긴장이 200에 닿으면 뒤틀린다. 체력이 0이 되거나 마지막 적이 쓰러지려 해도 긴장이 200까지 차오르며 뒤틀린다.
+   * 문턱에 서지 않고, 긴장 100의 붕괴와 각성도 없다 (각성하면 긴장이 45로 내려가 뒤틀릴 까닭이 사라진다).
    * 뒤틀린 몸으로 남은 적과 싸우다가(breakDown), 적이 다 죽거나 제가 쓰러지기 직전이면 lead에게 달려든다(turnOnLead)
    */
   breaks?: { who: string; say: string; into: Profile; /** 적들이 하는 말 */ cries?: Cries; /** 그때 끼어들어 lead 대신 맞고 함께 싸울 사람. 없으면 거기서 진다 */ rescue?: Rescue };
@@ -479,6 +480,7 @@ function addStress(b: Battle, list: { u: Unit; n: number }[]) {
   emit(b, { t: 'stress', list: real.map(({ u, n }) => ({ id: u.id, n })) });
   for (const { u } of real) {
     if (!here(b, u)) continue;
+    if (b.script?.breaks?.who === u.id) { if (u.stress >= 200) b.breaking = true; continue; }
     // 긴장이 0까지 가라앉으면 붕괴에서 벗어난다
     if (u.stress === 0 && u.mind && !u.mind.good) { setMind(u, null); emit(b, { t: 'say', id: u.id, text: '제정신으로 돌아온다' }); continue; }
     if (u.stress >= 200) {
@@ -1209,6 +1211,8 @@ function breakDown(b: Battle) {
   const u = unitOf(b, who)!;
   delete b.breaking;
   b.turn = who;
+  const rest = 200 - u.stress;
+  if (rest > 0) { u.stress = 200; emit(b, { t: 'stress', list: [{ id: who, n: rest }] }); } // 맞아 쓰러지거나 마지막 적 앞에서도 긴장이 끝까지 차서 무너진다
   emit(b, { t: 'plead', id: who, text: say });
   clearGuard(b, u);
   b.heroes = [Object.assign(mkUnit(into, 'hero', 0), { id: who }), ...b.heroes.filter((x) => x !== u)]; // 뒤로 밀려나 있었어도 적에게 덤비려고 맨 앞에 선다
