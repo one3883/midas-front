@@ -486,7 +486,7 @@ function catchThief(n: Npc, v: Building | undefined) {
     houses: [homeIdx, v ? B.indexOf(v) : -1],
     causeId: findTheftCause(homeIdx)?.id,
   });
-  // 고함만 들었으면 연대기 창에 이름 없이 남고, 이튿날 아침 한마디가 먼저 꺼낸다 (몸싸움과 같다, village/chronicleText.ts)
+  // 고함만 들었으면 연대기 창에 이름 없이 남는다 (몸싸움과 같다, village/chronicleText.ts)
   if (awareness === 'heard' && !caught.playerWitnessed) caught.playerNoise = dayOf();
   if (v) {
     for (const victim of family(v)) {

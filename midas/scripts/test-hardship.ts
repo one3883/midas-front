@@ -30,6 +30,7 @@ import { ensureNpcRel, refuseByPlayer } from '../src/game/village/lifeStories';
 import { pleaTarget, pleaToPlayer, resolvePlea } from '../src/game/village/plea';
 import { stepNpcCare } from '../src/game/village/npcCare';
 import { createSecret } from '../src/game/village/secrets';
+import { rumor } from '../src/game/village/rumor';
 
 const storage = new Map<string, string>();
 const globals = globalThis as Record<string, unknown>;
@@ -249,23 +250,32 @@ function noRandom(fn: () => void) {
   assert.ok(days.every((d) => pleaTarget(n, d)?.house !== P.home));
 }
 
-// 5. 물으면 답이 나온다: 제 사정 → 아는 사람 일 → 마을 일 → 별일 없음. 하루 한 번
+// 5. 물으면 답이 나온다: 제 사정 → 들은 소문 → 별일 없음. 연대기 문장은 옮기지 않는다. 하루 한 번
 {
   fresh(12, 12);
   const [n, friend, other] = three();
   const d = dayOf();
+  G.rumorFeed = [];
   noRandom(() => { assert.equal(newsFrom(n, d).chronicle, undefined); });
   const news = addChronicle({ kind: 'rampage', text: '마을 일.', who: [other.id], houses: [B.indexOf(other.home)], witnessed: false });
-  assert.equal(newsFrom(n, d).chronicle, news);
-  assert.notEqual(newsFrom(other, d).chronicle, news, '제 일을 남의 소문처럼 하지 않는다');
+  assert.ok(!newsFrom(n, d).text.includes('마을 일'), '연대기 문장은 말로 옮기지 않는다');
+  rumor('장터가 시끄러웠대.', B.indexOf(other.home), news.id);
+  const feed = G.rumorFeed.at(-1)!;
+  noRandom(() => { assert.equal(newsFrom(n, d).feed, feed); });
+  assert.equal(newsFrom(other, d).feed, undefined, '제 일을 남의 소문처럼 하지 않는다');
+  feed.heardBy = [friend.id];
+  assert.equal(newsFrom(n, d).feed, undefined, '듣지 못한 소문은 모른다');
+  feed.heardBy = [n.id];
+  feed.actorId = other.id;
+  assert.ok(createSecret({ kind: 'theftRing', house: other.home, culprit: other }));
+  assert.equal(newsFrom(n, d).feed, undefined, '비밀에 얽힌 사람 일은 꺼내지 않는다');
+  G.secrets = [];
   G.mins += 6 * 1440;
-  assert.equal(newsFrom(n).chronicle, undefined, '오래된 남 일은 꺼내지 않는다');
-  other.bond = 40;
-  other.injuredUntil = G.mins + 1440;
-  assert.equal(newsFrom(n).chronicle, news, '주인공이 아는 사람이 안 보이면 며칠 지난 일도 들려준다');
-  const line = askNews(n);
-  assert.ok(line.includes('마을 일'));
-  assert.equal(news.playerHeard?.from, n.id);
+  assert.equal(newsFrom(n).feed, undefined, '오래된 남 일은 꺼내지 않는다');
+  G.mins -= 6 * 1440;
+  assert.equal(askNews(n), '장터가 시끄러웠대.');
+  assert.equal(news.playerHeard?.from, n.id, '소문에 이어진 연대기 줄도 들은 일이 된다');
+  assert.equal(newsFrom(n, d).feed, undefined, '이미 들은 소문은 되풀이하지 않는다');
   assert.equal(canAskNews(n), false);
   assert.equal(canAskNews(friend), true);
   saveGame();

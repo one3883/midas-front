@@ -912,7 +912,7 @@ function handleBreakdown(n: Npc, fate: Breakdown, place: 'inn' | 'home') {
     );
   } else if (awareness === 'heard') {
     log(`멀리서 ${shownPlace(room.name)} 쪽에서 무언가 깨지고 부서지는 소리가 들린다.`);
-    // 소리만 들었다: 연대기 창에 이름 없이 남고, 이튿날 아침 한마디가 먼저 꺼낸다 (몸싸움과 같다)
+    // 소리만 들었다: 연대기 창에 이름 없이 남는다 (몸싸움과 같다)
     if (!rampage.playerWitnessed) rampage.playerNoise = dayOf();
   }
   if (atInn) {

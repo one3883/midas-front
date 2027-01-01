@@ -148,13 +148,13 @@ import villageJson from '../data/dialogue/village.json';
 import rumorsJson from '../data/dialogue/rumors.json';
 import { noteRecent, RECENT_DAYS, villageTopics } from '../src/game/village/recent';
 import { addBond } from '../src/game/units/relations';
-import { emitSlander, emitWitnessedRumor, globalRumorSelection, idleRumor, morningGossipFor, notePlayerHeard, overhearRumor, rumor, rumorForNpc, rumorLineForNpc, rumorOf, rumors, spreadRumorOnMeet } from '../src/game/village/rumor';
+import { emitSlander, emitWitnessedRumor, globalRumorSelection, idleRumor, notePlayerHeard, overhearRumor, rumor, rumorForNpc, rumorLineForNpc, rumorOf, rumors, spreadRumorOnMeet } from '../src/game/village/rumor';
 import { addLifeTie, ensureLifeRecords, ensureNpcRel, getNpcRelScore, stepNpcSocial } from '../src/game/village/lifeStories';
 import { cam, denseFor, initScreen } from '../src/game/render/screen';
 import chatterJson from '../data/dialogue/chatter.json';
 import { addChronicle, chainOf, chronicleLines, findTheftCause, hungerCause, npcHistoryLines, pendingTheftLoss, stepScars } from '../src/game/village/chronicle';
 import { CHRONICLE_TEMPLATES, entryText, playerEntryText, RELATION_WORDS, relationBetween } from '../src/game/village/chronicleText';
-import { storyOf, storyTell, storyTitle, villageStories } from '../src/game/village/stories';
+import { storyOf, storyTitle, villageStories } from '../src/game/village/stories';
 import { chronicleById } from '../src/game/village/chronicleStore';
 import { oldWrongBy, reopenOldWound, REOPEN_SCALE } from '../src/game/village/oldWounds';
 import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, revengeObserver, REVENGE_FEAR, REVENGE_THRESHOLD, stepSettleDebts, stepConfront, stepReconcile, stepRevenge, stepSocialDrama, tipOffDistortedRumors } from '../src/game/village/socialDrama';
@@ -3561,9 +3561,6 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   G.mins += 1440;
   const otherBrawl = addChronicle({ kind: 'brawl', text: 'A-C brawl', who: [ca.id, cc.id], houses: [cHouse, B.indexOf(cc.home)] });
   assert.equal(otherBrawl.causeId, undefined, '한 사람만 겹치는 두 몸싸움은 이어지지 않아야 함');
-  const gossip = morningGossipFor(listener);
-  assert.equal(gossip?.chronicle, otherBrawl);
-  assert.ok(!gossip!.text.includes('그 앞에'), '몸싸움 뒷말에 관계없는 앞 사건이 붙지 않아야 함');
   const sameHouse = addChronicle({ kind: 'other', text: 'same house', houses: [cHouse] });
   assert.equal(sameHouse.causeId, undefined, '집만 겹치는 사건은 이어지지 않아야 함');
 
@@ -4048,13 +4045,9 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
     for (let i = 0; i < page; i++) dialogKey('5');
     dialogKey(String(index - page * 4 + 1));
   };
-  const hear = (event: NonNullable<ReturnType<typeof morningGossipFor>>['chronicle']) => {
-    const gossip = morningGossipFor(neighbor);
-    assert.ok(gossip && event);
-    assert.equal(gossip.chronicle, event);
-    assert.ok(gossip.text.includes(smith.name));
-    assert.notEqual(morningGossipFor(smith)?.chronicle, event, '식구는 자기 집 일을 남의 소문으로 말하지 않는다');
-    notePlayerHeard(gossip, neighbor);
+  const hear = (event: (typeof G.chronicle)[number]) => {
+    assert.ok(event.text.includes(smith.name));
+    notePlayerHeard({ text: event.text, chronicle: event }, neighbor);
     assert.ok(event.playerHeard);
   };
   const later = (kind: string, text: RegExp) => {
@@ -4521,12 +4514,9 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.ok(chainOf(rc).some((e) => e.kind === 'revenge'), '화해는 앞선 앙갚음과 사슬로 이어져야 함');
   assert.equal(av.dramaState?.kind, 'reconcile');
 
-  // 연대기 뒷말: 얽히지 않은 주민은 최근 큰일을 입에 올린다
+  // 연대기 문장은 주민이 말로 옮기지 않는다 (2027-01-01 사용자 결정)
   for (const r of G.rumorFeed) r.heardBy = r.heardBy.filter((id) => id !== gossiper.id);
-  while (hash01(gossiper.id, dayOf(), G.mins + 23) >= 0.6) G.mins += 1;
-  const gl = rumorLineForNpc(gossiper, dayOf());
-  // 세 고리 넘게 이어진 이야기면 처음부터 들려준다(village/stories.ts storyTell). 어느 쪽이든 최근 큰일 문장이 들어 있다
-  assert.ok(gl?.includes(rc.text), '연대기의 최근 큰일이 뒷말로 돌아야 함: ' + gl);
+  for (let i = 0; i < 60; i++, G.mins++) assert.ok(!rumorLineForNpc(gossiper, dayOf())?.includes(rc.text), '연대기 문장을 입에 올리지 않는다');
 }
 
 // 49. 목표 장부 · 시작 직후 소식 방문자 · 중앙 여관 브리핑 · 구 세이브 호환
@@ -6108,10 +6098,8 @@ function awaitWaitForMoveReset() {
   assert.equal(countRumors(), oldFeedCount + 2, '피드에서 밀린 전역 소문도 한 번만 기록한다');
 
   const event = addChronicle({ kind: 'brawl', text: '장터에서 두 사람이 다퉜다.', who: [], houses: [] });
-  while (hash01(speaker.id, dayOf(), G.mins + 23) >= 0.6) G.mins++;
-  const gossip = rumorForNpc(speaker)!;
-  assert.equal(gossip.chronicle, event);
-  notePlayerHeard(gossip, speaker);
+  for (let i = 0; i < 60; i++) assert.equal(rumorForNpc(speaker, dayOf())?.chronicle, undefined, '연대기 문장은 말로 꺼내지 않는다');
+  notePlayerHeard({ text: event.text, chronicle: event }, speaker);
   assert.deepEqual(event.playerHeard, { day: dayOf(), from: speaker.id });
 
   rumor('경비병이 남문에서 순찰을 돈다더라.');
@@ -6603,7 +6591,7 @@ function awaitWaitForMoveReset() {
   assert.ok(logLines.at(-1)!.t.endsWith('내 이야기다.'));
 }
 
-// 소문 ④ 아침 한마디: 아침에 곁을 지나는 주민이 어제 난 큰일 가운데 주인공이 못 들은 것을 하루 한 번 꺼낸다
+// 아침에 먼저 거는 말: 어제 난 큰일(연대기 문장)은 옮겨 말하지 않고 상황에 맞는 말만 한다 (2027-01-01 사용자 결정)
 {
   initVillage();
   P.story = 'free';
@@ -6634,59 +6622,22 @@ function awaitWaitForMoveReset() {
   const rumorLines = () => logLines.filter((l) => l.kind === 'rumor').length;
 
   ready();
-  G.morningGossipDay = -1;
   logLines.splice(0); // 기록창은 300줄에서 오래된 줄을 밀어내므로, 앞 테스트가 남긴 줄 수와 상관없이 센다
   const before = rumorLines();
   stepNpcCare();
-  assert.ok(teller.speech?.text.includes('어제 일 들었어?'), '아침엔 어제 난 큰일을 먼저 꺼낸다');
+  assert.ok(teller.speech?.text && !/들었어\?|멱살/.test(teller.speech.text), '아침에도 어제 난 큰일을 옮겨 말하지 않는다');
   const dir = D8.find(([dx, dy]) => bidA[I(teller.x + dx, teller.y + dy)] === bidA[I(teller.x, teller.y)] &&
     canStep(teller.x, teller.y, teller.x + dx, teller.y + dy))!;
   assert.ok(dir, '인사를 건넬 수 있는 같은 공간 한 칸');
   [P.x, P.y] = [teller.x + dir[0], teller.y + dir[1]];
   const facingBefore = [...(teller.facing ?? [])];
-  assert.deepEqual(playerRemarkFacing(teller, P, G.mins), dir, '아침 한마디는 가까운 주인공을 향해 그린다');
+  assert.deepEqual(playerRemarkFacing(teller, P, G.mins), dir, '먼저 거는 말은 가까운 주인공을 향해 그린다');
   assert.deepEqual(npcBubbleOf(teller, G.mins), { kind: 'emotion', emotion: 'dots', tag: undefined });
   assert.deepEqual(playerRemarkFacing(teller, { ...P, x: teller.x + 4 }, G.mins), undefined, '주인공이 멀어지면 화면 방향을 바꾸지 않는다');
   assert.deepEqual(playerRemarkFacing(teller, P, teller.speech!.until), undefined, '인사가 끝나면 화면 방향을 바꾸지 않는다');
   assert.deepEqual(teller.facing ?? [], facingBefore, '표시를 계산해도 실제 시야를 바꾸지 않는다');
-  assert.equal(yesterday.playerHeard?.from, teller.id, '들은 것으로 남는다');
-  assert.equal(rumorLines(), before + 1, '기록창 소문 한 줄');
-  assert.ok(spoken.at(-1)?.t.startsWith(`${teller.name}: “`) && !logLines.some((l) => l.kind === 'talk'), '소문은 화면에 말로 스치고 기록은 한 번만 남는다');
-  assert.equal(G.morningGossipDay, today);
-
-  // 같은 날 다시는 꺼내지 않는다 (다른 큰일이 있어도)
-  G.mins = (today - 1) * 1440 + 23 * 60;
-  const second = addChronicle({ kind: 'theft', text: '시험: 방앗간에서 자루가 없어졌다.', who: [], houses: [] });
-  G.mins = today * 1440 + 8 * 60;
-  ready();
-  stepNpcCare();
-  assert.ok(!teller.speech?.text.includes('방앗간'), '아침 한마디는 마을 전체 하루 한 번');
-  assert.equal(second.playerHeard, undefined);
-
-  // 이튿날 아침이면 다시 꺼낸다. 이틀 지난 일(방앗간)은 묵은 일이라 꺼내지 않는다
-  G.mins = today * 1440 + 21 * 60;
-  addChronicle({ kind: 'theft', text: '시험: 우물가에서 두레박이 없어졌다.', who: [], houses: [] });
-  G.mins = (today + 1) * 1440 + 6 * 60;
-  ready();
-  stepNpcCare();
-  assert.ok(teller.speech?.text.includes('우물가'), '이튿날엔 어제 난 큰일을 꺼낸다');
-  assert.equal(second.playerHeard, undefined, '이틀 지난 일은 아침 한마디로 꺼내지 않는다');
-
-  // 제 집 이야기는 꺼내지 않는다
-  G.mins = (today + 2) * 1440 + 6 * 60 - 600;
-  addChronicle({ kind: 'brawl', text: `시험: ${others[0].name} 식구가 다퉜다.`, who: [], houses: [B.indexOf(others[0])] });
-  G.mins = (today + 2) * 1440 + 6 * 60;
-  ready();
-  stepNpcCare();
-  assert.ok(!teller.speech?.text.includes('식구가 다퉜다'), '제 집 일은 남의 소문처럼 꺼내지 않는다');
-
-  // 낮에는 아침 한마디를 하지 않는다
-  G.mins = (today + 3) * 1440 - 600;
-  addChronicle({ kind: 'theft', text: '시험: 여관 창고가 털렸다.', who: [], houses: [] });
-  G.mins = (today + 3) * 1440 + 13 * 60;
-  ready();
-  stepNpcCare();
-  assert.ok(!teller.speech?.text.includes('여관 창고'), '아침이 아니면 꺼내지 않는다');
+  assert.equal(yesterday.playerHeard, undefined, '듣지 않았으니 들은 일이 아니다');
+  assert.equal(rumorLines(), before, '기록창에 소문 줄이 없다');
 }
 
 // 함께 걷는 사람의 심심풀이 말 (village/partyTalk.ts)
@@ -11881,15 +11832,8 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   P.gone = false;
   [a.home, b.home] = homes;
 
-  // 57b. 소리만 들은 일(playerNoise)은 아침 한마디가 가장 최근 일보다 먼저 꺼낸다 (rumor.ts morningGossipFor)
   cam.camX = W;
   const listener = G.npcs.find((n) => n.life && n.home !== P.home && n.home !== stranger.home && n !== a && n !== b)!;
-  const heardNoise = addChronicle({ kind: 'test57', text: '57b 멀리서 들린 일', who: [stranger.id], houses: [B.indexOf(stranger.home)] });
-  heardNoise.playerNoise = dayOf();
-  const newer = addChronicle({ kind: 'test57', text: '57b 더 최근 일', who: [stranger.id], houses: [B.indexOf(stranger.home)] });
-  assert.equal(morningGossipFor(listener)?.chronicle, heardNoise, '소리만 들은 일을 먼저 꺼낸다');
-  heardNoise.playerHeard = { day: dayOf() };
-  assert.equal(morningGossipFor(listener)?.chronicle, newer, '이미 들은 뒤에는 가장 최근 일로 돌아간다');
 
   // 57c. 브리핑의 [최근 큰일]은 주인공이 모르는 일을 먼저 짚고, 읽은 줄은 들은 일이 된다 (village/briefing.ts)
   for (const e of G.chronicle) e.playerHeard ??= { day: dayOf() };
@@ -13278,16 +13222,8 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.equal(ended.ended, true);
   assert.ok(storyTitle(ended)!.includes('(지난 일)'));
 
-  // ③ 주민의 옛이야기: 처음부터 들려준다. 제 이야기면 꺼내지 않는다
-  const told = storyTell(peace, '오늘', dayOf(), teller)!;
-  assert.ok(told.text.includes(brawl.text) && told.text.includes(peace.text), told.text);
-  assert.equal(told.first, brawl);
-  assert.equal(storyTell(peace, '오늘', dayOf(), a), undefined, '제 이야기는 남의 소문처럼 꺼내지 않는다');
-  assert.equal(storyTell(brawl, '오늘', dayOf(), teller), undefined, '첫 줄이면 처음부터 들려줄 게 없다');
-  // 들려준 첫 줄도 주인공이 들은 일이 된다
-  notePlayerHeard({ text: told.text, chronicle: peace, alsoHeard: told.first }, teller);
-  assert.ok(brawl.playerHeard && peace.playerHeard);
-  assert.equal(injury.playerHeard, undefined, '가운데 줄은 듣지 않았다');
+  // ③ 첫 줄과 끝 줄만 들었다
+  for (const e of [brawl, peace]) notePlayerHeard({ text: e.text, chronicle: e }, teller);
 
   // ④ 연대기 창: 아는 고리로만 제목을 짓는다. 아는 줄이 하나면 제목 없이 한 줄
   const lines = chronicleLines();

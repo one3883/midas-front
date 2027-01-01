@@ -67,7 +67,7 @@ const BRIEF_DAYS = 3;
 
 /**
  * 브리핑에 실을 최근 큰일 N건 (최신순). 주인공이 아직 보지도 듣지도 못한 일을 먼저 고르고, 모자라면 아는 일로 채운다.
- * 말하는 사람 제 집 일은 꺼내지 않는다(rumor.ts morningGossipFor와 같은 규칙). 흉터 줄은 뺀다. 난수를 쓰지 않는다.
+ * 말하는 사람 제 집 일은 꺼내지 않는다(rumor.ts rumorForNpc와 같은 규칙). 흉터 줄은 뺀다. 난수를 쓰지 않는다.
  */
 export function recentChronicleEntries(limit = 3, speaker?: Pick<Npc, 'home'>): ChronicleEntry[] {
   const own = speaker ? B.indexOf(speaker.home) : -2;

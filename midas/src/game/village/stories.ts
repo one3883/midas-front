@@ -1,13 +1,11 @@
 // 이야기 묶음 (다음 단계 4): 원인(causeId)으로 이어진 연대기 줄들을 하나의 이야기로 묶는다.
 // 드워프 전설 모드의 사건 모음처럼 "두 사람 사이의 원한", "○○ 집이 기운 일"에 시작·경과·결말이 있다.
 // 따로 저장하지 않고 연대기에서 그때그때 계산한다(옛 저장 그대로). 난수를 쓰지 않고 상태를 바꾸지 않는다.
-// 읽는 곳: 연대기 창(chronicle.ts chronicleLines, 사슬 대신 이야기 제목), 주민의 옛이야기(rumor.ts gossipOf).
+// 읽는 곳: 연대기 창(chronicle.ts chronicleLines, 사슬 대신 이야기 제목).
 
 import { fill } from '../core/korean';
 import { dayOf } from '../core/time';
-import type { ChronicleEntry, Npc } from '../core/types';
-import { B } from '../map/map';
-import { entryText } from './chronicleText';
+import type { ChronicleEntry } from '../core/types';
 import { allChronicle } from './chronicleStore';
 
 export type StoryKind = 'grudge' | 'hardship' | 'mystery' | 'other';
@@ -30,8 +28,6 @@ export const STORY_TITLES: Record<StoryKind, string> = {
   other: '{a}의 일',
 };
 export const STORY_ENDED = '(지난 일)';
-/** 주민이 세 고리 이상 이어진 이야기를 처음부터 들려줄 때 */
-export const STORY_TELL = '{title}, 들었어? 처음엔 이랬지. {first} 그러다 {when}, {latest}';
 
 const GRUDGE = new Set(['brawl', 'feud', 'revenge', 'rampage', 'revengeStopped', 'breakup']);
 const HARDSHIP = new Set(['hunger', 'noStone', 'stoneHand', 'armSold', 'theft', 'theftLoss', 'theftCaught', 'report']);
@@ -117,20 +113,4 @@ export function storyTitle(story: Story, shown: readonly ChronicleEntry[] = stor
     if (a) title = fill(STORY_TITLES.other, { a });
   }
   return title && markEnded && story.ended ? `${title} ${STORY_ENDED}` : title;
-}
-
-/**
- * 주민이 이야기를 처음부터 들려주는 말. 세 줄 이상 이어진 이야기에서, 고른 줄이 첫 줄이 아닐 때만.
- * 들려준 첫 줄도 주인공이 들은 일이 된다 (rumor.ts notePlayerHeard가 alsoHeard로 표시).
- */
-export function storyTell(e: ChronicleEntry, when: string, day = dayOf(), teller?: Pick<Npc, 'id' | 'home'>): { text: string; first: ChronicleEntry } | undefined {
-  const story = storyOf(e, day);
-  if (!story || story.entries.length < 3 || story.entries[0] === e) return undefined;
-  // 제 이야기나 제 식구가 얽힌 이야기는 남의 소문처럼 꺼내지 않는다 (rumor.ts 연대기 길과 같은 규칙)
-  const ownHouse = teller?.home ? B.indexOf(teller.home) : -2;
-  if (teller && story.entries.some((c) => c.who.includes(teller.id) || c.houses.includes(ownHouse))) return undefined;
-  const title = storyTitle(story, story.entries, false);
-  if (!title) return undefined;
-  const first = story.entries[0];
-  return { text: fill(STORY_TELL, { title, first: entryText(first), when, latest: entryText(e) }), first };
 }

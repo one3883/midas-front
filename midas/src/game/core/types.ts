@@ -1263,7 +1263,7 @@ export interface ChronicleEntry {
   place?: string;
   playerHeard?: { day: number; from?: number };
   playerWitnessed?: true;
-  /** 주인공이 소리만 들은 날(누가 왜인지는 모른다). 아침 한마디가 이 일을 먼저 꺼낸다 (village/rumor.ts morningGossipFor) */
+  /** 주인공이 소리만 들은 날(누가 왜인지는 모른다). 연대기 창에 이름 없는 줄로 보인다 (village/chronicleText.ts) */
   playerNoise?: number;
 }
 

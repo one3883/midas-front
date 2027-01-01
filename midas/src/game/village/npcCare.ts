@@ -29,13 +29,10 @@ import { passBy } from './partyTalk';
 import { villageLine } from './recent';
 import { pleaToPlayer } from './plea';
 import { pleaScene } from './scenes';
-import { morningGossipFor, notePlayerHeard, type RumorSelection } from './rumor';
+import { notePlayerHeard } from './rumor';
 import { receive } from '../player/pickup';
 import { hasRoom, heldItemId } from '../player/inventory';
 import { sleepRunning } from '../player/sleepRun';
-
-/** 아침 한마디를 꺼내는 시각 [시작, 끝) */
-export const MORNING_GOSSIP_HOURS = [5, 10] as const;
 
 type Situation = 'hurt' | 'playerHungry' | 'tired' | 'toWasteland' | 'carryingCrop' | 'rainSnow' | 'lateNight' | 'morning';
 type Stage = '아는 사이' | '친한 사이' | '가까운 사람';
@@ -137,19 +134,12 @@ export function stepNpcCare() {
   }
   if (G.mins - G.lastRemarkMins < REMARK_GAP) return;
   const near = G.npcs.filter((n) => canApproach(n, d)).sort((a, b) => (b.bond ?? 0) - (a.bond ?? 0) || a.id - b.id);
-  const morning = hourOf() >= MORNING_GOSSIP_HOURS[0] && hourOf() < MORNING_GOSSIP_HOURS[1];
   for (const n of near) {
     let line: string | null = null;
-    let gossip: RumorSelection | null = null;
     if (callbackDue(n)) line = takeCallbackLine(n);
     // 제 집이 위태로운 이웃은 제 사정부터 꺼낸다. 말을 걸면 도울 수 있다 (player/actions.ts openHouseholdHelp)
     const plea = line ? undefined : ownHardshipLine(n, d);
     if (plea) line = plea.text;
-    // 아침 한마디: 마을 전체에서 하루 한 번, 어제 난 큰일 가운데 주인공이 못 들은 것 (village/rumor.ts)
-    if (!line && morning && G.morningGossipDay !== d) {
-      gossip = morningGossipFor(n, d);
-      if (gossip) line = gossip.text;
-    }
     line ??= careLine(n, d);
     if (!line) {
       const s = situationOf(n);
@@ -158,13 +148,10 @@ export function stepNpcCare() {
     line ??= villageLine(n); // 떠올릴 상황이 없으면 마을에 난 일 이야기 (village/recent.ts)
     if (!line) continue;
     n.remarkDay = d;
-    const noted = !!gossip || (!!plea?.chronicle && !plea.chronicle.playerHeard);
+    const noted = !!plea?.chronicle && !plea.chronicle.playerHeard;
     n.speech = { kind: 'remark', text: line, until: G.mins + SPEECH_MINS };
     G.lastRemarkMins = G.mins;
-    if (gossip) {
-      G.morningGossipDay = d;
-      notePlayerHeard(gossip, n); // 기록창에는 "소문 · ○○에게서"로 한 번만 남는다
-    } else if (plea?.chronicle && !plea.chronicle.playerHeard) notePlayerHeard(plea, n); // 처음 듣는 사정이면 들은 일로 남긴다
+    if (plea && noted) notePlayerHeard(plea, n); // 처음 듣는 사정이면 들은 일로 남긴다
     speak(n.name, line, 0, !noted); // 화면 위에 스친다. 소문으로 남은 말은 기록에 두 번 적지 않는다
     return;
   }

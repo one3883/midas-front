@@ -22,7 +22,6 @@ import { schoolmate, schoolmateFight } from '../src/game/prologue/schoolmate';
 import { startTutorial } from '../src/game/prologue/tutorial';
 import { dialogKey, dialogOpen, frontChoiceLabels, frontSpeakerName, frontText } from '../src/game/ui/choice';
 import { collectPay, takeQuest } from '../src/game/village/questBoard';
-import { morningGossipFor } from '../src/game/village/rumor';
 import { makePostFoe, postLoot } from '../src/game/village/southwestPosts';
 import { stepWorld } from '../src/game/world';
 
@@ -244,7 +243,6 @@ for (const seed of [412, 7, 42]) {
   assert.ok(playerRaws().at(-1)!.origin.includes(`${mate.job} ${mate.name}`), '누구였는지 남는다');
   assert.equal(G.corpses.filter((c) => c.name === mate.name).length, 0, '가져가면 묻을 몸이 없다');
   assert.equal(G.chronicle!.filter((e) => e.kind === 'twist' && e.roles?.actor === mate.id).length, 1, '연대기에 한 번 남는다');
-  assert.equal(morningGossipFor(friend)?.chronicle?.kind === 'twist', false, '함께 본 일을 소문처럼 꺼내지 않는다');
   assert.ok(G.npcs.includes(friend) && friend.met && (friend.bond ?? 0) >= bond + 5 && friend.body.몸통.hp > 0, '올리버는 살아 있다');
   assert.equal(charlotte.met, met, '샤를로트를 만난 적이 없다');
   assert.deepEqual(kin.map((n) => n.bond ?? 0), kinBond.map((x) => (byMe ? Math.max(-100, x - 40) : x)), '올리버가 끝냈으면 식구가 주인공을 원망하지 않는다');
