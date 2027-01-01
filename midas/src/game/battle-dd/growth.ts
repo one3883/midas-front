@@ -2,7 +2,7 @@
 // 경험 단계(0~6, 원작의 의지)가 저항과 강화 한도를 정하고, 무기·갑옷·기술은 그 한도 안에서 다섯 등급(0~4)이 있다.
 import type { Profile } from './roster';
 
-export interface Tier { level: number; weapon: number; armor: number; skill: number; /** 이 자리에 든 것이 유물이다: 경험 단계와 상관없이 제 등급의 힘을 모두 낸다 (2027-01-01 사용자 결정) */ relic?: { weapon?: boolean; armor?: boolean } }
+export interface Tier { level: number; weapon: number; armor: number; skill: number; /** 이 자리에 든 것이 유물이다: 경험 단계와 상관없이 제 등급의 힘을 모두 낸다 (2027-01-01 사용자 결정) */ relic?: { weapon?: boolean } }
 export type Forge = Exclude<keyof Tier, 'level' | 'relic'>;
 export const TOP_LEVEL = 6;
 /** 의지 단계마다 올릴 수 있는 등급. 원작 upgrades/heroes/의 조건(1·2·3·5단계)이다 */
@@ -13,7 +13,7 @@ export const capOf = (level: number) => CAP[level];
 /** 그 단계에서 할 수 있는 강화를 모두 한 상태 */
 export const fullTier = (level: number): Tier => ({ level, weapon: CAP[level], armor: CAP[level], skill: CAP[level] });
 /** 그 등급 가운데 실제로 힘을 내는 만큼. 유물이 아니면 경험 단계가 막는다 */
-const rankIn = (t: Tier, part: Forge) => (part !== 'skill' && t.relic?.[part] ? t[part] : Math.min(t[part], capOf(t.level)));
+const rankIn = (t: Tier, part: Forge) => (part === 'weapon' && t.relic?.weapon ? t[part] : Math.min(t[part], capOf(t.level)));
 /** 곳의 단계(1·3·5·6)에 맞는 의지 단계. 1단계는 갓 나선 사람이다 */
 export const levelFor = (place: number) => (place === 1 ? 0 : place);
 

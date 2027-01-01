@@ -67,7 +67,7 @@ export interface Unit {
   /** 고를 수 있는 무기와 지금 쥔 것의 차례. 마을 주인공과 유물 무기를 지닌 주민만 있다 (combat/rowDuel.ts) */
   arms?: Arm[];
   arm?: number;
-  /** 맞아서 다친 횟수. 갑옷이 이만큼 닳는다. 마을 주인공과 유물 갑옷을 입은 주민만 센다 */
+  /** 맞아서 다친 횟수. 갑옷이 이만큼 닳는다. 마을 주인공만 센다 */
   knocks?: number;
   /** 장신구 조건이 보는 둘레. settle()이 바꿔 준다 */
   at: Around;
@@ -268,7 +268,6 @@ const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n
 
 export function mkUnit(profile: Profile, side: Side, i: number, skills = profile.skills): Unit {
   const u = bareUnit(profile, side, i, skills);
-  if (profile.plate) u.knocks = 0;
   if (profile.arms) {
     const fit = (p: Profile): ArmForm => ({ profile: { ...profile, ...p, arms: undefined }, skills: skills.map((s) => p.skills.find((x) => x.id === s.id) ?? s) });
     u.arms = profile.arms.map((a) => ({ ...a, fresh: fit(a.fresh), spent: fit(a.spent) }));
@@ -771,11 +770,7 @@ function landStrike(b: Battle, u: Unit, t: Unit, s: Skill, dmg: number, crit: bo
     const drunk = Math.min(dmg, t.tough ? 1 : t.hp);
     if (drunk > 0) { u.vigor = (u.vigor ?? 0) + drunk; u.drank = true; h.notes.push(`기력 +${drunk}`); }
   }
-  if (t.knocks !== undefined && dmg > 0 && u.side !== t.side) {
-    const { plate } = t.profile;
-    // 유물 갑옷의 힘이 다하면 거기 끼운 장신구가 그 자리에서 멎는다
-    if (++t.knocks === plate?.hits && plate.trinket) t.gear = t.gear.filter((g) => g.id !== plate.trinket);
-  }
+  if (t.knocks !== undefined && dmg > 0 && u.side !== t.side) t.knocks++;
   const killed = hurt(b, t, dmg, crit, u);
   const list: { u: Unit; n: number }[] = [];
   if (u.side === 'hero') {

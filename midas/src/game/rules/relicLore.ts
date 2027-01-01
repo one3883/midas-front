@@ -1,5 +1,5 @@
 // 주민과 적이 지닌 유물의 설명. 글은 data/lore/relics.json, 그림은 art/relics/<유물 id>.webp.
-// 기존 유물은 Npc.item, 유물 무기와 갑옷은 relicArms.ts armsOf가 모은다.
+// 기존 유물은 Npc.item, 유물 무기는 relicArms.ts armsOf가 모은다.
 
 import book from '../../../data/lore/relics.json';
 import type { Foe, Npc } from '../core/types';

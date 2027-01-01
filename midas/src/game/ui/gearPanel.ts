@@ -1,4 +1,4 @@
-// [내 정보] 위쪽 장비 칸: 무기·갑옷·장신구 세 칸을 그리고, 한 번 누르면 그 칸에 넣을 물건을 고른다.
+// [내 정보] 위쪽 장비 칸: 무기·갑옷과 장신구 두 칸을 그리고, 한 번 누르면 그 칸에 넣을 물건을 고른다.
 // 입기·벗기 규칙은 rules/weapons.ts(equipGear·unequipGear)에 있고, 여기는 그리기와 고르기 창만 한다.
 // 마우스 올리기로 정보를 띄우지 않는다. 누르면 고르기 창(ui/choice.ts)이 뜬다.
 
@@ -14,7 +14,7 @@ import { ITEM_NAMES } from '../player/inventory';
 import { NOT_MINE, looseTrinkets } from '../player/gearBag';
 import { P } from '../player/player';
 import { GEAR, gearInfo, spareGear, GEAR_SLOTS, SLOT_NAME, armorSummary, changeBlock, equipGear, equippedIn, unequipGear, type GearSlot } from '../rules/weapons';
-import { armOrigin, armsOf, dropRelic, holdRelic, isPlate, jobNow, relicArmLine, relicArmName, relicWorn, setTrinket } from '../rules/relicArms';
+import { armOrigin, armsOf, dropRelic, holdRelic, jobNow, relicArmLine, relicArmName, relicWorn } from '../rules/relicArms';
 import { ARMOR, gearDur } from '../rules/gearWear';
 import { RELIC_MAX } from '../rules/relicWear';
 import { gearIcon, gearItemName } from '../rules/gearStages';
@@ -74,30 +74,15 @@ export function drawGearStrip(x: number, y: number): number {
   return S + 48;
 }
 
-/** 유물 갑옷에 장신구를 끼우거나 뺀다 (가방의 [장비]에서도 부른다) */
-export function openPlateTrinket(a: RelicArm) {
-  const put = (id: string | null) => {
-    const why = changeBlock(P, 'body', !!CB || duelOpen());
-    if (why) log(why);
-    else if (setTrinket(P, a, id)) playSfx('equip');
-  };
-  choose(`${relicArmName(a)}에 끼울 장신구`, [
-    ...looseTrinkets().map((r) => ({ label: `${r.name} (${r.grade}${relicJobName(r.id) ? ` · ${relicJobName(r.id)}` : ''})`, fn: () => put(r.id) })),
-    ...(a.trinket ? [{ label: '장신구 빼기', fn: () => put(null) }] : []),
-    { label: '닫기', fn: () => {} },
-  ]);
-}
-
-/** 유물 무기나 갑옷 하나: 누구였는지 읽고, 들거나 입고, 갑옷이면 장신구를 끼운다 */
-function openRelic(a: RelicArm, slot: GearSlot) {
+/** 유물 무기 하나: 누구였는지 읽고, 들거나 내려놓는다 */
+function openRelic(a: RelicArm) {
   const busy = () => !!CB || duelOpen();
-  const on = relicWorn(P, slot) === a, inside = a.trinket && gameRelic(a.trinket)?.name;
-  /** 싸움 중이거나, 갑옷인데 성 밖이면 까닭을 적고 멈춘다 */
-  const stuck = () => { const why = changeBlock(P, slot, busy()); if (why) log(why); return !!why; };
-  choose(`${relicArmLine(a)}${isPlate(a) ? `\n끼운 장신구: ${inside ?? '없음'}` : ''}\n${armOrigin(a)}`, [
-    on ? { label: '[벗기]', fn: () => { if (!stuck()) { dropRelic(P, slot); playSfx('equip'); } } }
-      : { label: slot === 'body' ? '입는다' : '든다', fn: () => { if (stuck()) return; const why = holdRelic(P, a); if (why) log(why); else playSfx('equip'); } },
-    ...(isPlate(a) ? [{ label: '장신구 끼우기', fn: () => openPlateTrinket(a) }] : []),
+  const on = relicWorn(P) === a;
+  /** 싸움 중이면 까닭을 적고 멈춘다 */
+  const stuck = () => { const why = changeBlock(P, 'weapon', busy()); if (why) log(why); return !!why; };
+  choose(`${relicArmLine(a)}\n${armOrigin(a)}`, [
+    on ? { label: '[벗기]', fn: () => { if (!stuck()) { dropRelic(P, 'weapon'); playSfx('equip'); } } }
+      : { label: '든다', fn: () => { if (stuck()) return; const why = holdRelic(P, a); if (why) log(why); else playSfx('equip'); } },
     { label: '닫기', fn: () => {} },
   ]);
 }
@@ -129,7 +114,7 @@ export function openGearSlot(slot: GearSlot) {
   };
   const own = spareGear(P, slot);
   const named = (id: string) => `${gearItemName(P, id)} ${weaponRank(P, id) + 1}등급 · ${GEAR[id] ? `내구도 ${gearDur(P, slot === 'body' ? ARMOR : id)}/${RELIC_MAX}` : relicDurLabel(id)}`;
-  const worn = relicWorn(P, slot), arms = armsOf(P).filter((a) => isPlate(a) === (slot === 'body'));
+  const worn = relicWorn(P, slot), arms = slot === 'weapon' ? armsOf(P) : [];
   const opts = [
     {
       label: worn ? `[벗기] ${relicArmName(worn)}` : cur ? `[벗기] ${gearItemName(P, cur)}` : slot === 'weapon' ? '[벗기] (지금 단검)' : '[벗기] (비어 있다)',
@@ -145,7 +130,7 @@ export function openGearSlot(slot: GearSlot) {
       label: `${named(id)}${gearInfo(id)?.hands === 2 ? ' (양손)' : ''}`,
       fn: () => report(equipGear(P, id, !!CB)),
     })),
-    ...arms.map((a) => ({ label: relicArmLine(a), fn: () => openRelic(a, slot) })),
+    ...arms.map((a) => ({ label: relicArmLine(a), fn: () => openRelic(a) })),
     ...(slot === 'body' && !kitBlock(P, !!CB) ? [{ label: `${ITEM_NAMES.armorKit}로 고친다`, fn: () => report(mendWithKit(P, !!CB)) }] : []),
     { label: '그만둔다', fn: () => {} },
   ];

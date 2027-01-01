@@ -34,9 +34,8 @@ interface Member {
   from: number;
   applied: number;
   worldHp: number;
-  /** 유물 무기로 친 횟수와 유물 갑옷이 맞은 횟수 가운데 이미 닳은 몫 */
+  /** 유물 무기로 친 횟수 가운데 이미 닳은 몫 */
   relic?: number;
-  knocks?: number;
   hitBy?: string;
 }
 
@@ -230,7 +229,7 @@ export function takeFieldBattle(b: FieldBattle, companions: Npc[]) {
     const ref = refOf(m), unit = units.find((u) => u.id === m.unit);
     if (!ref || !unit) return null;
     if ('kind' in ref) foes.push({ ref, unit });
-    else mates.push({ ref, unit, from: 0, wornUses: m.relic, wornKnocks: m.knocks });
+    else mates.push({ ref, unit, from: 0, wornUses: m.relic });
   }
   if (!foes.length || !mates.length) return null;
   readMapHealth(b);
@@ -284,10 +283,9 @@ function writeBack(b: FieldBattle, events: BattleEvent[]) {
       }
     } else {
       const lastUnit = u ?? events.findLast((e) => e.snap.heroes.some((u) => u.id === m.unit))?.snap.heroes.find((u) => u.id === m.unit);
-      const uses = lastUnit ? armUses(lastUnit) : m.relic ?? 0, knocks = lastUnit?.knocks ?? m.knocks ?? 0;
-      wearHeld(ref, fightKey(ref), uses - (m.relic ?? 0), knocks - (m.knocks ?? 0));
+      const uses = lastUnit ? armUses(lastUnit) : m.relic ?? 0;
+      wearHeld(ref, fightKey(ref), uses - (m.relic ?? 0));
       if (uses) m.relic = uses;
-      if (knocks) m.knocks = knocks;
       const before = bodyRatio(ref.body);
       hurtBody(ref.body, m.from - (u ? Math.max(1, u.hp) / u.max : 0) - m.applied);
       const lost = before - bodyRatio(ref.body);

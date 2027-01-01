@@ -9,7 +9,7 @@ export const RELIC_ARM_WEAR = RELIC_WEAR / 2;
 /** 굳은 팔(arm)과 굳은 몸(whole) 하나가 채우는 내구도. 일반 등급의 굳은 몸은 팔만큼만 채운다 (village/relicTrade.ts) */
 export const MEND = { arm: 50, whole: RELIC_MAX } as const;
 
-/** 유물 번호마다 남은 내구도. 적혀 있지 않으면 가득이다. 유물 무기와 갑옷은 RelicArm.dur를 쓴다 (relicArms.ts) */
+/** 유물 번호마다 남은 내구도. 적혀 있지 않으면 가득이다. 유물 무기는 RelicArm.dur를 쓴다 (relicArms.ts) */
 export interface RelicOwner { relicDur?: Record<string, number> }
 
 export const relicDur = (o: RelicOwner, id: string) => o.relicDur?.[id] ?? RELIC_MAX;

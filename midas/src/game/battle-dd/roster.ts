@@ -210,8 +210,6 @@ export interface Profile {
   guardSay?: string;
   /** 주민이 골라 쥐는 무기: 제 보통 무기와 유물 무기. 기술은 fresh·spent에서 같은 번호를 찾아 쓴다 (combat/familyArms.ts) */
   arms?: ProfileArm[];
-  /** 유물 갑옷: 이만큼 맞으면 끼운 장신구(번호)가 멎는다 */
-  plate?: { hits: number; trinket?: string };
   /** 쥔 유물 무기의 버릇 (heirloom.ts) */
   heirloom?: Heirloom;
   /** 적으로 선 마을 사람의 번호. 유물의 원한이 본다 */

@@ -7,7 +7,7 @@ import type { Building, FamilyRelic, Npc, RelicSoul, RelicWhy, WholePressure } f
 import { houses, indoor, lordH, parentsH, wizardH, insideHome } from '../map/map';
 import { P } from '../player/player';
 import { isClara } from '../prologue/appearance';
-import { armAccepts, COLD, isPlate, rollArmRank } from '../rules/relicArms';
+import { armAccepts, COLD, rollArmRank } from '../rules/relicArms';
 import { DIRE_HUNGER, HARD_HUNGER } from '../rules/hardship';
 import { shownPlace } from '../rules/shownNames';
 import { log, quietly } from '../ui/log';
@@ -270,7 +270,7 @@ export function finishWholeBody(n: Npc, tf: NonNullable<Npc['transforming']>, wh
 /** 원한을 산 식구가 유물 무기를 쥐려 들면 힘을 내지 않고 손을 다치게 한다. 한 사람이 한 번만 겪는다 */
 export function burnHands(relic: FamilyRelic, folk: Npc[]) {
   const { gear } = relic;
-  if (!gear || isPlate(gear)) return;
+  if (!gear) return;
   for (const n of folk) {
     if (!isRoamer(n) || isDowned(n.body) || armAccepts(gear, n.id) || relic.burned?.includes(n.id)) continue;
     const arm = (['오른팔', '왼팔'] as const).find((a) => n.body[a].hp > 1 && !n.body.trans?.[a]);

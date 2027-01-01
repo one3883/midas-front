@@ -15,7 +15,7 @@ import { SCYTHE } from './gameRelics';
 import { relicAwake } from './relicWear';
 import { AXE_RANK, temperPaid } from './experience';
 import { ARMOR } from './gearWear';
-import { armDur, dropRelic, relicWorn } from './relicArms';
+import { dropRelic } from './relicArms';
 import { gearItemName, stageName } from './gearStages';
 
 /** 무기 하나, 갑옷 하나 (2026-12-31 사용자 결정). 장신구 칸은 유물이라 rules/gameRelics.ts에 있다 */
@@ -132,10 +132,8 @@ export function weaponAttacks(p: Player, arms: number, ad = 0): GearAttack[] | n
   return g.attacks.map((a) => ({ ...a, ...(a.thirst && !relicAwake(p, SCYTHE) && { thirst: undefined }), dmg: [Math.max(1, a.dmg[0] + ad), Math.max(2, a.dmg[1] + ad)] as [number, number] }));
 }
 
-/** 입은 갑옷이 바꾸는 값 (없으면 모두 0). 가죽은 가벼워 회피와 이동을 깎지 않는다. 유물 갑옷은 판금 갑옷과 같고 등급만 제 것이다. 내구도가 0이면 막는 힘이 없다 (2027-01-01 사용자 결정) */
+/** 입은 갑옷이 바꾸는 값 (없으면 모두 0). 가죽은 가벼워 회피와 이동을 깎지 않는다. */
 export function armorBonus(p: Player): GearStats {
-  const relic = relicWorn(p, 'body');
-  if (relic) return { ...GEAR.plateArmor.stats!, armor: armDur(relic) > 0 ? relic.rank : 0 };
   const id = equippedIn(p, 'body') ?? '', s = GEAR[id]?.stats;
   const rank = s && (p.weaponTier?.[id] ?? s.armor);
   return rank ? { ...s, armor: rank } : { armor: 0, dodge: 0, moveMax: 0 };
@@ -149,7 +147,7 @@ export function armorSummary(p: Player): string {
 }
 
 /**
- * 지금 그 칸을 바꿀 수 없는 까닭 (바꿀 수 있으면 null). 갑옷과 유물 갑옷에 끼운 장신구는 성 안에서만 바꾼다(2026-12-31 사용자 결정).
+ * 지금 그 칸을 바꿀 수 없는 까닭 (바꿀 수 있으면 null). 갑옷은 성 안에서만 바꾼다(2026-12-31 사용자 결정).
  * 보통 장비와 유물(ui/gearPanel.ts)이 함께 쓴다
  */
 export function changeBlock(p: Player, slot: GearSlot, inCombat = false): string | null {

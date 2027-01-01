@@ -4,7 +4,7 @@ import { mkUnit, RULES } from '../battle-dd/engine';
 import { HEROES, type Profile, type Skill, type Stat } from '../battle-dd/roster';
 import type { Npc } from '../core/types';
 import { stageIcon, stageName } from '../rules/gearStages';
-import { JOB_ARM, PLATE, npcPlate, relicArmName } from '../rules/relicArms';
+import { JOB_ARM, PLATE } from '../rules/relicArms';
 import { isDowned } from '../units/body';
 import { bodyRatio, fightKey, levelOf, likes, mateProfile, pickSkills } from './rowDuel';
 
@@ -46,7 +46,7 @@ export function recruitSheet(n: Npc): RecruitSheet {
   const raw = mateProfile(n), key = fightKey(n), level = levelOf(n);
   const { profile, relic: arm } = held(raw);
   const rank = Math.min(4, Math.max(1, Math.round(likes(raw)))), picked = new Set(pickSkills(raw, rank).map((s) => s.id));
-  const plate = npcPlate(n), [weapon, armor] = profile.forge ?? [1, 1], own = JOB_ARM[key];
+  const [weapon, armor] = profile.forge ?? [1, 1], own = JOB_ARM[key];
   const hits = profile.skills.filter((s) => s.side === 'enemy');
   const count = (of: (s: Skill) => readonly number[]) => [1, 2, 3, 4].map((r) => hits.filter((s) => of(s).includes(r)).length);
   const r = profile.res;
@@ -59,7 +59,7 @@ export function recruitSheet(n: Npc): RecruitSheet {
     ],
     worn: [
       arm ? { slot: '무기', name: arm.name, icon: arm.item, grade: weapon } : { slot: '무기', name: own ? stageName(own, weapon - 1) : '', icon: own && stageIcon(own, weapon - 1), grade: weapon },
-      plate ? { slot: '갑옷', name: relicArmName(plate), icon: PLATE, grade: armor } : { slot: '갑옷', name: stageName(PLATE, armor - 1), icon: stageIcon(PLATE, armor - 1), grade: armor },
+      { slot: '갑옷', name: stageName(PLATE, armor - 1), icon: stageIcon(PLATE, armor - 1), grade: armor },
       ...(raw.worldGear ?? []).map((t) => ({ slot: '장신구', name: t.name, icon: t.id })),
     ],
     skills: profile.skills.map((skill) => ({ skill, picked: picked.has(skill.id) })),

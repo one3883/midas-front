@@ -69,7 +69,7 @@ function fightOut(seed: number, crew: readonly Fighter[], rawFoes: readonly Riva
     crew: crew.map((c, i) => {
       const u = all.find((x) => x.id === `hero${i}`)!;
       // 문턱(체력 0)에서 물러난 사람은 산 사람이다. 0은 숨이 끊어진 사람에게만 적는다
-      return { id: c.npc.id, from: c.from, after: b.heroes.includes(u) ? Math.max(1, u.hp) / u.max : 0, ...(armUses(u) && { relic: armUses(u) }), ...(u.knocks && { knocks: u.knocks }), ...(u.savedBy && { savedBy: crew[Number(u.savedBy.slice(4))].npc.id }) };
+      return { id: c.npc.id, from: c.from, after: b.heroes.includes(u) ? Math.max(1, u.hp) / u.max : 0, ...(armUses(u) && { relic: armUses(u) }), ...(u.savedBy && { savedBy: crew[Number(u.savedBy.slice(4))].npc.id }) };
     }),
   } };
 }
@@ -129,7 +129,7 @@ export function settleTrip(trip: KnightTrip, causeOf: (n: Npc) => string) {
   for (const c of trip.fight.crew) {
     const n = G.npcs.find((m) => m.id === c.id);
     if (!n) continue;
-    wearHeld(n, fightKey(n), c.relic, c.knocks);
+    wearHeld(n, fightKey(n), c.relic);
     if (c.after > 0) {
       hurtBody(n.body, c.from - c.after);
       if (c.savedBy !== undefined) thankSaver(n, c.savedBy);

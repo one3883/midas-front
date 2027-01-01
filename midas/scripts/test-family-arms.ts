@@ -17,10 +17,11 @@ import { initVillage } from '../src/game/initVillage';
 import { lordH, houses, smithyH } from '../src/game/map/map';
 import { P } from '../src/game/player/player';
 import { addItem } from '../src/game/player/inventory';
-import { armDur, armsOf, COLD, holdRelic, npcArm, PLATE, relicWorn, setTrinket } from '../src/game/rules/relicArms';
+import { armDur, armsOf, COLD, holdRelic, npcArm, PLATE, relicWorn } from '../src/game/rules/relicArms';
+import { stageName } from '../src/game/rules/gearStages';
 import { armorBonus, equipGear } from '../src/game/rules/weapons';
 import { armorRankNow, gradeLine } from '../src/game/rules/experience';
-import { GAME_RELICS, receiveGameRelic } from '../src/game/rules/gameRelics';
+import { GAME_RELICS, gameRelic, receiveGameRelic, wearGameRelic } from '../src/game/rules/gameRelics';
 import { relicsOf } from '../src/game/rules/relicLore';
 import { loadGame, saveGame } from '../src/game/save';
 import { isCrafted } from '../src/game/units/crafted';
@@ -150,8 +151,8 @@ const QUIET = { surprise: false };
   const mine = (): Unit => makeRowDuel(rocks, [], [], null).hero;
   setGrowth(6, 4);
   const made = (of: string, more: Partial<RelicArm> = {}): RelicArm => ({ key: `arm:${of}`, of, grade: '영웅', rank: 3, ...more });
-  const spear = made('spear', { soul: { habit: 'ambitious', refuses: [PLAYER_ID] } }), bow = made('bow'), plate = made(PLATE);
-  P.relicArms = [spear, bow, plate];
+  const spear = made('spear', { soul: { habit: 'ambitious', refuses: [PLAYER_ID] } }), bow = made('bow');
+  P.relicArms = [spear, bow];
   assert.equal(holdRelic(P, spear), COLD, '원한이 남은 무기는 쥐지 못한다');
   spear.soul!.refuses = [];
   assert.equal(holdRelic(P, spear), null);
@@ -164,27 +165,12 @@ const QUIET = { surprise: false };
   assert.ok(holdRelic(P, bow), '한 팔로는 활을 쓰지 못한다');
   P.body.왼팔.hp = arm;
 
-  // 갑옷: 제 등급으로 막고, 장신구를 하나 더 끼우고, 절반만 닳고, 0이면 막는 힘과 끼운 것이 모두 멎는다
-  const bare = armorBonus(P).armor;
-  assert.equal(holdRelic(P, plate), null);
-  assert.ok(armorBonus(P).armor > bare);
-  assert.equal(armorRankNow(P), 3);
-  const [a, b] = GAME_RELICS.filter((r) => r.grade === '일반' && r.gear?.who === '').map((r) => r.id);
-  for (const id of [a, b]) receiveGameRelic(P, id);
-  P.wornRelics = [a];
-  assert.ok(!setTrinket(P, plate, a), '같은 것을 두 번 끼우지 못한다');
-  assert.ok(setTrinket(P, plate, b));
-  assert.deepEqual(mine().gear.map((g) => g.id).filter((id) => id === a || id === b).sort(), [a, b].sort());
-  const row = makeRowDuel(rocks, [], [], null);
-  row.hero.knocks = 4;
-  row.battle.outcome = 'fled';
-  applyRow(row);
-  assert.equal(armDur(plate), RELIC_MAX - RELIC_WEAR * 2, '네 번 맞아 두 번 몫만 닳는다');
-  plate.dur = 0;
-  assert.deepEqual([mine().gear.some((g) => g.id === b), mine().gear.some((g) => g.id === a), armorRankNow(P)], [false, true, 0]);
-  const worn = mine().max;
-  P.relicWorn = undefined;
-  assert.equal(worn, mine().max, '내구도 0인 유물 갑옷은 안 입은 것과 같다');
+  // 장신구는 둘까지 함께 힘을 낸다 (2027-01-01 사용자 결정)
+  const [a, b, c] = GAME_RELICS.filter((r) => r.grade === '일반' && r.gear?.who === '').map((r) => r.id);
+  for (const id of [a, b, c]) receiveGameRelic(P, id);
+  assert.ok(wearGameRelic(P, a, 0) && !wearGameRelic(P, a, 1), '같은 것을 두 번 끼우지 못한다');
+  assert.ok(wearGameRelic(P, b, 1) && !wearGameRelic(P, c, 2), '세 번째 칸은 없다');
+  assert.deepEqual(mine().gear.map((g) => g.id).filter((id) => [a, b, c].includes(id)).sort(), [a, b].sort());
   P.relicArms = P.relicWorn = P.wornRelics = P.relicBag = undefined;
 }
 
@@ -192,7 +178,7 @@ const QUIET = { surprise: false };
 {
   const rocks = buildQuestFoes('rocks')!.foes[0].ref;
   const knight = (weapon: number, armor: number) => grown(HEROES.find((h) => h.key === 'knight')!, { level: 6, weapon, armor, skill: 0 });
-  const sword5: RelicArm = { key: 'arm:five', of: 'longsword', grade: '영웅', rank: 4 }, plate5: RelicArm = { key: 'arm:plate5', of: PLATE, grade: '영웅', rank: 4 };
+  const sword5: RelicArm = { key: 'arm:five', of: 'longsword', grade: '영웅', rank: 4 };
   const power = (p: Profile) => [p.dmg, p.crit, p.hp, p.forge];
   const want = (weapon: number, armor: number) => { const k = knight(weapon, armor); return [k.dmg, k.crit, k.hp, [weapon + 1, armor + 1]]; };
   const mine = () => makeRowDuel(rocks, [], [], null).hero;
@@ -202,68 +188,61 @@ const QUIET = { surprise: false };
   P.weaponTier = { longsword: 4, plateArmor: 4 };
   assert.deepEqual(power(mine().profile), want(0, 0), '보통 무기와 갑옷은 경험 한도에 걸린다');
   assert.deepEqual(mine().arms![0].ranks, [0, 0]);
-  P.relicArms = [sword5, plate5];
+  P.relicArms = [sword5];
   P.relicWorn = { weapon: sword5.key };
   assert.deepEqual(power(mine().profile), want(4, 0), '유물만 한도를 벗어난다');
   const skill = (p: Profile) => p.skills.find((s) => s.id === 'slash')!.acc;
   assert.equal(skill(mine().profile), skill(knight(0, 0)), '기술 등급은 그대로다');
-  P.relicWorn.body = plate5.key;
-  assert.deepEqual([power(mine().profile), gradeLine(P)], [want(4, 4), '무기 5등급 · 갑옷 5등급']);
+  assert.equal(gradeLine(P), '무기 5등급 · 갑옷 5등급 중 1등급 (경험 5단계 필요)');
   // 보통 무기로 바꿔 쥐면 그 무기는 다시 한도에 걸린다. 자동 전투가 견주는 등급도 실제로 내는 만큼이다
   const u = mine();
   assert.deepEqual(u.arms!.map((a) => [a.id, a.ranks, a.fresh.profile.forge![0]]), [[sword5.key, [4, 3], 5], ['longsword', [0, 0], 1]]);
   sword5.dur = 0;
-  assert.deepEqual([power(mine().profile), gradeLine(P)], [want(3, 4), '무기 4등급 · 갑옷 5등급'], '내구도가 다하면 한 등급 낮다');
+  assert.deepEqual(power(mine().profile), want(3, 0), '내구도가 다하면 한 등급 낮다');
   delete sword5.dur;
   P.relicArms = P.relicWorn = undefined;
   Object.assign(P, keep);
 
-  // 주민도 같다. 제 갑옷보다 낮은 유물 갑옷은 힘을 깎지 않는다
+  // 주민도 같다
   const n = G.npcs.find((x) => x !== samuel && fightKey(x) === 'knight' && levelOf(x) === 0 && !x.relicArms)
     ?? Object.assign(G.npcs.find((x) => x.common && levelOf(x) === 0 && !armsOf(x).length)!, { fightJob: 'knight' });
   const held = () => mkUnit(mateProfile(n), 'hero', 0);
   assert.deepEqual(power(held().profile), want(0, 0));
-  n.relicArms = [sword5, plate5];
-  assert.deepEqual([held().arms![held().arm!].id, power(held().profile)], [sword5.key, want(4, 4)], '등급이 높은 유물을 쥐고 그 힘이 난다');
-  assert.deepEqual(power(mkUnit(foeOf(n), 'foe', 0).profile), want(4, 4), '맞은편에 서도 같다');
+  n.relicArms = [sword5];
+  assert.deepEqual([held().arms![held().arm!].id, power(held().profile)], [sword5.key, want(4, 0)], '등급이 높은 유물을 쥐고 그 힘이 난다');
+  assert.deepEqual(power(mkUnit(foeOf(n), 'foe', 0).profile), want(4, 0), '맞은편에 서도 같다');
   const sheet = recruitSheet(n);
-  assert.deepEqual([sheet.worn.slice(0, 2).map((w) => [w.name, w.grade]), sheet.stats.dmg, heldForge(mateProfile(n))], [[['유물 롱소드', 5], ['유물 갑옷', 5]], knight(4, 4).dmg, [5, 5]]);
-  plate5.dur = sword5.dur = 0;
-  assert.deepEqual(power(held().profile), want(3, 0), '다한 유물 갑옷은 막지 않아 제 갑옷으로 돌아간다');
+  assert.deepEqual([sheet.worn.slice(0, 2).map((w) => [w.name, w.grade]), sheet.stats.dmg, heldForge(mateProfile(n))], [[['유물 롱소드', 5], [stageName(PLATE, 0), 1]], knight(4, 0).dmg, [5, 1]]);
+  sword5.dur = 0;
+  assert.deepEqual(power(held().profile), want(3, 0), '다한 유물 무기는 한 등급 낮다');
   const spare: RelicArm = { ...sword5, key: 'arm:spare', rank: 4, dur: undefined };
   n.relicArms.push(spare);
   assert.equal(npcArm(n, 'knight'), spare, '지금 내는 등급이 높은 유물을 고른다');
   n.relicArms = [{ ...sword5, rank: 0, dur: undefined }];
   assert.deepEqual([held().arms![held().arm!].id, recruitSheet(n).worn[0].name.includes('유물')], ['own', false], '등급이 같으면 제 무기를 쥐고, 모집 화면도 그렇게 적는다');
-  n.exp = { level: 6, have: 0 };
-  n.relicArms = [{ key: 'arm:low', of: PLATE, grade: '희귀', rank: 0 }];
-  assert.deepEqual(held().profile.forge, [5, 5], '낮은 유물 갑옷은 제 갑옷의 힘을 깎지 않는다');
   n.relicArms = n.exp = undefined;
 }
 
 // ── 주민 ── 쥔 유물만 닳는다
 {
   const n = samuel, trinket = GAME_RELICS.find((r) => r.grade === '일반' && r.gear?.who === '')!.id;
-  const plate: RelicArm = { key: 'arm:test', of: PLATE, grade: '희귀', rank: 0 };
-  (n.relicArms ??= []).push(plate);
   (n.relicBag ??= []).push(trinket);
-  assert.ok(setTrinket(n, plate, trinket));
+  assert.ok(wearGameRelic(n, trinket, 1));
   const row = makeRowDuel(buildQuestFoes('rocks')!.foes[0].ref, [], [n], null), u = row.mates[0].unit;
   assert.ok(u.gear.some((g) => g.id === trinket));
   u.used[`arm:${sword.key}`] = 2;
   u.used['arm:own'] = 5;
-  u.knocks = 2;
   assert.equal(armUses(u), 2);
   row.battle.outcome = 'win';
   applyRow(row);
-  assert.deepEqual([armDur(sword), armDur(plate)], [RELIC_MAX - RELIC_WEAR, RELIC_MAX - RELIC_WEAR]);
+  assert.deepEqual([armDur(sword), u.knocks], [RELIC_MAX - RELIC_WEAR, undefined]);
   sword.dur = 0;
   assert.equal(mateProfile(n).arms![1].uses, 0);
   wearHeld(n, 'knight', 3);
   assert.equal(sword.dur, 0);
   delete sword.dur;
   assert.ok(foeOf(n).arms?.length === 2, '맞은편에 서도 같은 무기를 든다');
-  n.relicArms = n.relicBag = undefined;
+  n.relicArms = n.relicBag = n.wornRelics = undefined;
 }
 // 마을 파티의 판: 세계를 고치지 않고, 같은 시드면 같다
 {
@@ -286,7 +265,7 @@ const QUIET = { surprise: false };
   assert.equal(armDur(sword), RELIC_MAX, '판을 돌리는 것만으로는 닳지 않는다');
 }
 
-// ── 옛 저장 ── 모양이 무기나 갑옷이 되고, 함께 있던 장신구는 가방에 남는다. 다시 불러와도 한 번뿐이다
+// ── 옛 저장 ── 모양이 무기가 되고(방패는 장신구),  함께 있던 장신구는 가방에 남는다. 다시 불러와도 한 번뿐이다
 const FORMS = [['sword', 'longsword'], ['bow', 'bow'], ['scythe', 'spear'], ['shield', PLATE]] as const;
 const HABITS = [['unloyal', undefined, 'loyal'], ['kind', 'gratitude', 'loyal'], ['sociable', 'grudge', 'grudge'], ['cautious', 'grudge', 'cautious']] as const;
 {
@@ -299,8 +278,13 @@ const HABITS = [['unloyal', undefined, 'loyal'], ['kind', 'gratitude', 'loyal'],
       saveGame();
       loadGame();
       const [r] = G.familyRelics, hates = relation === 'grudge' ? [7] : undefined;
+      if (of === PLATE) {
+        const bag = G.npcs.find((n) => n.id === samuel.id)!.relicBag!;
+        assert.deepEqual([r.form, r.gear, gameRelic(r.relicId!)?.grade, bag], [undefined, undefined, '영웅', [id, r.relicId]], '방패는 같은 등급의 장신구가 된다');
+        continue;
+      }
       assert.deepEqual([r.form, r.relicId, r.gear!.of, r.gear!.rank, r.gear!.dur], [undefined, undefined, of, 3, 35]);
-      assert.deepEqual(r.gear!.soul, of === PLATE ? undefined : { habit: now, ...(hates && { hates }), refuses: r.grudges });
+      assert.deepEqual(r.gear!.soul, { habit: now, ...(hates && { hates }), refuses: r.grudges });
       assert.deepEqual(G.npcs.find((n) => n.id === samuel.id)!.relicBag, [id]);
     }
   });

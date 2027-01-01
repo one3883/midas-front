@@ -932,12 +932,11 @@ export function openBakeryInnStore(n: Npc, initialTab: 'buy' | 'deliver' = 'buy'
 const NO_BODY = '굳은 몸이 있어야 한다';
 const RELIC_DESC = {
   weapon: '[임시] 굳은 몸으로 유물 무기를 만든다. 1~5등급 가운데 하나가 나오고, 영웅 등급의 몸부터는 3등급 이상이다. 보통 무기의 절반만 닳고 벼릴 수 없다.',
-  body: '[임시] 굳은 몸으로 유물 갑옷을 만든다. 1~5등급 가운데 하나가 나오고, 영웅 등급의 몸부터는 3등급 이상이다. 장신구를 하나 더 끼우고 절반만 닳는다.',
   trinket: '가공비를 치르면 그 자리에서 유물로 만든다. 무엇이 나올지는 만들어 봐야 안다.',
 };
 /** 맡길 재료마다 한 줄. 재료가 없어도 줄은 보여 무엇이 필요한지 알린다 */
 export function forgeEntries(smith: Npc, use: string): ShopEntry[] {
-  const name = use === TRINKET ? '유물 장신구' : `유물 ${kindName(use)}`, desc = RELIC_DESC[use === TRINKET ? 'trinket' : GEAR[use].slot];
+  const name = use === TRINKET ? '유물 장신구' : `유물 ${kindName(use)}`, desc = RELIC_DESC[use === TRINKET ? 'trinket' : 'weapon'];
   const raws = playerRaws().filter((r) => use === TRINKET || r.whole);
   if (!raws.length) return [{
     key: `forge:${use}`, icon: rawIcon(true, true), name, price: WHOLE.craft, desc, badge: '유물', countLabel: '', maxQty: 0, actionLabel: '맡기기',
@@ -983,7 +982,8 @@ function repairEntry(smith: Npc, id: string): ShopEntry {
   };
 }
 /** 한 종류로 할 수 있는 일: 첫 단계를 사고, 다음 단계를 만들고, 고치고, 유물로 만든다. 못 하는 일도 줄은 보여 까닭을 알린다 */
-export const gearEntries = (smith: Npc, id: string): ShopEntry[] => [...(GEAR[id].slot === 'body' ? [] : [buyEntry(smith, id)]), temperEntry(smith, id), repairEntry(smith, id), ...forgeEntries(smith, id)];
+export const gearEntries = (smith: Npc, id: string): ShopEntry[] => (GEAR[id].slot === 'body' ? [temperEntry(smith, id), repairEntry(smith, id)]
+  : [buyEntry(smith, id), temperEntry(smith, id), repairEntry(smith, id), ...forgeEntries(smith, id)]);
 
 /** 성 밖에서 갑옷을 고치는 도구 (rules/experience.ts mendWithKit) */
 export function kitEntry(smith: Npc): ShopEntry {

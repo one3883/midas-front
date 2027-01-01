@@ -100,8 +100,8 @@ export const relicJobName = (id: string) => {
   return who === 'mika' ? '오른팔' : HEROES.find((h) => h.key === who)?.name;
 };
 
-/** 장신구를 끼우는 자리. 주민도 같다 (2026-12-31 사용자 결정). 시험판(battle-dd/gear.ts SLOTS)만 원작대로 둘이다 */
-export const WORN_SLOTS = 1;
+/** 장신구를 끼우는 자리. 주민도 같다. 원작처럼 둘이다 (2027-01-01 사용자 결정) */
+export const WORN_SLOTS = 2;
 
 interface Carrier extends RelicOwner {
   relicBag?: string[];
@@ -130,13 +130,8 @@ export function wearGameRelic(carrier: Carrier, id: string | null, slot: number)
   return true;
 }
 
-/** 장신구 칸이 둘이던 저장: 앞에 낀 것만 남긴다. 벗은 것은 유물 가방에 그대로 있다 */
-export function trimWorn(carrier: Carrier) {
-  if ((carrier.wornRelics?.length ?? 0) > WORN_SLOTS) carrier.wornRelics = carrier.wornRelics!.filter(Boolean).slice(0, WORN_SLOTS);
-}
-
-/** 싸움에서 힘을 내는 장신구. 직업이 맞지 않으면 낀 채로 쉰다. set = 유물 갑옷에 끼운 것 (rules/relicArms.ts) */
-export const battleRelicGear = (carrier: Carrier, jobs: readonly string[], set?: string) => [...new Set([...(carrier.wornRelics?.slice(0, WORN_SLOTS) ?? []), ...(set ? [set] : [])])]
+/** 싸움에서 힘을 내는 장신구. 직업이 맞지 않으면 낀 채로 쉰다. */
+export const battleRelicGear = (carrier: Carrier, jobs: readonly string[]) => (carrier.wornRelics?.slice(0, WORN_SLOTS) ?? [])
   .flatMap((id) => {
     const gear = carrier.relicBag?.includes(id) && fitsJob(id, jobs) && gameRelic(id)?.gear;
     return gear ? [gear] : [];

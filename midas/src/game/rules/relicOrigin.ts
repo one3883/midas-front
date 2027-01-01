@@ -1,5 +1,5 @@
 // 이 유물이 누구였고 어쩌다 생겼나. 몸을 바꾼 그날의 형편을 굳혀 두었다가 유물 설명에 적는다.
-// 온몸은 FamilyRelic.why, 유물 무기와 갑옷은 RelicArm.why, 팔로 만든 장신구는 가공할 때 G.relicOrigins(유물 종류 → 까닭)로 옮겨 둔다. 적힌 것은 모두 실제로 있던 일이다.
+// 온몸은 FamilyRelic.why, 유물 무기는 RelicArm.why, 팔로 만든 장신구는 가공할 때 G.relicOrigins(유물 종류 → 까닭)로 옮겨 둔다. 적힌 것은 모두 실제로 있던 일이다.
 import { J } from '../core/korean';
 import { G } from '../core/state';
 import { dayLabel } from '../core/time';
@@ -38,5 +38,5 @@ export function originOf(relicId: string): string {
   const arm = G.relicOrigins[relicId];
   return arm ? whyText(arm) : UNKNOWN;
 }
-/** 재료나 유물 무기·갑옷 하나의 내력 */
+/** 재료나 유물 무기 하나의 내력 */
 export const rawOrigin = (item: FamilyRelic | { why?: RelicWhy }): string => ('origin' in item ? bodyText(item) : item.why ? whyText(item.why) : UNKNOWN);

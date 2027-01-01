@@ -47,7 +47,7 @@ assert.ok(receiveGameRelic(normal, health.id) && wearGameRelic(normal, health.id
 assert.ok(receiveGameRelic(P, health.id) && receiveGameRelic(P, restricted.id));
 assert.ok(wearGameRelic(P, health.id, 0));
 assert.ok(!wearGameRelic(P, health.id, 1));
-assert.ok(!wearGameRelic(P, restricted.id, 1), '장신구 칸은 하나다');
+assert.ok(wearGameRelic(P, restricted.id, 1) && wearGameRelic(P, null, 1) && !wearGameRelic(P, restricted.id, 2), '장신구 칸은 둘이다');
 assert.ok(wearGameRelic(P, restricted.id, 0));
 // 직업 전용은 그 직업일 때만 힘을 낸다. 주인공의 직업은 쥔 무기가 정한다
 assert.equal(relicJobName(restricted.id), '기사');
@@ -127,14 +127,14 @@ loadGame();
 assert.ok(!markDailyRelicUse(P, 'doll', 3) && markDailyRelicUse(P, 'doll', 4));
 assert.equal(P.doll, 1);
 assert.ok(relicBookEntries().find((r) => r.id === restricted.id)?.known);
-assert.deepEqual(P.wornRelics, [health.id]);
+assert.deepEqual(P.wornRelics?.filter(Boolean), [health.id]);
 useItems();
 assert.equal(G.pdew, 1);
 assert.ok(relicBookEntries().some((r) => !r.known));
 const relicCountBeforeTestMode = P.relicBag!.length;
 enterTestMode();
 assert.ok(P.relicBag!.length > relicCountBeforeTestMode, '시험용 유물을 지급한다');
-assert.equal(P.wornRelics?.filter(Boolean).length, 1);
+assert.equal(P.wornRelics?.filter(Boolean).length, 2);
 assert.equal(G.familyRelics.filter((r) => r.origin.id <= -200 && r.state.kind === 'held').length, 4);
 assert.ok(relicBookEntries().every((r) => r.known), '테스트 모드의 도감 보기 기능은 유지된다');
 

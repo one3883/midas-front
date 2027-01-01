@@ -10,7 +10,7 @@
 
 import { G } from '../core/state';
 import { GAME_RELICS, WORN_SLOTS, receiveGameRelic, wearGameRelic } from '../rules/gameRelics';
-import { PLATE, rollArmRank } from '../rules/relicArms';
+import { rollArmRank } from '../rules/relicArms';
 import { GRADES } from '../codex/entry';
 import { lordH } from '../map/map';
 import { PARTS } from '../units/body';
@@ -38,13 +38,13 @@ export function enterTestMode() {
   }
   for (const r of GAME_RELICS) if (r.skill || r.daily || r.weapon) receiveGameRelic(P, r.id);
   P.firstLadder = 1;
-  // 온몸으로 만든 유물 무기 셋과 갑옷: 버릇을 하나씩 본다 (docs/gear-village-plan.md 5단계)
+  // 온몸으로 만든 유물 무기 넷: 버릇을 하나씩 본다 (docs/gear-village-plan.md 5단계)
   const upper = G.npcs.filter((n) => n.home === lordH).map((n) => n.id);
-  ([['longsword', 'ambitious'], [PLATE, 'loyal'], ['bow', 'cautious'], ['spear', 'grudge']] as const).forEach(([of, habit], i) => {
+  ([['longsword', 'ambitious'], ['handAxe', 'loyal'], ['bow', 'cautious'], ['spear', 'grudge']] as const).forEach(([of, habit], i) => {
     const relation = habit === 'grudge' ? { kind: 'grudge' as const, targets: upper } : undefined;
     G.familyRelics.push({
       origin: { id: TEST_RELIC_ID - i, name: '이름 모를 사람', day: 0 }, homeId: P.home.id, grade: '영웅', habit, relation, grudges: upper, grievance: 'blocked',
-      gear: { key: `arm:body:${TEST_RELIC_ID - i}`, of, grade: '영웅', rank: rollArmRank('영웅', i, 0), ...(of !== PLATE && { soul: { habit, hates: relation?.targets, refuses: upper } }) },
+      gear: { key: `arm:body:${TEST_RELIC_ID - i}`, of, grade: '영웅', rank: rollArmRank('영웅', i, 0), soul: { habit, hates: relation?.targets, refuses: upper } },
       state: { kind: 'held', makerId: PLAYER_ID, holderId: PLAYER_ID },
     });
   });

@@ -10,7 +10,7 @@ import { bagGear, putOnGear, takeOffGear, wornGear } from '../src/game/player/ge
 import { countItem } from '../src/game/player/inventory';
 import { P } from '../src/game/player/player';
 import { GAME_RELICS, SCYTHE, receiveGameRelic } from '../src/game/rules/gameRelics';
-import { PLATE, heldKind, setTrinket } from '../src/game/rules/relicArms';
+import { heldKind } from '../src/game/rules/relicArms';
 import { buyGear, newGear } from '../src/game/rules/weapons';
 
 initVillage();
@@ -18,7 +18,7 @@ const smith = G.npcs.find((n) => n.job === '대장장이')!;
 const keys = () => bagGear().map((g) => g.key);
 const put = (key: string, busy = false) => putOnGear(bagGear().find((g) => g.key === key)!, busy);
 const arm = (key: string, of: string): RelicArm => ({ key, of, grade: '영웅', rank: 3 } as RelicArm);
-const [a, b] = GAME_RELICS.filter((r) => r.gear?.who === '').map((r) => r.id);
+const [a, b, c] = GAME_RELICS.filter((r) => r.gear?.who === '').map((r) => r.id);
 
 // 사고, 만들고, 얻고, 유물로 받아도 저절로 끼워지지 않는다
 G.money = 30;
@@ -27,35 +27,40 @@ P.gear = P.relicWorn = P.wornRelics = undefined;
 P.relicBag = [];
 assert.ok(buyGear(P, smith, 'longsword').ok);
 newGear(P, 'plateArmor');
-receiveGameRelic(P, a); receiveGameRelic(P, b); receiveGameRelic(P, SCYTHE);
-P.relicArms = [arm('s', 'longsword'), arm('p', PLATE)];
-assert.deepEqual([wornGear('weapon'), wornGear('body'), wornGear('trinket')], [null, null, null]);
-assert.deepEqual(keys(), ['gear:longsword', `gear:${SCYTHE}`, 'arm:s', 'gear:plateArmor', 'arm:p', `trinket:${a}`, `trinket:${b}`]);
+receiveGameRelic(P, a); receiveGameRelic(P, b); receiveGameRelic(P, c); receiveGameRelic(P, SCYTHE);
+P.relicArms = [arm('s', 'longsword')];
+assert.deepEqual([wornGear('weapon'), wornGear('body'), wornGear('trinket'), wornGear('trinket2')], [null, null, null, null]);
+assert.deepEqual(keys(), ['gear:longsword', `gear:${SCYTHE}`, 'arm:s', 'gear:plateArmor', `trinket:${a}`, `trinket:${b}`, `trinket:${c}`]);
 
 // 끼우면 목록에서 빠지고, 맞바꾸면 있던 것이 돌아온다
 assert.ok(put('gear:longsword').includes('들었다') && countItem(P.inv, 'longsword') === 0);
 assert.ok(!keys().includes('gear:longsword'));
+// 장신구는 빈 칸부터 차고, 둘 다 찼으면 앞 칸과 맞바꾼다 (2027-01-01 사용자 결정)
+const pair = () => [wornGear('trinket')?.key, wornGear('trinket2')?.key];
 put(`trinket:${a}`); put(`trinket:${b}`);
-assert.equal(wornGear('trinket')?.key, `trinket:${b}`);
-assert.ok(keys().includes(`trinket:${a}`));
+assert.deepEqual(pair(), [`trinket:${a}`, `trinket:${b}`]);
+put(`trinket:${c}`);
+assert.deepEqual([pair(), keys().includes(`trinket:${a}`)], [[`trinket:${c}`, `trinket:${b}`], true]);
+takeOffGear('trinket', false); put(`trinket:${a}`);
+assert.deepEqual(pair(), [`trinket:${a}`, `trinket:${b}`], '뺀 칸에 다시 들어간다');
 
 // 유물을 들면 들고 있던 보통 장비가 목록에 남아 잃은 것처럼 보이지 않고, 다시 고를 수 있다
 put('arm:s');
 assert.deepEqual([wornGear('weapon')?.key, keys()[0]], ['arm:s', 'gear:longsword']);
 assert.ok(put('gear:longsword').includes('들었다'));
 assert.deepEqual([wornGear('weapon')?.key, heldKind(P)], ['gear:longsword', 'longsword']);
-put('arm:p');
-assert.ok(setTrinket(P, P.relicArms[1], a) && !keys().includes(`trinket:${a}`), '갑옷에 끼운 장신구는 가방에 없다');
+put('gear:plateArmor');
+assert.equal(wornGear('body')?.key, 'gear:plateArmor');
 
 // 싸우는 중에는 못 바꾸고, 갑옷은 성 밖에서 못 바꾼다
 const before = JSON.stringify([P.gear, P.relicWorn, P.wornRelics]);
-for (const slot of ['weapon', 'body', 'trinket'] as const) takeOffGear(slot, true);
+for (const slot of ['weapon', 'body', 'trinket', 'trinket2'] as const) takeOffGear(slot, true);
 put('arm:s', true);
 [P.x, P.y] = gateT[0];
 assert.ok(takeOffGear('body', false).includes('성 안'));
 assert.equal(JSON.stringify([P.gear, P.relicWorn, P.wornRelics]), before);
 
 // 빼면 가방으로 돌아온다
-takeOffGear('weapon', false); takeOffGear('trinket', false);
-assert.ok(!wornGear('weapon') && !wornGear('trinket') && countItem(P.inv, 'longsword') === 1 && keys().includes(`trinket:${b}`));
+takeOffGear('weapon', false); takeOffGear('trinket2', false);
+assert.ok(!wornGear('weapon') && !wornGear('trinket2') && wornGear('trinket') && countItem(P.inv, 'longsword') === 1 && keys().includes(`trinket:${b}`));
 console.log('gear bag ok');

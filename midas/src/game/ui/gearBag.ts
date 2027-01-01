@@ -6,10 +6,8 @@ import { duelOpen } from '../combat/duel';
 import { WEAR_SLOTS, bagGear, putOnGear, takeOffGear, wornGear, type BagGear, type WearSlot } from '../player/gearBag';
 import { P } from '../player/player';
 import { gearIcon } from '../rules/gearStages';
-import { isPlate } from '../rules/relicArms';
 import { corners, nine } from './assets';
 import { drawGameRelicIcon, hasGameRelicIcon } from './gameRelicIcons';
-import { openPlateTrinket } from './gearPanel';
 import { addHit } from './hits';
 import { drawItemIcon, hasItemIcon } from './itemIcons';
 import { log } from './log';
@@ -18,7 +16,7 @@ import { DIM, GOLD, INK, clip, text, textWidth, wrap } from './text';
 import { button } from './widgets';
 
 const S = 20, GAP = 1, ROWS = 2;
-const LABEL: Record<WearSlot, string> = { weapon: '무기', body: '갑옷', trinket: '장신구' };
+const LABEL: Record<WearSlot, string> = { weapon: '무기', body: '갑옷', trinket: '장신구', trinket2: '장신구' };
 let picked = '', page = 0;
 
 function icon(g: BagGear, x: number, y: number) {
@@ -45,13 +43,13 @@ export function drawGearBag(x: number, y: number, w: number, bottom: number) {
     addHit(hit, sx, sy, S, S, () => { playSfx('click'); picked = g.key; });
   };
 
-  const third = Math.floor(w / WEAR_SLOTS.length);
+  const part = Math.floor(w / WEAR_SLOTS.length);
   const worn = WEAR_SLOTS.map((slot) => wornGear(slot));
   WEAR_SLOTS.forEach((slot, i) => {
-    const sx = x + i * third;
+    const sx = x + i * part;
     cell(worn[i], `bag-worn-${slot}`, sx, y);
     text(LABEL[slot], sx + S + 4, y + 1, 7, DIM);
-    text(clip(worn[i]?.name ?? (slot === 'weapon' ? '단검' : '없음'), 7, third - S - 8), sx + S + 4, y + 11, 7, INK);
+    text(clip(worn[i]?.name ?? (slot === 'weapon' ? '단검' : '없음'), 7, part - S - 8), sx + S + 4, y + 11, 7, INK);
   });
 
   const list = bagGear(), cols = Math.max(1, Math.floor((w + GAP) / (S + GAP))), per = cols * ROWS, pages = Math.max(1, Math.ceil(list.length / per));
@@ -66,7 +64,6 @@ export function drawGearBag(x: number, y: number, w: number, bottom: number) {
     g.desc.split('\n').flatMap((l) => wrap(l, 7, w)).slice(0, Math.max(1, Math.floor((bottom - dy - 14) / 9))).forEach((l, i) => text(l, x, dy + 12 + i * 9, 7, DIM));
     const busy = !!CB || duelOpen();
     button('bag-gear-wear', x + w - 86, bottom, on ? '빼기' : '끼우기', () => changeGear(g.slot, () => (on ? takeOffGear(g.slot, busy) : putOnGear(g, busy))), {}, 42);
-    if (g.kind === 'arm' && isPlate(g.arm)) button('bag-gear-trinket', x + w - 168, bottom, '장신구 끼우기', () => openPlateTrinket(g.arm), {}, 78);
   } else text(list.length ? '장비를 누르면 설명이 나온다.' : '가방에 장비가 없다.', x, dy, 7, DIM);
 
   if (pages > 1) {
