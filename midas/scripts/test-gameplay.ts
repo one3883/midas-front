@@ -1,7 +1,7 @@
 import { POST_ORES } from '../src/game/map/southwestPosts';
 import assert from 'node:assert/strict';
 import { duelBackdrop } from '../src/game/combat/duelBackdrop';
-import { twistedArtKey } from '../src/game/battle/twistedArt';
+import { KNIGHTS, twistedArtKey } from '../src/game/battle/twistedArt';
 import { measureChains, summarizeChains } from './sim-chains.mjs';
 import { twistedFoe } from '../src/game/battle/foes';
 import { CAST, castById, castFor, poseIds } from '../src/game/battle/cast';
@@ -14917,14 +14917,12 @@ console.log('TEST SUITE PASSED:', {
   }
   assert.equal(duelBackdrop(...M.innH.floors[0]), 'tavern', '실내는 술집 홀');
 
-  // 뒤틀린 자 대치 그림: 재질 → 그림 넷 (battle/twistedArt.ts), 표에 없으면 계열로
-  assert.equal(twistedArtKey('화강암'), 'basalt');
-  assert.equal(twistedArtKey('불', 'ranged'), 'basalt', '불은 주황 불빛 현무암');
-  assert.equal(twistedArtKey('제트점토', 'soft'), 'clay', '제트점토는 하늘빛 점토');
-  assert.equal(twistedArtKey('뼈'), 'steel');
-  assert.equal(twistedArtKey('독', 'ranged'), 'crystal', '독은 초록 수정');
-  assert.equal(twistedArtKey('처음 보는 재질', 'soft'), 'clay', '표에 없는 무른 재질');
-  assert.equal(twistedArtKey(undefined, 'ranged'), 'steel', '표에 없는 쏘는 재질');
+  // 뒤틀린 자 전투 그림: 재질과 상관없이 기사 여덟을 돌려 쓰고, 한 사람은 늘 같은 그림이다 (battle/twistedArt.ts, 2027-01-01 사용자 결정)
+  const artOf = (id: number, mat: string) => twistedArtKey({ life: { originId: id } as Foe['life'], mat });
+  for (let id = 1; id <= 40; id++) assert.equal(artOf(id, '화강암'), artOf(id, '독'), '재질이 달라도 같은 사람은 같은 그림');
+  assert.equal(new Set(Array.from({ length: 200 }, (_, id) => artOf(id, '쇠'))).size, KNIGHTS.length, '여덟 그림이 모두 나온다');
+  assert.ok(new Set(Array.from({ length: 9 }, (_, k) => twistedArtKey({ mat: '쇠', twistedPart: '팔', dungeon: k }))).size > 1, '번호가 없는 던전의 적도 하나로 몰리지 않는다');
+  for (const k of KNIGHTS) assert.ok(existsSync(`art/combat/twisted/${k}.png`), `${k} 그림이 있다`);
 }
 
 // ───────── 본편 반 친구 동료 (village/classmateCompanion.ts): 아는 사이(인연 10)부터 셋까지 그날 저녁까지 함께 다닌다 ─────────

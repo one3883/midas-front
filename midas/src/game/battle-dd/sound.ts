@@ -1,6 +1,7 @@
 // 대열 전투의 소리 고르기 (순수 계산). 트는 것은 ui/sfx.ts, 파일은 ui/sfxFiles.ts.
 // 기술마다 소리를 따로 적지 않고 화면에 나오는 기술 이름을 읽는다. 적마다 이름을 바꿔 붙여도(combat/rowDuel.ts) 이름에 맞는 소리가 난다.
 import type { SfxFileId } from '../ui/sfxFiles';
+import { KNIGHTS } from '../battle/twistedArt';
 import type { Profile } from './roster';
 
 type Who = Pick<Profile, 'art'> | undefined;
@@ -14,8 +15,8 @@ const HITS: [RegExp, SfxFileId][] = [
   [/할퀴|찢기|뜯기|발톱/, 'hit_claw'],
   [/쏘|화살|칼|검|베기|베어|긋기|찌르|꿰|창|송곳|가위|바늘|째기|끊기|작살|갈고리|가시|도끼|토막|쑤시|꽂기|핵 노리기|쇠못/, 'hit_slash'],
 ];
-/** 쇠를 두른 몸: 갑옷 입은 사람과 쇠로 굳은 뒤틀린 자 */
-const METAL = /^(knight|partyTank|captain|teacherKnight|ironKnight)|twisted\/steel/;
+/** 쇠를 두른 몸: 갑옷 입은 사람과 쇠로 굳은 뒤틀린 자, 판금 기사 모습의 뒤틀린 자 */
+const METAL = new RegExp(`^(knight|partyTank|captain|teacherKnight|ironKnight)|^twisted/(steel|${KNIGHTS.join('|')})$`);
 
 /** 날붙이를 휘두르는 기술. 짐승의 가시·이빨과 바늘 같은 잔 연장은 빼고 */
 const BLADE = /칼|검|베기|베어|긋기|째기|끊기|찌르|꿰|창/;

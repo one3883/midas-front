@@ -234,7 +234,7 @@ export function foeOf(u: Unit, script?: DuelScript, i = 0, nth = 0): Profile {
   if (info.id === 'wandBandit') { const p = rival('frost', fullTier(0), u.name, 'wandMage-m-01'); return { ...p, power: true, skills: thunder(p.skills) }; }
   if (info.twisted) {
     const p = shellUp(sweeping(wise(ROW_FOES[TWISTED])));
-    return { ...p, name: u.name, art: `twisted/${twistedArtKey(u.mat, info.twisted.family)}`, tint: 0, skills: renamed(p.skills, TWISTED_NAMES) };
+    return { ...p, name: u.name, art: `twisted/${twistedArtKey(u as Foe)}`, tint: 0, skills: renamed(p.skills, TWISTED_NAMES) };
   }
   const look = LOOK[info.id]!;
   const p = ROW_FOES[look.base];
@@ -553,7 +553,7 @@ function rescuer({ npc, say }: { npc: Npc; say: string[] }): Rescue {
 }
 /** 이 사람이 뒤틀리면 서는 몸. 여느 뒤틀린 자와 똑같다 (2026-12-31 사용자 결정) */
 function twistedMate(n: Npc): Profile {
-  return foeOf({ kind: 'tw', name: '뒤틀린 자', mat: plainMat(n.mat) } as Foe);
+  return foeOf({ kind: 'tw', name: '뒤틀린 자', mat: plainMat(n.mat), life: { originId: n.id } } as Foe); // 번호는 그림을 고르는 데 쓴다 (battle/twistedArt.ts)
 }
 /** 대본 → 판의 규칙. 대본 싸움은 주인공이 쓰러지면 거기서 끝난다 */
 const ruleOf = (s: DuelScript): Script => ({ lead: 'hero0', rounds: s.unbeatable?.rounds ?? s.surviveRounds, unbeatable: !!s.unbeatable, noFlee: s.noFlee });
