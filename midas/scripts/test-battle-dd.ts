@@ -722,7 +722,7 @@ console.log('대열 전투 시험판 테스트 통과');
 
 // 소리는 화면에 나오는 기술 이름을 따른다 (battle-dd/sound.ts)
 {
-  const { castSound, hitSound, swingSound, voiceOf, wakesArm } = await import('../src/game/battle-dd/sound');
+  const { castSound, hitSound, markOf, swingSound, voiceOf, wakesArm } = await import('../src/game/battle-dd/sound');
   const { SFX_FILES } = await import('../src/game/ui/sfxFiles');
   const bear = { art: 'bear' }, knight = { art: 'knight-m-01' }, thief = { art: 'hunter-m-03' };
   assert.equal(hitSound('할퀴기', bear, thief), 'hit_claw');
@@ -731,6 +731,7 @@ console.log('대열 전투 시험판 테스트 통과');
   assert.equal(hitSound('단검 긋기', thief, knight), 'hit_metal', '갑옷에 칼이 닿으면 쇳소리');
   assert.equal(hitSound('망치 내려치기', knight, bear), 'hit_blunt');
   assert.equal(hitSound('번개로 찍기', { art: 'wandMage-m-01' }, thief), 'bolt');
+  for (const [name, mark] of [['단검 긋기', 'slash'], ['뛰쳐나가 찌르기', 'stab'], ['겨눠 쏘기', 'stab'], ['망치 내려치기', 'blunt'], ['할퀴기', 'claw'], ['달려들어 물기', 'bite'], ['독초 병 던지기', 'poison']]) assert.equal(markOf(name, thief), mark, `맞은 자국: ${name}`);
   assert.equal(swingSound('겨눠 쏘기', true), 'bow');
   assert.equal(swingSound('몰아 베기', false, thief), 'blade', '칼을 휘두르면 날이 바람을 가른다');
   assert.ok(SFX_FILES.blade.from.every((s) => s.includes('whoosh')), '닿기 전에는 쇳소리가 나지 않는다');

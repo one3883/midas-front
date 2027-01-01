@@ -1,6 +1,8 @@
 // 대열 전투 시험판 화면 (DOM). 규칙은 engine.ts가 정하고 여기서는 사건을 차례로 보여 준다.
 // 사건마다 그때의 모습(snap)이 실려 있어, 연출이 끝난 만큼만 체력·칸이 바뀐다.
 import { backdropUrl } from '../battle/backdrops';
+import { statureOf } from '../battle/cast';
+import { growOf } from '../battle/castArt';
 import { attackUrl, facesLeft, hitUrl, idleUrl, isBeast, sceneUrl, skillUrls, tintOf, usesPose } from './art';
 import {
   act, actor, afterFight, armLeft, canEat, canFlee, critChance, damageRange, drain, eat, hitChance, isGentle, moveTargets, newTrip, ranksIn, skillFullIssue, skillsOf, startFight, stat, targetsOf, unitOf, whyNot,
@@ -12,7 +14,7 @@ import { placeOf, type Course } from './monsters';
 import { HEROES, type Skill } from './roster';
 import { mountSetup } from './setup';
 import { playSfx, unlockSfx } from '../ui/sfx';
-import { castSound, hitSound, swingSound, voiceOf, wakesArm } from './sound';
+import { castSound, hitSound, markOf, swingSound, voiceOf, wakesArm, type Mark } from './sound';
 import { elementNote } from './elements';
 import { T, buffSign, dots, fallenWord, skillText } from './words';
 import { fitType } from './type';
@@ -33,7 +35,7 @@ export interface WorldFight { battle: Battle; playerId?: string; face?: (id: str
 /** 이미 치른 판을 보기만 한다 (ui/fightWatch.ts). 사건은 다 정해져 있고 화면은 아무 수도 두지 않는다 */
 export interface WatchFight { events: readonly BattleEvent[]; /** 다 본 뒤 카드의 글 */ end: string; /** 왼쪽 창의 얼굴. 없으면 서 있는 그림 */ face: (id: string) => string | undefined; onClose: () => void; onJoin?: () => void }
 /** 때리는 순간의 박자 (ms): 뒤로 당기기 → 내지르기 → 닿은 채 멈추기. 치명타는 더 오래 멈춘다 */
-const BLOW = { wind: 100, lunge: 70, stop: 80, critStop: 120 };
+const BLOW = { wind: 100, lunge: 70, stop: 80, critStop: 120, hold: 240 };
 /** 구경하는 빠르기. 다시 열어도 고른 대로 둔다 */
 let watchSpeed = 1;
 
@@ -79,15 +81,39 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
   let lastSkill: Record<string, string> = {};
 
   // ── 인물 ──
+  /** 공격 그림을 갈아 끼우고, 대기 그림과 사람 크기가 같게 그 그림의 배율을 건다 */
+  function setPose(f: HTMLElement, url: string) {
+    const img = f.querySelector<HTMLImageElement>('.attack')!;
+    img.src = url;
+    img.style.setProperty('--grow', String(growOf(url)));
+  }
+  /** 가운데로 모인 두 사람 사이에서, 내지른 그림의 앞 끝이 상대 몸에 닿으려면 얼마나 파고들어야 하는지 (px). 그림은 둘레를 잘라 두어 앞 끝이 곧 무기 끝이다 */
+  function reachOf(me: HTMLElement, to: HTMLElement, posed: boolean): number {
+    const wide = (f: HTMLElement, sel: string) => (f.querySelector<HTMLElement>(sel)?.offsetWidth ?? 0) / 2;
+    const gap = Math.abs(parseFloat(to.style.left) - parseFloat(me.style.left)) / 100 * field.offsetWidth;
+    return gap - wide(me, posed ? '.attack' : '.idle') * 1.1 + wide(to, '.idle') * (to.matches('.beast') ? .35 : -.5); // 낮은 짐승에게는 칼이 머리 위로 지나가므로 더 깊이 든다
+  }
+  /** 맞은 자리에 자국을 남긴다. 낮은 짐승은 제 입이 닿는 높이를 친다. side는 때린 사람이 있는 쪽(-1 왼쪽, 1 오른쪽) */
+  function leaveMark(f: HTMLElement, from: HTMLElement | undefined, mark: Mark, side: number, crit: boolean, speed: number) {
+    const img = f.querySelector<HTMLElement>('.idle')!;
+    const m = el(`dd-mark ${mark}${crit ? ' crit' : ''}`);
+    m.style.left = `${f.offsetWidth / 2 + side * img.offsetWidth * .2}px`;
+    m.style.bottom = `${Math.min(img.offsetHeight * .58, from?.matches('.beast') ? from.querySelector<HTMLElement>('.idle')!.offsetHeight * .75 : Infinity)}px`;
+    m.style.setProperty('--side', String(-side));
+    f.append(m);
+    setTimeout(() => m.remove(), 700 / speed);
+  }
   function figure(u: Unit): HTMLElement {
     const ours = u.hero || u.side === 'hero'; // 뒤틀린 동료가 우리 줄에 불러낸 것도 우리 쪽에 선다
     const f = el(`dd-fig ${ours ? 'hero' : 'foe'}${facesLeft(u.profile) ? ' left' : ''}${ours && u.profile.art.startsWith('twisted/') ? ' turned' : ''}${isBeast(u.profile) ? ' beast' : ''}${u.profile.size > 1 ? ` big size${u.profile.size}` : ''}`);
     f.dataset.id = u.id;
     f.dataset.look = u.profile.key;
     f.style.setProperty('--tint', `${tintOf(u.profile)}deg`);
-    f.innerHTML = `<div class="dd-body"><i class="dd-shadow"></i><img class="idle" src="${idleUrl(u.profile, u.awake)}" alt=""><img class="attack" src="${attackUrl(u.profile)}" alt="">${hitUrl(u.profile) ? `<img class="hit" src="${hitUrl(u.profile)}" alt="">` : ''}</div>
+    f.style.setProperty('--stature', String(statureOf(u.profile.art)));
+    f.innerHTML = `<div class="dd-body"><i class="dd-shadow"></i><img class="idle" src="${idleUrl(u.profile, u.awake)}" alt=""><img class="attack" alt="">${hitUrl(u.profile) ? `<img class="hit" src="${hitUrl(u.profile)}" alt="">` : ''}</div>
       <div class="dd-corpse"></div><div class="dd-el"></div>
       <div class="dd-plate"><div class="dd-hp"><i></i><b></b></div><div class="dd-stress"></div><div class="dd-tags"></div></div><div class="dd-floats"></div>`;
+    setPose(f, attackUrl(u.profile));
     // 큰 적은 몸 너비가 저마다 달라, 그림을 읽은 뒤 그림자를 그 너비에 맞춘다
     if (u.profile.size > 1) f.querySelector('.idle')!.addEventListener('load', (ev) => {
       const img = ev.currentTarget as HTMLImageElement;
@@ -282,8 +308,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     }
     // 공격 그림이 보이기 전에 이번 기술 그림으로 갈아 둔다
     const actor = [...e.snap.heroes, ...e.snap.foes].find((u) => u.id === e.actor);
-    const pose = me?.querySelector<HTMLImageElement>('.attack');
-    if (actor && pose) pose.src = skillUrls(actor.profile)[e.skill ?? 'counter'] ?? attackUrl(actor.profile);
+    if (actor && me) setPose(me, skillUrls(actor.profile)[e.skill ?? 'counter'] ?? attackUrl(actor.profile));
     if (watch) { using = { id: e.actor, skill: e.skill }; watchPanel(); }
     shout(e.name);
     await beat(260);
@@ -330,6 +355,9 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
           .map((a) => a.finished.catch(() => undefined)),
       ]);
       me.style.setProperty('--dd-swing-dir', left ? '1' : '-1');
+      // 붙어 싸우는 기술은 무기 끝이 가장 앞의 상대에게 닿을 때까지 파고들고, 먼 기술은 제자리에서 몸만 싣는다
+      const first = hit.find((f) => f !== me), step = field.offsetWidth * .01;
+      me.style.setProperty('--dd-reach', `${skill?.ranged || !first ? step : Math.max(step, reachOf(me, first, posed))}px`);
       me.style.setProperty('--dd-wind', `${BLOW.wind / speed}ms`);
       me.style.setProperty('--dd-lunge', `${BLOW.lunge / speed}ms`);
       me.classList.add('wind');
@@ -346,7 +374,13 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     for (const h of e.hits) {
       if (h.miss) float(h.id, '회피', 'miss');
       else if (h.heal !== undefined) float(h.id, `+${h.heal}`, `heal${h.crit ? ' crit' : ''}`);
-      else if (h.dmg) { float(h.id, String(h.dmg), `dmg${h.crit ? ' crit' : ''}`); figs.get(h.id)?.classList.add('hurt'); }
+      else if (h.dmg) { float(h.id, String(h.dmg), `dmg${h.crit ? ' crit' : ''}`); const f = figs.get(h.id); if (f) {
+        // 때린 쪽에서 먼 쪽으로 밀려난다. 큰 적은 조금만, 치명타는 더 밀린다
+        const size = [...e.snap.heroes, ...e.snap.foes].find((u) => u.id === h.id)?.profile.size ?? 1;
+        f.style.setProperty('--dd-away', String(f === me || !e.hostile ? 0 : (left ? 1 : -1) * (size > 1 ? .4 : 1) * (h.crit ? 1.5 : 1)));
+        f.classList.add('hurt');
+        if (f !== me && e.hostile) leaveMark(f, me, markOf(e.name, actor?.profile), left ? -1 : 1, !!h.crit, speed);
+      } }
     }
     const struck = e.hits.find((h) => h.dmg);
     const target = struck && [...e.snap.heroes, ...e.snap.foes].find((u) => u.id === struck.id);
@@ -366,9 +400,17 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
         if (!closed) float(h.id, n, 'note');
       }, (220 + i * 200) / speed));
     }
-    await beat(crit ? 950 : 700);
-    stage.classList.remove('cine', 'fight', 'care', 'quake');
-    me?.classList.remove('acting', 'pose', 'wind', 'lunge', 'flash', 'reflect');
+    // 멈췄다 풀리면 화면이 천천히 다가가고, 때린 사람은 잠깐 버티다 자세를 거둔다
+    if (swings) stage.classList.add('close');
+    const rest = crit ? 950 : 700;
+    if (swings && me) {
+      await beat(BLOW.hold);
+      me.classList.remove('pose', 'lunge');
+      me.classList.add('settle');
+    }
+    await beat(swings && me ? rest - BLOW.hold : rest);
+    stage.classList.remove('cine', 'fight', 'care', 'quake', 'close');
+    me?.classList.remove('acting', 'pose', 'wind', 'lunge', 'settle', 'flash', 'reflect');
     hit.forEach((f) => f.classList.remove('target', 'hurt'));
     draw(e.snap);
     await beat(280);

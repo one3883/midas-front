@@ -21,7 +21,8 @@
 .dd-body { position: absolute; inset: 0; transition: transform .18s cubic-bezier(.2,.9,.3,1.2); transform-origin: 50% 100%; animation: dd-breathe 3.2s ease-in-out infinite; }
 .dd-fig:nth-child(odd) .dd-body { animation-delay: -1.4s; }
 @keyframes dd-breathe { 50% { scale: 1.006 1.018; } }
-.dd-body img { position: absolute; bottom: 0; left: 50%; height: 100%; translate: -50% 0; max-width: none; pointer-events: none; filter: hue-rotate(var(--tint, 0deg)) brightness(calc(1 - var(--dim, .36) * var(--night, 0))) saturate(calc(1 - .25 * var(--night, 0))) drop-shadow(0 0 .4cqh #000); }
+/* 사람마다 다른 키(--stature)와 그림마다 어긋난 크기(--grow)를 곱한다. 발은 늘 바닥이다 (battle/cast.ts) */
+.dd-body img { position: absolute; bottom: 0; left: 50%; height: calc(100% * var(--stature, 1) * var(--grow, 1)); translate: -50% 0; max-width: none; pointer-events: none; filter: hue-rotate(var(--tint, 0deg)) brightness(calc(1 - var(--dim, .36) * var(--night, 0))) saturate(calc(1 - .25 * var(--night, 0))) drop-shadow(0 0 .4cqh #000); }
 .torch .dd-fig.hero { --dim: .12; }
 .dd-fig.foe:not(.left) .dd-body img, .dd-fig.charmed .dd-body img, .dd-fig.turned.left .dd-body img { scale: -1 1; }
 /* 발밑 그림자. 몸과 함께 움직이고, 차례 표시(금빛 타원) 위에서는 옅어진다. 큰 적은 view.ts가 그림 너비를 --shadow-w에 넣는다 */
@@ -93,11 +94,42 @@
 }
 .fight .dd-fig.acting.lunge .dd-body {
   transition: transform var(--dd-lunge) ease-in;
-  transform: translateX(calc(3.4cqw * var(--dd-swing-dir))) scale(1.1);
+  transform: translateX(calc(var(--dd-reach, 3.4cqw) * var(--dd-swing-dir))) scale(1.1);
 }
+.fight .dd-fig.acting.settle .dd-body {
+  transition: transform calc(.42s * var(--dd-beat, 1)) cubic-bezier(.3,0,.2,1);
+  transform: translateX(calc(1.5cqw * var(--dd-swing-dir))) scale(1.06);
+}
+/* 맞은 뒤: 화면이 천천히 다가간다 */
+.cine.close .dd-field { transform: scale(1.1); transition: transform calc(.9s * var(--dd-beat, 1)) ease-out; }
 .dd-stage.hitstop * { animation-play-state: paused !important; }
-.dd-fig.hurt { animation: dd-hurt .32s; }
-@keyframes dd-hurt { 0% { filter: brightness(3); margin-left: 0; } 25% { margin-left: 1.4cqw; } 50% { margin-left: -1.1cqw; } 75% { margin-left: .6cqw; } 100% { margin-left: 0; } }
+/* 맞으면 하얗게 번쩍이고, 발을 바닥에 둔 채 몸이 젖혀지며 밀려났다가 천천히 돌아온다 (--dd-away는 밀리는 쪽과 세기) */
+.dd-fig.hurt { animation: dd-hurt calc(.32s * var(--dd-beat, 1)); }
+@keyframes dd-hurt { 0% { filter: brightness(3); } }
+.dd-fig.hurt .dd-body { animation: dd-knock calc(.7s * var(--dd-beat, 1)) both; }
+@keyframes dd-knock {
+  0% { translate: 0; rotate: 0deg; animation-timing-function: cubic-bezier(.1,.8,.3,1); }
+  22% { translate: calc(3.4cqw * var(--dd-away, 0)); rotate: calc(9deg * var(--dd-away, 0)); }
+  45% { translate: calc(3cqw * var(--dd-away, 0)); rotate: calc(7deg * var(--dd-away, 0)); animation-timing-function: ease-in-out; }
+  100% { translate: calc(.8cqw * var(--dd-away, 0)); rotate: 0deg; }
+}
+/* 맞은 자국: 베기는 긴 선, 찌르기·쏘기는 꿰는 점, 할퀴기는 세 줄, 물기는 맞물리는 이빨, 나머지는 퍼지는 충격 (sound.ts markOf) */
+.dd-mark { --c: #ffd9a0; position: absolute; width: 15cqw; height: 15cqw; translate: -50% 50%; z-index: 35; pointer-events: none; scale: var(--side, 1) 1; mix-blend-mode: screen; }
+.dd-mark.crit { --c: #ff8a5c; width: 20cqw; height: 20cqw; }
+.dd-mark.bolt { --c: #9fd0ff; } .dd-mark.ice { --c: #b8f1ff; } .dd-mark.poison { --c: #a9dc5a; }
+.dd-mark::before, .dd-mark::after { content: ''; position: absolute; animation: dd-mark-cut calc(.34s * var(--dd-beat, 1)) ease-out both; }
+.dd-mark.slash::before { inset: 44% -8%; rotate: 32deg; background: radial-gradient(closest-side, #fff 0 35%, var(--c) 60%, transparent); }
+.dd-mark.stab::before { inset: 46% -20% 46% -5%; background: radial-gradient(closest-side, #fff 0 30%, var(--c) 55%, transparent); }
+.dd-mark.stab::after { inset: 30%; background: radial-gradient(closest-side, #fff 0 18%, var(--c) 35%, transparent); animation-name: dd-mark-burst; }
+.dd-mark.claw::before { inset: 20% 0; rotate: 32deg; background: radial-gradient(closest-side, #fff 0 35%, var(--c) 60%, transparent) 50% 0 / 80% 16% no-repeat, radial-gradient(closest-side, #fff 0 35%, var(--c) 60%, transparent) 50% 50% / 100% 18% no-repeat, radial-gradient(closest-side, #fff 0 35%, var(--c) 60%, transparent) 50% 100% / 80% 16% no-repeat; }
+.dd-mark.bite { width: 9cqw; height: 9cqw; }
+.dd-mark.bite::before, .dd-mark.bite::after { inset: 14% 0; border: 0 solid #fff; border-radius: 50%; filter: drop-shadow(0 0 .6cqh var(--c)) drop-shadow(0 0 .3cqh var(--c)); animation-name: dd-mark-bite; }
+.dd-mark.bite::before { border-top-width: 1.5cqh; } .dd-mark.bite::after { border-bottom-width: 1.5cqh; }
+:is(.dd-mark.blunt, .dd-mark.bolt, .dd-mark.ice, .dd-mark.poison)::before { inset: 12%; border-radius: 50%; border: .9cqh solid var(--c); filter: blur(.25cqh); animation-name: dd-mark-burst; }
+:is(.dd-mark.blunt, .dd-mark.bolt, .dd-mark.ice, .dd-mark.poison)::after { inset: 20%; background: radial-gradient(closest-side, #fff 0 25%, var(--c) 50%, transparent); animation-name: dd-mark-burst; }
+@keyframes dd-mark-cut { 0% { transform: scaleX(.75); opacity: 1; } 35% { transform: scale(1.1, .8); opacity: 1; } 100% { transform: scale(1.1, .1); opacity: 0; } }
+@keyframes dd-mark-burst { 0% { transform: scale(.55); opacity: 1; } 100% { transform: scale(1.35); opacity: 0; } }
+@keyframes dd-mark-bite { 0%, 25% { transform: none; opacity: 1; } 100% { transform: scale(1.1, .5); opacity: 0; } }
 /* 오른팔이 깨는 순간: 하얗게 번쩍였다가 가라앉는다 */
 .care .dd-fig.awake.acting .dd-body { animation: dd-wake .6s ease-out; }
 @keyframes dd-wake { 0% { filter: brightness(4) drop-shadow(0 0 3cqh #9fdcff); transform: scale(1.12); } 100% { filter: none; transform: none; } }

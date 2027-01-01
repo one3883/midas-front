@@ -1,5 +1,5 @@
 // 출연진 그림 주소 (art/combat/cast/<id>.png). 목록·고르기는 cast.ts에 있다.
-import { poseIds } from './cast';
+import { POSE_GROW, poseIds } from './cast';
 
 const urls = import.meta.glob('../../../art/combat/cast/*.png', { eager: true, import: 'default' }) as Record<string, string>;
 
@@ -28,3 +28,7 @@ export const castHitUrl = (id: string): string | null => firstPose(hitUrls, 'cas
 // 기술마다 따로 그린 그림 (art/combat/cast-skill/<id>-<동작>.png)
 const skillUrls = import.meta.glob('../../../art/combat/cast-skill/*.png', { eager: true, import: 'default' }) as Record<string, string>;
 export const castSkillUrl = (id: string, name: string): string | undefined => skillUrls[`../../../art/combat/cast-skill/${id}-${name}.png`];
+
+const grow = new Map(Object.entries(POSE_GROW).map(([name, k]) => [attackUrls[`../../../art/combat/${name}.png`] ?? skillUrls[`../../../art/combat/${name}.png`], k]));
+/** 그림 주소에 곱할 배율 (cast.ts POSE_GROW). 그림을 빌려 쓰는 사람에게도 똑같이 걸린다 */
+export const growOf = (url: string): number => grow.get(url) ?? 1;

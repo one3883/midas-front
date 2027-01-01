@@ -44,6 +44,14 @@ export function hitSound(name: string, from: Who, to: Who): SfxFileId {
   const id = HITS.find(([re]) => re.test(name))?.[1] ?? (from?.art.startsWith('frostMage') ? 'ice' : 'hit_blunt');
   return id === 'hit_slash' && to && METAL.test(to.art) ? 'hit_metal' : id;
 }
+/** 맞은 자리에 번쩍이는 자국. 소리와 같은 표로 고르고, 날붙이는 찌르고 쏘는 것과 긋는 것을 가른다 */
+export type Mark = 'slash' | 'stab' | 'claw' | 'bite' | 'blunt' | 'bolt' | 'ice' | 'poison';
+const POINT = /쏘|화살|찌르|꿰|창|송곳|바늘|쑤시|꽂기|작살|가시|못|핵 노리기/;
+export function markOf(name: string, from: Who): Mark {
+  const id = hitSound(name, from, undefined);
+  if (id === 'hit_slash') return POINT.test(name) ? 'stab' : 'slash';
+  return id === 'hit_blunt' ? 'blunt' : id.replace('hit_', '') as Mark;
+}
 /** 주인공이 오른팔(클라라)을 깨우는 기술. 팔이 포효한다 */
 export const wakesArm = (skill?: string) => skill === 'wake';
 /** 덤비는 적의 울음. 사람은 울지 않는다 */

@@ -4,7 +4,7 @@ import { duelBackdrop } from '../src/game/combat/duelBackdrop';
 import { KNIGHTS, twistedArtKey } from '../src/game/battle/twistedArt';
 import { measureChains, summarizeChains } from './sim-chains.mjs';
 import { twistedFoe } from '../src/game/battle/foes';
-import { CAST, castById, castFor, poseIds } from '../src/game/battle/cast';
+import { CAST, castById, castFor, POSE_GROW, poseIds, statureOf } from '../src/game/battle/cast';
 
 const storage = new Map<string, string>();
 (globalThis as Record<string, unknown>).localStorage = {
@@ -10412,6 +10412,9 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   const ONE_PERSON = /^(hero|party.*|manorMaster)$/; // 한 사람만의 그림은 성별이 하나다
   for (const job of new Set(CAST.map((c) => c.job))) if (!ONE_PERSON.test(job)) for (const g of ['M', 'F'] as const) for (let seed = 0; seed < 4; seed++) assert.equal(castFor(job, g, seed)?.gender, g, `${job} ${g}: 성별이 맞는 그림`);
   assert.equal(castFor('없는직업', 'M', 0), null);
+  assert.ok(statureOf('elder-m-01') < statureOf('youth-f-01') && statureOf('youth-f-01') < statureOf('farmer-m-01') && statureOf('farmer-m-01') < statureOf('knight-m-01'), '노인 < 학생 < 보통 < 기사');
+  assert.equal(statureOf('bear'), 1, '출연진 표에 없으면 그대로');
+  for (const name of Object.keys(POSE_GROW)) assert.ok(existsSync(`art/combat/${name}.png`), `크기를 맞출 그림이 있다: ${name}`);
   assert.equal(castById('knight-f-01')?.flip, true, '왼쪽을 보던 기사 그림은 뒤집었다');
   // 공격·피격 그림: 직업·성별이 같고 얼굴만 다른 사람은 한 장을 함께 쓴다 (제 것 → poseFrom → 같은 직업·성별)
   const poseOf = (id: string) => poseIds(id).find((p) => existsSync(`art/combat/cast-attack/${p}.png`));

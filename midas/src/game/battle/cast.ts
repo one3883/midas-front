@@ -59,6 +59,20 @@ export function castFor(job: string, gender: CastGender, seed: number): CastEntr
 
 export const castById = (id: string): CastEntry | null => CAST.find((c) => c.id === id) ?? null;
 
+/** 화면에 세울 키 비율 (cast.json scale). 대기·공격·피격 그림에 똑같이 곱한다. 표에 없는 사람과 짐승은 1 */
+export const statureOf = (id: string): number => castById(id)?.scale ?? 1;
+
+/**
+ * 대기 그림과 머리 크기가 어긋난 공격·기술 그림에 곱할 배율 (그림 파일 이름 → 배율, 2027-01-01에 얼굴을 나란히 놓고 쟀다).
+ * 무기를 머리 위로 든 그림은 키우면 칸 위로 넘친다. 그림을 새로 뽑거나 다시 오리면 여기서 지우고 다시 잰다
+ */
+export const POSE_GROW: Readonly<Record<string, number>> = {
+  'cast-attack/blacksmith-m-01': 1.16,
+  'cast-skill/ragna-counter': 1.18,
+  'cast-skill/charlotte-nails': 0.67,
+  'cast-skill/charlotte-lance': 0.85,
+};
+
 /**
  * 공격·피격 그림을 찾을 순서: 제 그림 → poseFrom → 같은 직업·성별의 다른 사람(목록 순서).
  * 직업·성별이 같고 얼굴만 다른 사람들은 공격·피격 그림을 하나만 뽑아 함께 쓴다(2026-12-14 사용자 결정).
