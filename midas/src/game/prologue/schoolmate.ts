@@ -7,7 +7,7 @@
 //     (extras.ts, familyDevotion.ts, economy.ts desperate, wants.ts).
 //   - 크게 다치거나 사라지면 다른 동창이 온다. 아무도 없으면 화살표만 따라가면 된다.
 //   - 지름길의 도적과는 둘이서 넷과 싸운다. 도적은 동창만 노리고, 동창은 체력이 다하거나 마지막 도적이 쓰러지려 하면 꼭 뒤틀린다 (2026-12-30 사용자 결정. schoolmateFight, 판은 battle-dd/engine.ts breakDown).
-//   - 뒤틀린 동창은 여느 뒤틀린 자의 수치로 도적과 싸우다가 주인공에게 달려든다. 그 순간 올리버가 빛으로 나타나 대신 맞고 함께 싸운다 (2026-12-31 사용자 결정).
+//   - 뒤틀린 동창은 수정 날개의 몸(thing_from_the_stars_A)으로 도적과 싸우다가 주인공에게 달려든다. 그 순간 올리버가 빛으로 나타나 대신 맞고 함께 싸운다 (2026-12-31 사용자 결정).
 //   - 걸음은 units/npcAI.ts pursue가 옮기고, 여기서는 다음 칸만 정한다.
 import { CB } from '../combat/combat';
 import type { DuelScript } from '../combat/duel';

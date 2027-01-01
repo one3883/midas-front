@@ -13,7 +13,6 @@ import { J } from '../core/korean';
 import { G } from '../core/state';
 import { hourOf } from '../core/time';
 import type { Body, Foe, Npc, PartName, RelicArm } from '../core/types';
-import { plainMat } from '../rules/materials';
 import '../battle-dd/battle-dd.css';
 import { armUsed, battleSnapshot, canRetry, grip, joinWorldBattle, mkUnit, newBattle, resumeBattle, type BagItem, type Battle, type Offer, type Rescue, type Script, type Talk, type Arm, type ArmForm, type Unit as Fighter } from '../battle-dd/engine';
 import { TOP_LEVEL, forgeOf, fullTier, grown, type Tier } from '../battle-dd/growth';
@@ -513,7 +512,7 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
     // 의뢰 자리의 적과 숲의 왕도 지금 체력으로 맞는다 (상처 규칙: 더디게 아무는 적만 상처가 남는다)
     foeHp: foes.map(({ ref }) => (isFoeUnit(ref) ? ref.hp / ref.max : bodyRatio(ref.body))),
     talk: script?.noParley ? undefined : talkOf(slots, spent),
-    script: script && { ...ruleOf(script), ...(breaks && { prey: 'hero1', breaks: { who: 'hero1', say: breaks.say, into: twistedMate(mates[0]), cries: breaks.cries, rescue: help } }) },
+    script: script && { ...ruleOf(script), ...(breaks && { prey: 'hero1', breaks: { who: 'hero1', say: breaks.say, into: twistedMate(), cries: breaks.cries, rescue: help } }) },
     ...(breaks && { surprise: false }), // 기습은 대열을 뒤섞으므로 이 대본에서는 어느 쪽도 하지 못한다
   });
   foes.forEach((f, i) => slots.push({ ref: f.ref, unit: battle.foes.find((u) => u.id === `foe${i}`)! }));
@@ -554,10 +553,8 @@ function rescuer({ npc, say }: { npc: Npc; say: string[] }): Rescue {
   const p = mateProfile(npc);
   return { unit: mkUnit(p, 'hero', 2, pickSkills(p, 1)), ratio: bodyRatio(npc.body), at: 0, say };
 }
-/** 이 사람이 뒤틀리면 서는 몸. 여느 뒤틀린 자와 똑같다 (2026-12-31 사용자 결정) */
-function twistedMate(n: Npc): Profile {
-  return foeOf({ kind: 'tw', name: '뒤틀린 자', mat: plainMat(n.mat), life: { originId: n.id } } as Foe); // 번호는 그림을 고르는 데 쓴다 (battle/twistedArt.ts)
-}
+/** 길잡이의 동창이 뒤틀리면 서는 몸: 수정 날개가 돋은 기사. 여느 뒤틀린 자와 달리 제 수치와 그림이 있다 (2027-01-01 사용자 결정, docs/combat.md 17장) */
+const twistedMate = (): Profile => ({ ...ROW_FOES.thing_from_the_stars_A, name: '뒤틀린 자' });
 /** 대본 → 판의 규칙. 대본 싸움은 주인공이 쓰러지면 거기서 끝난다 */
 const ruleOf = (s: DuelScript): Script => ({ lead: 'hero0', rounds: s.unbeatable?.rounds ?? s.surviveRounds, unbeatable: !!s.unbeatable, noFlee: s.noFlee });
 /** 대본 싸움의 끝 카드 */

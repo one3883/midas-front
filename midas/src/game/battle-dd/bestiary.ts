@@ -101,4 +101,6 @@ ancestor_big|커진 그림자|forest-king~200|ancestor_fuse_two=둘을 삼켜 �
 ancestor_nebula|일렁이는 어둠|tentacle~230|
 ancestor_pod|부푸는 어둠|kraken~310|pod_emit=독김 뿜기,pod_die=벌어지기
 ancestor_heart|뛰는 어둠|kraken~330|kill_pill=하나를 내놓아라,heart_stress=마음 짓누르기,heart_pierce=꿰뚫기,heart_stun=숨 막히게 하기
+crystalline_aberration|떨어진 깃|twisted/wing-shard|unstable_resonance=터져 박히기,explosive_undoing=산산이 터지기
+thing_from_the_stars|수정 날개|twisted/blade-wing|vorpal_strike=날개로 베기,phase_gnaw=파고들어 물기,paralysing_shard=굳히는 깃,weakening_shard=무르게 하는 깃,transfixing_shard=꿰뚫는 깃,return_to_the_stars=깃 떨구기
 `;

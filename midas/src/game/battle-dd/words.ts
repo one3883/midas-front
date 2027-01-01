@@ -95,6 +95,7 @@ function fxText(f: Fx): string {
     case 'unhide': return '숨은 적 드러냄';
     case 'clear': return '시체 치움';
     case 'kill': return '목숨을 잃는다';
+    case 'lose': return `${who}체력 -${n}`;
     case 'aim': return '선 자리를 찍음';
     case 'unaim': return '찍은 자리 지움';
     case 'charm': return `홀림${last}`;

@@ -80,7 +80,8 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
 
   // ── 인물 ──
   function figure(u: Unit): HTMLElement {
-    const f = el(`dd-fig ${u.hero ? 'hero' : 'foe'}${facesLeft(u.profile) ? ' left' : ''}${u.hero && u.profile.art.startsWith('twisted/') ? ' turned' : ''}${isBeast(u.profile) ? ' beast' : ''}${u.profile.size > 1 ? ` big size${u.profile.size}` : ''}`);
+    const ours = u.hero || u.side === 'hero'; // 뒤틀린 동료가 우리 줄에 불러낸 것도 우리 쪽에 선다
+    const f = el(`dd-fig ${ours ? 'hero' : 'foe'}${facesLeft(u.profile) ? ' left' : ''}${ours && u.profile.art.startsWith('twisted/') ? ' turned' : ''}${isBeast(u.profile) ? ' beast' : ''}${u.profile.size > 1 ? ` big size${u.profile.size}` : ''}`);
     f.dataset.id = u.id;
     f.dataset.look = u.profile.key;
     f.style.setProperty('--tint', `${tintOf(u.profile)}deg`);
@@ -546,7 +547,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
   /** 누른 상대를 오른쪽 창 위 두 줄에 줄여 적는다 */
   function info(u: Unit): string {
     return `<h3>${T(u.profile.name)}${u.corpse ? ` (${fallen()})` : ''}${u.mind ? ` <em class="${u.mind.good ? 'good' : 'bad'}">${T(u.mind.name)}</em>` : ''}</h3>
-      <p>체력 <b>${u.hp}/${u.max}</b>${u.side === 'hero' ? ` · 긴장 <b>${u.stress}</b>` : ''} · 회피 ${stat(u, 'dodge')} · 방어 ${stat(u, 'prot')}% · 속도 ${stat(u, 'spd')}</p>
+      <p>체력 <b>${u.hp}/${u.max}</b>${u.hero ? ` · 긴장 <b>${u.stress}</b>` : ''} · 회피 ${stat(u, 'dodge')} · 방어 ${stat(u, 'prot')}% · 속도 ${stat(u, 'spd')}</p>
       <p class="res">저항: 기절 ${stat(u, 'stunRes')} · 출혈 ${stat(u, 'bleedRes')} · 중독 ${stat(u, 'blightRes')} · 이동 ${stat(u, 'moveRes')} · 약화 ${stat(u, 'debuffRes')}</p>${u.hero || u.corpse ? '' : `<p class="res">${u.skills.map((s) => T(s.name)).join(' · ')}</p>`}`;
   }
   function autoChoose() {

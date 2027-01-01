@@ -379,12 +379,12 @@ assert.notEqual(record(7), record(8));
   // 난이도는 원작 수치 그대로라 정해 두지 않고, 문턱과 붕괴가 실제 길에서도 일어나는지만 본다
   assert.ok(tally.doors > 20 && anyMind > 5, `문턱 ${tally.doors} 붕괴·각성 ${anyMind}`);
 }
-// 적 99종(원작 101종에서 시체 둘을 뺀 것): 이름·그림·기술 이름이 있고, 부르고 바뀌는 적이 모두 자료에 있다
+// 적 101종(설치된 원작 101종에서 시체 둘을 뺀 99종, 길잡이 동창의 몸과 그 깃): 이름·그림·기술 이름이 있고, 부르고 바뀌는 적이 모두 자료에 있다
 const KEYS = Object.keys(FOES).filter((k) => FOES[k].key === k);
 {
-  assert.equal(LOOKS.size, 99);
-  assert.equal(new Set(KEYS.map((k) => FOES[k].base)).size, 99);
-  assert.equal(new Set([...LOOKS.values()].map((x) => x.name)).size, 99);
+  assert.equal(LOOKS.size, 101);
+  assert.equal(new Set(KEYS.map((k) => FOES[k].base)).size, 101);
+  assert.equal(new Set([...LOOKS.values()].map((x) => x.name)).size, 101);
   for (const k of KEYS) {
     const p = FOES[k];
     const f = p.foe!;
@@ -417,6 +417,58 @@ function watch(foes: string[], ok: (e: Event, b: Battle) => boolean, tune: (b: B
   throw Error(`일어나지 않았다: ${foes}`);
 }
 const bases = (e: Event) => e.snap.foes.filter((u) => !u.corpse).map((u) => u.profile.base);
+// 수정 날개: 사용자가 준 1단계 수치, 둘째 라운드부터 깃 떨구기, 체력 45% 아래의 버프, 깃의 자폭과 회복
+{
+  const p = FOES.thing_from_the_stars_A, [VORPAL, , PARA] = p.skills;
+  assert.deepEqual([p.size, p.hp, p.dodge, p.prot, p.spd, p.foe!.turns, p.res], [2, 106, 5, 0, 2, 2, { stun: 85, blight: 40, bleed: 33, move: 25, debuff: 40 }]);
+  assert.deepEqual([VORPAL.acc, VORPAL.range, VORPAL.crit, PARA.fx[0].chance], [97.5, [6, 9], 10, 115]);
+  const again = new Set(['paralysing_shard', 'weakening_shard', 'transfixing_shard']), used = new Set<string>();
+  const rage = (u: Unit) => u.buffs.filter((x) => x.buff.prot === 80).length;
+  let raged = 0, blown = 0;
+  for (let s = 1; s <= 30; s++) {
+    const b = newBattle(s, party(...FOUR), ['thing_from_the_stars_A'], { surprise: false });
+    if (s % 2) b.foes[0].hp = 60; // 반은 45%를 넘나드는 체력에서 본다
+    for (let i = 0; i < 24 && !b.outcome; i++) { act(b, { kind: 'pass' }); for (const u of b.heroes) Object.assign(u, { stress: 0, mind: null }); }
+    const seen = drain(b), calls = new Map<number, number>();
+    let last: string | undefined;
+    for (const e of seen) {
+      if (e.t !== 'strike') continue;
+      const boss = e.snap.foes.find((u) => u.profile === p);
+      if (boss) assert.ok(rage(boss) <= 1, '버프는 겹치지 않는다');
+      if (e.skill === 'return_to_the_stars') {
+        calls.set(e.snap.round, (calls.get(e.snap.round) ?? 0) + 1);
+        assert.equal(boss!.dots.length, 0, '출혈과 중독이 멎는다');
+        assert.ok(e.snap.foes.some((u) => u.profile.base === 'crystalline_aberration'));
+        if (rage(boss!)) { raged++; assert.ok(boss!.hp / boss!.max < 0.45); assert.deepEqual([stat(boss!, 'prot'), stat(boss!, 'spd')], [80, 8]); }
+        else assert.ok(boss!.hp / boss!.max >= 0.45);
+      } else if (boss && e.actor === boss.id) {
+        assert.ok(!(again.has(e.skill!) && last === e.skill), `${e.skill}: 잇달아 쓰지 않는다`);
+        used.add(last = e.skill!);
+      } else if (e.skill === 'unstable_resonance' || e.skill === 'explosive_undoing') {
+        blown++;
+        assert.ok(!e.snap.foes.some((u) => u.id === e.actor), '터지면 사라진다');
+      }
+    }
+    assert.ok(!calls.has(1) && [...calls.values()].every((n) => n === 1) && calls.size >= 2, '첫 라운드는 빼고 라운드마다 한 번');
+  }
+  assert.equal(used.size, 5);
+  assert.ok(raged && blown);
+  // 깃을 부순 사람은 2를 되찾고, 날개가 쓰러지면 깃도 부서진다
+  let healed = false;
+  for (let s = 1; s < 40 && !healed; s++) {
+    const b = newBattle(s, party(...FOUR), ['thing_from_the_stars_A', 'crystalline_aberration_A'], { surprise: false });
+    const u = actor(b), husk = b.foes.find((x) => x.profile.base === 'crystalline_aberration');
+    const hit = u && husk && skillsOf(u).find((k) => k.side === 'enemy' && !whyNot(b, u, k) && targetsOf(b, u, k).includes(husk));
+    if (!hit) continue;
+    husk.hp = 1; u.hp = 5;
+    drain(b);
+    act(b, { kind: 'skill', skill: hit.id, target: husk.id });
+    const got = drain(b);
+    healed = b.slain[husk.id] === u.id && got.some((e) => e.t === 'heal' && e.id === u.id && e.n === 2);
+  }
+  assert.ok(healed);
+  for (const at of ['thing_from_the_stars']) { const { b } = slay(['thing_from_the_stars_A', 'crystalline_aberration_A'], at); assert.equal(b.outcome, 'win'); }
+}
 /** 적 하나를 체력 1로 만들어 때려 죽인다 */
 function slay(foes: string[], base: string, prep: (b: Battle) => void = () => {}): { b: Battle; list: Event[] } {
   for (let s = 1; s < 400; s++) {

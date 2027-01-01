@@ -1,5 +1,5 @@
 // 길잡이의 2대4 싸움 (prologue/schoolmate.ts schoolmateFight, battle-dd/engine.ts breakDown):
-// 도적은 동창만 노리고, 동창은 체력이 다하면 뒤틀려 여느 뒤틀린 자의 수치로 도적과 싸우다 주인공에게 달려든다. 그때 올리버가 와서 대신 맞고 함께 싸운다.
+// 도적은 동창만 노리고, 동창은 체력이 다하면 뒤틀려 수정 날개의 몸(thing_from_the_stars_A)으로 도적과 싸우다 주인공에게 달려든다. 그때 올리버가 와서 대신 맞고 함께 싸운다.
 // 잘 싸워도 마지막 도적이 쓰러지기 직전에 꼭 뒤틀린다.
 // RATE=1(잘 두는 손)이나 RATE=random(되는 기술을 아무거나 고르는 손)을 주면 여러 씨앗으로 판이 어떻게 끝나는지 센다
 import { playerRaws } from '../src/game/village/relicTrade';
@@ -122,6 +122,7 @@ if (process.env.RATE) {
   process.exit(0);
 }
 
+const HUSKS = { called: 0, blown: 0 };
 // ── 뒤틀리는 판: 아무도 손을 쓰지 않으면 동창이 먼저 무너진다 ──
 for (const seed of [412, 7, 42]) {
   const { mate, foes } = ready(seed);
@@ -156,26 +157,32 @@ for (const seed of [412, 7, 42]) {
   assert.ok(!b.events.some((e) => e.t === 'death' && e.id === 'hero1'), '동창은 죽은 것으로 나오지 않는다');
   const came = b.events.findIndex((e) => e.t === 'rescue');
   assert.ok(came > plead && !b.outcome, '판은 끝나지 않고 올리버가 온다');
-  // 뒤틀린 동창: 여느 뒤틀린 자와 같은 몸으로 우리 줄에서 일어나 도적과 실제로 싸운다
+  // 뒤틀린 동창: 수정 날개의 몸으로 우리 줄에서 일어나 도적과 실제로 싸운다
   const twist = b.events.find((e) => e.t === 'twist')!, wild = twist.snap.heroes.find((u) => u.id === 'hero1')!;
-  assert.deepEqual([wild.profile.key, wild.hp, wild.profile.size], ['unclean_giant_B', 98, 2]);
+  assert.deepEqual([wild.profile.key, wild.hp, wild.profile.size], ['thing_from_the_stars_A', 106, 2]);
+  assert.deepEqual([wild.profile.name, wild.profile.art], ['뒤틀린 자', 'twisted/blade-wing'], '누가 뒤틀려도 같은 그림이다');
   assert.deepEqual(twist.snap.heroes.map((u) => u.id), ['hero1', 'hero0'], '뒤틀리면 맨 앞에 선다');
-  assert.deepEqual(wild.profile.skills.map((x) => x.name), ['굳은 팔로 내려찍기', '찢어지는 비명', '갑옷 가루 뿌리기', '굳은 팔로 휩쓸기']);
-  const sweep = wild.profile.skills[3];
-  assert.deepEqual([sweep.all, sweep.ranks, sweep.range, wild.profile.foe!.brain.cd!.arm_sweep], [true, [1, 2], [14, 14], 1], '앞 두 칸을 함께 치고 쉬었다 쓴다');
+  assert.deepEqual(wild.profile.skills.map((x) => x.id), ['vorpal_strike', 'phase_gnaw', 'paralysing_shard', 'weakening_shard', 'transfixing_shard', 'return_to_the_stars']);
   const between = b.events.slice(plead, came);
-  // 사람처럼 따져서 고르고, 쉬어야 하는 기술은 잇달아 쓰지 않는다
-  assert.equal(wild.profile.foe!.wise, true);
+  // 우리 줄에서 불러낸 깃은 우리 줄에 서서 도적에게 터지고, 돌아설 때 함께 사라진다
+  for (const e of between) {
+    const husks = [...e.snap.heroes, ...e.snap.foes].filter((u) => u.profile.base === 'crystalline_aberration');
+    assert.ok(husks.every((u) => !u.hero && e.snap.heroes.some((x) => x.id === u.id)) && e.snap.heroes.reduce((n, u) => n + u.profile.size, 0) <= 4);
+    if (e.t === 'strike' && (e.skill === 'unstable_resonance' || e.skill === 'explosive_undoing')) { HUSKS.blown++; assert.ok(e.hits.every((h) => foes.some((_, i) => h.id === `foe${i}`)), '깃은 도적에게만 터진다'); }
+    if (e.t === 'strike' && e.skill === 'return_to_the_stars') HUSKS.called++;
+  }
+  assert.ok(b.heroes.every((u) => u.hero));
+  // 쉬어야 하는 기술은 잇달아 쓰지 않는다
   // 자리만 옮긴 차례도 쉰 차례다. 제 차례마다 무엇을 썼는지 적어 바로 앞 차례와 견준다
   const used: (string | undefined)[] = [];
-  for (const e of between) if (e.t === 'turn' && e.id === 'hero1') used.push(undefined); else if (e.t === 'strike' && e.actor === 'hero1') used[used.length - 1] = e.skill;
-  assert.ok(used.some(Boolean) && used.every((x, i) => !x || x === 'club_smack' || x !== used[i - 1]), '비명·가루·휩쓸기는 쉬었다 쓴다');
+  for (const e of between) if (e.t === 'turn' && e.id === 'hero1') used.push(undefined); else if (e.t === 'strike' && e.actor === 'hero1' && e.skill !== 'return_to_the_stars') used[used.length - 1] = e.skill;
+  assert.ok(used.some(Boolean) && used.every((x, i) => !x?.endsWith('_shard') || x !== used[i - 1]), '깃 셋은 쉬었다 쓴다');
   const spoke = between.flatMap((e) => (e.t === 'speak' ? [e.text] : []));
   assert.equal(spoke[0], '저 녀석, 뒤틀렸어!');
   assert.equal(new Set(between.slice(0, 5).flatMap((e) => (e.t === 'speak' ? [e.id] : []))).size, between.slice(0, 5).filter((e) => e.t === 'speak').length, '한 도적이 잇달아 말하지 않는다');
   for (const e of between) {
     if (e.t === 'turn') assert.notEqual(e.id, 'hero0', '그동안 주인공은 차례가 없다');
-    if (e.t === 'strike' && e.actor === 'hero1') for (const h of e.hits) assert.ok(h.miss || (h.dmg ?? 0) <= 41, '정해진 한 방이 아니라 제 피해로 친다');
+    if (e.t === 'strike' && e.actor === 'hero1') for (const h of e.hits) assert.ok(h.miss || (h.dmg ?? 0) <= 20, '정해진 한 방이 아니라 제 피해로 친다'); // 9에 40%가 붙어 13, 치명타면 20
     if (e.t === 'stress') assert.ok(e.list.every((x) => x.id !== 'hero1'), '뒤틀린 몸은 긴장하지 않는다');
   }
   const dead = foes.filter((_, i) => `foe${i}` in b.slain).length, ran = Object.values(b.left).filter((x) => x === 'ran').length;
@@ -187,10 +194,11 @@ for (const seed of [412, 7, 42]) {
   assert.equal(!!shout, ran > 0, '남은 도적이 있을 때만 소리친다');
   if (shout?.t === 'speak') assert.equal(shout.text, '경비대장이다! 튀어!');
   const change = b.events.find((e) => e.t === 'change')!, hurtHp = change.snap.foes[0].hp;
-  assert.ok(ran ? hurtHp === 1 : hurtHp <= 98, '도적에게 입은 상처를 안고 돌아선다');
+  assert.ok(ran ? hurtHp === 1 : hurtHp <= 106, '도적에게 입은 상처를 안고 돌아선다');
   assert.equal(b.save!.foe[1].hp, hurtHp);
   const snap = blow.snap;
-  assert.equal(ROW.hero.hp, before, '주인공은 쓰러지지 않는다');
+  // 올리버가 막은 그 순간을 본다. 뒤틀린 몸이 빨라서 판이 멎기 전에 다음 라운드를 먼저 칠 수 있다
+  assert.equal(snap.heroes.find((u) => u.id === 'hero0')!.hp, before, '올리버가 올 때까지 주인공은 다치지 않는다');
   assert.ok(!ROW.hero.door);
   assert.deepEqual(b.events[came].snap.heroes.map((u) => u.id), ['hero2', 'hero0'], '올리버가 1열, 주인공이 2열'); // 대신 맞고 나면 한 칸 밀릴 수 있다
   assert.ok(ROW.helper!.ref === oliverOf() && !b.events.some((e) => e.t !== 'end' && e.snap.heroes.some((u) => u.profile.name.includes(classmateFriend()!.name))), '샤를로트는 나오지 않는다');
@@ -259,6 +267,8 @@ for (const seed of [412, 7, 42]) {
   assert.ok(!G.foes.some((f) => f.ambusher) && G.claraStage === 3, '예전 첫날 장면은 켜지지 않는다');
 }
 
+assert.ok(HUSKS.called && HUSKS.blown, '우리 줄에서도 깃을 떨군다');
+
 // ── 올리버가 올 수 없으면 거기서 지고 집에서 깨어난다 ──
 {
   const { mate, foes } = ready(412);
@@ -282,7 +292,7 @@ for (const one of [true, false]) {
   assert.ok(b.broke && b.save);
   const plead = b.events.find((e) => e.t === 'plead')!;
   assert.ok(plead.snap.foes.some((u) => !u.corpse && u.hp >= 1), '마지막 도적이 쓰러지기 전이다');
-  assert.equal(Object.keys(b.slain).length + Object.keys(b.left).length, 4, '도적은 저마다 한 번씩만 빠진다');
+  assert.equal([...Object.keys(b.slain), ...Object.keys(b.left)].filter((id) => foes.some((_, i) => id === `foe${i}`)).length, 4, '도적은 저마다 한 번씩만 빠진다');
   finishUp(b);
   done();
   assert.ok(!G.dead && !G.npcs.includes(mate) && G.questBoard!.taken?.won);

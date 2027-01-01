@@ -556,6 +556,8 @@ function fall(b: Battle, u: Unit, clean: boolean) {
   const f = u.profile.foe!;
   if (b.talk && b.turn === b.talk.who && isGentle(unitOf(b, b.turn)!)) { leave(b, u, 'subdued'); return; }
   b.slain[u.id] = b.turn === u.id ? null : b.turn;
+  const by = f.killHeal ? unitOf(b, b.turn) : undefined;
+  if (by && by.side !== u.side) { const got = mend(by, f.killHeal!); if (got) emit(b, { t: 'heal', id: by.id, n: got }); }
   if (f.morph) {
     become(b, u, f.morph.to, f.morph.keep ? Math.max(f.morph.keep, (u.hp / u.max) * 100) : 100);
     emit(b, { t: 'change', id: u.id });
@@ -846,7 +848,10 @@ function apply(b: Battle, u: Unit, t: Unit, f: Fx, h: Hit, crit = false, foe = u
     case 'drowsy': t.drowsy ||= b.turn === t.id ? turns + 1 : turns; note('졸음'); break;
     case 'unmark': t.mark = 0; break;
     case 'unstun': t.stunned = t.asleep = false; break;
-    case 'buff': addBuff(b, t, f.buff ?? {}, turns, f.only); break;
+    case 'buff':
+      if (f.below && (t.hp / t.max >= f.below || t.buffs.some((x) => x.turns >= LONG && JSON.stringify(x.buff) === JSON.stringify(f.buff)))) break;
+      addBuff(b, t, f.buff ?? {}, turns, f.only);
+      break;
     case 'heal': { const got = mend(t, n * (1 + stat(u, 'healDone') / 100), u); share(b, t); if (got) emit(b, { t: 'heal', id: t.id, n: got }); break; }
     case 'calm': addStress(b, [{ u: t, n: -n * (1 + stat(u, 'calmDone') / 100) }]); break;
     case 'stress': addStress(b, [{ u: t, n: n * (foe ? 1 : 1 + stat(u, 'armStress') / 100) }]); break;
@@ -874,6 +879,7 @@ function apply(b: Battle, u: Unit, t: Unit, f: Fx, h: Hit, crit = false, foe = u
     case 'unhide': t.hide = 0; break;
     case 'mode': t.awake = n === 1; break;
     case 'kill': if (t.tough) break; if (t.hero) heroDies(b, t); else fall(b, t, true); break;
+    case 'lose': hurt(b, t, n); break;
     case 'aim': heirloomScare(t, u, true); b.aims.push(ranksIn(lineOf(b, t.side), t)[0]); note('자리가 찍힘'); break;
     case 'unaim': b.aims = []; break;
     case 'dark': b.light = clamp(b.light - n, 0, 100); settleAll(b); break;
@@ -920,8 +926,8 @@ function cage(b: Battle, u: Unit, t: Unit, out: boolean, note: (s: string) => vo
   note('붙잡힘');
 }
 type Called = NonNullable<Fx['who']>[number];
-const callable = (b: Battle, who: readonly Called[]) => {
-  const alive = living(b, 'foe');
+const callable = (b: Battle, who: readonly Called[], side: Side) => {
+  const alive = living(b, side);
   const room = RULES.ranks - sizeOf(alive);
   return who.filter(([k, , limit]) => FOES[k].size <= room && (!limit || alive.filter((x) => x.profile.base === FOES[k].base).length < limit));
 };
@@ -930,10 +936,17 @@ const dressed = (p: Profile, brood: Profile['brood']): Profile => (brood
   ? { ...p, name: brood.name, art: brood.art, tint: brood.tint, skills: p.skills.map((s) => ({ ...s, name: brood.skills[s.id] ?? s.name })) } : p);
 function summon(b: Battle, by: Unit, f: Fx) {
   for (let i = 0; i < (f.n ?? 1); i++) {
-    const list = callable(b, f.who!);
+    const list = callable(b, f.who!, by.side);
     if (!list.length) return;
     const [key, , , ranks] = weighted(b, list, (x) => x[1]);
     const p = FOES[key];
+    if (by.side === 'hero') { // 뒤틀린 동료가 아직 우리 줄에서 싸운다. 불러낸 것도 그 뒤에 선다
+      const u = Object.assign(mkUnit(dressed(p, by.profile.brood), 'foe', b.next++), { side: 'hero' as const });
+      b.heroes.push(u);
+      settleAll(b);
+      if (f.roll) addInitiative(b, [u]);
+      continue;
+    }
     const body = f.swap ? b.foes.findIndex((x) => x.corpse && x.profile.size >= p.size) : -1;
     if (body >= 0) removeUnit(b, b.foes[body]);
     if (!makeRoom(b, p.size)) return;
@@ -1123,6 +1136,7 @@ function turnOnLead(b: Battle) {
   const wild = unitOf(b, b.rampage!)!, lead = unitOf(b, b.script!.lead);
   delete b.breaking;
   delete b.rampage;
+  for (const u of [...b.heroes]) if (!u.hero) removeUnit(b, u); // 불러낸 것은 함께 넘어가지 않고 부서진다
   for (const u of [...b.foes]) if (u.corpse) removeUnit(b, u); // 쓰러진 시체는 치운다. 그 자리에 뒤틀린 몸이 선다
   removeUnit(b, wild);
   const turned = enlist(b, into, 0);
@@ -1207,7 +1221,7 @@ function addInitiative(b: Battle, units: Unit[]) {
 }
 function startRound(b: Battle) {
   const left = living(b, 'foe');
-  const slow = b.round > 0 && b.heroes.length >= RULES.stall.heroes && left.length <= RULES.stall.foes && b.attacks < RULES.stall.acts && !left.some((u) => u.profile.foe?.noStall || u.profile.size > 1);
+  const slow = b.round > 0 && !b.rampage && b.heroes.length >= RULES.stall.heroes && left.length <= RULES.stall.foes && b.attacks < RULES.stall.acts && !left.some((u) => u.profile.foe?.noStall || u.profile.size > 1);
   const rushed = slow && left.every((u) => RUSHED.has(u.profile.base));
   b.stall = slow ? b.stall + (rushed && b.rushed ? RULES.stall.call : 1) : 0;
   b.rushed = rushed;
@@ -1224,7 +1238,7 @@ function startRound(b: Battle) {
   const call = b.stall >= RULES.stall.call;
   if (call) { b.stall = 0; b.rushed = false; reinforce(b); }
   // 기습당한 적은 맨 나중에 움직인다. 우리가 당하면 자리만 뒤섞인다
-  addInitiative(b, [...b.heroes.filter((u) => !b.rampage || u.id === b.rampage), ...living(b, 'foe')]);
+  addInitiative(b, [...b.heroes.filter((u) => !b.rampage || u.id === b.rampage || !u.hero), ...living(b, 'foe')]);
   emit(b, { t: 'round' });
   if (b.stall === RULES.stall.rounds) addStress(b, b.heroes.map((u) => ({ u, n: RULES.stall.stress })));
   for (const u of [...b.foes]) if (here(b, u) && !u.corpse) {
@@ -1347,7 +1361,7 @@ function advance(b: Battle) {
       endTurn(b, u);
       continue;
     }
-    if (u.side === 'foe') { foeTurn(b, u); endTurn(b, u); continue; }
+    if (u.side === 'foe' || !u.hero) { foeTurn(b, u); endTurn(b, u); continue; }
     const quiet = b.uproar;
     b.uproar = false;
     if (mindTurn(b, u, quiet)) { endTurn(b, u); continue; }
@@ -1422,7 +1436,7 @@ function sensible(b: Battle, u: Unit, s: Skill): boolean {
   if (whyNot(b, u, s) || (u.cd[s.id] ?? 0) > 0) return false;
   if (s.fx.some((f) => f.do === 'cage')) { const pot = potOf(b, u); if (!pot || (pot !== u && b.heroes.length < 2)) return false; }
   const calls = s.side === 'self' ? s.fx.filter((f) => f.do === 'summon') : [];
-  return !calls.length || calls.some((f) => callable(b, f.who!).length > 0);
+  return !calls.length || calls.some((f) => callable(b, f.who!, u.side).length > 0);
 }
 export function skillWeights(b: Battle, u: Unit) {
   const ready = u.skills.filter((s) => sensible(b, u, s));
@@ -1561,7 +1575,8 @@ function jobTurn(b: Battle, u: Unit) {
 }
 /** 덤 차례: 라운드가 시작하거나 끝날 때, 또는 누군가의 차례가 끝날 때 정해진 기술을 쓴다 */
 function bonus(b: Battle, at: NonNullable<Want['at']>) {
-  for (const u of [...b.foes]) {
+  const wild = b.rampage ? unitOf(b, b.rampage) : undefined; // 우리 줄에서 날뛰는 뒤틀린 동료도 덤 차례를 쓴다
+  for (const u of [...b.foes, ...(wild ? [wild] : [])]) {
     if (b.ask || checkEnd(b)) return;
     const list = u.profile.foe?.brain.extra;
     if (!list || !here(b, u) || u.corpse) continue;

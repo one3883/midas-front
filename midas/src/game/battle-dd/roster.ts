@@ -31,8 +31,8 @@ export interface Fx {
     | 'healPct' | 'cleanse' | 'cleanseDebuff' | 'cure' | 'guard' | 'guarded' | 'riposte' | 'hide' | 'unhide' | 'clear' | 'mode'
     // 유물만 쓰는 것: 끝난 뒤 주인의 기력을 채운다 · 이 싸움 동안 방어와 이로운 힘을 벗긴다
     | 'vigor' | 'strip'
-    // 적만 쓰는 것: 즉사 · 칠 칸 가리키기/지우기 · 홀리기 · 가두기 · 불러내기 · 불빛 줄이기 · 막아 주기 풀기
-    | 'kill' | 'aim' | 'unaim' | 'charm' | 'cage' | 'summon' | 'dark' | 'unguard';
+    // 적만 쓰는 것: 즉사 · 제 체력 잃기 · 칠 칸 가리키기/지우기 · 홀리기 · 가두기 · 불러내기 · 불빛 줄이기 · 막아 주기 풀기
+    | 'kill' | 'lose' | 'aim' | 'unaim' | 'charm' | 'cage' | 'summon' | 'dark' | 'unguard';
   n?: number;
   dot?: DotKind;
   /** 불러낼 적 [이름, 비중, 한 번에 있을 수 있는 수(0은 제한 없음), 설 칸(빈칸은 맨 뒤)] */
@@ -46,6 +46,8 @@ export interface Fx {
   buff?: Buffs;
   /** 이 기술에만 붙는 힘 */
   only?: string;
+  /** 남은 체력이 이 비율보다 적을 때만 붙고, 이미 붙어 있으면 겹치지 않는다 (buff) */
+  below?: number;
   /** 빗나가도 일어난다 */
   always?: boolean;
 }
@@ -161,6 +163,8 @@ export interface FoeRules {
   /** 죽을 때 다른 적에게 주는 피해 */
   spite?: [string, number];
   whenHit?: Fx[];
+  /** 이것을 부순 사람이 되찾는 체력 */
+  killHeal?: number;
   whenDead?: 'unaim';
   cheer?: Buffs;
   noHeal?: number;
