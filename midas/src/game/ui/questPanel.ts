@@ -12,6 +12,7 @@ import { tutorialQuest } from '../prologue/tutorial';
 import { goodsHeld } from '../village/questErrands';
 import { paintItem } from './itemIcons';
 import { log } from './log';
+import { drawRecruits } from './recruitPanel';
 import { playSfx } from './sfx';
 
 const REFUSED = {
@@ -56,21 +57,25 @@ export function openQuestBoard() {
   const close = el('button', '', '닫기');
   close.onclick = () => panel.close();
   const wood = el('div', 'wood');
-  // 위쪽 [의뢰]·[토벌]: 맡은 종이가 있는 쪽을 먼저 펼치고, 없으면 토벌부터 보인다
+  // 위쪽 [의뢰]·[토벌]·[파티 모집]: 맡은 종이가 있는 쪽을 먼저 펼치고, 없으면 토벌부터 보인다
   const held = G.questBoard?.taken && questOf(G.questBoard.taken.id);
-  let hunts = !held || isHunt(held);
+  type Side = 'errand' | 'hunt' | 'crew';
+  const sideOf = (q: Quest): Side => (isHunt(q) ? 'hunt' : 'errand');
+  let open: Side = held ? sideOf(held) : 'hunt';
   const tabs = el('nav', 'tabs');
   tabs.setAttribute('aria-label', '의뢰 갈래');
   panel.append(el('header', '', el('b', '', '의뢰 게시판'), tabs, close), wood);
 
   const draw = () => {
-    const all = boardPapers(), papers = all.filter((q) => isHunt(q) === hunts);
-    tabs.replaceChildren(...([['의뢰', false], ['토벌', true]] as const).map(([name, side]) => {
-      const b = el('button', '', `${name} ${all.filter((q) => isHunt(q) === side).length}`);
-      b.setAttribute('aria-pressed', String(side === hunts));
-      b.onclick = () => { if (side === hunts) return; playSfx('click'); hunts = side; draw(); wood.scrollLeft = 0; tabs.querySelector<HTMLElement>('[aria-pressed=true]')?.focus(); };
+    const all = boardPapers(), papers = all.filter((q) => sideOf(q) === open);
+    tabs.replaceChildren(...([['의뢰', 'errand'], ['토벌', 'hunt'], ['파티 모집', 'crew']] as const).map(([name, side]) => {
+      const b = el('button', '', side === 'crew' ? name : `${name} ${all.filter((q) => sideOf(q) === side).length}`);
+      b.setAttribute('aria-pressed', String(side === open));
+      b.onclick = () => { if (side === open) return; playSfx('click'); open = side; draw(); wood.scrollLeft = 0; tabs.querySelector<HTMLElement>('[aria-pressed=true]')?.focus(); };
       return b;
     }));
+    wood.classList.toggle('crew', open === 'crew');
+    if (open === 'crew') return drawRecruits(wood);
     wood.replaceChildren(...papers.map((q, i) => {
       const paper = el('button', 'paper', el('strong', '', q.name), picture(q), el('span', '', q.where), skulls(q.skulls), el('b', '', `${mine(q)?.pay ?? q.pay}닢`));
       // 비뚤게 붙은 정도는 의뢰마다 늘 같다

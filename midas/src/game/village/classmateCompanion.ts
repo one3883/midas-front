@@ -94,7 +94,7 @@ export function mateOptions(n: Npc): ChoiceOption[] {
       label: '오늘은 여기까지 하자고 한다',
       fn: () => {
         stopFollowing(n);
-        say(n, '“알겠어. 필요하면 또 불러.”');
+        say(n, BYE);
       },
     }];
   }
@@ -104,7 +104,7 @@ export function mateOptions(n: Npc): ChoiceOption[] {
       fn: () => {
         const no = refusal(n, (n.bond ?? 0) >= MATE_BOND);
         if (!no) n.ventureDay = dayOf() + 1;
-        say(n, no ? NO[no] : '“좋아. 내일 아침 7시에 찾아갈게.”');
+        say(n, no ? NO[no] : YES_TOMORROW);
       },
     }];
   }
@@ -113,11 +113,12 @@ export function mateOptions(n: Npc): ChoiceOption[] {
     label: '오늘 같이 다니자고 한다',
     fn: () => {
       startFollowing(n);
-      say(n, '“그래. 오늘은 같이 다니자.”');
+      say(n, YES_TODAY);
     },
   }];
 }
 
+const YES_TODAY = '“그래. 오늘은 같이 다니자.”', YES_TOMORROW = '“좋아. 내일 아침 7시에 찾아갈게.”', BYE = '“알겠어. 필요하면 또 불러.”';
 const NO = {
   bound: '“못 가. 난 철의 기사한테 매인 몸이야.”',
   tired: '“지쳤어. 이 몸으로는 못 나가.”',
@@ -132,6 +133,45 @@ function canAskVenture(n: Npc): boolean {
   return canVenture(n) && n.ventureDay !== d + 1 && !n.follow && !P.gone && !pMonster() && storyReady() && minuteOfDay() >= 18 * 60 && inInn(n) && inInn(P)
     && G.npcs.filter((m) => m.ventureDay === d + 1).length < MATE_MAX;
 }
+
+// ── 여관 게시판의 [파티 모집] (ui/recruitPanel.ts) ──
+
+/** 게시판에서 본 이 사람: 함께 다니는 중 · 약속함 · 오늘 부를 수 있음 · 내일 부를 수 있음 · 못 부름(까닭) */
+export type RecruitState = { kind: 'with' | 'promised' | 'today' | 'tomorrow' } | { kind: 'no'; why: string };
+/** 거절할 까닭을 짧게. 말로 하는 거절은 NO */
+const WHY = { bound: '철의 기사에게 매인 몸', tired: '다쳤거나 지쳤다', stranger: `인연 ${MATE_BOND} 필요`, afraid: '겁을 낸다' };
+
+/** 내일 함께 가기로 한 사람들 */
+export const promisedMates = (d = dayOf()): Npc[] => G.npcs.filter((m) => m.ventureDay === d + 1);
+
+/**
+ * 부르는 잣대는 말을 걸 때와 같다 (inviteBlockReason · venture.ts refusal).
+ * 다른 것은 하나뿐이다: 게시판에 붙여 두고 부르므로, 주민이 저녁에 여관에 와 있지 않아도 내일 약속을 잡는다
+ */
+export function recruitState(n: Npc): RecruitState {
+  const d = dayOf();
+  if (n.follow) return { kind: 'with' };
+  if (n.ventureDay !== undefined && n.ventureDay >= d) return { kind: 'promised' };
+  if (canInvite(n)) return { kind: 'today' };
+  if (P.gone || pMonster() || !storyReady()) return { kind: 'no', why: '지금은 부를 수 없다' };
+  if (!canVenture(n) || isPartyMember(n)) return { kind: 'no', why: (G.students.includes(n) && inviteBlockReason(n)) || '함께 나가지 않는 사람' };
+  const no = refusal(n, (n.bond ?? 0) >= MATE_BOND);
+  if (no) return { kind: 'no', why: WHY[no] };
+  return promisedMates(d).length >= MATE_MAX ? { kind: 'no', why: `${MATE_MAX}명까지만` } : { kind: 'tomorrow' };
+}
+
+/** 게시판에서 부르거나, 약속을 무르거나, 돌려보낸다. 그 사람의 대답. 할 수 있는 일이 없으면 null */
+export function recruit(n: Npc): string | null {
+  switch (recruitState(n).kind) {
+    case 'today': startFollowing(n); return YES_TODAY;
+    case 'tomorrow': n.ventureDay = dayOf() + 1; return YES_TOMORROW;
+    case 'promised': delete n.ventureDay; return BYE;
+    case 'with': if (!isMate(n)) return null; stopFollowing(n); return BYE; // 대본이 데리고 다니는 사람은 돌려보내지 못한다
+    default: return null;
+  }
+}
+/** [오늘은 여기까지]로 돌려보낼 수 있는 사람인가 */
+export const canDismiss = (n: Npc) => isMate(n);
 
 /** 약속한 날 아침: 곁으로 온다. 그사이 다쳤거나 자리가 없으면 오지 않는다 */
 function ventureMorning(n: Npc, d: number) {
@@ -167,6 +207,7 @@ export function mateTurn(d: number, t: number) {
       continue;
     }
     if (!n.follow) continue;
+    if (!indoor(P.x, P.y) && !insideTownWalls(P.x, P.y)) n.outDay = d;
     // 외곽에 가기로 한 사람: 성 밖에 나갔다가 마을에 돌아오면 헤어진다
     if (n.ventureDay === d && !indoor(P.x, P.y)) {
       if (!insideTownWalls(P.x, P.y)) n.ventureOut = n.roamed = true;

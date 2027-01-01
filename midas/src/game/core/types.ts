@@ -648,6 +648,7 @@ export interface Npc {
   loner?: true; // 혼자 다니는 싸움꾼 라그나 (고정 인물, village/loner.ts)
   ventureDay?: number; // 주인공과 외곽에 가기로 한 날 (village/classmateCompanion.ts)
   ventureOut?: true; // 그날 주인공과 성 밖에 나섰다
+  outDay?: number; // 마지막으로 주인공을 따라 성 밖에 나선 날 (units/leisure.ts roamedToday)
   roamed?: true; // 한 번이라도 의뢰나 주인공을 따라 외곽에 나갔다 (village/venture.ts isRoamer)
   /** 서민: 누구나 죽고 뒤틀리며 그 자리를 이주민이 채운다 (village/townRoles.ts, 새 판부터) */
   common?: true;

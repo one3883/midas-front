@@ -25,7 +25,7 @@ import { traitText } from '../units/relations';
 import { MAT_COLOR } from '../units/people';
 import { materialLines, materialLore, plainMat } from '../rules/materials';
 import { RELIC_LORE, relicLines, relicsOf } from '../rules/relicLore';
-import { COPING_TEXT, copingOf, griefLabel } from '../units/coping';
+import { COPING_TEXT, copingOf, griefLabel, mindWord } from '../units/coping';
 import { isConfidant } from '../village/confidants';
 import { knownTasteLine } from '../village/gifts';
 import { knownSecretLines } from '../village/innerLayers';
@@ -187,9 +187,8 @@ function buildRecordLines(who: Npc | Foe): string[] {
     if (hist.length) lines.push('', '[내력]', ...hist);
     if ((who.trauma ?? 0) >= 40) {
       const t = who.trauma!;
-      const state = t >= 95 ? '무너지기 직전' : t >= 75 ? '격분 임계' : t >= 50 ? '버티는 중' : '불안 누적';
       const cause = griefLabel(who);
-      lines.push(`[심신] ${state} (트라우마 ${t}) · ${COPING_TEXT[copingOf(who)]}${cause ? ` · 원인: ${cause}` : ''}`);
+      lines.push(`[심신] ${mindWord(t)} (트라우마 ${t}) · ${COPING_TEXT[copingOf(who)]}${cause ? ` · 원인: ${cause}` : ''}`);
     }
   }
 

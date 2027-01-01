@@ -52,6 +52,9 @@ export function traumaBand(n: Npc): 0 | 1 | 2 | 3 {
   return v >= 95 ? 3 : v >= 75 ? 2 : v >= 50 ? 1 : 0;
 }
 
+/** 마음이 얼마나 버티고 있나를 짧은 말로 (인물 기록, 게시판의 파티 모집) */
+export const mindWord = (v = 0) => (v >= 95 ? '무너지기 직전' : v >= 75 ? '격분 임계' : v >= 50 ? '버티는 중' : v >= 40 ? '불안 누적' : '안정');
+
 /** 틀어박힘이 적용되지 않는 사람 (일과가 따로 정해진 사람) */
 function exemptFromWithdraw(n: Npc): boolean {
   return n.job === '현자' || !!n.outsider || !!n.home.visitor;

@@ -22,7 +22,7 @@ import { ESCORT_SPOTS, SELL_SPOT } from '../village/wagon';
 import { CIRCLE_SPOTS, isLightningMage } from './lightningMage';
 import { COOP_YARD, TELLER_SPOT } from '../map/townProps';
 import { onHenDuty } from '../rules/schoolCoop';
-import { DAYOFF_JOBS, FREE_KEYS, choosePastime, isDayOff } from './leisure';
+import { DAYOFF_JOBS, FREE_KEYS, afterRoaming, choosePastime, homebound, isDayOff } from './leisure';
 import { withdrawnToday } from './coping';
 import { benchChoices, innSeatChoices, wantsBench } from './seats';
 import { travelerPlanFor } from '../village/dishes';
@@ -396,7 +396,7 @@ export function plan(n: Npc, h: number): Plan {
   if (lodgerLesson) return lodgerLesson;
   // 숙소에 묵는 이주민 어른(경비병 제외): 낮에는 품일을 찾아 장터와 밭을 돈다
   if (n.lodger && n.lodgeGroup !== undefined && n.job !== '경비병' && !isPartyMember(n) && !n.loner) {
-    return { key: 'lodgerWork', label: '방값을 벌려고 품일을 찾아다닌다', zone: h % 2 < 1 ? 'market' : 'field', wander: 1 };
+    return { key: 'lodgerWork', label: '방값을 벌려고 품일을 찾아다닌다', zone: !homebound(n) && h % 2 < 1 ? 'market' : 'field', wander: 1 };
   }
   // 바깥 지대 원정 날과 이튿날 의원 걸음 (village/expedition.ts)
   const exPlan = expeditionPlanFor(n, dayOf(), h);
@@ -426,6 +426,8 @@ export function plan(n: Npc, h: number): Plan {
   const fest = festivalPlanFor(n, d, h, base);
   if (fest) return fest;
   if (isPartyMember(n) || n.loner) return base; // 저녁은 집이 아니라 여관에서 넷이 먹는다
+  const inn = base.key === 'sleep' ? null : afterRoaming(n, h, d);
+  if (inn) return supperPlanFor(n, h, base, inn) ?? inn;
   if (!base.duty && base.key !== 'sleep') {
     const mp = marketPlanFor(n, h);
     if (mp) return mp;
@@ -447,6 +449,7 @@ function workPlanOf(n: Npc): Plan | null {
  * 외지인·기둥은 직업표 그대로 움직인다.
  */
 function withPastime(n: Npc, h: number, d: number, base: Plan): Plan {
+  if (n.job === '학생' && homebound(n) && base.key === 'play') return { key: 'rest', label: '집에서 쉰다', zone: 'home' };
   if (n.job === '학생' || n.job === '현자' || n.home.visitor || n.outsider || isPartyMember(n)) return base;
   const key = base.key ?? '';
   const off = isDayOff(d) && DAYOFF_JOBS.includes(n.job) && key !== 'sleep' && !FREE_KEYS.includes(key);

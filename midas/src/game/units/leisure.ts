@@ -19,6 +19,7 @@ import { onTheRun, P, pMonster } from '../player/player';
 import { HARD_HUNGER } from '../rules/hardship';
 import { houseName } from '../village/economy';
 import { dailyMealsOf, ensureHouseFields, pantryMealsOf } from '../village/farmEconomy';
+import { fieldTripOf } from '../village/fieldTrips';
 import { getNpcRelScore, recordMutualAction } from '../village/lifeStories';
 import { pleaTarget, resolvePlea } from '../village/plea';
 import { drawnTo, saving } from '../village/wants';
@@ -32,6 +33,28 @@ export const FREE_KEYS = ['noon', 'eve', 'rest', 'idle'];
 /** 쉬는 날이 있는 직업 (7일에 하루, 일하는 시간 전체가 쉬는 시간이 된다) */
 export const DAYOFF_JOBS = ['농부', '흙꾼', '강꾼', '상인', '보온석 관리인'];
 export const isDayOff = (day: number) => day % 7 === 6;
+
+/**
+ * 일터와 집만 오가는 사람: 서민과 약초꾼의 집 네 사람 (2027-01-01 사용자 결정. 광장·장터·여관이 너무 붐볐다).
+ * 쉬는 시간에는 집에 있는다. 볼일이 있는 걸음(장보기·먹을 것 청하기·굶는 이웃 돕기·축제·수업)은 그대로 한다
+ */
+export const homebound = (n: Npc) => !!n.common || !!n.odd;
+/** 파티로 외곽에 나간 날인가: 의뢰를 들고 나갔거나(venture.ts) 주인공을 따라 성 밖에 나섰다 (classmateCompanion.ts) */
+export const roamedToday = (n: Npc, day: number) => n.outDay === day || !!fieldTripOf(n);
+/** 외곽에 나간 날 저녁, 여관에 들르는 때 */
+const INN_FROM = 18;
+const ERRANDS = new Set(['scrounge', 'borrow', 'care']);
+
+/** 집에만 있는 사람도 외곽에 나간 날 저녁에는 여관에 모인다. 그런 때가 아니면 null */
+export function afterRoaming(n: Npc, h: number, day: number): Plan | null {
+  if (h < INN_FROM || !homebound(n) || !roamedToday(n, day)) return null;
+  const slot = `${day}:roamed`;
+  if (n.pastime?.slot !== slot) {
+    n.pastime = { slot, plan: { key: 'tavern', label: '여관에 모여 식사와 이야기를 나눈다', zone: 'inn', wander: 1 } };
+    n.why = '외곽에 나갔다 왔다';
+  }
+  return n.pastime.plan;
+}
 
 /** 할 일 후보 하나 */
 interface Option {
@@ -111,7 +134,7 @@ export function choosePastime(n: Npc, h: number, day: number, slot: string, free
   const evening = h >= 17;
   const home = n.home;
   const danger = G.foes.some((f) => f.aggr && !f.follow) || (n.scaredUntil || 0) > G.mins || pMonster();
-  const opts: Option[] = [];
+  let opts: Option[] = [];
   const add = (plan: Plan, indoor: boolean, sc: [number, string]) => opts.push({ plan, indoor, score: sc[0], why: sc[1] });
   // 트라우마 50 이상이면 버티는 법(units/coping.ts)이 쉬는 시간을 끌어당긴다. 75 이상이면 더 세게
   const coping = copingOf(n);
@@ -219,6 +242,8 @@ export function choosePastime(n: Npc, h: number, day: number, slot: string, free
     add(plea ? { key: 'borrow', label: plea.person ? `${plea.person.name}네에 보온석 값을 빌리러 간다` : '너의 집에 보온석 값을 빌리러 간다', zone: 'to', to: plea.house }
       : { key: 'borrow', label: '보온석 값을 빌리러 집집마다 다닌다', zone: 'houses', wander: 1, free: 1 }, false, [70, '보온석이 없다']);
   }
+
+  if (homebound(n)) opts = opts.filter(({ plan: p }) => p.zone === 'home' || p.zone === 'bed' || (work && p.key === work.key && p.zone !== 'market') || ERRANDS.has(p.key ?? ''));
 
   // ── 점수 마무리: 한낮 볕 + 흔들림, 가장 높은 것 ──
   const salt = strNum(slot);
