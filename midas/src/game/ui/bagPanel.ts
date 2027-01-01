@@ -40,7 +40,7 @@ import { type GrimTab, drawGrimTabs } from './grimTabs';
 import { addHit, drag, setDropHandler } from './hits';
 import { drawItemIcon, hasItemIcon } from './itemIcons';
 import { dialogOpen } from './choice';
-import { drawGearBag } from './gearBag';
+import { changeGear, drawGearBag } from './gearBag';
 import { endingOpen } from './endings';
 import { log } from './log';
 import { placePortraitOverlay } from './portrait';
@@ -437,7 +437,7 @@ export function drawBag(close: () => void, onTab?: (tab: GrimTab) => void) {
       button('bag-limb-oil', x + W - 170, y + H - 22, '기름 먹이기', () => { const why = oilLimb(limb); if (why) log(why); }, { disabled: countItem(P.inv, 'limbOil') <= 0 }, 68);
     }
     const gear = bagGear().find((g) => g.kind === 'gear' && g.id === it.id);
-    if (gear) button('bag-wear', x + W - 98, y + H - 22, '끼우기', () => { playSfx('click'); log(putOnGear(gear, !!CB || duelOpen())); }, {}, 42);
+    if (gear) button('bag-wear', x + W - 98, y + H - 22, '끼우기', () => changeGear(gear.slot, () => putOnGear(gear, !!CB || duelOpen())), {}, 42);
     if (it.id === 'armorKit') {
       const busy = !!CB || duelOpen();
       button('bag-armor-kit', x + W - 118, y + H - 22, '갑옷 고치기', () => log(mendWithKit(P, !!CB || duelOpen()).msg), { disabled: !!kitBlock(P, busy) }, 62);

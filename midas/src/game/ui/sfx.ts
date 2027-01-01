@@ -1,6 +1,6 @@
 // 효과음. 산 소리 파일 묶음(표 ui/sfxFiles.ts, 묶기 npm run sfx)을 틀고, 묶음을 못 받았으면 그 자리에서 만든 소리로 대신한다. 버튼과 창 소리는 만든 소리가 기계음처럼 들려서, 묶음이 없으면 아예 내지 않는다.
 // Node(npm test, simulate.mjs) 환경에서는 아무 동작도 하지 않으며 난수(core/random)를 건드리지 않는다.
-import { SFX_FILES, SFX_PACK, type SfxFileId } from './sfxFiles';
+import { SFX_FILES, SFX_PACK, type SfxFile, type SfxFileId } from './sfxFiles';
 
 /** 그 자리에서 만드는 소리 (묶음을 못 받았을 때) */
 type SynthId =
@@ -24,7 +24,7 @@ const STAND_IN: Partial<Record<SfxId, SynthId>> = {
   step_grass: 'step', step_dirt: 'step', step_stone: 'step', step_wood: 'step', step_water: 'step',
   seed: 'harvest', sickle: 'harvest', cow: 'harvest', sheep: 'harvest', tree_fall: 'harvest', stone_break: 'harvest',
   cast_ice: 'transform', cast_bolt: 'transform', cast_earth: 'transform', cast_burst: 'transform',
-  blade: 'hit_slash', arm_roar: 'twist_roar',
+  buy: 'coin', blade: 'hit_slash', arm_roar: 'twist_roar',
   chop: 'hit_blunt', mine: 'hit_slash', anvil: 'hit_slash',
   hit_metal: 'hit_slash', hit_claw: 'hit_slash', hit_bite: 'hit_blunt', hit_heavy: 'hit_blunt', block: 'hit_blunt',
   ice: 'hit_slash', bolt: 'hit_slash', poison: 'water', death: 'hurt', dread: 'hurt', bad: 'hurt', heal: 'relic_use', good: 'relic_use',
@@ -107,16 +107,48 @@ export function readPack(data: ArrayBuffer): { index: Record<string, [number, nu
   return { index: JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, size))) as Record<string, [number, number][]>, at: 4 + size };
 }
 
+/** 소리가 난 칸 */
+export interface SfxSpot { x: number; y: number }
+/** 이 안(칸)에서는 제 크기로 들린다 */
+const SFX_CLOSE = 3;
+/** 그 밖으로 이만큼(칸) 멀어질 때 크기가 절반이 된다. 큰 소리는 표의 far를 쓴다 */
+export const SFX_NEAR = 8;
+/** 듣는 자리에서 본 소리의 크기(0~1)와 좌우(-1 왼쪽 ~ 1 오른쪽). 한쪽 귀로만 들리지 않게 좌우는 0.7까지만 벌린다 */
+export function sfxPlace(ear: SfxSpot, at: SfxSpot, far = SFX_NEAR): { gain: number; pan: number } {
+  const dx = at.x - ear.x, d = Math.hypot(dx, at.y - ear.y);
+  return { gain: 1 / (1 + Math.max(0, d - SFX_CLOSE) / far), pan: Math.max(-0.7, Math.min(0.7, dx / 16)) };
+}
+/** 지금 듣는 자리. 게임이 알려 준다 (ui/input.ts). 모르면 모든 소리를 제 크기로 낸다 */
+let earAt: (() => SfxSpot) | null = null;
+export const setSfxEar = (where: () => SfxSpot) => { earAt = where; };
+
+/** 만든 소리와 파일 소리가 함께 지나는 길: 자리를 알면 크기와 좌우를 건다 */
+function outlet(ctx: AudioContext, id: SfxId, at?: SfxSpot): AudioNode {
+  if (!at || !earAt) return ctx.destination;
+  const far = id in SFX_FILES ? (SFX_FILES[id as SfxFileId] as SfxFile).far : undefined;
+  const { gain, pan } = sfxPlace(earAt(), at, far);
+  const g = ctx.createGain();
+  g.gain.value = gain;
+  if (typeof ctx.createStereoPanner !== 'function') g.connect(ctx.destination);
+  else {
+    const p = ctx.createStereoPanner();
+    p.pan.value = pan;
+    g.connect(p).connect(ctx.destination);
+  }
+  return g;
+}
+
 /** 파일 소리를 튼다. 아직 없으면 false. 되풀이해도 같게 들리지 않게 여러 벌 가운데 하나를 고르고 높낮이를 조금 흔든다 */
-function playFile(ctx: AudioContext, id: SfxId): boolean {
+function playFile(ctx: AudioContext, id: SfxId, at?: SfxSpot): boolean {
   const list = sounds[id];
   if (!list?.length || !(id in SFX_FILES)) return false;
   const src = ctx.createBufferSource();
   const g = ctx.createGain();
   src.buffer = list[Math.floor(Math.random() * list.length)];
-  src.playbackRate.value = 1 + (Math.random() - 0.5) * 0.1;
+  // 발소리는 쉬지 않고 되풀이되므로 높낮이를 더 흔든다
+  src.playbackRate.value = 1 + (Math.random() - 0.5) * (id.startsWith('step') ? 0.2 : 0.1);
   g.gain.value = SFX_FILES[id as SfxFileId].vol;
-  src.connect(g).connect(ctx.destination);
+  src.connect(g).connect(outlet(ctx, id, at));
   src.onended = () => g.disconnect();
   src.start();
   return true;
@@ -195,15 +227,15 @@ function noise(
   src.stop(t + dur + 0.02);
 }
 
-/** 게임 효과음 재생 */
-export function playSfx(id: SfxId) {
+/** 게임 효과음 재생. 주인공이 아닌 것이 낸 소리는 난 자리(at)를 주면 멀수록 작게, 그쪽 귀로 들린다 */
+export function playSfx(id: SfxId, at?: SfxSpot) {
   const ctx = getCtx();
   if (!ctx) return;
   const now = performance.now();
   const { key, gap } = sfxBeat(id);
   if (now - (lastPlayed[key] ?? -gap) < gap) return;
   lastPlayed[key] = now;
-  if (!playFile(ctx, id)) synth(ctx, STAND_IN[id] ?? id);
+  if (!playFile(ctx, id, at)) synth(ctx, STAND_IN[id] ?? id);
 }
 
 /** 그 자리에서 만드는 소리. 표에 없는 이름이면 소리를 내지 않는다 */

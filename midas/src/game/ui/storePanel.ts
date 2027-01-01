@@ -402,7 +402,7 @@ export function openStore(n: Npc, greeting: string, initialTab?: string) {
                   reopen();
                   store.msg = failure ?? `${J(part, '을', '를')} 금으로 굳혀 떼어 냈다. ${BODY_SALE_PRICE}닢을 받았다.`;
                   log(store.msg);
-                  if (!failure) playSfx('coin');
+                  if (!failure) playSfx('buy');
                 } },
                 { label: '그만둔다', fn: reopen },
               ], n);
@@ -445,7 +445,7 @@ export function executeEntryTrade(entry: ShopEntry, qty: number) {
   const res = entry.onTrade(q);
   store.msg = res.msg;
   if (res.ok) {
-    playSfx('coin');
+    playSfx('buy');
     log(res.msg);
     if (res.switchToKey) store.pickedKey = res.switchToKey;
   }
@@ -501,7 +501,7 @@ export function drawStore() {
       () => {
         const msg = bulk.fn();
         store.msg = msg;
-        if (!msg.includes('모자란다') && !msg.includes('없다')) playSfx('coin');
+        if (!msg.includes('모자란다') && !msg.includes('없다')) playSfx('buy');
         log(msg);
       },
       { font: 7 },

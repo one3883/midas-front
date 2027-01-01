@@ -723,6 +723,7 @@ console.log('대열 전투 시험판 테스트 통과');
 // 소리는 화면에 나오는 기술 이름을 따른다 (battle-dd/sound.ts)
 {
   const { castSound, hitSound, swingSound, voiceOf, wakesArm } = await import('../src/game/battle-dd/sound');
+  const { SFX_FILES } = await import('../src/game/ui/sfxFiles');
   const bear = { art: 'bear' }, knight = { art: 'knight-m-01' }, thief = { art: 'hunter-m-03' };
   assert.equal(hitSound('할퀴기', bear, thief), 'hit_claw');
   assert.equal(hitSound('달려들어 물기', { art: 'dog' }, thief), 'hit_bite');
@@ -731,7 +732,9 @@ console.log('대열 전투 시험판 테스트 통과');
   assert.equal(hitSound('망치 내려치기', knight, bear), 'hit_blunt');
   assert.equal(hitSound('번개로 찍기', { art: 'wandMage-m-01' }, thief), 'bolt');
   assert.equal(swingSound('겨눠 쏘기', true), 'bow');
-  assert.equal(swingSound('몰아 베기', false, thief), 'blade', '칼을 휘두르면 쇳소리가 난다');
+  assert.equal(swingSound('몰아 베기', false, thief), 'blade', '칼을 휘두르면 날이 바람을 가른다');
+  assert.ok(SFX_FILES.blade.from.every((s) => s.includes('whoosh')), '닿기 전에는 쇳소리가 나지 않는다');
+  assert.ok(!SFX_FILES.hit_heavy.from.some((s) => (SFX_FILES.hit_slash.from as readonly string[]).includes(s)), '치명타는 베임과 함께 나므로 같은 파일이 겹치지 않는다');
   assert.equal(swingSound('깊이 꿰기', false, bear), 'swing', '짐승은 칼이 없다');
   assert.equal(swingSound('망치 내려치기', false, knight), 'swing');
   // 몸을 바꿔 쓰는 능력은 마법 소리다. 샤를로트는 빌린 기술 이름이 칼이어도 머리카락 창으로 찌른다

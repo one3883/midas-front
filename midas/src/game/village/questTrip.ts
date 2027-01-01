@@ -116,7 +116,7 @@ function fire(trip: PartyTrip) {
   n.path = [];
   const [x0, y0, x1, y1] = POSTS.find((p) => p.id === trip.id)?.rect ?? [n.x, n.y, n.x, n.y];
   Object.assign(skyFlash, { at: performance.now(), x: (x0 + x1 + 1) / 2, y: (y0 + y1 + 1) / 2 });
-  if (!P.gone && Math.max(Math.abs(P.x - n.x), Math.abs(P.y - n.y)) <= 60) playSfx('cast_burst'); // 큰 소리는 60칸까지 들린다
+  if (!P.gone && Math.max(Math.abs(P.x - n.x), Math.abs(P.y - n.y)) <= 60) playSfx('cast_burst', n); // 큰 소리는 60칸까지 들린다
 }
 
 /** 판의 결과를 토벌대 네 사람의 몸에 한 번만 옮긴다. 숨이 끊어진 사람은 죽지 않고 쓰러진다(isDowned) */

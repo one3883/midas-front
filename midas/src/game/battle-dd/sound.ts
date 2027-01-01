@@ -22,7 +22,7 @@ const METAL = new RegExp(`^(knight|partyTank|captain|teacherKnight|ironKnight)|^
 const BLADE = /칼|검|베기|베어|긋기|째기|끊기|찌르|꿰|창/;
 const NOT_BLADE = /칼자루|가시|작살|송곳|바늘/;
 
-/** 휘두르거나 쏘는 순간. 칼은 챙 하고 울린다 */
+/** 휘두르거나 쏘는 순간. 칼은 날이 바람을 가르고, 쇳소리는 맞는 순간에만 난다 (hitSound) */
 export function swingSound(name: string, ranged = false, from?: Who): SfxFileId {
   if (ranged && SHOOT.test(name)) return 'bow';
   const voice = from && voiceOf(from);

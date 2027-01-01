@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>효과음 고르기 · 인간자원</title>
+<style>
+:root { color-scheme: dark; --bg: #1c1a18; --card: #282522; --line: #443e38; --ink: #ece5da; --dim: #a89e90; --on: #e0a84e; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 'Malgun Gothic', system-ui, sans-serif; }
+main { max-width: 860px; margin: 0 auto; padding: 24px 16px 120px; }
+h1 { font-size: 24px; margin: 0 0 4px; }
+h2 { font-size: 18px; margin: 32px 0 8px; color: var(--on); }
+p { margin: 0 0 16px; color: var(--dim); }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+h3 { font-size: 16px; margin: 0 0 8px; }
+.opt { display: flex; align-items: center; gap: 8px; }
+.opt label { flex: 1; display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+input[type=radio] { width: 18px; height: 18px; accent-color: var(--on); flex: none; }
+button { min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 6px; background: #37322d; color: var(--ink); font: inherit; cursor: pointer; }
+button:hover { border-color: var(--on); }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--on); outline-offset: 2px; }
+.scenes { display: flex; flex-wrap: wrap; gap: 8px; }
+footer { position: fixed; inset: auto 0 0; background: var(--card); border-top: 1px solid var(--line); }
+footer div { max-width: 860px; margin: 0 auto; padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+footer span { flex: 1; color: var(--dim); }
+textarea { width: 100%; height: 160px; margin-top: 12px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); font: 14px/1.5 Consolas, monospace; }
+</style>
+</head>
+<body>
+<main>
+<h1>효과음 고르기</h1>
+<p>[듣기]를 여러 번 누르면 벌마다 차례로 납니다. 마음에 드는 것을 고른 뒤 아래 [고른 것 복사]를 눌러 대화에 붙여 주세요. 고른 것은 이 브라우저에 남습니다.</p>
+<h2>이어서 들어 보기</h2>
+<p>지금 고른 소리로 게임과 비슷한 박자에 맞춰 이어 냅니다.</p>
+<div class="scenes" id="scenes"></div>
+<div id="rows"></div>
+<textarea id="out" hidden readonly aria-label="고른 소리 목록"></textarea>
+</main>
+<footer><div><span id="count" role="status"></span><button id="reset">모두 지금 것으로</button><button id="copy">고른 것 복사</button></div></footer>
+<script>
+const { rows, clips } = /*DATA*/null;
+const $ = (id) => document.getElementById(id);
+const el = (tag, text, props) => Object.assign(document.createElement(tag), text ? { textContent: text } : {}, props);
+const KEY = 'sfx-pick-v1';
+// 번호가 아니라 이름으로 적어 둔다. 후보 표가 바뀌어도 다른 소리를 가리키지 않는다
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { /* 처음이다 */ }
+const pick = Object.fromEntries(rows.map((r) => [r.id, Math.max(0, r.options.findIndex((o) => o.label === saved[r.id]))]));
+const turn = {};
+let ac = null;
+const buffers = new Map();
+function buffer(k) {
+  if (!buffers.has(k)) buffers.set(k, ac.decodeAudioData(Uint8Array.from(atob(clips[k]), (ch) => ch.charCodeAt(0)).buffer));
+  return buffers.get(k);
+}
+/** [[열쇠, 몇 번째 후보(없으면 고른 것), 몇 초 뒤]]를 한꺼번에 준비해 박자대로 튼다 */
+async function play(list) {
+  ac ??= new AudioContext();
+  await ac.resume();
+  const ready = await Promise.all(list.map(async ([id, opt, at]) => {
+    const row = rows.find((r) => r.id === id), o = row.options[opt ?? pick[id]];
+    const key = `${id}/${o.label}`;
+    const k = o.clips[(turn[key] = (turn[key] ?? -1) + 1) % o.clips.length];
+    return { buf: await buffer(k), vol: row.vol, at, step: id.startsWith('step') };
+  }));
+  const t = ac.currentTime + 0.03;
+  for (const r of ready) {
+    const src = ac.createBufferSource(), g = ac.createGain();
+    src.buffer = r.buf;
+    src.playbackRate.value = 1 + (Math.random() - 0.5) * (r.step ? 0.2 : 0.1);
+    g.gain.value = r.vol;
+    src.connect(g).connect(ac.destination);
+    src.start(t + r.at);
+  }
+}
+const walk = (id) => Array.from({ length: 8 }, (_, i) => [id, undefined, i * 0.34]);
+const SCENES = [
+  ['풀밭 걷기', walk('step_grass')], ['흙길 걷기', walk('step_dirt')], ['돌길 걷기', walk('step_stone')], ['마루 걷기', walk('step_wood')],
+  ['칼로 베기', [['blade', , 0], ['hit_slash', , 0.07]]], ['갑옷 베기', [['blade', , 0], ['hit_metal', , 0.07]]],
+  ['뒤틀린 자가 물기', [['twisted', , 0], ['hit_bite', , 0.5]]],
+  ['창 열고 고르고 닫기', [['panel_open', , 0], ['click', , 0.9], ['equip', , 1.5], ['panel_close', , 2.4]]],
+];
+for (const [name, list] of SCENES) $('scenes').append(el('button', name, { onclick: () => play(list) }));
+
+let group = '';
+for (const r of rows) {
+  if (r.group !== group) $('rows').append(el('h2', group = r.group));
+  const box = el('section');
+  box.append(el('h3', r.name));
+  r.options.forEach((o, i) => {
+    const line = el('div', '', { className: 'opt' }), label = el('label');
+    label.append(el('input', '', { type: 'radio', name: r.id, checked: pick[r.id] === i, onchange: () => { pick[r.id] = i; changed(); } }), el('span', o.label));
+    const b = el('button', '듣기', { onclick: () => play([[r.id, i, 0]]) });
+    b.setAttribute('aria-label', `${r.name}, ${o.label} 듣기`);
+    line.append(label, b);
+    box.append(line);
+  });
+  $('rows').append(box);
+}
+const chosen = () => rows.filter((r) => pick[r.id]);
+function changed() {
+  try { localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(chosen().map((r) => [r.id, r.options[pick[r.id]].label])))); } catch { /* 저장이 막힌 브라우저 */ }
+  $('count').textContent = `${rows.length}가지 가운데 ${chosen().length}가지를 바꿈`;
+  $('out').hidden = true;
+}
+$('reset').onclick = () => {
+  for (const r of rows) { pick[r.id] = 0; document.querySelector(`input[name="${r.id}"]`).checked = true; }
+  changed();
+};
+$('copy').onclick = async () => {
+  const lines = chosen().map((r) => {
+    const o = r.options[pick[r.id]];
+    return `${r.id} (${r.name}) → ${o.label}: ${JSON.stringify({ from: o.from, cut: o.cut, tone: o.tone, skip: o.skip })}`;
+  });
+  const text = lines.length ? `고른 효과음 (나머지는 지금 것 그대로)\n${lines.join('\n')}` : '효과음은 모두 지금 것 그대로';
+  $('out').value = text;
+  $('out').hidden = false;
+  try { await navigator.clipboard.writeText(text); $('count').textContent = '복사했습니다. 대화에 붙여 주세요'; }
+  catch { $('out').select(); $('count').textContent = '아래 칸의 글을 직접 복사해 주세요'; $('out').scrollIntoView(); }
+};
+changed();
+</script>
+</body>
+</html>

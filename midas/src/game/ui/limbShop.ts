@@ -89,7 +89,7 @@ export function limbShopStep(d: number) {
 function pay(price: number) {
   G.money -= price;
   if (prostheticH) prostheticH.money += price;
-  playSfx('coin');
+  playSfx('buy');
 }
 
 /** 보고 있는 칸을 산다(수리면 고친다). 확인 단계 없이: 의수 버튼은 두 번 눌러야 여기로 온다 */

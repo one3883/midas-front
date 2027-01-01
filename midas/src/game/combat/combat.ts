@@ -681,6 +681,8 @@ export function doAttack(c: Fighter, atk: Attack, t: Fighter) {
     playSfx('relic_use');
   } else if (atk.motion === 'bow' || atk.motion === 'bolt' || atk.motion === 'throw' || atk.n.includes('활') || atk.n.includes('돌') || atk.n.includes('쏘기')) {
     playSfx('bow');
+  } else if (/단검|베기|창/.test(atk.n)) {
+    playSfx('blade'); // 휘두르는 순간에는 바람 소리만, 닿은 뒤에 맞는 소리 (hit)
   }
   const contactDelay = startSwing(atk.motion ?? 'strike', c.ref, t.ref, atk.n);
   for (const tg of targets) {
@@ -808,7 +810,6 @@ export function hit(c: Fighter, atk: Attack, t: Fighter) {
   impact(c.ref, t.ref, blocked ? 'block' : 'hit');
   if (blocked) playSfx('block');
   else {
-    if (/단검|베기|창|엑스칼리버/.test(atk.n)) playSfx('blade');
     playSfx(isSlash ? 'hit_slash' : 'hit_blunt');
     if (t.isP || t.dead) playSfx('hurt');
   }

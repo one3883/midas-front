@@ -113,7 +113,7 @@ import { buyPickedLimb, closeLimbShop, limbShopOpen, limbShopPicked, limbShopSte
 import { openCombatTalkMenu, negotiateBond, negotiateBribeFood, negotiateBribeSilver, negotiateSurrender, scareWildlife, surrenderChance, throwFoodAtWildlife } from '../src/game/combat/pacify';
 import { STORE_SEEDS, STORE_SUPPLIES, buySupply } from '../src/game/rules/trade';
 import { attachBanditLife } from '../src/game/village/lifeStories';
-import { isSfxMuted, playSfx, readPack, sfxBeat, toggleSfx, type SfxId } from '../src/game/ui/sfx';
+import { isSfxMuted, playSfx, readPack, sfxBeat, sfxPlace, toggleSfx, type SfxId } from '../src/game/ui/sfx';
 import { SFX_FILES } from '../src/game/ui/sfxFiles';
 import { stepSound } from '../src/game/player/footstep';
 import { PLAYER_STEP_MS } from '../src/game/rules/movement';
@@ -3123,6 +3123,16 @@ assert.equal(toggleSfx(), mute0);
 // 발소리는 칸마다 나지 않고, 바닥이 바뀌어도 한 박자를 함께 쓴다
 assert.ok(sfxBeat('step_grass').gap > PLAYER_STEP_MS && sfxBeat('step_grass').gap <= PLAYER_STEP_MS * 2);
 assert.equal(sfxBeat('step_grass').key, sfxBeat('step_stone').key);
+// 멀리서 난 소리는 작고, 난 쪽 귀로 들린다
+{
+  const me = { x: 100, y: 100 };
+  assert.deepEqual(sfxPlace(me, me), { gain: 1, pan: 0 });
+  assert.equal(sfxPlace(me, { x: 103, y: 100 }).gain, 1, '곁에서는 제 크기다');
+  const near = sfxPlace(me, { x: 106, y: 100 }), off = sfxPlace(me, { x: 88, y: 100 });
+  assert.ok(near.gain > off.gain && near.pan > 0 && off.pan < 0);
+  const blast = { x: 100, y: 160 };
+  assert.ok(sfxPlace(me, blast, SFX_FILES.cast_burst.far).gain > sfxPlace(me, blast).gain * 2, '큰 소리는 멀리까지 들린다');
+}
 // 발소리는 선 바닥을 따른다
 {
   const spot = (ok: (i: number) => boolean) => { const i = tile.findIndex((_, k) => ok(k)); assert.ok(i >= 0); return stepSound(i % W, Math.floor(i / W)); };

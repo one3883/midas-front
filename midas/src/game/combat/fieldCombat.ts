@@ -65,7 +65,7 @@ export function humanAttack(a: Npc, f: Foe) {
   }
   const landed = chance(hitP);
   if (useBow && !G.monthRun && (seen(a.x, a.y) || seen(f.x, f.y))) {
-    playSfx('bow');
+    playSfx('bow', a);
     startSwing('bow', a, f, '활 쏘기');
     impact(a, f, landed ? 'hit' : 'miss');
   }
@@ -85,8 +85,8 @@ export function humanAttack(a: Npc, f: Foe) {
   f.hp -= dmg;
   addDecal(f.x, f.y, 'blood', 2880);
   if (!G.monthRun && seen(f.x, f.y)) {
-    if (!useBow) playSfx(job === '기사' || job === '경비대장' ? 'hit_slash' : 'hit_blunt');
-    if (f.hp <= 0) playSfx('hurt');
+    if (!useBow) playSfx(job === '기사' || job === '경비대장' ? 'hit_slash' : 'hit_blunt', f);
+    if (f.hp <= 0) playSfx('hurt', f);
   }
   if (seen(f.x, f.y)) {
     if (useBow) txt = `${J(who(a), '이', '가')} 활을 당겨 ${J(f.name, '을', '를')} 쏜다.`;

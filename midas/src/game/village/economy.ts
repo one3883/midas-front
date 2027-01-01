@@ -873,7 +873,7 @@ export function stepTheft(n: Npc, stepTo: (npc: Npc, cell: number) => void, wake
 
 /** 마을 사람이 뒤틀린다 (배고픔 변환 실패 또는 여관 난동 우발 폭주). 식구가 플레이어에게 도움을 청한다 */
 export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome' | { wholeBody: true; aggr: boolean; /** 떠민 사람들 */ whole?: NonNullable<Npc['transforming']>['wholeBody']; /** 마을 밖, 주인공 눈앞에서 일어났다. 식구가 숨기지 못한다 */ away?: true } = 'desperate'): Foe {
-  if (!G.monthRun && seen(a.x, a.y)) playSfx('twist_roar');
+  if (!G.monthRun && seen(a.x, a.y)) playSfx('twist_roar', a);
   const h = a.home;
   const m = plainMat(a.mat); // '전기 (2단계)'의 꼬리말은 갑옷 재질이 아니다
   const c = MAT_COLOR[m] || [200, 200, 200];

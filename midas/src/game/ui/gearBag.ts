@@ -28,6 +28,13 @@ function icon(g: BagGear, x: number, y: number) {
   if (g.kind === 'arm') text('유물', x + 1, y + 1, 7, GOLD, '#000000');
 }
 
+/** 장비를 바꾸고 결과를 적는다. 정말 바뀌었을 때만 쇠붙이 소리가 나고, 못 바꿨으면 버튼 소리다 */
+export function changeGear(slot: BagGear['slot'], change: () => string) {
+  const was = wornGear(slot)?.key;
+  log(change());
+  playSfx(wornGear(slot)?.key === was ? 'click' : 'equip');
+}
+
 /** (x, y)부터 w 너비로 그린다. bottom = 아래 단추 줄의 높이 */
 export function drawGearBag(x: number, y: number, w: number, bottom: number) {
   const cell = (g: BagGear | null, hit: string, sx: number, sy: number) => {
@@ -58,10 +65,7 @@ export function drawGearBag(x: number, y: number, w: number, bottom: number) {
     text(clip(g.name, 9, w), x, dy, 9, GOLD);
     g.desc.split('\n').flatMap((l) => wrap(l, 7, w)).slice(0, Math.max(1, Math.floor((bottom - dy - 14) / 9))).forEach((l, i) => text(l, x, dy + 12 + i * 9, 7, DIM));
     const busy = !!CB || duelOpen();
-    button('bag-gear-wear', x + w - 86, bottom, on ? '빼기' : '끼우기', () => {
-      playSfx('click');
-      log(on ? takeOffGear(g.slot, busy) : putOnGear(g, busy));
-    }, {}, 42);
+    button('bag-gear-wear', x + w - 86, bottom, on ? '빼기' : '끼우기', () => changeGear(g.slot, () => (on ? takeOffGear(g.slot, busy) : putOnGear(g, busy))), {}, 42);
     if (g.kind === 'arm' && isPlate(g.arm)) button('bag-gear-trinket', x + w - 168, bottom, '장신구 끼우기', () => openPlateTrinket(g.arm), {}, 78);
   } else text(list.length ? '장비를 누르면 설명이 나온다.' : '가방에 장비가 없다.', x, dy, 7, DIM);
 

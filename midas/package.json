@@ -22,6 +22,7 @@
     "codex:game": "node scripts/pack-game-relics.mjs",
     "codex": "node scripts/pack-codex.mjs",
     "sfx": "node scripts/pack-sfx.mjs",
+    "sfx:pick": "node scripts/sfx-pick.mjs",
     "font": "node scripts/build-font.mjs"
   },
   "dependencies": {

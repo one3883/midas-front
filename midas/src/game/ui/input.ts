@@ -60,9 +60,9 @@ import { onVisit } from './socialPanel';
 import { recordKey, recordOpen } from './recordPanel';
 import { furnaceKey, furnaceOpen } from './furnacePanel';
 import { toggleObserve } from './observe';
-import { WATCH_SPEEDS, followed, houseCellAt, inWatchView, leaveClose, openRoom, panEye, setWatchSpeed, toggleWatchStop, watching, watchingRoom, zoomEye } from './watchMode';
+import { WATCH_SPEEDS, followed, houseCellAt, inWatchView, leaveClose, openRoom, panEye, setWatchSpeed, toggleWatchStop, viewSpot, watching, watchingRoom, zoomEye } from './watchMode';
 import { devViewEnabled, openDevView } from './devView';
-import { unlockSfx } from './sfx';
+import { setSfxEar, unlockSfx } from './sfx';
 import { log } from './log';
 import { markMove, moveMark } from './moveMark';
 import { sleepRunning } from '../player/sleepRun';
@@ -594,6 +594,7 @@ export function setupInput(scene: Phaser.Scene) {
   document.addEventListener('fullscreenchange', fitScreen);
   // 손가락·마우스: 누른 곳을 기억했다가, 같은 버튼에서 떼면 실행
   let downAt: { x: number; y: number; id: number } | null = null;
+  setSfxEar(() => { if (!watching()) return P; const [x, y] = viewSpot(); return { x, y }; });
   const input = scene.input;
   input.on('pointerdown', (p: Phaser.Input.Pointer) => {
     unlockSfx();

@@ -62,7 +62,7 @@ function blow(a: Npc | Foe, t: Npc | Foe, k: number) {
   if (G.monthRun || hash01(G.tick, k, 5303) > 0.55) return;
   startFieldSwing(a, t);
   startFieldHit(t);
-  if (!P.gone && cheb(P, t) <= 12) playSfx(hash01(G.tick, k, 5309) < 0.5 ? 'hit_blunt' : 'hit_slash');
+  if (!P.gone && cheb(P, t) <= 12) playSfx(hash01(G.tick, k, 5309) < 0.5 ? 'hit_blunt' : 'hit_slash', t);
 }
 
 /** 이 칸에서 적과 맞닿나. 바위 모서리 너머로는 붙어 있어도 닿지 않는다 */
