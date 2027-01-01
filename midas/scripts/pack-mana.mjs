@@ -287,6 +287,15 @@ for (const b of BIGS) {
     let dots = 0;
     for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) { dots += from.data[((sy + y) * from.width + sx + x) * 4 + 3] ? 1 : 0; dot(from, sx + x, sy + y, icons, ICON_AT[id][0] + x, ICON_AT[id][1] + y); }
     if (!dots) throw new Error(`${id} 아이콘 칸이 비었다`);
+    const { tint, over } = (src[0][0] !== '@' && src[3]) || {}, [ax, ay] = ICON_AT[id];
+    if (tint) for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+      const k = ((ay + y) * icons.width + ax + x) * 4, [r, g, b] = icons.data.subarray(k, k + 3), light = (r * 0.3 + g * 0.59 + b * 0.11) / 150;
+      tint.forEach((v, c) => { icons.data[k + c] = Math.min(255, Math.round(v * light)); });
+    }
+    if (over) {
+      const [file, ox, oy, dx, dy] = over, top = pack(file);
+      for (let y = 0; y < T - dy; y++) for (let x = 0; x < T - dx; x++) dot(top, ox * T + x, oy * T + y, icons, ax + dx + x, ay + dy + y);
+    }
   }
   save('icons', icons, PLACE);
   const { w, h, base, from, to } = FONT_CELL, font = blank((to - from + 1) * w, FONT_FILES.length * h);

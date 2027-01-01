@@ -212,7 +212,8 @@ G.hallDungeon = { dead: [], taken: [4] }; // 옛 저장에서 인형을 이미 �
 const dolls = P.doll;
 [P.x, P.y] = [MANOR_DUNGEON!.x + crate(VAULT).x, MANOR_DUNGEON!.y + crate(VAULT).y + 1];
 P.inv[0] = { id: '', n: 0 };
-assert.ok(touchDungeonThing() && P.firstLadder === 1 && P.doll === dolls && equipped('firstLadder'), '옛 저장에서도 칼을 얻고 인형은 겹치지 않는다');
+assert.ok(touchDungeonThing() && P.firstLadder === 1 && P.doll === dolls && !equipped('firstLadder'), '옛 저장에서도 칼을 얻어 가방에 넣고 인형은 겹치지 않는다');
+assert.ok(placeRelicQuietly('firstLadder') >= 0 && equipped('firstLadder'), '가방에서 끼운다');
 assert.deepEqual(legendGear().find((x) => x.id === 'firstLadder')!.fx, gameRelic('ancestors_signet_ring')!.gear!.fx, '능력치는 전설 장신구 하나를 빌린다');
 
 // ── 첫 번째 사다리: 싸움 ──

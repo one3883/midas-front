@@ -24,6 +24,7 @@ import { B, epass, homePlotDebris, houses, parentsH, tile } from '../map/map';
 import { cheb } from '../map/path';
 import { BARE, farmSoil, fieldOwner } from '../map/traces';
 import { countItem, padHotbar, removeItem } from '../player/inventory';
+import { newGear } from '../rules/weapons';
 import { P } from '../player/player';
 import { FULL_PER_MEAL, TOO_FULL, eat, warnArmFull } from '../player/hunger';
 import { gainStamina } from '../player/stamina';
@@ -145,6 +146,8 @@ export function startChapter6() {
   startMorningAfter();
 
   P.inv = padHotbar([]);
+  // 가방에 나무 롱소드 하나가 들어 있다. 끼우면 첫 싸움 직업이 기사(원작의 성전사)다. 처음 받은 장비는 모두 가방에서 끼운다 (2027-01-01 사용자 결정)
+  newGear(P, 'longsword');
   P.startTools = true; // 옛 저장 보충용 도구를 불러올 때 지급하지 않는다
   G.money = 0;
   P.hand = 0;

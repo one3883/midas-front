@@ -1,4 +1,5 @@
 // 유물이 도는 길: 가공비 구하기, 영주와 잡화점, 외곽 주민, 물려받기, 전설, 이주민 간격, 장부 (docs/relic-economy-plan.md 2단계)
+import { setGrowth } from './growth-kit';
 import { claimKills } from '../src/game/combat/combat';
 import { ETERNAL_POSTS } from '../src/game/map/eternalPosts';
 import { POSTS } from '../src/game/map/southwestPosts';
@@ -422,7 +423,7 @@ for (const spectator of [true, undefined]) {
   assert.ok(!find('smuggle:dew').onTrade(1).ok && !find('caravan:dew').onTrade(1).ok);
   assert.deepEqual([G.money, G.pdew], [4700, 1]);
   assert.deepEqual(Object.fromEntries(Object.values(GEAR).map((g) => [g.id, g.price])), {
-    staff: 30, dagger: 30, bow: 35, handAxe: 90, flail: 105, longsword: 180, spear: 200, greatsword: 250, plateArmor: 180,
+    staff: 30, dagger: 30, bow: 30, handAxe: 30, flail: 30, longsword: 30, spear: 30, greatsword: 30, plateArmor: 0,
   });
 }
 

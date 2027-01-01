@@ -876,12 +876,13 @@ export interface Player {
   toolTier?: Record<'axe' | 'pickaxe' | 'hoe', 0 | 1 | 2 | 3>; // 연장 단계: 0 기본·1 구리·2 청동(옛 저장에만)·3 철 (rules/tools.ts). 옛 저장에는 없어 모두 기본
   toolUpgrade?: { tool: 'axe' | 'pickaxe' | 'hoe'; tier: 0 | 1 | 2 | 3; readyDay: number }; // 대장장이에게 맡긴 연장: readyDay(게임 날)부터 받는다 (rules/tools.ts)
   gear?: { weapon?: string; body?: string }; // 입은 장비 (rules/weapons.ts). 없으면 단검·맨몸. 입은 물건은 inv에 없다
-  exp?: { level: number; have: number }; // 싸움 경험: 단계(0~6)와 다음 단계까지 모은 것 (rules/experience.ts). 없는 옛 저장은 하던 세기에 맞춰 채운다
-  skillTier?: number; // 훈련받은 기술 등급 0~4 (rules/experience.ts). 없는 옛 저장은 경험 단계에 맞춰 채운다
+  jobGrowth?: Record<string, { level: number; have: number; skill: number }>; // 싸움 직업마다 따로 쌓는 경험 단계(0~6)·다음 단계까지 모은 것·훈련받은 기술 등급(0~4). 없는 직업은 모두 0 (rules/experience.ts)
+  exp?: { level: number; have: number }; // 옛 저장만: 직업을 가리지 않던 경험. 불러올 때 jobGrowth로 옮기고 지운다 (rules/experience.ts carryOldGrowth)
+  skillTier?: number; // 옛 저장만: 직업을 가리지 않던 기술 등급. 위와 같다
   gearDur?: Record<string, number>; // 파는 무기(id마다)와 갑옷('armor' 하나)의 남은 내구도. 없으면 가득 (rules/gearWear.ts)
   relicArms?: RelicArm[]; // 굳은 몸으로 만든 유물 무기와 갑옷 (rules/relicArms.ts)
   relicWorn?: { weapon?: string; body?: string }; // 장비 칸에 든 유물의 열쇠. 칸에 든 보통 장비보다 앞선다
-  weaponTier?: Record<string, number>; // 벼린 무기와 갑옷의 등급: id → 0~4. 없으면 처음 등급(무기 0, 판금 갑옷 2) (rules/experience.ts)
+  weaponTier?: Record<string, number>; // 벼린 무기와 갑옷의 등급: id → 0~4. 새로 얻으면 0을 적는다. 없으면 무기 0, 옛 저장의 판금 갑옷 2 (rules/experience.ts)
   rowSkills?: Record<string, string[]>; // 대열 전투에 들고 나갈 기술: 직업 열쇠 → 고른 기술 id. 없으면 자동 (combat/rowDuel.ts)
   rowOrder?: number[]; // 대열 전투에서 함께 다니는 사람들이 서는 순서, 앞부터. 주민 id이고 주인공은 PLAYER_ID. 없으면 자동 (combat/rowDuel.ts)
   knownArtisanShortages?: Record<number, MaterialGroup[]>; // 장인에게 직접 들은 품귀 (주민 id별)

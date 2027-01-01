@@ -1,4 +1,5 @@
 // 주인공의 오른팔(제트)과 샤를로트의 머리카락(뻗어 나가는 강철) 기술 (2026-12-29 사용자 설정, docs/combat.md 16장)
+import { setGrowth } from './growth-kit';
 import assert from 'node:assert/strict';
 import { act, damageRange, mkUnit, moveTargets, newBattle, skillsOf, targetsOf, whyNot, type Battle } from '../src/game/battle-dd/engine';
 import { fullTier, grown } from '../src/game/battle-dd/growth';
@@ -156,7 +157,7 @@ assert.equal(makeRowDuel(mk('bandit'), [], [], null, {}).hero.profile.key, 'mika
 assert.ok(armed(mk('dog')));
 // 성 밖에서도 무기로 싸운다. 깨우면 무기 기술 대신 오른팔 기술이 나오고, 빈손이어도, 경험이 없어도 마지막 등급의 세기다 (2026-12-31)
 for (const level of [0, 6]) {
-  P.exp = { level, have: 0 };
+  setGrowth(level);
   const row = makeRowDuel(mk('dog'), [], [], null);
   const { battle: b, hero } = row;
   const own = skillsOf(hero).filter((s) => s.id !== 'wake');

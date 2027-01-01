@@ -1,4 +1,5 @@
 // 주인공이 싸움 기술 넷을 직접 고른다 (combat/rowDuel.ts, docs/skill-choice-plan.md)
+import { setGrowth } from './growth-kit';
 import assert from 'node:assert/strict';
 import { autoAct, skillsOf } from '../src/game/battle-dd/engine';
 import { fullTier, grown } from '../src/game/battle-dd/growth';
@@ -9,6 +10,8 @@ import { dayOf } from '../src/game/core/time';
 import type { Foe } from '../src/game/core/types';
 import { initVillage } from '../src/game/initVillage';
 import { P } from '../src/game/player/player';
+import { gainExp } from '../src/game/rules/experience';
+import { ARM_KINDS } from '../src/game/rules/relicArms';
 import { SCYTHE } from '../src/game/rules/gameRelics';
 import { loadGame, saveGame } from '../src/game/save';
 import { PLAYER_ID } from '../src/game/units/thoughts';
@@ -24,6 +27,23 @@ const foe = (): Foe => ({ kind: 'dog', name: '들개', x: P.x + 1, y: P.y, hp: 1
 const wield = (id?: string) => { P.gear = { ...P.gear, weapon: id }; };
 const carried = () => makeRowDuel(foe(), [], [], null).hero.skills.filter((s) => !s.item).map((s) => s.id);
 const played = () => { const { battle } = makeRowDuel(foe(), [], [], null); for (let i = 0; i < 500 && !battle.outcome; i++) autoAct(battle); return JSON.stringify([battle.outcome, battle.round, battle.heroes.map((u) => u.hp)]); };
+
+// 처음에는 넷만 알고, 그 직업의 경험 1·2·3단계에 하나씩 배운다 (2027-01-01). 무기를 바꾸면 그 직업은 0부터다
+assert.deepEqual(P.jobGrowth, {});
+wield('longsword');
+assert.deepEqual([rowLoadout().job, rowLoadout().locked], ['knight', { brace: 1, cheer: 2, lance: 3 }]);
+P.rowSkills = { knight: ['slash', 'lance'] };
+assert.deepEqual(carried(), ['slash'], '배우지 못한 기술은 골라 두었어도 들고 나가지 못한다');
+assert.ok(!toggleRowSkill('brace') && rowLoadout().picked.length === 1);
+P.rowSkills = undefined;
+assert.ok(gainExp(P, 4)?.includes('새 기술: 버텨 서기'));
+assert.deepEqual(rowLoadout().locked, { cheer: 2, lance: 3 });
+assert.ok(toggleRowSkill('slash') && toggleRowSkill('brace') && carried().includes('brace'));
+P.rowSkills = undefined;
+wield('spear');
+assert.equal(Object.keys(rowLoadout().locked).length, 3, '다른 직업은 따로 배운다');
+for (const kind of ARM_KINDS) { wield(kind); assert.equal(carried().length, ROW_SKILLS, kind); }
+setGrowth(3);
 
 // 고르지 않으면 전처럼 1번 칸에서 쓸 수 있는 것부터 넷이다
 wield('greatsword');
@@ -91,16 +111,14 @@ assert.deepEqual(skillsOf(makeRowDuel(foe(), [], [], null).hero).filter((s) => !
 // 오른팔은 경험·무기 등급·훈련과 상관없이 늘 마지막 등급이다
 const top = grown(HEROES.find((h) => h.key === 'mika')!, fullTier(6));
 for (const [level, tier] of [[0, 0], [2, 4], [6, 0]]) {
-  P.exp = { level, have: 0 };
+  setGrowth(level, tier);
   P.weaponTier = { greatsword: tier };
-  P.skillTier = tier;
   const claw = makeRowDuel(foe(), [], [], null).hero.skills.find((s) => s.id === 'smash')!;
   assert.ok(claw.power, '오른팔은 재질 갑옷을 뚫는다');
   assert.deepEqual([claw.range, claw.acc, claw.fullCost], [top.dmg, top.skills.find((s) => s.id === 'smash')!.acc, 10]);
 }
-P.exp = { level: 0, have: 0 };
+setGrowth(3);
 P.weaponTier = {};
-P.skillTier = 0;
 
 // ───────── 서는 순서 ─────────
 P.arm = null;

@@ -3,7 +3,8 @@
 // 위 줄은 손에 드는 아이템 줄 10칸, 그 아래는 가방 20칸이다. 칸을 끌어 다른 칸에 놓으면 옮기거나 자리를 바꾼다(player/inventory.ts moveSlot).
 // 아이템 줄 어느 칸에든 물건이나 유물을 둔다. 끼우지 않은 유물은 줄 옆 칸 밖에 보이고, 끌어서 아이템 줄 칸에 놓으면 끼운다.
 // 끼운 유물을 가방 쪽으로 끌면 풀린다. 단검·핵·의수는 칸 밖에 따로 보인다. 사고팔기는 잡화점, 유물 끼우기는 메뉴 → 유물 칸에서도 된다.
-// 창 위 [소지품]·[제작] 탭(또는 [C] 키, 톱니 메뉴 '제작 (C)')으로 창 전체를 제작 목록으로 바꾼다. 목록 자료는 rules/recipes.ts craftRows가 만들고
+// [장비]는 낀 것과 가방 속 무기·갑옷·장신구를 모아 보이고 거기서 끼우고 뺀다(ui/gearBag.ts).
+// 창 위 [소지품]·[장비]·[제작] 탭(또는 [C] 키, 톱니 메뉴 '제작 (C)')으로 창 전체를 제작 목록으로 바꾼다. 목록 자료는 rules/recipes.ts craftRows가 만들고
 // 여기서는 그리기만 한다: 배운 것은 [만들기]와 지금 만들 수 있는 수, 안 배운 것은 흐리게 누구에게 몇 닢에 배우는지. 넘치면 쪽을 넘긴다.
 
 import { gameRelic } from '../rules/gameRelics';
@@ -14,6 +15,7 @@ import { CROP_IDS, CROPS } from '../map/crops';
 import { FULL_PER_MEAL, TOO_FULL, eat } from '../player/hunger';
 import { BAG_FIRST, BAG_FULL_MSG, BAG_SLOTS, HOTBAR_SLOTS, ITEM_NAMES, bagUsed, countItem, moveSlot, putRelicInSlot, relicOfSlot, removeItem, slotEmpty, slotKey } from '../player/inventory';
 import { LIMBS, LIMB_SUPPLIES, durLabel, freeSlots, oilLimb, ownedLimbs, takeOffLimb, wearLimb, type LimbId } from '../player/limbs';
+import { bagGear, putOnGear } from '../player/gearBag';
 import { P } from '../player/player';
 import { RELICS, equipped, lentLines } from '../player/relics';
 import { relicDurLabel } from '../player/relicUse';
@@ -30,6 +32,7 @@ import { RECIPES, craft, craftRows } from '../rules/recipes';
 import { kitBlock, mendWithKit } from '../rules/experience';
 import { duelOpen } from '../combat/duel';
 import { CB } from '../combat/combat';
+import { gearIcon } from '../rules/gearStages';
 import { TOOL_TIERS, isTierTool, tieredName, toolTier } from '../rules/tools';
 import { BASE_H, BASE_W, ctx } from '../render/screen';
 import { corners, nine, sprite } from './assets';
@@ -37,6 +40,7 @@ import { type GrimTab, drawGrimTabs } from './grimTabs';
 import { addHit, drag, setDropHandler } from './hits';
 import { drawItemIcon, hasItemIcon } from './itemIcons';
 import { dialogOpen } from './choice';
+import { drawGearBag } from './gearBag';
 import { endingOpen } from './endings';
 import { log } from './log';
 import { placePortraitOverlay } from './portrait';
@@ -73,7 +77,7 @@ setDropHandler((from, to) => {
 const iconOf = (s: { id: string; n: number }) => relicOfSlot(s) ?? s.id;
 let bagRowOffset = 0;
 /** 아래 칸을 제작 목록으로 보이나 ([C] 키·[제작] 단추) */
-export const bagView = { craft: false, craftPage: 0 };
+export const bagView = { craft: false, craftPage: 0, /** [장비] 보기 (ui/gearBag.ts) */ gear: false };
 
 /** 누른 물건이 유물이면 그림 카드에 쓸 유물 id. 마르지 않는 물뿌리개는 물뿌리개 칸이 곧 유물이다 */
 export function relicCardId(item: string): string | null {
@@ -149,7 +153,7 @@ export function describeItem(id: string): string {
   if (id === 'workbench') return '내가 짠 작업대. 손에 들고 집 안이나 집 둘레 빈 땅을 바라보며 [E]를 누르면 놓인다. 곁에서 용광로를 만든다.';
   if (id === 'furnace') return '돌을 쌓아 만든 용광로. 손에 들고 집 둘레 바깥 빈 땅을 바라보며 [E]를 누르면 놓인다. 광석과 석탄을 넣으면 주괴가 나온다.';
   if (LOG_PRICES[id]) return `도끼로 나무를 베어 얻은 통나무. 목수에게 하나에 ${LOG_PRICES[id]}닢에 팔 수 있다.`;
-  if (id === 'dagger') return '늘 지니고 다니는 단검. 대장간에서 산 것은 벼리고 고칠 수 있다. 한손 무기. 들면 [단검 찌르기].';
+  if (id === 'dagger') return '늘 지니고 다니는 단검. 대장간에서 산 것과 직접 만든 것은 단계를 올리고 고칠 수 있다. 한손 무기. 들면 [단검 찌르기].';
   if (id === 'forestKingCore') return '바위산 꼭대기의 숲의 왕에게서 꺼낸 핵. 주먹만 하고, 다른 핵보다 무겁다. 떠돌이 학자가 찾던 것이다.';
   if (id === 'driedHerbs') return '의원이 그늘에서 말려 둔 약초 한 묶음. 떠돌이 학자에게 가져간다.';
   if (id === 'moatFish') return '낚시꾼 식구가 호수에서 건져 나눠 준 물고기. 떠돌이 학자에게 가져간다.';
@@ -163,13 +167,13 @@ export function describeItem(id: string): string {
   if (id === 'matPart') return `마을 사람 손끝에서 떼어 온 재질 조각(${(P.matParts ?? []).join(', ') || '특수'}). 충동에 빠진 장인에게 건넬 수 있다.`;
   if (id === 'bow') return '숲 사냥꾼이 쓰는 붉은 느릅나무 활. 양손 무기. 들면 [활 쏘기].';
   if (id === 'torch') return '타오르는 횃불. 전투에서 야생동물에게 [위협 추방]으로 쓰면 놀라 달아나게 한다.';
-  if (id === 'staff') return '단단한 나무를 깎은 긴 봉. 한손 무기. 들면 [봉 휘두르기]·[봉 내려치기].';
-  if (id === 'longsword') return '대장장이가 벼린 쇠 롱소드. 한손 무기. 들면 [롱소드 베기].';
-  if (id === 'handAxe') return '날이 짧은 쇠 손도끼. 한손 무기. 들면 [손도끼 찍기], 벤 자리에 피가 흐른다.';
-  if (id === 'flail') return '사슬 끝에 쇠뭉치를 단 도리깨. 한손 무기. 들면 [도리깨 후려치기], 맞은 자가 가끔 멍해진다.';
+  if (id === 'staff') return '두 손으로도 한 손으로도 휘두르는 긴 봉. 한손 무기. 들면 [봉 휘두르기]·[봉 내려치기].';
+  if (id === 'longsword') return '날이 곧고 긴 롱소드. 한손 무기. 들면 [롱소드 베기].';
+  if (id === 'handAxe') return '날이 짧은 손도끼. 한손 무기. 들면 [손도끼 찍기], 벤 자리에 피가 흐른다.';
+  if (id === 'flail') return '사슬 끝에 뭉치를 단 도리깨. 한손 무기. 들면 [도리깨 후려치기], 맞은 자가 가끔 멍해진다.';
   if (id === 'greatsword') return '두 손으로 드는 무거운 대검. 양손 무기. [대검 내려치기]는 세지만 자주 빗나가고, [대검 휩쓸기]는 붙은 적 모두를 친다.';
-  if (id === 'spear') return '자루가 긴 쇠 창. 한손 무기. [창 찌르기]는 두 칸 떨어진 적에게 닿는다.';
-  if (id === 'plateArmor') return '쇠판을 이어 붙인 흉갑. 무거워 덜 피하고 한 칸 덜 걷는다.';
+  if (id === 'spear') return '자루가 긴 창. 한손 무기. [창 찌르기]는 두 칸 떨어진 적에게 닿는다.';
+  if (id === 'plateArmor') return '몸통을 감싸는 갑옷. 단계가 오를수록 더 막는다. 무거워 덜 피하고 한 칸 덜 걷는다.';
   if (id === 'lockpick') return '대장간에서 맞춘 얇은 자물쇠 따개. 잠긴 남의 집 금고를 한 번 열 때 쓰인다.';
   if (id === 'armorKit') return '성 밖에서도 입은 갑옷을 고친다. 하나에 내구도 50을 채운다. 싸우는 중에는 쓰지 못한다.';
   if (id === 'woodenLock') return '집 궤짝에 다는 1단계 나무 빗장. 엉성한 밤 도둑을 막아 준다.';
@@ -269,9 +273,11 @@ export function drawBag(close: () => void, onTab?: (tab: GrimTab) => void) {
   if (onTab) drawGrimTabs(x, y, 'bag', onTab);
 
   nine('grimPanel', x, y, W, H);
-  // 창 안 탭: [소지품] [제작]
-  button('bag-view-items', x + 10, y + 4, '소지품', () => { playSfx('click'); bagView.craft = false; }, { on: !bagView.craft }, 46);
-  button('bag-view-craft', x + 59, y + 4, '제작', () => { playSfx('click'); bagView.craft = true; }, { on: bagView.craft }, 40);
+  // 창 안 탭: [소지품] [장비] [제작]
+  const show = (craft: boolean, gear: boolean) => () => { playSfx('click'); bagView.craft = craft; bagView.gear = gear; };
+  button('bag-view-items', x + 10, y + 4, '소지품', show(false, false), { on: !bagView.craft && !bagView.gear }, 46);
+  button('bag-view-gear', x + 59, y + 4, '장비', show(false, true), { on: !bagView.craft && bagView.gear }, 40);
+  button('bag-view-craft', x + 102, y + 4, '제작', show(true, false), { on: bagView.craft }, 40);
   const cashTxt = `${G.money}닢`;
   const cw = textWidth(cashTxt, 9);
   sprite('iconPurse', x + W - cw - 24, y + 8);
@@ -283,6 +289,12 @@ export function drawBag(close: () => void, onTab?: (tab: GrimTab) => void) {
 
   if (bagView.craft) {
     drawCraftList(x + 12, y + 26, W - 24, H - 52, x + 12, y + H - 22);
+    button('bag-close', x + W - 50, y + H - 22, '닫기', close, {}, 40);
+    return;
+  }
+
+  if (bagView.gear) {
+    drawGearBag(x + 12, y + 26, W - 24, y + H - 22);
     button('bag-close', x + W - 50, y + H - 22, '닫기', close, {}, 40);
     return;
   }
@@ -318,7 +330,7 @@ export function drawBag(close: () => void, onTab?: (tab: GrimTab) => void) {
       const n = relic ? RELICS[relic]?.count() ?? 0 : s!.n;
       const dragging = drag.on && drag.from === id;
       if (dragging || (relic && n <= 0)) ctx.globalAlpha = 0.3; // 다 쓴 유물도 흐리게
-      if (hasItemIcon(icon)) drawItemIcon(icon, sx + 6, sy + 6);
+      if (hasItemIcon(icon)) drawItemIcon(gearIcon(P, icon), sx + 6, sy + 6);
       else text((relic ? RELICS[relic]?.name : ITEM_NAMES[icon] ?? icon)?.slice(0, 1) ?? '', sx + 6, sy + 5, 9, INK); // 그림이 없는 물건은 첫 글자
       if (n !== 1) {
         const c = n > 999 ? '999+' : String(n);
@@ -401,7 +413,7 @@ export function drawBag(close: () => void, onTab?: (tab: GrimTab) => void) {
   // 끌고 있는 물건은 손가락 밑에
   if (drag.on && drag.from.startsWith('bag-slot-')) {
     const s = P.inv[Number(drag.from.slice(9))];
-    if (!slotEmpty(s) && hasItemIcon(iconOf(s!))) drawItemIcon(iconOf(s!), Math.round(drag.x) - 4, Math.round(drag.y) - 4);
+    if (!slotEmpty(s) && hasItemIcon(iconOf(s!))) drawItemIcon(gearIcon(P, iconOf(s!)), Math.round(drag.x) - 4, Math.round(drag.y) - 4);
   } else if (drag.on && drag.from.startsWith('bag-x-') && hasItemIcon(drag.from.slice(6))) {
     drawItemIcon(drag.from.slice(6), Math.round(drag.x) - 4, Math.round(drag.y) - 4);
   }
@@ -424,6 +436,8 @@ export function drawBag(close: () => void, onTab?: (tab: GrimTab) => void) {
       else button('bag-limb-on', x + W - 98, y + H - 22, '끼우기', () => { const why = wearLimb(limb); if (why) log(why); }, { disabled: !freeSlots(limb).length }, 42);
       button('bag-limb-oil', x + W - 170, y + H - 22, '기름 먹이기', () => { const why = oilLimb(limb); if (why) log(why); }, { disabled: countItem(P.inv, 'limbOil') <= 0 }, 68);
     }
+    const gear = bagGear().find((g) => g.kind === 'gear' && g.id === it.id);
+    if (gear) button('bag-wear', x + W - 98, y + H - 22, '끼우기', () => { playSfx('click'); log(putOnGear(gear, !!CB || duelOpen())); }, {}, 42);
     if (it.id === 'armorKit') {
       const busy = !!CB || duelOpen();
       button('bag-armor-kit', x + W - 118, y + H - 22, '갑옷 고치기', () => log(mendWithKit(P, !!CB || duelOpen()).msg), { disabled: !!kitBlock(P, busy) }, 62);

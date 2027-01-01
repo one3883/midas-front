@@ -11,12 +11,14 @@ import { originOf } from '../rules/relicOrigin';
 import { drawGameRelicIcon } from './gameRelicIcons';
 import type { RelicArm } from '../core/types';
 import { ITEM_NAMES } from '../player/inventory';
+import { NOT_MINE, looseTrinkets } from '../player/gearBag';
 import { P } from '../player/player';
 import { GEAR, gearInfo, spareGear, GEAR_SLOTS, SLOT_NAME, armorSummary, changeBlock, equipGear, equippedIn, unequipGear, type GearSlot } from '../rules/weapons';
-import { armOrigin, armsOf, dropRelic, holdRelic, isPlate, relicArmLine, relicArmName, relicWorn, setTrinket } from '../rules/relicArms';
+import { armOrigin, armsOf, dropRelic, holdRelic, isPlate, jobNow, relicArmLine, relicArmName, relicWorn, setTrinket } from '../rules/relicArms';
 import { ARMOR, gearDur } from '../rules/gearWear';
 import { RELIC_MAX } from '../rules/relicWear';
-import { kitBlock, mendWithKit, expLevel, expLine, gradeLine, skillRank, weaponRank } from '../rules/experience';
+import { gearIcon, gearItemName } from '../rules/gearStages';
+import { kitBlock, mendWithKit, expLevel, expLine, gradeLine, jobGrowth, jobName, skillRank, weaponRank } from '../rules/experience';
 import { ctx } from '../render/screen';
 import { corners, nine } from './assets';
 import { choose } from './choice';
@@ -38,7 +40,7 @@ export function drawGearStrip(x: number, y: number): number {
   GEAR_SLOTS.forEach((slot, i) => {
     const sx = x + i * GAP;
     nine('grimSlot', sx, y, S, S);
-    const relic = relicWorn(P, slot), id = relic?.of ?? equippedIn(P, slot);
+    const relic = relicWorn(P, slot), own = equippedIn(P, slot), id = relic?.of ?? (own && gearIcon(P, own));
     if (id && hasItemIcon(id)) drawItemIcon(id, sx + 6, y + 6);
     else if (slot === 'weapon') {
       ctx.globalAlpha = 0.35; // 비었으면 단검을 흐리게
@@ -53,7 +55,7 @@ export function drawGearStrip(x: number, y: number): number {
     });
   });
   text(armorSummary(P), x, y + S + 12, 7, INK);
-  text(`경험 ${expLine(P)}${expLevel(P) > 1 ? ` · 난이도 ${expLevel(P)}부터 쌓임` : ''} · 기술 ${skillRank(P) + 1}등급`, x, y + S + 23, 7, INK);
+  text(`${jobName(jobNow(P))} 경험 ${expLine(jobGrowth(P))}${expLevel(P) > 1 ? ` · 난이도 ${expLevel(P)}부터 쌓임` : ''} · 기술 ${skillRank(P) + 1}등급`, x, y + S + 23, 7, INK);
   text(gradeLine(P), x, y + S + 34, 7, INK);
   for (let slot = 0; slot < WORN_SLOTS; slot++) {
     const sx = x + (GEAR_SLOTS.length + slot) * GAP;
@@ -72,13 +74,19 @@ export function drawGearStrip(x: number, y: number): number {
   return S + 48;
 }
 
-const NOT_MINE = '[임시] 지금 쥔 무기로는 이 장신구가 힘을 내지 않는다.';
-
-/** 어디에도 끼지 않은 장신구 */
-const looseTrinkets = () => (P.relicBag ?? []).flatMap((id) => {
-  const r = gameRelic(id);
-  return r?.gear && !P.wornRelics?.includes(id) && !armsOf(P).some((a) => a.trinket === id) ? [r] : [];
-});
+/** 유물 갑옷에 장신구를 끼우거나 뺀다 (가방의 [장비]에서도 부른다) */
+export function openPlateTrinket(a: RelicArm) {
+  const put = (id: string | null) => {
+    const why = changeBlock(P, 'body', !!CB || duelOpen());
+    if (why) log(why);
+    else if (setTrinket(P, a, id)) playSfx('click');
+  };
+  choose(`${relicArmName(a)}에 끼울 장신구`, [
+    ...looseTrinkets().map((r) => ({ label: `${r.name} (${r.grade}${relicJobName(r.id) ? ` · ${relicJobName(r.id)}` : ''})`, fn: () => put(r.id) })),
+    ...(a.trinket ? [{ label: '장신구 빼기', fn: () => put(null) }] : []),
+    { label: '닫기', fn: () => {} },
+  ]);
+}
 
 /** 유물 무기나 갑옷 하나: 누구였는지 읽고, 들거나 입고, 갑옷이면 장신구를 끼운다 */
 function openRelic(a: RelicArm, slot: GearSlot) {
@@ -86,15 +94,10 @@ function openRelic(a: RelicArm, slot: GearSlot) {
   const on = relicWorn(P, slot) === a, inside = a.trinket && gameRelic(a.trinket)?.name;
   /** 싸움 중이거나, 갑옷인데 성 밖이면 까닭을 적고 멈춘다 */
   const stuck = () => { const why = changeBlock(P, slot, busy()); if (why) log(why); return !!why; };
-  const put = (id: string | null) => { if (!stuck() && setTrinket(P, a, id)) playSfx('click'); };
-  const pick = () => choose(`${relicArmName(a)}에 끼울 장신구`, [
-    ...looseTrinkets().map((r) => ({ label: `${r.name} (${r.grade}${relicJobName(r.id) ? ` · ${relicJobName(r.id)}` : ''})`, fn: () => put(r.id) })),
-    { label: '닫기', fn: () => {} },
-  ]);
   choose(`${relicArmLine(a)}${isPlate(a) ? `\n끼운 장신구: ${inside ?? '없음'}` : ''}\n${armOrigin(a)}`, [
     on ? { label: '[벗기]', fn: () => { if (!stuck()) { dropRelic(P, slot); playSfx('click'); } } }
       : { label: slot === 'body' ? '입는다' : '든다', fn: () => { if (stuck()) return; const why = holdRelic(P, a); if (why) log(why); else playSfx('click'); } },
-    ...(isPlate(a) ? [{ label: '장신구 끼우기', fn: pick }, ...(inside ? [{ label: '장신구 빼기', fn: () => put(null) }] : [])] : []),
+    ...(isPlate(a) ? [{ label: '장신구 끼우기', fn: () => openPlateTrinket(a) }] : []),
     { label: '닫기', fn: () => {} },
   ]);
 }
@@ -125,11 +128,11 @@ export function openGearSlot(slot: GearSlot) {
     if (r.ok) playSfx('click');
   };
   const own = spareGear(P, slot);
-  const named = (id: string) => `${ITEM_NAMES[id]} ${weaponRank(P, id) + 1}등급 · ${GEAR[id] ? `내구도 ${gearDur(P, slot === 'body' ? ARMOR : id)}/${RELIC_MAX}` : relicDurLabel(id)}`;
+  const named = (id: string) => `${gearItemName(P, id)} ${weaponRank(P, id) + 1}등급 · ${GEAR[id] ? `내구도 ${gearDur(P, slot === 'body' ? ARMOR : id)}/${RELIC_MAX}` : relicDurLabel(id)}`;
   const worn = relicWorn(P, slot), arms = armsOf(P).filter((a) => isPlate(a) === (slot === 'body'));
   const opts = [
     {
-      label: worn ? `[벗기] ${relicArmName(worn)}` : cur ? `[벗기] ${ITEM_NAMES[cur]}` : slot === 'weapon' ? '[벗기] (지금 단검)' : '[벗기] (비어 있다)',
+      label: worn ? `[벗기] ${relicArmName(worn)}` : cur ? `[벗기] ${gearItemName(P, cur)}` : slot === 'weapon' ? '[벗기] (지금 단검)' : '[벗기] (비어 있다)',
       fn: () => {
         if (!worn) return report(unequipGear(P, slot, !!CB));
         const why = changeBlock(P, slot, !!CB);

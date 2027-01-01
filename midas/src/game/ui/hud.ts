@@ -41,6 +41,7 @@ import { devViewEnabled, openDevView } from './devView';
 import { canSleep, sleep } from '../player/stamina';
 import { staminaCap } from '../player/limbLoss';
 import { tieredName } from '../rules/tools';
+import { gearIcon } from '../rules/gearStages';
 import { canJoinFight, canWatchFight, joinFight, openFightWatch } from './fightWatch';
 import { BASE_H, BASE_W, cam, ctx, fingerDots, smallDots } from '../render/screen';
 import { MINIMAP_SEASON_COLORS } from '../render/seasons';
@@ -642,7 +643,7 @@ function drawHotbar(x: number, y: number): number {
     if (!relicId) {
       const item = P.inv[i];
       if (item && !slotEmpty(item)) {
-        drawItemIcon(item.id, sx + 5, y + 5);
+        drawItemIcon(gearIcon(P, item.id), sx + 5, y + 5);
         const seeds = item.id === 'seed' ? SEED_ITEMS.reduce((s, id) => s + countItem(P.inv, id), 0) : 0;
         n = item.id === 'seed' ? seeds : item.id === 'wateringCan' ? P.canWater : item.n;
         showN = item.id === 'wateringCan' ? !P.endlessCan : n !== 1; // 마르지 않는 물뿌리개는 남은 물을 세지 않는다
@@ -669,7 +670,7 @@ function drawHotbar(x: number, y: number): number {
   const extra = P.inv.slice(BAG_FIRST).filter((it) => it.n > 0);
   const topExtra = extra[extra.length - 1];
   const extraTotal = extra.reduce((s, it) => s + it.n, 0);
-  if (topExtra) drawItemIcon(topExtra.id, bx + 5, y + 5);
+  if (topExtra) drawItemIcon(gearIcon(P, topExtra.id), bx + 5, y + 5);
   else sprite('iconBag', bx + 5, y + 5);
   if (extraTotal > 0) {
     const cnt = extraTotal > 99 ? '99+' : String(extraTotal);
@@ -770,7 +771,7 @@ function hotbarKey(): string {
     const relic = relicOfSlot(it);
     return `${it?.id}:${it?.n}${relic ? `:${RELICS[relic]?.count()}` : ''}`;
   }).join(',');
-  return `${inv}|${P.hand}|${P.canWater}|${P.endlessCan}|${JSON.stringify(P.toolTier)}|${carriedName()}`;
+  return `${inv}|${P.hand}|${P.canWater}|${P.endlessCan}|${JSON.stringify(P.toolTier)}|${JSON.stringify(P.weaponTier)}|${carriedName()}`;
 }
 
 /** 아래 띠(세로 단추·핫바·행동 버튼) 높이. 세로 단추 다섯과 가장 높이 뜨는 계단 안내까지 들어간다 */

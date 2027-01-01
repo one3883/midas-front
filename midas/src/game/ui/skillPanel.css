@@ -42,6 +42,7 @@
 .skill-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); grid-auto-rows: max-content; gap: 8px; min-height: 0; overflow: auto; }
 .skill-list button { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; word-break: keep-all; }
 .skill-list button.on { background: #4a3820; border-color: #f3d891; box-shadow: inset 0 0 0 1px #f3d891; opacity: 1; }
+.skill-list .lock { font-style: normal; color: #f3d891; }
 .skill-list b { font-size: 16px; color: #ffe4ae; }
 .skill-list button > span:last-child { font-size: 13px; color: #d8cbb0; }
 .skill-list .dots { display: flex; align-items: center; gap: 3px; }

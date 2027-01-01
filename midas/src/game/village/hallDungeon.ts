@@ -13,7 +13,7 @@ import { cheb } from '../map/path';
 import { inDungeon, joinWall, slideWall } from '../map/secretWall';
 import { ITEM_NAMES, BAG_FULL_MSG, addItem } from '../player/inventory';
 import { P, pMonster } from '../player/player';
-import { equipRelic } from '../player/relics';
+import { RELICS, equipRelic } from '../player/relics';
 import { log } from '../ui/log';
 import { takeVault } from './relicTrade';
 import { COLD } from '../rules/relicArms';
@@ -84,9 +84,13 @@ function openCrate(k: number) {
     G.money += got.money;
     log(`${got.money}닢을 얻었다.`);
   } else {
-    if (got.relic === 'doll') P.doll += 1;
-    else P.firstLadder = 1;
-    equipRelic(got.relic);
+    if (got.relic === 'doll') {
+      P.doll += 1;
+      equipRelic(got.relic);
+    } else {
+      P.firstLadder = 1; // 끼워야 힘을 내는 유물은 가방에만 넣는다
+      log(`${J(RELICS[got.relic].name, '을', '를')} 가방에 넣었다.`);
+    }
   }
   state().taken.push(k);
   playSfx('door');

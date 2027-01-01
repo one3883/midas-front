@@ -11,6 +11,8 @@ import { dayOf } from '../core/time';
 import type { Npc, Player } from '../core/types';
 import { W } from '../map/map';
 import { BAG_FULL_MSG, ITEM_NAMES, addItem, countItem, hasRoom, removeItem } from '../player/inventory';
+import { GEAR, GEAR_IDS, newGear, ownsGear } from './weapons';
+import { stageIcon, stageName } from './gearStages';
 
 export interface Recipe {
   id: string;
@@ -26,6 +28,8 @@ export interface Recipe {
   ingredients: Record<string, number>;
   /** 배우지 않아도 누구나 안다 (가르치는 사람 목록에 나오지 않는다) */
   open?: true;
+  /** 이 제작법을 배우면 함께 안다. 그 전에는 제작 목록에 나오지 않는다 */
+  after?: string;
   /** 만들면 나오는 것 */
   result: { item: string; n: number };
   /** 곁(STATION_REACH칸 안)에 놓여 있어야 하는 작업 자리 (G.placedMachines의 kind) */
@@ -43,6 +47,10 @@ export const RECIPES: Record<string, Recipe> = {
   // 사거나(대장간 35닢) 구리 주괴 하나로 만든다 (rules/experience.ts ARMOR_KIT)
   armorKit: { id: 'armorKit', name: '갑옷 수리 도구', teacher: '대장장이', learnCost: 0, open: true, ingredients: { ingotCopper: 1 }, result: { item: 'armorKit', n: 1 }, station: 'workbench' },
 };
+// 나무 무기는 작업대에서 만든다 (2027-01-01 사용자 결정). 다음 단계와 갑옷은 대장간 몫이다 (rules/experience.ts TEMPER). 나무는 나무 상자와 같은 10
+for (const id of GEAR_IDS.filter((g) => GEAR[g].slot === 'weapon')) {
+  RECIPES[id] = { id, name: stageName(id, 0), teacher: '목수', learnCost: 0, open: true, after: 'workbench', ingredients: { wood: 10 }, result: { item: id, n: 1 }, station: 'workbench' };
+}
 
 /** 작업 자리가 이만큼(가로·세로 큰 쪽) 안에 있어야 그 자리를 쓰는 제작법을 만든다 */
 export const STATION_REACH = 2;
@@ -62,7 +70,7 @@ export interface RecipeResult {
 export const teaches = (job: string, r: Recipe) => job === r.teacher || job.split(' 겸 ')[0] === r.teacher;
 
 /** 이 제작법을 아나. 제작자 모드 판(P.creator)은 모두 아는 것으로 친다(P.knownRecipes는 그대로 둔다) */
-export const knows = (actor: Player, id: string) => actor.creator === true || !!RECIPES[id]?.open || (actor.knownRecipes ?? []).includes(id);
+export const knows = (actor: Player, id: string): boolean => actor.creator === true || (RECIPES[id]?.after ? knows(actor, RECIPES[id].after) : !!RECIPES[id]?.open) || (actor.knownRecipes ?? []).includes(id);
 
 /** 가진 재료로 지금 몇 번 만들 수 있나: 재료마다 floor(가진 수 / 필요 수)의 가장 작은 값 */
 export function craftableCount(actor: Player, id: string): number {
@@ -95,12 +103,14 @@ export interface CraftRow {
  * 안 배운 것은 흐리게 보이고 배우는 곳만 적는다(배우기는 장인에게서 한다)
  */
 export function craftRows(actor: Player): CraftRow[] {
-  const rows = Object.values(RECIPES).map((r): CraftRow => {
+  const rows = Object.values(RECIPES).filter((r) => !r.after || knows(actor, r.id)).map((r): CraftRow => {
     const known = knows(actor, r.id);
     const miss = missingIngredients(actor, r.id);
     const noStation = !!r.station && !nearStation(actor, r.station);
     const lacks = Object.entries(miss).map(([item, n]) => `${ITEM_NAMES[item] ?? item} ${n}개 모자람`);
-    if (noStation) lacks.push(`${STATION_NAME[r.station!] ?? r.station} 곁에서 만들 수 있다`);
+    const have = !!GEAR[r.id] && ownsGear(actor, r.id);
+    if (have) lacks.splice(0, lacks.length, '이미 있다. 다음 단계는 대장간에서 만든다');
+    else if (noStation) lacks.push(`${STATION_NAME[r.station!] ?? r.station} 곁에서 만들 수 있다`);
     const learn: string[] = [];
     if (!known) {
       learn.push(`${r.teacher}에게 배운다 · ${r.learnCost}닢`);
@@ -111,10 +121,10 @@ export function craftRows(actor: Player): CraftRow[] {
     return {
       id: r.id,
       name: r.name,
-      item: r.result.item,
+      item: GEAR[r.id] ? stageIcon(r.id, 0) : r.result.item,
       known,
       ready: known && !lacks.length,
-      count: craftableCount(actor, r.id),
+      count: have ? 0 : Math.min(craftableCount(actor, r.id), GEAR[r.id] ? 1 : Infinity),
       parts: Object.entries(r.ingredients).map(([item, n]) => `${ITEM_NAMES[item] ?? item} ${Math.min(countItem(actor.inv, item), n)}/${n}`),
       lacks,
       learn,
@@ -181,6 +191,7 @@ export function craft(actor: Player, id: string): RecipeResult {
   if (!r) return { ok: false, msg: '그런 제작법은 없다.' };
   if (!knows(actor, id)) return { ok: false, msg: `${r.name} 만드는 법을 모른다.` };
   if (r.station && !nearStation(actor, r.station)) return { ok: false, msg: `${J(r.name, '은', '는')} 놓아 둔 ${STATION_NAME[r.station] ?? r.station} 곁에서만 만든다.` };
+  if (GEAR[id] && ownsGear(actor, id)) return { ok: false, msg: `${J(r.name, '은', '는')} 하나만 지닌다. 이미 있다.` };
   const miss = missingIngredients(actor, id);
   if (Object.keys(miss).length) {
     return { ok: false, msg: `재료가 모자란다: ${Object.entries(miss).map(([item, n]) => `${ITEM_NAMES[item] ?? item} ${n}개 더`).join(', ')}.` };
@@ -189,6 +200,7 @@ export function craft(actor: Player, id: string): RecipeResult {
   for (const [item, n] of Object.entries(r.ingredients)) removeItem(after, item, n);
   if (!hasRoom(after, r.result.item)) return { ok: false, msg: BAG_FULL_MSG };
   for (const [item, n] of Object.entries(r.ingredients)) removeItem(actor.inv, item, n);
-  addItem(actor.inv, r.result.item, r.result.n);
+  if (GEAR[id]) newGear(actor, id);
+  else addItem(actor.inv, r.result.item, r.result.n);
   return { ok: true, msg: `${J(`${r.name}${r.result.n > 1 ? ` ${r.result.n}개` : ''}`, '을', '를')} 만들었다.` };
 }

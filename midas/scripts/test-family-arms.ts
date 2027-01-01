@@ -1,4 +1,5 @@
 // 유물 무기의 버릇, 유물 갑옷, 주민과 주인공이 들고 나가는 법, 옛 저장 (docs/gear-village-plan.md 5단계)
+import { setGrowth } from './growth-kit';
 import assert from 'node:assert/strict';
 import { act, actor, damageRange, mkUnit, newBattle, whyNot, type Battle, type Unit } from '../src/game/battle-dd/engine';
 import { QUIRK_SAY, type Heirloom } from '../src/game/battle-dd/heirloom';
@@ -145,8 +146,7 @@ const QUIET = { surprise: false };
 {
   const rocks = buildQuestFoes('rocks')!.foes[0].ref;
   const mine = (): Unit => makeRowDuel(rocks, [], [], null).hero;
-  P.exp = { level: 6, have: 0 };
-  P.skillTier = 4;
+  setGrowth(6, 4);
   const made = (of: string, more: Partial<RelicArm> = {}): RelicArm => ({ key: `arm:${of}`, of, grade: '영웅', rank: 3, ...more });
   const spear = made('spear', { soul: { habit: 'ambitious', refuses: [PLAYER_ID] } }), bow = made('bow'), plate = made(PLATE);
   P.relicArms = [spear, bow, plate];

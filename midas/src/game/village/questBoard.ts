@@ -17,6 +17,7 @@ import { ETERNAL_POSTS } from '../map/eternalPosts';
 import { B, lordH } from '../map/map';
 import { POSTS, type Post } from '../map/southwestPosts';
 import { gainExp } from '../rules/experience';
+import { jobNow } from '../rules/relicArms';
 import { STORY } from '../rules/storySwitch';
 import { P } from '../player/player';
 import { TUTORIAL_POST, endTutorial, tutorialOn, tutorialQuest } from '../prologue/tutorial';
@@ -27,7 +28,7 @@ import { FOOD_PAY, foodStands, foodText, giveGoods, goodsPay, goodsHeld, goodsSt
 import { postManned } from './southwestPosts';
 
 /** 저장에 남는 것. 지금 맡은 의뢰 한 장 (until = 이 날까지, won = 끝냈고 품삯을 아직 안 받았다, food = 나르는 꾸러미) */
-export interface QuestBoard { taken?: { id: string; pay: number; until: number; won?: true; /** 함께 싸워 몫을 나눌 사람과 그 집 번호 */ with?: { id: number; home: number }[]; food?: FoodErrand } }
+export interface QuestBoard { taken?: { id: string; pay: number; until: number; /** 이길 때 쥔 무기의 직업. 경험은 이 직업에 쌓인다 */ job?: string; won?: true; /** 함께 싸워 몫을 나눌 사람과 그 집 번호 */ with?: { id: number; home: number }[]; food?: FoodErrand } }
 export interface Quest {
   id: string; name: string; where: string;
   /** 난이도 1~5. 심부름은 0 */
@@ -187,8 +188,8 @@ const mateShare = (t: Taken) => Math.floor(t.pay / ((t.with?.length ?? 0) + 1));
 export const playerShare = (t: Taken) => t.pay - mateShare(t) * (t.with?.length ?? 0);
 
 /** 품삯을 받을 때 난이도만큼 경험이 쌓인다 (rules/experience.ts) */
-function learn(id: string) {
-  const got = gainExp(P, questOf(id)?.skulls ?? 0);
+function learn(id: string, job?: string) {
+  const got = gainExp(P, questOf(id)?.skulls ?? 0, job);
   if (got) log(got);
 }
 
@@ -201,7 +202,7 @@ export function collectPay(): number {
   for (const m of t.with ?? []) payShare(m.id, m.home, share);
   lordH.dailySpent = (lordH.dailySpent ?? 0) + t.pay;
   if (tutorialQuest(t.id)) endTutorial();
-  learn(t.id);
+  learn(t.id, t.job);
   G.questBoard = null;
   return mine;
 }
@@ -244,6 +245,7 @@ export function questWon(id: string | undefined): boolean {
     return true;
   }
   t.won = true;
+  t.job = jobNow(P); // 이길 때 쥔 무기의 직업이 배운다. 품삯을 받기 전에 바꿔 들어도 같다
   if (CLAIM && !CLAIM.loner && !tutorialQuest(t.id)) CLAIM.teach?.(questOf(t.id)?.skulls ?? 0); // 함께 싸운 주민은 이긴 자리에서 바로 배운다
   if (CLAIM && !CLAIM.loner && CLAIM.mates.length && !tutorialQuest(t.id)) t.with = CLAIM.mates.map((n) => ({ id: n.id, home: B.indexOf(n.home) }));
   log(`맡은 의뢰를 마쳤다. 중앙 여관 게시판에서 품삯 ${playerShare(t)}닢을 받을 수 있다.`);

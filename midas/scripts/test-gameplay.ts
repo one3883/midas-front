@@ -491,7 +491,8 @@ saveGame();
 loadGame();
 startChapter6();
 assert.ok(P.story === 'ch6');
-assert.deepEqual([P.full, G.money, bagLines(P).length], [30, 0, 0], '새 6장은 배부름 30, 빈손으로 시작한다');
+assert.deepEqual([P.full, G.money, bagLines(P).length, countItem(P.inv, 'longsword'), P.gear?.weapon], [30, 0, 1, 1, undefined], '새 6장은 배부름 30, 가방에 나무 롱소드만 들고 시작한다');
+removeItem(P.inv, 'longsword', 1); // 아래 시험들은 무기 없이 시작한다
 // 이어지는 농사·도구 통합 시험은 연장을 구해 집 앞 잔해를 이미 걷은 상황에서 시작한다.
 const { homePlotDebris: starterPlot } = await import('../src/game/map/map');
 for (const i of starterPlot.keys()) tile[i] = HOME_FIELD;
@@ -831,6 +832,8 @@ stepArtisanMoodTick();
 assert.equal(P.excalibur, 1, '대장장이 제작 완료 시 엑스칼리버를 받아야 함');
 assert.ok(G.craftedRelics.excalibur?.maker === smith.name);
 assert.deepEqual(G.craftedRelics.excalibur?.history, [smithEvent.text]);
+assert.ok(!equipped('excalibur'), '만들어 받은 유물은 가방에 먼저 들어간다');
+equipRelic('excalibur');
 assert.ok(attacksOf(pDummy).some((a) => a.n === '엑스칼리버 일격'), '엑스칼리버 장착 시 전용 전투 스킬 해금');
 
 const tailor = G.npcs.find((n) => n.job === '재봉사')!;
@@ -8179,12 +8182,15 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   // 사면 돈은 대장장이 집으로 간다
   const smithBefore = smithW.home.money;
   const okW = buyGear(P, smithW, 'longsword');
-  assert.ok(okW.ok && okW.msg.includes('[내 정보] 장비 칸'), '롱소드를 사고 장비 칸을 알려 줘야 함');
+  assert.ok(okW.ok && okW.msg.includes('가방의 [장비]') && P.gear?.weapon === undefined, '산 롱소드는 가방에 들어가고, 끼우는 곳을 알려 줘야 함');
   assert.equal(G.money, 10000 - GEAR.longsword.price, '롱소드 값만큼 돈이 줄어야 함');
   assert.equal(smithW.home.money, smithBefore + GEAR.longsword.price, '값은 대장장이 집 돈이 되어야 함');
   assert.equal(countItem(P.inv, 'longsword'), 1);
   assert.ok(buyGear(P, smithW, 'longsword').msg.includes('이미'), '같은 무기는 두 번 사지 않아야 함');
-  for (const id of GEAR_IDS.filter((id) => id !== 'longsword')) assert.ok(buyGear(P, smithW, id).ok, `${id}를 살 수 있어야 함`);
+  for (const id of GEAR_IDS.filter((id) => id !== 'longsword' && id !== 'plateArmor')) assert.ok(buyGear(P, smithW, id).ok, `${id}를 살 수 있어야 함`);
+  assert.ok(!buyGear(P, smithW, 'plateArmor').ok, '갑옷은 팔지 않고 구리 흉갑부터 만든다');
+  addItem(P.inv, 'plateArmor', 1);
+  P.weaponTier = { ...P.weaponTier, plateArmor: 1 };
 
   // 공격: 무기 칸이 비면 단검. 가방에 있기만 한 무기는 공격이 없다
   const pF = () => mkFighter(P, 'p');
@@ -8248,7 +8254,9 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   const bare = pF();
   assert.deepEqual(armorBonus(P), { armor: 0, dodge: 0, moveMax: 0 }, '가방에 있기만 한 방어구는 효과가 없어야 함');
   assert.ok(equipGear(P, 'plateArmor').ok, '흉갑을 입을 수 있어야 함');
-  assert.deepEqual(armorBonus(P), { armor: 2, dodge: -5, moveMax: -1 }, '산 흉갑: 갑옷 +2, 회피 −5, 이동 −1');
+  assert.deepEqual(armorBonus(P), { armor: 1, dodge: -5, moveMax: -1 }, '구리 흉갑: 갑옷 +1');
+  P.weaponTier = undefined;
+  assert.deepEqual(armorBonus(P), { armor: 2, dodge: -5, moveMax: -1 }, '등급이 적히지 않은 옛 저장의 판금 갑옷은 3등급 그대로');
   P.weaponTier = { ...P.weaponTier, plateArmor: 4 };
   const plated = pF();
   assert.deepEqual(armorBonus(P), { armor: 4, dodge: -5, moveMax: -1 }, '5등급으로 벼린 흉갑: 갑옷 +4');
@@ -17006,7 +17014,7 @@ assert.deepEqual([2, 3, 4, 6, 8].map(denseFor), [2, 3, 2, 2, 2], '보통 창에�
   initVillage();
   startChapter6();
   const smith = G.npcs.find((n) => n.job === '대장장이')!;
-  assert.deepEqual(P.inv.filter((s) => s.id), []);
+  assert.deepEqual(P.inv.filter((s) => s.id), [{ id: 'longsword', n: 1 }]);
   assert.deepEqual([P.full, G.money, P.home.pantry, P.home.seeds], [30, 0, {}, {}]);
   assert.equal(homePlotDebris.size, 12);
   for (const [i, kind] of homePlotDebris) assert.equal(tile[i], kind);

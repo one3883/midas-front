@@ -80,7 +80,7 @@ export const ITEM_NAMES: Record<string, string> = {
   handAxe: '손도끼',
   flail: '쇠도리깨',
   thirst_scythe: '갈증의 낫',
-  plateArmor: '판금 흉갑',
+  plateArmor: '갑옷',
   matPart: '재질 조각',
   bambooRod: '대나무 낚싯대',
   fiberglassRod: '유리섬유 낚싯대',

@@ -80,8 +80,10 @@ const TF = 'Time Fantasy Icons 8.13.20/icons_tf_16', FISH = 'Fishing Gear 2.0/fi
 const ORE = 'Smithing Gear 2.0/blacksmithing icons/seasonal forest compatible/mining icons (summer forest)', HERB = 'Alchemy Gear 2.0/alchemy reagents 16x16';
 const POTION = 'Alchemy Gear 2.0/alchemy potions 16x16';
 const BAKE = 'Mill & Bakery/sliceable sheets/mill and bakery icons 16x16', EXTRA = 'Farming Crops #1 3.1/farming crops extras 16x16', BENCH = 'Smithing Gear 2.0/blacksmithing sheets/blacksmithing 16x16';
-/** 아이콘 하나: 원본 파일과 16점 칸 자리. 파일이 '@'이면 앞서 묶은 땅 조각(manaPlace.ts CUTS)의 이름, '@beasts'면 짐승 시트의 점 자리다 */
-export type IconSource = readonly [file: string, x: number, y: number] | readonly [file: '@', name: string];
+/** 아이콘 하나: 원본 파일과 16점 칸 자리. 파일이 '@'이면 앞서 묶은 땅 조각(manaPlace.ts CUTS)의 이름, '@beasts'면 짐승 시트의 점 자리다.
+ *  tint는 그 색으로 물들이고, over는 다른 칸을 (dx, dy)만큼 옮겨 위에 얹는다 */
+export interface IconMix { tint?: readonly [r: number, g: number, b: number]; over?: readonly [file: string, x: number, y: number, dx: number, dy: number] }
+export type IconSource = readonly [file: string, x: number, y: number, mix?: IconMix] | readonly [file: '@', name: string];
 const icons: Record<string, IconSource> = {
   // 화면 단추
   iconHeart: [TF, 1, 0], iconPurse: [TF, 9, 0], iconBook: [TF, 2, 1], iconMapScroll: [TF, 5, 1], iconMap: [TF, 5, 1], iconMessage: [TF, 10, 1], iconBody: [TF, 14, 1],
@@ -95,7 +97,7 @@ const icons: Record<string, IconSource> = {
   dagger: [TF, 1, 30], longsword: [TF, 2, 29], greatsword: [TF, 10, 29], excalibur: [TF, 11, 29], spear: [TF, 1, 31], staff: [TF, 4, 32], wand: [TF, 8, 32], handAxe: [TF, 5, 30], battleAxe: [TF, 7, 30], flail: [TF, 7, 35], bow: [TF, 3, 36],
   crossbowBolt: [TF, 12, 36], gunpowder: [TF, 6, 62], plateHelm: [TF, 3, 47], plateArmor: [TF, 4, 43], plateBoots: [TF, 12, 51], plateShield: [TF, 14, 39],
   // 유물과 귀한 것
-  bracelet: [TF, 8, 52], doll: [TF, 11, 28], dew: [POTION, 2, 3], soap: [TF, 10, 60], rubberBand: [TF, 10, 35], skyCloak: [TF, 7, 46], skeletonKey: [TF, 5, 24], lockpick: [TF, 1, 24], armorKit: [TF, 0, 61], knot: [TF, 9, 60], forestKingCore: [TF, 12, 60], matPart: [TF, 2, 66], hair: [TF, 13, 26],
+  bracelet: [TF, 8, 52], doll: [TF, 11, 28], dew: [POTION, 2, 3], soap: [TF, 10, 60], rubberBand: [TF, 10, 35], skyCloak: [TF, 7, 46], skeletonKey: [TF, 5, 24], lockpick: [TF, 1, 24], armorKit: ['Pixeltier Icons v3/armor/plate_armor_001_silver', 0, 0, { over: [TF, 1, 33, 2, 2] }], knot: [TF, 9, 60], forestKingCore: [TF, 12, 60], matPart: [TF, 2, 66], hair: [TF, 13, 26],
   mindPotion: [POTION, 3, 3], limbOil: [POTION, 8, 7], potionBowl: [TF, 13, 56], driedHerbs: [HERB, 0, 0], mooseAntler: [TF, 5, 58], sharkTooth: [FISH, 3, 6], woodenLock: [TF, 6, 4], ironLock: [TF, 6, 5],
   // 광석·나무·돌
   oreIron: [ORE, 1, 2], oreCopper: [ORE, 1, 23], oreTin: [ORE, 1, 8], oreCoal: [ORE, 1, 1], ingotIron: [ORE, 2, 2], ingotCopper: [ORE, 2, 23], ingotBronze: [ORE, 2, 12], stone: [HERB, 6, 1],
@@ -126,6 +128,19 @@ for (const id of ['dewPeony', 'whiteBellflower', 'basinSongi', 'goldSunflower'])
 // 새 유물 둘 (묶음의 자리가 밀리지 않게 맨 뒤에 더한다)
 icons.firstLadder = [TF, 13, 29];
 icons.thirst_scythe = [TF, 13, 30];
+// 무기와 갑옷의 다섯 단계 (rules/gearStages.ts). 나무·가죽, 구리, 청동, 철, 강철 차례다
+const PX = 'Pixeltier Icons v3', METAL = ['orange', 'gold', 'dark_gray', 'white'];
+const staged = (id: string, first: IconSource, rest: readonly IconSource[]) => [first, ...rest].forEach((src, rank) => { icons[`${id}@${rank}`] = src; });
+const px = (art: string, colors: readonly string[] = METAL) => colors.map((c): IconSource => [`${PX}/${art}_${c}`, 0, 0]);
+staged('longsword', [TF, 1, 32], px('swords/longsword_silver'));
+staged('dagger', [TF, 0, 32], px('swords/plain_dagger'));
+staged('spear', px('polearms/simple_spear', ['brown'])[0], px('polearms/simple_spear'));
+staged('bow', px('bow & arrow/bow', ['brown'])[0], px('bow & arrow/bow'));
+staged('handAxe', px('axes/hatchet', ['brown'])[0], px('axes/hatchet'));
+staged('flail', px('melee weapons/flail', ['brown'])[0], px('melee weapons/flail'));
+staged('staff', [TF, 4, 32], ([[217, 130, 74], [226, 178, 70], [140, 136, 152], [205, 220, 240]] as const).map((tint): IconSource => [TF, 4, 32, { tint }])); // 금속 봉 그림이 없어 나무 봉을 물들인다
+staged('greatsword', px('swords/broad_sword', ['tan'])[0], px('swords/broad_sword'));
+staged('plateArmor', px('armor/strapped_armor', ['umber'])[0], px('armor/plate_armor_001', ['bronze', 'gold', 'shadow', 'steel']));
 export const ICONS: Readonly<Record<string, IconSource>> = icons;
 export const ICON_COLS = 16;
 export const ICON_SHEET_H = Math.ceil(Object.keys(icons).length / ICON_COLS) * 16;

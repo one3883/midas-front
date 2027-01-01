@@ -95,7 +95,7 @@ export function openObjectives() {
 }
 export function openBag() {
   panel.kind = panel.kind === 'bag' ? null : 'bag';
-  bagView.craft = false;
+  bagView.craft = bagView.gear = false;
   playSfx('panel_open');
 }
 /** [C]·톱니 메뉴 '제작 (C)': 소지품 창을 [제작] 탭으로 연다 */
@@ -181,7 +181,7 @@ function drawMenu() {
     [zoomEnlarged() ? '지도 작게' : '지도 크게', 'iconMap', zoomItem],
     [joystickOn() ? '십자 버튼 끄기' : '십자 버튼 켜기', 'iconGamepad', run(toggleJoystick)],
     [isSfxMuted() ? '효과음: 끔' : '효과음: 켜짐', 'iconSound', () => toggleSfx()],
-    ['소지품', 'iconBag', () => { playSfx('panel_open'); panel.kind = 'bag'; bagView.craft = false; }],
+    ['소지품', 'iconBag', () => { playSfx('panel_open'); panel.kind = 'bag'; bagView.craft = bagView.gear = false; }],
     ['유물 도감', 'iconBook', run(openRelicBook)],
     ['제작 (C)', 'iconCraft', openCraft],
     ['내 정보', 'iconBody', openStats],

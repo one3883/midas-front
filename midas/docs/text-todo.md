@@ -435,3 +435,6 @@
 - 갑옷 수리 도구 (2027-01-01): `ui/bagPanel.ts describeItem`의 물건 설명, `rules/weapons.ts changeBlock`(갑옷은 성 안에서만 바꿀 수 있다), `rules/experience.ts kitBlock`의 못 쓰는 까닭 넷. 짧은 화면 낱말이라 `[임시]` 없이 넣었다. 다듬을 때 함께 본다
 - 유물 합치기 (2027-01-01): `village/npcStores.ts RELIC_DESC`의 유물 무기·유물 갑옷 만들기 설명 두 줄(등급, 무엇이 다른지), `ui/storePanel.ts relicEntries`의 유물 갑옷·유물 무기 설명 한 줄씩. 짧은 화면 낱말이라 `[임시]` 없이 넣은 것: `무엇으로 만들까?`, `쥘 팔이 모자라다.`, `○○에 끼울 장신구`, 버튼 `입는다`·`든다`·`장신구 끼우기`·`장신구 빼기`
 - 유물 무기와 장비 수리 (2026-12-31) `village/npcStores.ts repairEntries`, `combat/rowDuel.ts dullLine`: 형식이 정해진 상점 설명과 알림이라 임시 표시 없이 넣었다. 다듬을 때 함께 본다.
+- 무기·갑옷 다섯 단계 (2027-01-01): 단계 이름 `rules/gearStages.ts`(나무·구리·청동·철·강철, 가죽 갑옷·구리 흉갑·청동 흉갑·철 판금 갑옷·강철 판금 갑옷), `ui/bagPanel.ts describeItem`의 무기 설명에서 재질을 뺀 것과 갑옷 설명 세 문장, `rules/recipes.ts`의 `이미 있다. 다음 단계는 대장간에서 만든다`. 짧은 화면 낱말이라 `[임시]` 없이 넣었다. 다듬을 때 함께 본다
+- 직업마다 따로 쌓는 경험 (2027-01-01): `rules/experience.ts`의 `기사 경험 +5 · 1단계 1/8 · 새 기술: …`, `기사 경험 1단계가 되어야 한다`, `구리 흉갑 만들기`, `ui/skillPanel.ts`의 `경험 1단계에 배운다`. 짧은 화면 낱말이라 `[임시]` 없이 넣었다
+- 가방의 [장비] (2027-01-01): `ui/gearBag.ts`의 `장비를 누르면 설명이 나온다.`·`가방에 장비가 없다.`, `player/gearBag.ts`의 `… 끼웠다`·`… 뺐다`, `prologue/tutorial.ts`의 `가방의 [장비]에서 나무 롱소드를 끼우고, …`, `rules/weapons.ts`의 `가방의 [장비]에서 끼운다.`, `village/hallDungeon.ts`의 `… 가방에 넣었다.`. 짧은 안내라 `[임시]` 없이 넣었다

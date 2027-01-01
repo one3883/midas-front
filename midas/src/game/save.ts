@@ -31,7 +31,7 @@ import { W } from './map/town';
 import { CROP_IDS, WHEAT_ID, bigPlants, plantDry, plantKind, plantStage, restoreBigPlants } from './map/crops';
 import { crop, decals, farmSoil, fieldOwner, graves, type Decal } from './map/traces';
 import { HOTBAR_SLOTS, INV_LAYOUT, addStoryItem, countItem, padHotbar, relicMark, slotEmpty, startingInventory } from './player/inventory';
-import { carryOldGrowth, carryOldSkill } from './rules/experience';
+import { carryOldGrowth } from './rules/experience';
 import { retireOldGear } from './rules/weapons';
 import { trimWorn } from './rules/gameRelics';
 import { formsToGear, restMisfits, swapRetired } from './village/oldRelics';
@@ -698,8 +698,7 @@ export function loadGame() {
   formsToGear(); // 온몸 유물이 모양과 장신구를 함께 갖던 판
   swapRetired(); // 게임에서 뺀 장신구를 지닌 판
   restMisfits(); // 직업 전용을 가리지 않던 판
-  if (!P.exp) carryOldGrowth(P); // 경험이 생기기 전에 저장한 판은 하던 세기를 그대로 옮긴다
-  if (P.skillTier === undefined) carryOldSkill(P);
+  carryOldGrowth(P); // 경험이 없던 판과, 경험이 직업을 가리지 않던 판
   P.knownRecipes ??= []; // 제작법이 생기기 전에 저장한 판
   if (P.carryCorpse !== undefined && !G.corpses.some((c) => c.id === P.carryCorpse && c.carrier === -1)) {
     P.carryCorpse = undefined;

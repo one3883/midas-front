@@ -9,7 +9,7 @@ import { G } from '../core/state';
 import type { Body, BodyGrade, Npc, Player, RelicArm } from '../core/types';
 import { ITEM_NAMES } from '../player/inventory';
 import { PLAYER_ID } from '../units/thoughts';
-import { gameRelic } from './gameRelics';
+import { SCYTHE, gameRelic } from './gameRelics';
 import { rawOrigin } from './relicOrigin';
 import { RELIC_MAX, RELIC_WEAR } from './relicWear';
 import { equippedIn, type GearSlot } from './weapons';
@@ -70,6 +70,10 @@ export const npcPlate = (n: Npc) => armsOf(n).find(isPlate);
 export const relicWorn = (p: Player, slot: GearSlot) => (p.relicWorn?.[slot] === undefined ? undefined : armsOf(p).find((a) => a.key === p.relicWorn![slot]));
 /** 지금 든 무기의 종류. 아무것도 들지 않았으면 늘 지닌 단검이다 */
 export const heldKind = (p: Player) => relicWorn(p, 'weapon')?.of ?? equippedIn(p, 'weapon') ?? 'dagger';
+/** 그 무기를 쥐면 하는 싸움 직업. 갈증의 낫은 창처럼 싸운다 */
+export const jobOfKind = (of: string) => (of === SCYTHE ? 'guard' : Object.keys(JOB_ARM).find((job) => JOB_ARM[job] === of) ?? 'scout');
+/** 주인공의 지금 싸움 직업. 쥔 무기가 정한다 */
+export const jobNow = (p: Player) => jobOfKind(heldKind(p));
 /** 지금 든 무기와 같은 종류라 싸움에서 골라 쥘 수 있는 유물 무기. 칸에 든 것이 맨 앞이다 */
 export function armsAtHand(p: Player): RelicArm[] {
   const worn = relicWorn(p, 'weapon'), of = heldKind(p);

@@ -11,6 +11,9 @@ import { endPrologue, startChapter6 } from '../src/game/prologue/ch6';
 import { STORY } from '../src/game/rules/storySwitch';
 import { scholarObjective, scholarOverhears, scholarTurn } from '../src/game/prologue/scholar';
 import { guideWay, startTutorial, tutorialOn } from '../src/game/prologue/tutorial';
+import { bagGear, putOnGear, takeOffGear, wornGear } from '../src/game/player/gearBag';
+import { expLevel } from '../src/game/rules/experience';
+import { jobNow } from '../src/game/rules/relicArms';
 import { QUEST_SIGN, signFront, signNear } from '../src/game/rules/wayfinding';
 import { loadGame, saveGame } from '../src/game/save';
 import { dialogOpen } from '../src/game/ui/choice';
@@ -25,6 +28,11 @@ seedEvents(412);
 G.gameSeed = 412;
 initVillage();
 startChapter6();
+// 받은 장비는 가방에 먼저 들어간다. 나무 롱소드를 가방에서 끼우면 경험 0의 기사(원작의 성전사)다 (2027-01-01)
+assert.deepEqual([wornGear('weapon'), bagGear().map((g) => g.key), P.weaponTier?.longsword], [null, ['gear:longsword'], 0]);
+putOnGear(bagGear()[0], false);
+assert.deepEqual([jobNow(P), P.gear?.weapon, expLevel(P), bagGear().length], ['knight', 'longsword', 0, 0]);
+takeOffGear('weapon', false);
 const side = (id: string) => objectiveJournal().side.find((g) => g.id === id);
 
 // 옛 저장(길잡이 필드가 없는 판): 전과 똑같다

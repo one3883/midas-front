@@ -1,6 +1,6 @@
 // 새 게임의 길잡이 (2026-12-30 사용자 결정, prologue.md "튜토리얼 3단계").
 //
-//   빈손으로 집에서 시작 → 화살표를 따라 중앙 여관 게시판 → 서쪽 지름길 도적 토벌 → 게시판에서 품삯을 받으면 끝난다.
+//   가방에 나무 롱소드 한 자루만 든 채 집에서 시작 → 화살표를 따라 중앙 여관 게시판 → 서쪽 지름길 도적 토벌 → 게시판에서 품삯을 받으면 끝난다.
 //   - 저장에 남는 것은 P.tutorial 하나다. 어디까지 왔는지는 맡은 의뢰(G.questBoard)를 보고 안다. 없으면(옛 저장) 길잡이도 없다.
 //   - 도적은 의뢰를 맡은 뒤에만 길목에 있다. 그래야 맡기 전에 주인공이나 토벌대가 치워 길이 막히는 일이 없다 (southwestPosts.ts postManned).
 //   - 길잡이 동안 떠돌이 학자의 첫 만남은 미룬다 (scholar.ts).
@@ -9,7 +9,9 @@ import type { Pos } from '../core/types';
 import { I, OUTDOOR_H, W, pass, stairWay, warpIn } from '../map/map';
 import { cheb, roadPath } from '../map/path';
 import { POSTS } from '../map/southwestPosts';
+import { countItem } from '../player/inventory';
 import { P, pMonster } from '../player/player';
+import { equippedIn } from '../rules/weapons';
 import { QUEST_SIGN, signFront } from '../rules/wayfinding';
 import { say } from '../ui/choice';
 import type { JournalGoal } from '../ui/objective';
@@ -42,7 +44,7 @@ export function tutorialEntry(): JournalGoal | null {
   if (!tutorialOn() || G.questBoard?.taken) return null;
   return {
     id: 'tutorial', urgent: true, title: '여관에서 토벌 맡기',
-    next: '화살표를 따라 중앙 여관 게시판으로 가서 [토벌]을 맡는다',
+    next: `${countItem(P.inv, 'longsword') && !equippedIn(P, 'weapon') ? '가방의 [장비]에서 나무 롱소드를 끼우고, ' : ''}화살표를 따라 중앙 여관 게시판으로 가서 [토벌]을 맡는다`,
     detail: '돈이 급하면 잡화점에 신체를 팔 수도 있다. 판 부위는 돌아오지 않는다.',
   };
 }

@@ -5,7 +5,8 @@ import { G } from '../core/state';
 import { hourOf } from '../core/time';
 import type { Npc } from '../core/types';
 import { render } from '../render/render';
-import { TRAIN_FEES, finishTraining, skillRank, trainBlock } from '../rules/experience';
+import { TRAIN_FEES, finishTraining, jobName, skillRank, trainBlock } from '../rules/experience';
+import { jobNow } from '../rules/relicArms';
 import { log } from '../ui/log';
 import { attitudeOf } from '../units/awareness';
 import { armFullLoss } from './hunger';
@@ -43,5 +44,5 @@ export function trainingOptions(n: Npc) {
   const fee = TRAIN_FEES[skillRank(P)];
   if (fee === undefined || !teaches(n)) return [];
   const why = trainingBlock();
-  return [{ label: why ? `훈련을 받는다 (${fee}닢): ${why}` : `훈련을 받는다 (${fee}닢 · 6시간 · 기술 ${skillRank(P) + 2}등급)`, disabled: !!why, fn: () => { startTraining(n); } }];
+  return [{ label: why ? `훈련을 받는다 (${fee}닢): ${why}` : `훈련을 받는다 (${fee}닢 · 6시간 · ${jobName(jobNow(P))} 기술 ${skillRank(P) + 2}등급)`, disabled: !!why, fn: () => { startTraining(n); } }];
 }

@@ -14,6 +14,8 @@ import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Npc, Player } from '../core/types';
 import { BAG_FULL_MSG, ITEM_NAMES, addItem, countItem, hasRoom, removeItem } from '../player/inventory';
+import { GEAR } from './weapons';
+import { gearItemName } from './gearStages';
 
 export type TierTool = 'axe' | 'pickaxe' | 'hoe';
 export type ToolTier = 0 | 1 | 2 | 3;
@@ -67,6 +69,7 @@ const BASE_NAME: Partial<Record<TierTool, string>> = { pickaxe: '쇠' };
 export function tieredName(actor: Player, id: string): string {
   if (id === 'wateringCan' && actor.endlessCan) return ITEM_NAMES.endlessCan;
   const base = ITEM_NAMES[id] ?? id;
+  if (GEAR[id]) return gearItemName(actor, id);
   if (!isTierTool(id)) return base;
   const tier = toolTier(actor, id);
   const t = tier === 0 ? BASE_NAME[id] : TOOL_TIERS[tier].name;

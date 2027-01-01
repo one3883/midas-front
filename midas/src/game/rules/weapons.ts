@@ -10,11 +10,12 @@ import { G } from '../core/state';
 import { J } from '../core/korean';
 import type { Npc, Player } from '../core/types';
 import { inTown } from '../map/map';
-import { BAG_FULL_MSG, ITEM_NAMES, addItem, countItem, hasRoom, removeItem } from '../player/inventory';
+import { BAG_FULL_MSG, addItem, countItem, hasRoom, removeItem } from '../player/inventory';
 import { SCYTHE } from './gameRelics';
 import { AXE_RANK, temperPaid } from './experience';
 import { ARMOR } from './gearWear';
 import { armDur, dropRelic, relicWorn } from './relicArms';
+import { gearItemName, stageName } from './gearStages';
 
 /** 무기 하나, 갑옷 하나 (2026-12-31 사용자 결정). 장신구 칸은 유물이라 rules/gameRelics.ts에 있다 */
 export type GearSlot = 'weapon' | 'body';
@@ -55,6 +56,7 @@ export interface Gear {
   stats?: GearStats;
 }
 
+// 나무 무기는 모두 30닢이다 (2027-01-01 사용자 결정). 그다음은 대장간에서 100·200·400·700닢으로 오른다 (experience.ts TEMPER)
 export const GEAR: Record<string, Gear> = {
   // 가장 싼 무기 (2026-12-17 사용자 결정). 무기 칸이 비면 단검뿐이라, 프롤로그에서 번 닢으로 사서 숲의 왕과 맞선다.
   // 오른팔이 묶인 남자 주인공도 쥐도록 한손. 공격 이름은 예전 봉 그대로
@@ -68,15 +70,15 @@ export const GEAR: Record<string, Gear> = {
   // 늘 지니는 단검과 달리 벼리고 고칠 수 있다. 값은 가장 싼 봉과 같다
   dagger: { id: 'dagger', slot: 'weapon', price: 30, unit: '자루', hands: 1, attacks: [{ n: '단검 찌르기', range: 1, dmg: [3, 5], acc: 85 }] },
   // 숲 사냥꾼과 상단이 팔던 그 사냥활이다
-  bow: { id: 'bow', slot: 'weapon', price: 35, unit: '자루', hands: 2, attacks: [{ n: '활 쏘기', range: 4, dmg: [4, 6], acc: 88, motion: 'bow' }] },
-  handAxe: { id: 'handAxe', slot: 'weapon', price: 90, unit: '자루', hands: 1, attacks: [{ n: '손도끼 찍기', range: 1, dmg: [7, 10], acc: 82, bleed: 1 }] },
-  flail: { id: 'flail', slot: 'weapon', price: 105, unit: '자루', hands: 1, attacks: [{ n: '도리깨 후려치기', range: 1, dmg: [6, 9], acc: 82, stun: 0.25 }] },
-  longsword: { id: 'longsword', slot: 'weapon', price: 180, unit: '자루', hands: 1, attacks: [{ n: '롱소드 베기', range: 1, dmg: [10, 13], acc: 88 }] },
-  spear: { id: 'spear', slot: 'weapon', price: 200, unit: '자루', hands: 1, attacks: [{ n: '창 찌르기', range: 2, dmg: [9, 12], acc: 85 }] },
+  bow: { id: 'bow', slot: 'weapon', price: 30, unit: '자루', hands: 2, attacks: [{ n: '활 쏘기', range: 4, dmg: [4, 6], acc: 88, motion: 'bow' }] },
+  handAxe: { id: 'handAxe', slot: 'weapon', price: 30, unit: '자루', hands: 1, attacks: [{ n: '손도끼 찍기', range: 1, dmg: [7, 10], acc: 82, bleed: 1 }] },
+  flail: { id: 'flail', slot: 'weapon', price: 30, unit: '자루', hands: 1, attacks: [{ n: '도리깨 후려치기', range: 1, dmg: [6, 9], acc: 82, stun: 0.25 }] },
+  longsword: { id: 'longsword', slot: 'weapon', price: 30, unit: '자루', hands: 1, attacks: [{ n: '롱소드 베기', range: 1, dmg: [10, 13], acc: 88 }] },
+  spear: { id: 'spear', slot: 'weapon', price: 30, unit: '자루', hands: 1, attacks: [{ n: '창 찌르기', range: 2, dmg: [9, 12], acc: 85 }] },
   greatsword: {
     id: 'greatsword',
     slot: 'weapon',
-    price: 250,
+    price: 30,
     unit: '자루',
     hands: 2,
     attacks: [
@@ -84,8 +86,9 @@ export const GEAR: Record<string, Gear> = {
       { n: '대검 휩쓸기', range: 1, dmg: [7, 9], acc: 80, area: 'adjacent' },
     ],
   },
-  // stats.armor가 처음 등급이기도 하다: 2 = 화면 3등급. 벼리면 오른 등급이 대신한다 (armorBonus)
-  plateArmor: { id: 'plateArmor', slot: 'body', price: 180, unit: '벌', stats: { armor: 2, dodge: -5, moveMax: -1 } },
+  // 갑옷은 팔지 않는다. 대장간에서 구리 흉갑(등급 1)부터 만든다 (experience.ts temperWeapon, 2027-01-01 사용자 결정).
+  // stats.armor는 등급이 적혀 있지 않은 옛 저장의 판금 갑옷이 지닌 등급이다: 2 = 화면 3등급
+  plateArmor: { id: 'plateArmor', slot: 'body', price: 0, unit: '벌', stats: { armor: 2, dodge: -5, moveMax: -1 } },
 };
 
 export const GEAR_IDS = Object.keys(GEAR);
@@ -128,12 +131,13 @@ export function weaponAttacks(p: Player, arms: number, ad = 0): GearAttack[] | n
   return g.attacks.map((a) => ({ ...a, dmg: [Math.max(1, a.dmg[0] + ad), Math.max(2, a.dmg[1] + ad)] as [number, number] }));
 }
 
-/** 입은 갑옷이 바꾸는 값 (없으면 모두 0). 유물 갑옷은 판금 갑옷과 같고 등급만 제 것이다. 내구도가 0이면 막는 힘이 없다 (2027-01-01 사용자 결정) */
+/** 입은 갑옷이 바꾸는 값 (없으면 모두 0). 가죽은 가벼워 회피와 이동을 깎지 않는다. 유물 갑옷은 판금 갑옷과 같고 등급만 제 것이다. 내구도가 0이면 막는 힘이 없다 (2027-01-01 사용자 결정) */
 export function armorBonus(p: Player): GearStats {
   const relic = relicWorn(p, 'body');
   if (relic) return { ...GEAR.plateArmor.stats!, armor: armDur(relic) > 0 ? relic.rank : 0 };
   const id = equippedIn(p, 'body') ?? '', s = GEAR[id]?.stats;
-  return s ? { ...s, armor: p.weaponTier?.[id] ?? s.armor } : { armor: 0, dodge: 0, moveMax: 0 };
+  const rank = s && (p.weaponTier?.[id] ?? s.armor);
+  return rank ? { ...s, armor: rank } : { armor: 0, dodge: 0, moveMax: 0 };
 }
 
 /** 합계 한 줄. 예: 갑옷 +3 · 회피 -7 · 이동 -1 (글꼴에 − 글자가 없어 -를 쓴다) */
@@ -159,7 +163,7 @@ export function changeBlock(p: Player, slot: GearSlot, inCombat = false): string
 export function equipGear(p: Player, id: string, inCombat = false): { ok: boolean; msg: string } {
   const g = gearInfo(id);
   if (!g) return { ok: false, msg: '입을 수 있는 물건이 아니다.' };
-  const name = ITEM_NAMES[id], why = changeBlock(p, g.slot, inCombat);
+  const name = gearItemName(p, id), why = changeBlock(p, g.slot, inCombat);
   if (why) return { ok: false, msg: why };
   if (isRelic(id) ? !p.relicBag?.includes(id) : countItem(p.inv, id) <= 0) return { ok: false, msg: `가방에 ${J(name, '이', '가')} 없다.` };
   const cur = equippedIn(p, g.slot);
@@ -170,7 +174,7 @@ export function equipGear(p: Player, id: string, inCombat = false): { ok: boolea
   p.inv.splice(0, p.inv.length, ...inv);
   p.gear = { ...gearOf(p), [g.slot]: id };
   dropRelic(p, g.slot);
-  const extra = cur ? ` ${J(ITEM_NAMES[cur], '은', '는')} 가방에 넣었다.` : '';
+  const extra = cur ? ` ${J(gearItemName(p, cur), '은', '는')} 가방에 넣었다.` : '';
   return { ok: true, msg: `${J(name, '을', '를')} ${putOn(g)}.${extra}` };
 }
 
@@ -185,29 +189,29 @@ export function unequipGear(p: Player, slot: GearSlot, inCombat = false): { ok: 
   const gear = { ...gearOf(p) };
   delete gear[slot];
   p.gear = gear;
-  return { ok: true, msg: `${J(ITEM_NAMES[id], '을', '를')} ${takeOff(gearInfo(id)!)}.` };
+  return { ok: true, msg: `${J(gearItemName(p, id), '을', '를')} ${takeOff(gearInfo(id)!)}.` };
 }
 
-/** 새것을 가방에 넣는다. 잃어버리고 새로 산 것은 처음 등급이고 닳지 않았다 */
+/** 새것을 가방에 넣는다. 잃어버리고 새로 얻은 것은 첫 단계이고 닳지 않았다 */
 export function newGear(actor: Player, id: string) {
   addItem(actor.inv, id, 1);
-  if (actor.weaponTier) delete actor.weaponTier[id];
+  actor.weaponTier = { ...actor.weaponTier, [id]: 0 };
   if (actor.gearDur) delete actor.gearDur[GEAR[id].slot === 'body' ? ARMOR : id];
 }
 
 /** 대장장이에게 무기·방어구를 산다. 값은 그 집 돈이 된다. 같은 것은 둘 사지 않는다(입은 것도 친다) */
 export function buyGear(actor: Player, npc: Npc, id: string): { ok: boolean; msg: string } {
   const g = GEAR[id];
-  if (!g) return { ok: false, msg: '그런 물건은 없다.' };
-  const name = ITEM_NAMES[id];
-  if (ownsGear(actor, id)) return { ok: false, msg: `${J(name, '은', '는')} 이미 있다.` };
+  if (!g || g.slot === 'body') return { ok: false, msg: '그런 물건은 팔지 않는다.' };
+  if (ownsGear(actor, id)) return { ok: false, msg: `${J(gearItemName(actor, id), '은', '는')} 이미 있다.` };
+  const name = stageName(id, 0);
   if (G.money < g.price) return { ok: false, msg: `돈이 모자란다. ${J(name, '은', '는')} ${g.price}닢이다. (가진 돈 ${G.money}닢)` };
   if (!hasRoom(actor.inv, id)) return { ok: false, msg: BAG_FULL_MSG };
   G.money -= g.price;
   npc.home.money += g.price;
   npc.home.dailyEarned = (npc.home.dailyEarned ?? 0) + g.price;
   newGear(actor, id);
-  return { ok: true, msg: `${g.price}닢을 치르고 ${J(name, '을', '를')} 받았다. [내 정보] 장비 칸에서 들거나 입는다.` };
+  return { ok: true, msg: `${g.price}닢을 치르고 ${J(name, '을', '를')} 받았다. 가방의 [장비]에서 끼운다.` };
 }
 
 // ───────── 옛 저장 ─────────
@@ -233,7 +237,7 @@ export function retireOldGear(p: Player): number {
       paid += temperPaid(p.weaponTier?.battleAxe ?? 0);
       if (p.weaponTier) delete p.weaponTier.battleAxe;
       if (p.gearDur) delete p.gearDur.battleAxe;
-      if (!p.exp) p.weaponTier = { ...p.weaponTier, battleAxe: AXE_RANK }; // 경험이 생기기 전의 판은 이 세기로 경험을 정한다 (carryOldGrowth)
+      if (!p.exp && !p.jobGrowth) p.weaponTier = { ...p.weaponTier, battleAxe: AXE_RANK }; // 경험이 생기기 전의 판은 이 세기로 경험을 정한다 (carryOldGrowth)
     }
   }
   if (extra && ownsGear(p, 'plateArmor')) p.weaponTier = { ...p.weaponTier, plateArmor: Math.min(4, GEAR.plateArmor.stats!.armor + extra) };

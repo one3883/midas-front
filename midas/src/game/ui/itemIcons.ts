@@ -152,7 +152,7 @@ function drawBodyIcon(id: string, x: number, y: number) {
 export const itemSpriteName = (id: string): SpriteName | undefined => SPRITE_OF[id];
 
 /** 이 아이템에 그릴 그림이 있나 */
-export const hasItemIcon = (id: string) => (id === 'firstLadder' && uiDressed()) || hasGameRelicIcon(id) || BODY_ICONS.includes(id) || id in SPRITE_OF || id in CROP_CELL || id in FISH_SHEET_RECTS || id in LOG_ICON_X || id in ORE_ICON_X || id in INGOT_ICON_X || id in HERB_ICON_X || id in FLOWER_ICON_X || id in FIBER_ICON_X || id in COMMON_ICON || hasPixelIcon(id);
+export const hasItemIcon = (id: string): boolean => (id.includes('@') ? hasItemIcon(id.split('@')[0]) : false) || (id === 'firstLadder' && uiDressed()) || hasGameRelicIcon(id) || BODY_ICONS.includes(id) || id in SPRITE_OF || id in CROP_CELL || id in FISH_SHEET_RECTS || id in LOG_ICON_X || id in ORE_ICON_X || id in INGOT_ICON_X || id in HERB_ICON_X || id in FLOWER_ICON_X || id in FIBER_ICON_X || id in COMMON_ICON || hasPixelIcon(id);
 
 /** 벼린 연장(구리·청동·철)은 아이콘 오른쪽 아래에 단계 색 점을 얹는다 (원본에 단계별 도끼·곡괭이 그림이 없어서) */
 function tierDot(id: string, x: number, y: number) {
@@ -185,6 +185,7 @@ export function drawItemIcon(id: string, x: number, y: number) {
     tierDot(id, x, y);
     return;
   }
+  id = id.split('@')[0]; // 묶음이 없으면 무기·갑옷의 단계 그림 대신 종류 그림
   if (SPRITE_OF[id]) {
     sprite(SPRITE_OF[id], x, y);
     tierDot(id, x, y);

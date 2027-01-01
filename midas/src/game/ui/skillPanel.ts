@@ -9,8 +9,8 @@ import { CB, canFight, isCompanion } from '../combat/combat';
 import { MAX_MATES, duelOpen } from '../combat/duel';
 import { ROW_SKILLS, resetRowOrder, resetRowSkills, rowLoadout, rowParty, swapRow, toggleRowSkill } from '../combat/rowDuel';
 import { G } from '../core/state';
-import { ITEM_NAMES } from '../player/inventory';
 import { P } from '../player/player';
+import { gearItemName } from '../rules/gearStages';
 import { equippedIn } from '../rules/weapons';
 import { playSfx } from './sfx';
 import './skillPanel.css';
@@ -37,14 +37,14 @@ function orderRow(): string {
 }
 
 function draw(box: HTMLDialogElement) {
-  const { jobName, profile, picked, auto } = rowLoadout(company());
+  const { jobName, profile, picked, auto, locked } = rowLoadout(company());
   const weapon = equippedIn(P, 'weapon');
   const full = picked.length >= ROW_SKILLS;
   const top = box.querySelector('.skill-list')?.scrollTop ?? 0;
-  box.innerHTML = `<header><h2 id="skill-panel-title">싸움 기술</h2><p>${T(weapon ? ITEM_NAMES[weapon] ?? weapon : '빈손')} · ${T(jobName)}</p><button data-do="close">닫기</button></header>${orderRow()}
+  box.innerHTML = `<header><h2 id="skill-panel-title">싸움 기술</h2><p>${T(weapon ? gearItemName(P, weapon) : '빈손')} · ${T(jobName)}</p><button data-do="close">닫기</button></header>${orderRow()}
     <div class="skill-list">${profile.skills.map((s) => {
-      const on = picked.includes(s.id);
-      return `<button data-skill="${s.id}" class="${on ? 'on' : ''}" aria-pressed="${on}" ${(on ? picked.length <= 1 : full) ? 'disabled' : ''}>${skillCard(s)}</button>`;
+      const on = picked.includes(s.id), at = locked[s.id];
+      return `<button data-skill="${s.id}" class="${on ? 'on' : ''}" aria-pressed="${on}" ${(at || (on ? picked.length <= 1 : full)) ? 'disabled' : ''}>${at ? `<em class="lock">경험 ${at}단계에 배운다</em>` : ''}${skillCard(s)}</button>`;
     }).join('')}</div>
     <footer><b>${picked.length}/${ROW_SKILLS}</b>${auto ? '<span>자동</span>' : ''}${P.arm ? `<span>오른팔 기술마다 배부름 ${ARM_SKILL_COST}</span>` : ''}<button data-do="auto" ${auto ? 'disabled' : ''}>자동으로 되돌리기</button></footer>`;
   box.querySelector('.skill-list')!.scrollTop = top;

@@ -26,10 +26,11 @@ import { LIVESTOCK_LABELS } from './households';
 import { LIVESTOCK_CAP, LIVESTOCK_PRICES, PLAYER_BARN_COST, buyLivestockForHouse, playerBarnState, sellLivestockFromHouse } from './livestock';
 import { LOCKPICK_PRICE, LOCK_PRICES, buyLock, buyLockpick } from './storage';
 import { receive } from '../player/pickup';
+import { gearIcon, gearItemName, stageIcon, stageName } from '../rules/gearStages';
 import { GEAR, SLOT_NAME, buyGear, equippedIn, newGear, ownsGear, storedGear } from '../rules/weapons';
 import { ARM_KINDS, PLATE, heldKind, kindName } from '../rules/relicArms';
 import { ARMOR, gearDur } from '../rules/gearWear';
-import { ARMOR_KIT, REPAIR, TEMPER, TEMPER_INGOTS, gearName, repairBlock, repairGear, repairIngot, temperBlock, temperWeapon, temperable, weaponRank } from '../rules/experience';
+import { ARMOR_KIT, REPAIR, TEMPER, TEMPER_INGOTS, gearName, madeRank, repairBlock, repairGear, repairIngot, temperBlock, temperWeapon, temperable } from '../rules/experience';
 import { forestKingOf } from '../units/forestKing';
 
 /** 마을 공동 물품 재고 조회 */
@@ -265,12 +266,12 @@ function makeMerchantBuyEntries(n: Npc, isCaravan: boolean): ShopEntry[] {
     }[] = [
       {
         id: 'bow',
-        name: '사냥활',
-        price: 35,
+        name: stageName('bow', 0),
+        price: GEAR.bow.price,
         owned: ownsGear(P, 'bow'),
         buy: () => {
           newGear(P, 'bow');
-          return '붉은 느릅나무 사냥활을 35닢에 샀다. [내 정보] 장비 칸에서 든다.';
+          return `${stageName('bow', 0)}을 ${GEAR.bow.price}닢에 샀다. 가방의 [장비]에서 끼운다.`;
         },
       },
       {
@@ -366,7 +367,7 @@ function makeMerchantBuyEntries(n: Npc, isCaravan: boolean): ShopEntry[] {
       const most = eq.owned ? 0 : eq.bulk ? Math.floor(G.money / eq.price) : G.money >= eq.price ? 1 : 0;
       entries.push({
         key: `caravan:${eq.id}`,
-        icon: eq.id,
+        icon: eq.id === 'bow' ? stageIcon('bow', 0) : eq.id,
         name: eq.name,
         unit: '개',
         price: eq.price,
@@ -952,21 +953,21 @@ export function forgeEntries(smith: Npc, use: string): ShopEntry[] {
 }
 
 function buyEntry(smith: Npc, id: string): ShopEntry {
-  const g = GEAR[id], name = ITEM_NAMES[id], has = ownsGear(P, id), worn = equippedIn(P, g.slot) === id;
+  const g = GEAR[id], name = stageName(id, 0), has = ownsGear(P, id), worn = equippedIn(P, g.slot) === id;
   return {
-    key: `smith:${id}`, icon: id, name, unit: g.unit, price: g.price, desc: describeItem(id),
+    key: `smith:${id}`, icon: stageIcon(id, 0), name, unit: g.unit, price: g.price, desc: describeItem(id),
     meta: worn ? `${SLOT_NAME[g.slot]} 칸에 입는 중` : has ? (storedGear(P, id) ? '보관함에 있다' : '가방에 있다') : `${SLOT_NAME[g.slot]} 칸${g.hands === 2 ? ' · 양손' : g.hands === 1 ? ' · 한손' : ''}`,
     badge: worn ? '입음' : has ? '보유' : '사기', countLabel: `${g.price}`, maxQty: !has && G.money >= g.price ? 1 : 0, actionLabel: '사기',
-    disabledReason: has ? `이미 ${J(name, '을', '를')} 지니고 있다` : `돈이 모자란다 (${g.price}닢 필요, 가진 돈 ${G.money}닢)`,
+    disabledReason: has ? `이미 ${J(gearItemName(P, id), '을', '를')} 지니고 있다` : `돈이 모자란다 (${g.price}닢 필요, 가진 돈 ${G.money}닢)`,
     onTrade: () => buyGear(P, smith, id),
   };
 }
 function temperEntry(smith: Npc, id: string): ShopEntry {
-  const has = temperable(P).includes(id), rank = weaponRank(P, id), next = TEMPER[rank], why = temperBlock(P, id) ?? undefined;
+  const plate = GEAR[id].slot === 'body', first = plate && !ownsGear(P, id), has = first || temperable(P).includes(id), rank = madeRank(P, id), next = TEMPER[rank], why = temperBlock(P, id) ?? undefined;
   return {
-    key: `temper:${id}`, icon: id, name: `${ITEM_NAMES[id]} 벼리기`, price: next?.fee ?? 0, desc: describeItem(id),
-    meta: !has ? undefined : next ? `${rank + 1}등급 → ${rank + 2}등급 · ${ITEM_NAMES[next.ingot]} ${countItem(P.inv, next.ingot)}/${TEMPER_INGOTS}개` : `${rank + 1}등급`,
-    badge: '벼림', countLabel: has ? `${rank + 1}` : '', maxQty: why ? 0 : 1, actionLabel: '벼리기', disabledReason: why,
+    key: `temper:${id}`, icon: stageIcon(id, next ? rank + 1 : rank), name: next ? `${stageName(id, rank + 1)} 만들기` : stageName(id, rank), price: next?.fee ?? 0, desc: describeItem(id),
+    meta: !has ? undefined : next ? `${first ? '' : `${stageName(id, rank)}에서 · `}${rank + 2}등급 · ${ITEM_NAMES[next.ingot]} ${countItem(P.inv, next.ingot)}/${TEMPER_INGOTS}개` : `${rank + 1}등급`,
+    countLabel: '', maxQty: why ? 0 : 1, actionLabel: '만들기', disabledReason: why,
     onTrade: () => temperWeapon(P, smith, id),
   };
 }
@@ -974,15 +975,15 @@ function repairEntry(smith: Npc, id: string): ShopEntry {
   const what = GEAR[id].slot === 'body' ? ARMOR : id, has = what === ARMOR ? equippedIn(P, 'body') === id : temperable(P).includes(id);
   const ingot = repairIngot(P, what), why = repairBlock(P, what) ?? undefined, dur = gearDur(P, what);
   return {
-    key: `repair:${what}`, icon: id, name: `${gearName(what)} 고치기`, price: REPAIR.fee,
-    desc: `주괴 하나로 내구도를 ${MEND.arm} 채운다. 내구도가 0이면 한 등급 낮은 것처럼 싸운다.`,
+    key: `repair:${what}`, icon: gearIcon(P, id), name: `${gearName(P, what)} 고치기`, price: REPAIR.fee,
+    desc: `${ITEM_NAMES[ingot]} 하나로 내구도를 ${MEND.arm} 채운다. 내구도가 0이면 한 등급 낮은 것처럼 싸운다.`,
     meta: has ? `내구도 ${dur}/${RELIC_MAX} · ${ITEM_NAMES[ingot]} ${countItem(P.inv, ingot)}/${REPAIR.ingots}개` : undefined,
     badge: '수리', countLabel: has ? `${dur}` : '', maxQty: why ? 0 : 1, actionLabel: '고치기', disabledReason: why,
     onTrade: () => repairGear(P, smith, what),
   };
 }
-/** 한 종류로 할 수 있는 일: 사고, 벼리고, 고치고, 유물로 만든다. 못 하는 일도 줄은 보여 까닭을 알린다 */
-export const gearEntries = (smith: Npc, id: string): ShopEntry[] => [buyEntry(smith, id), temperEntry(smith, id), repairEntry(smith, id), ...forgeEntries(smith, id)];
+/** 한 종류로 할 수 있는 일: 첫 단계를 사고, 다음 단계를 만들고, 고치고, 유물로 만든다. 못 하는 일도 줄은 보여 까닭을 알린다 */
+export const gearEntries = (smith: Npc, id: string): ShopEntry[] => [...(GEAR[id].slot === 'body' ? [] : [buyEntry(smith, id)]), temperEntry(smith, id), repairEntry(smith, id), ...forgeEntries(smith, id)];
 
 /** 성 밖에서 갑옷을 고치는 도구 (rules/experience.ts mendWithKit) */
 export function kitEntry(smith: Npc): ShopEntry {
@@ -1161,7 +1162,7 @@ export function openArtisanStore(n: Npc, initialTab?: string) {
 
   const tabs = isSmith
     ? [
-        { id: 'weapon', label: '무기', kinds: ARM_KINDS.map((id) => ({ id, icon: id })), build: (kind: string) => gearEntries(n, kind) },
+        { id: 'weapon', label: '무기', kinds: ARM_KINDS.map((id) => ({ id, icon: gearIcon(P, id) })), build: (kind: string) => gearEntries(n, kind) },
         { id: 'armor', label: '방어구', build: () => [...gearEntries(n, PLATE), kitEntry(n)] },
         { id: 'relic', label: '유물', build: () => [...forgeEntries(n, TRINKET), ...mendEntries(n)] },
         { id: 'tools', label: '도구·재료', build: () => [...smithToolEntries(n), ...buildLocks(), ...buildDeliver()] },
@@ -1199,17 +1200,17 @@ export function openHunterStore(n: Npc) {
           return [
             {
               key: 'hunter:bow',
-              icon: 'bow',
-              name: '사냥활',
+              icon: stageIcon('bow', 0),
+              name: stageName('bow', 0),
               unit: '자루',
-              price: 35,
+              price: GEAR.bow.price,
               desc: describeItem('bow'),
               meta: hasBow ? '보유 중' : undefined,
               badge: hasBow ? '보유' : undefined,
               countLabel: '35',
               maxQty: !hasBow && G.money >= 35 ? 1 : 0,
               actionLabel: '사기',
-              disabledReason: hasBow ? '이미 사냥활을 지니고 있다' : '돈이 모자란다 (35닢 필요)',
+              disabledReason: hasBow ? '이미 사냥활을 지니고 있다' : `돈이 모자란다 (${GEAR.bow.price}닢 필요)`,
               onTrade: () => {
                 ensureHouseFields(n.home);
                 return buyGear(P, n, 'bow');
