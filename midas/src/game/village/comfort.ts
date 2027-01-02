@@ -6,6 +6,8 @@
 //   술          → 여관에서 곁에 앉아 잔을 채워 준다
 //   일에 몰두    → 대신 일을 거든다
 // 맞으면 크게 풀리고(트라우마 -12, 인연 +5), 안 맞으면 조금만 풀린다(-4, +1).
+// 온몸을 바꾸기로 마음먹은 사람(familyDevotion.ts wholeGlow)은 마음이 까닭이면 트라우마가 낮아도 위로할 수 있다.
+// 맞는 위로는 고마움으로 남아 괴로움을 덜고, 다른 까닭이 없으면 그날은 마음을 접는다.
 // 그 사람을 알아야 도울 수 있게 하려는 것이다. 한 사람에게 하루 한 번.
 //
 // 이 파일은 상태를 바꾸고 결과 문장을 돌려준다. 메뉴는 player/actions.ts가 띄운다.
@@ -21,9 +23,12 @@ import { P } from '../player/player';
 import { type Coping, COPING, copingOf, griefLabel } from '../units/coping';
 import { addTrauma } from '../units/people';
 import { addBond } from '../units/relations';
+import { PLAYER_ID } from '../units/thoughts';
+import { addChronicle, findHouseChronicle } from './chronicle';
+import { easeWhole, wholeGlow, wholeReasons } from './familyDevotion';
 import { ensureHouseFields } from './farmEconomy';
 import { GOODS } from './goods';
-import { recordPlayerBond } from './lifeStories';
+import { recordHouseholdHelp, recordPlayerBond } from './lifeStories';
 import { setCallback } from './callbacks';
 
 /** 위로하는 방법 */
@@ -46,7 +51,8 @@ const MATCH: Record<Coping, ComfortWay> = {
 
 /** 오늘 이 사람을 위로할 수 있는지 */
 export function canComfortToday(n: Npc): boolean {
-  return (n.trauma ?? 0) + (n.tension ?? 0) >= COMFORT_MIN_TRAUMA && n.comfortDay !== dayOf();
+  if (n.comfortDay === dayOf()) return false;
+  return (n.trauma ?? 0) + (n.tension ?? 0) >= COMFORT_MIN_TRAUMA || (wholeGlow(n) && !n.transforming && wholeReasons(n).mind);
 }
 
 /** 가방에서 두고 갈 수 있는 먹을 것 (없으면 undefined) */
@@ -82,6 +88,7 @@ export interface ComfortResult {
   text: string;
   before: number;
   after: number;
+  eased: boolean; // 온몸을 바꾸려던 마음을 접었다
 }
 
 /** 위로한다. 비용을 치르고, 트라우마·인연을 바꾸고, 결과 문장을 돌려준다 */
@@ -129,7 +136,16 @@ export function comfort(n: Npc, way: ComfortWay): ComfortResult {
     setCallback(n, 'comfort', { who: griefWho }); // 며칠 뒤 그 일을 먼저 꺼낸다 (village/callbacks.ts)
   }
 
-  return { matched, worse, text: comfortText(n, way, matched, worse, foodName), before, after };
+  let eased = false;
+  if (matched && wholeGlow(n) && wholeReasons(n).mind) {
+    const houseIdx = B.indexOf(n.home);
+    const text = `[임시] ${P.name} 편에서 온몸을 바꾸려던 ${n.name}의 곁을 지켰다.`;
+    const aid = addChronicle({ kind: 'aid', text, who: [n.id], houses: [houseIdx], causeId: findHouseChronicle(houseIdx, 'wholePressure')?.id, witnessed: true });
+    recordHouseholdHelp(n.home, PLAYER_ID, aid.id, undefined, n);
+    eased = easeWhole(n, true);
+  }
+
+  return { matched, worse, text: comfortText(n, way, matched, worse, foodName), before, after, eased };
 }
 
 /** 위로한 뒤의 반응 (data/dialogue/coping.json comfort) */

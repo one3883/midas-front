@@ -154,6 +154,8 @@ export interface WholePressure {
   refused?: true;
   /** 아무도 떠밀지 않았다. 유물이 된 이 식구를 보고 스스로 마음을 먹었다 (FamilyRelic.origin.id) */
   after?: number;
+  /** 주인공이 맞는 위로를 건넨 날. 그날은 괴로움을 까닭으로 치지 않는다 (easeWhole) */
+  soothed?: number;
 }
 
 /** 몸을 바꾼 그날의 형편. 유물 설명에 적는다 (rules/relicOrigin.ts) */

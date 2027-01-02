@@ -71,6 +71,27 @@ export function wholeGlow(n: Npc): boolean {
   return !!n.transforming?.wholeBody || (pressure?.personId === n.id && !pressure.refused);
 }
 
+/** 마음먹은 사람을 지금 붙들고 있는 까닭. 말을 걸면 까닭에 맞는 도움을 고른다 (player/actions.ts openHouseholdHelp) */
+export function wholeReasons(n: Npc, d = dayOf()) {
+  const mind = distressOf(n.thoughts, d) >= BREAK_DISTRESS;
+  // 유물이 된 식구를 뒤따르려는 사람은 돈이나 끼니로 붙들지 못한다 (stepFollowing)
+  if (G.wholePressure[n.home.id]?.after !== undefined) return { money: false, hunger: false, mind };
+  return { money: n.home.money < DESPERATE_CASH, hunger: n.home.hunger >= HARD_HUNGER, mind };
+}
+
+/**
+ * 주인공의 도움이 닿았다. 남은 까닭이 없으면 그 자리에서 그만두고 빛이 꺼진다. 끼니는 저녁을 먹은 뒤 stepFamilyDevotion이 본다.
+ * soothed: 맞는 위로를 받아 오늘은 마음을 접는다. 괴로움이 그대로면 밤 11시에 다시 마음먹을 수 있고, 그때부터 또 이틀이다
+ */
+export function easeWhole(n: Npc, soothed = false): boolean {
+  if (!wholeGlow(n) || n.transforming) return false;
+  const pressure = G.wholePressure[n.home.id], d = dayOf(), left = wholeReasons(n, d);
+  if (soothed) pressure.soothed = d;
+  if (left.money || left.hunger || (left.mind && pressure.soothed !== d)) return false;
+  delete G.wholePressure[n.home.id];
+  return true;
+}
+
 /** 이 사람을 떠밀 식구들. 욕심이 의리보다 큰 사람이고, 앞사람이 가장 세게 떠민다 */
 const pressingKin = (person: Npc, folk: Npc[], d: number) => folk.filter((n) => n !== person && n.tr.야망 > n.tr.의리)
   .sort((a, b) => (b.tr.야망 - b.tr.의리) - (a.tr.야망 - a.tr.의리) || lot01(a.id, person.id, d) - lot01(b.id, person.id, d));

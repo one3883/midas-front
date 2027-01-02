@@ -7,15 +7,18 @@ import type { FamilyRelic, Foe, Npc, Thought } from '../src/game/core/types';
 import { initVillage } from '../src/game/initVillage';
 import { B, houses, lordH, parentsH, smithyH, wizardH } from '../src/game/map/map';
 import { P } from '../src/game/player/player';
+import { talk } from '../src/game/player/actions';
 import { setupPrologue } from '../src/game/prologue/ch4';
 import { relicsOf } from '../src/game/rules/relicLore';
 import { loadGame, saveGame } from '../src/game/save';
+import { dialogKey, dialogOpen, frontChoiceLabels, frontText, pickChoice } from '../src/game/ui/choice';
 import { logLines } from '../src/game/ui/log';
 import { isCrafted } from '../src/game/units/crafted';
 import { family } from '../src/game/units/people';
-import { NO_TARGET, THOUGHT_VALUES } from '../src/game/units/thoughts';
+import { NO_TARGET, PLAYER_ID, THOUGHT_VALUES, thoughtsAbout } from '../src/game/units/thoughts';
 import { pleaLine } from '../src/game/village/askNews';
 import { beginTransform, finishTransform } from '../src/game/village/economy';
+import { canComfortToday, comfort } from '../src/game/village/comfort';
 import { stepFamilyDevotion, wholeGlow } from '../src/game/village/familyDevotion';
 import { craftRelics, settleRelics } from '../src/game/village/relicTrade';
 import { teacherOf } from '../src/game/village/knightSchool';
@@ -430,5 +433,92 @@ for (const [why, money, hunger, sad, crafted, changes] of [
   for (const id of Object.keys(G.wholePressure)) if (Number(id) !== homes[2].id) delete G.wholePressure[Number(id)];
   stepFamilyDevotion(11, false);
   assert.ok(both.every((n) => n.transforming?.wholeBody), '식구가 함께 뒤따른다');
+}
+
+// 빛나는 사람에게 말을 걸면 까닭에 맞는 도움과 지나치기가 나란히 뜬다 (2027-01-02 사용자 결정)
+{
+  const closeAll = () => { for (let i = 0; dialogOpen() && i < 20; i++) dialogKey(frontChoiceLabels().length ? String(frontChoiceLabels().length) : 'Enter'); };
+  const pick = (part: string) => assert.ok(pickChoice(part), `${part}: ${frontChoiceLabels().join(' | ')}`);
+  const meet = (money: number, hunger: number, sad: boolean) => {
+    closeAll();
+    const made = setup(false);
+    P.gone = false; P.form = 'human'; P.wantedLevel = 0;
+    Object.assign(made.h, { money, hunger, noStone: false });
+    made.person.thoughts = [];
+    if (sad) hardship(made.person, 4);
+    made.person.key = 'work';
+    [P.x, P.y] = [made.person.x, made.person.y];
+    G.sel = made.person;
+    G.money = 100;
+    G.playerLife = [];
+    stepFamilyDevotion(4, true);
+    assert.ok(wholeGlow(made.person));
+    talk();
+    return made;
+  };
+
+  // 돈: 굶지 않아도 20닢을 보탤 수 있고, 그 자리에서 빛이 꺼진다. 돈은 늘거나 줄지 않는다
+  let { h, person } = meet(0, 0, false);
+  assert.deepEqual(frontChoiceLabels(), ['20닢을 쥐여준다', '다른 이야기를 한다', '지나친다']);
+  const sum = cash();
+  pick('20닢');
+  assert.deepEqual([wholeGlow(person), h.money, cash()], [false, 20, sum]);
+  assert.ok(logLines.some((l) => l.t.includes('빛이 꺼졌다')));
+  closeAll(); talk();
+  assert.ok(!frontChoiceLabels().includes('지나친다'), '빛이 꺼지면 여느 대화다');
+
+  // 지나치면 아무것도 바뀌지 않고, 인생 연대기에만 남는다
+  ({ h, person } = meet(0, 0, false));
+  pick('지나친다');
+  assert.deepEqual([wholeGlow(person), G.money, person.thoughts], [true, 100, []], '서운함은 남지 않는다');
+  assert.deepEqual(G.playerLife.map((m) => [m.kind, m.causeId]), [['refuse', G.chronicle.find((e) => e.kind === 'wholePressure')!.id]]);
+  at(6);
+  stepFamilyDevotion(6, false);
+  assert.ok(person.transforming?.wholeBody, '그대로 두면 바꾼다');
+
+  // 끼니: 20닢만으로는 꺼지지 않고, 저녁을 먹어 굶은 날이 줄면 꺼진다
+  ({ h, person } = meet(0, 3, false));
+  pick('20닢');
+  assert.ok(wholeGlow(person));
+  h.hunger = 0;
+  stepFamilyDevotion(4, false);
+  assert.ok(!wholeGlow(person));
+
+  // 마음: 트라우마가 낮아도 위로할 수 있다. 맞는 위로여야 접고, 20닢은 나오지 않는다
+  ({ h, person } = meet(50, 0, true));
+  assert.ok(!person.trauma && canComfortToday(person));
+  assert.deepEqual(frontChoiceLabels(), ['위로한다', '다른 이야기를 한다', '지나친다']);
+  pick('위로한다');
+  pick('일을 거든다'); // 화로 터뜨리는 사람에게는 맞지 않는다
+  assert.ok(wholeGlow(person) && !canComfortToday(person));
+  closeAll(); talk();
+  assert.deepEqual(frontChoiceLabels(), ['다른 이야기를 한다', '지나친다'], '위로는 하루 한 번');
+  ({ h, person } = meet(50, 0, true));
+  pick('위로한다');
+  pick('이야기를 들어');
+  assert.ok(!wholeGlow(person) && thoughtsAbout(person.thoughts!, PLAYER_ID, 4).helped > 0);
+  assert.equal(person.home.money, 50);
+  // 괴로움이 남아 있으면 밤에 다시 마음먹는다. 날마다 곁을 지키면 고마움이 쌓여 더는 마음먹지 않는다
+  const nights: boolean[] = [];
+  for (let d = 4; d < 9; d++) {
+    at(d, 12 * 60);
+    if (canComfortToday(person)) assert.ok(comfort(person, 'listen').matched);
+    at(d);
+    stepFamilyDevotion(d, true);
+    assert.ok(!person.transforming);
+    nights.push(wholeGlow(person));
+  }
+  assert.ok(nights[0] && !nights[4], nights.join());
+
+  // 까닭이 둘이면 하나만 풀어서는 꺼지지 않는다
+  ({ h, person } = meet(0, 0, true));
+  pick('위로한다');
+  pick('이야기를 들어');
+  assert.ok(wholeGlow(person), '돈이 아직 없다');
+  closeAll(); talk();
+  assert.ok(frontText().includes('빛'));
+  pick('20닢');
+  assert.ok(!wholeGlow(person), '같은 날 둘 다 풀면 순서와 상관없이 꺼진다');
+  closeAll();
 }
 console.log('온몸 바꾸기: 형편·거절·보호 대상·버릇·뒤틀림·가공·소유·수출·저장 확인');

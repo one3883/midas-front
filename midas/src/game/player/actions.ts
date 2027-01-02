@@ -55,10 +55,12 @@ import { isSeated, playerSeat } from '../units/seats';
 import { skipJail } from '../village/federation';
 import { recordHouseholdHelp, recordPlayerBond, refuseByPlayer, rememberPleaTurnedAway } from '../village/lifeStories';
 import { PLAYER_ID } from '../units/thoughts';
-import { addChronicle, findRecentChronicle, hungerCause, pendingTheftLoss } from '../village/chronicle';
+import { addChronicle, findHouseChronicle, findRecentChronicle, hungerCause, pendingTheftLoss } from '../village/chronicle';
+import { addLifeMoment } from '../village/playerLife';
 import { setCallback } from '../village/callbacks';
 import { askNews, canAskNews, pleaLine } from '../village/askNews';
 import { canComfortToday, comfort, comfortWays } from '../village/comfort';
+import { easeWhole, wholeGlow, wholeReasons } from '../village/familyDevotion';
 import { layerState, playBetrayScene, revealNextLayer } from '../village/innerLayers';
 import { canPointKeepsake, pointKeepsake } from '../village/quirks';
 import { canAskTaste, canGiftToday, giftableItems, giftCalm, giveGift, isFoodItem, itemName, tasteHintFrom } from '../village/gifts';
@@ -1199,26 +1201,30 @@ function householdHelpOptions(n: Npc, given = () => {}, back = () => {}): Choice
       { label: `가공비를 내고 유물을 받는다 (${WHOLE.craft}닢)`, disabled: poor, fn: () => choose('무엇으로 만들까?', [...playerUses(body).map((u) => ({ label: u.name, disabled: !!u.blocked, fn: pay(u.use) })), { label: '그만둔다', fn: () => {} }], n) },
     );
   }
-  if (h.hunger >= 2 || loss) {
+  // 온몸을 바꾸려는 까닭이 돈이면 굶지 않아도 보탤 수 있다 (village/familyDevotion.ts)
+  const broke = () => wholeGlow(n) && wholeReasons(n).money;
+  if (h.hunger >= 2 || loss || broke()) {
     opts.push({
       label: loss ? '도둑 피해에 20닢을 보탠다' : '20닢을 쥐여준다',
       disabled: G.money < 20,
       fn: () => {
-        if (G.money < 20 || (loss ? pendingTheftLoss(h) !== loss : h.hunger < 2)) return;
+        if (G.money < 20 || (loss ? pendingTheftLoss(h) !== loss : h.hunger < 2 && !broke())) return;
+        const starving = h.hunger >= 2;
         G.money -= 20;
         h.money += 20;
         for (const m of family(h)) addBond(m, 15);
         const memory = loss
           ? `${P.name} 편에서 도둑맞은 ${n.name}네에 20닢을 보태 주었다.`
-          : `${P.name} 편에서 굶주린 ${n.name}네에 20닢을 건네 급한 불을 껐다.`;
-        recordPlayerBond(n, loss ? memory : '굶던 날 주인공에게 20닢을 도움받아 급한 불을 껐다.', undefined, true);
+          : starving ? `${P.name} 편에서 굶주린 ${n.name}네에 20닢을 건네 급한 불을 껐다.`
+            : `[임시] ${P.name} 편에서 돈이 떨어진 ${n.name}네에 20닢을 건넸다.`;
+        recordPlayerBond(n, loss || !starving ? memory : '굶던 날 주인공에게 20닢을 도움받아 급한 불을 껐다.', undefined, true);
         setCallback(n, 'moneyHelp');
         const aid = addChronicle({
-          kind: 'aid', tpl: loss ? 'playerMoneyLoss' : 'playerMoneyHunger', roles: { actor: PLAYER_ID, target: n.id }, text: memory, who: [n.id], houses: [houseIdx],
-          causeId: (loss ?? hungerCause(h))?.id,
+          kind: 'aid', ...((loss || starving) && { tpl: loss ? 'playerMoneyLoss' : 'playerMoneyHunger' }), roles: { actor: PLAYER_ID, target: n.id }, text: memory, who: [n.id], houses: [houseIdx],
+          causeId: (loss ?? (starving ? hungerCause(h) : findHouseChronicle(houseIdx, 'wholePressure')))?.id,
         });
         recordHouseholdHelp(h, PLAYER_ID, aid.id);
-        log(loss ? memory : `${J(n.name, '이', '가')} 한참 말이 없다가 고개를 숙인다. 이제 장터에서 곡식을 살 수 있을 것이다.`);
+        log(loss || !starving ? memory : `${J(n.name, '이', '가')} 한참 말이 없다가 고개를 숙인다. 이제 장터에서 곡식을 살 수 있을 것이다.`);
         rumorOf('playerGaveMoney', { player: P.name, who: n.name }, '', aid.id);
         given();
       },
@@ -1325,23 +1331,35 @@ function openHouseholdHelp(n: Npc, continueTalk: () => void): boolean {
   }
   const loss = pendingTheftLoss(h);
   const needsWarmth = canSponsorWarmth(h);
-  const opts = householdHelpOptions(n);
-  if (!opts.length) return false;
+  // 온몸을 바꾸기로 마음먹어 빛나는 사람: 까닭에 맞는 도움과 지나치기를 나란히 보인다 (village/familyDevotion.ts)
+  const glow = wholeGlow(n);
+  const opts = householdHelpOptions(n, () => { if (easeWhole(n)) log(lightOut(n)); });
+  if (glow && canComfortToday(n)) opts.push({ label: '위로한다', fn: () => openComfortMenu(n) });
+  if (!opts.length && !glow) return false;
 
   const why = [];
+  const reasons = glow ? wholeReasons(n) : undefined;
+  const plight = glow ? [`[임시] ${n.name}의 몸에서 빛이 난다. 온몸을 바꾸기로 마음먹은 사람이다.`,
+    reasons?.money ? '[임시] 집에 돈이 떨어졌다.' : '', reasons?.mind ? '[임시] 마음이 무너져 있다.' : ''].filter(Boolean).join(' ') : undefined;
+  const pressed = glow ? findHouseChronicle(B.indexOf(h), 'wholePressure') : undefined;
   if (h.hunger >= 2) why.push('며칠째 굶고 있다.');
   else if (h.hunger === 1) why.push('끼니가 간당간당하다.');
   if (needsWarmth) why.push('겨울 보온석 값을 못 내 추위에 떨고 있다.');
   if (unpaidBody(h)) why.push('온몸을 바꾼 식구가 아직 집에 있다. 유물로 만들 돈을 구하고 있다.');
   const situation = why.length ? `${n.name}의 집은 ${why.join(' ')}` : undefined;
   n.met = true;
-  choose([situation, loss?.text].filter(Boolean).join(' '), [
+  choose([plight, situation, loss?.text].filter(Boolean).join(' '), [
     ...opts,
     { label: '다른 이야기를 한다', fn: continueTalk },
-    { label: '그냥 간다', fn: () => {} },
+    glow ? {
+      label: '지나친다',
+      // 청한 적이 없으니 서운함은 남지 않는다. 지나친 일만 인생 연대기에 남고, 뒤에 난 일이 그 아래 붙는다
+      fn: () => addLifeMoment({ kind: 'refuse', text: `[임시] 몸에서 빛이 나는 ${J(n.name, '을', '를')} 보고도 지나쳤다.`, causeId: pressed?.id, since: G.nextChronicleId }),
+    } : { label: '그냥 간다', fn: () => {} },
   ], n);
   return true;
 }
+const lightOut = (n: Npc) => `[임시] ${n.name}의 몸에서 빛이 꺼졌다.`;
 
 function sponsorInjury(n: Npc) {
   if (!treatInjury(n, 'player')) return;
@@ -1624,6 +1642,7 @@ function openComfortMenu(n: Npc) {
         fn: () => {
           const r = comfort(n, w.way);
           log(r.text);
+          if (r.eased) log(lightOut(n));
         },
       })),
       { label: '그만둔다', fn: () => {} },
