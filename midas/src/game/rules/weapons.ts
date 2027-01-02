@@ -130,13 +130,6 @@ export function armorBonus(p: Player): GearStats {
   return armor ? { armor, dodge: -5, moveMax: -1 } : { armor: 0, dodge: 0, moveMax: 0 };
 }
 
-/** 합계 한 줄. 예: 갑옷 +3 · 회피 -7 · 이동 -1 (글꼴에 − 글자가 없어 -를 쓴다) */
-export function armorSummary(p: Player): string {
-  const b = armorBonus(p);
-  const sign = (v: number) => (v > 0 ? `+${v}` : v < 0 ? `-${-v}` : '0');
-  return `갑옷 ${sign(b.armor)} · 회피 ${sign(b.dodge)} · 이동 ${sign(b.moveMax)}`;
-}
-
 /** 지금 장비를 바꿀 수 없는 까닭 (바꿀 수 있으면 null). 보통 장비와 유물(ui/gearPanel.ts)이 함께 쓴다 */
 export const changeBlock = (inCombat = false): string | null => (inCombat ? '싸우는 중에는 갈아입을 틈이 없다.' : null);
 

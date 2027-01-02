@@ -49,7 +49,11 @@ assert.deepEqual([wornGear('weapon')?.key, keys()[0]], ['arm:s', 'gear:longsword
 assert.ok(put('gear:longsword').includes('들었다'));
 assert.deepEqual([wornGear('weapon')?.key, heldKind(P)], ['gear:longsword', 'longsword']);
 P.armorTier = 1;
-assert.deepEqual([wornGear('body')?.name, wornGear('body')?.desc.includes('2등급')], ['구리 흉갑', true]);
+// 숫자 등급 대신 싸움에서 내는 수치를 적는다 (2027-01-02 사용자 요청). 보통 장비는 경험이 모자라면 지금 수치와 제 힘을 함께 적는다
+assert.deepEqual([wornGear('body')?.name, wornGear('body')?.desc.split('\n')[0]], ['구리 흉갑', '최대 체력 33 · 회피 5 (경험 1단계: 최대 체력 40 · 회피 10)']);
+assert.equal(wornGear('weapon')?.desc, '피해 6-12 · 치명타 3% · 속도 1');
+assert.deepEqual(bagGear().find((g) => g.key === 'arm:s')!.desc.split('\n').slice(0, 2), ['영웅 · 내구도 100/100', '피해 9-17 · 치명타 6% · 속도 2'], '유물은 경험과 상관없이 제 힘을 낸다');
+for (const g of [...bagGear(), wornGear('weapon')!, wornGear('body')!]) assert.ok(!/\d등급/.test(g.desc), g.desc);
 
 // 싸우는 중에는 못 바꾸고, 갑옷은 언제 눌러도 빠지지 않는다
 const before = JSON.stringify([P.gear, P.relicWorn, P.wornRelics]);

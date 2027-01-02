@@ -28,8 +28,9 @@ import { LOCKPICK_PRICE, LOCK_PRICES, buyLock, buyLockpick } from './storage';
 import { receive } from '../player/pickup';
 import { armorIcon, armorName, gearIcon, gearItemName, stageIcon, stageName } from '../rules/gearStages';
 import { GEAR, SLOT_NAME, buyGear, equippedIn, newGear, ownsGear, storedGear } from '../rules/weapons';
-import { ARM_KINDS, heldKind, kindName } from '../rules/relicArms';
-import { armorBlock, armorFee, armorTier, upArmor, wearerName, wearers } from './armorer';
+import { armorStats, weaponStats } from '../rules/gearStats';
+import { ARM_KINDS, heldKind, jobOfKind, kindName } from '../rules/relicArms';
+import { armorBlock, armorFee, armorTier, upArmor, wearerJob, wearerName, wearers } from './armorer';
 import { TEMPER, TEMPER_INGOTS, temperBlock, temperWeapon, temperable, weaponRank } from '../rules/experience';
 import { forestKingOf } from '../units/forestKing';
 
@@ -931,7 +932,7 @@ export function openBakeryInnStore(n: Npc, initialTab: 'buy' | 'deliver' = 'buy'
 
 const NO_BODY = '굳은 몸이 있어야 한다';
 const RELIC_DESC = {
-  weapon: '[임시] 굳은 몸으로 유물 무기를 만든다. 1~5등급 가운데 하나가 나오고, 영웅 등급의 몸부터는 3등급 이상이다. 뒤틀린 자의 재질 갑옷을 뚫는다. 쓸수록 닳고 벼릴 수 없다.',
+  weapon: '[임시] 굳은 몸으로 유물 무기를 만든다. 얼마나 센 것이 나올지는 만들어 봐야 알고, 영웅 등급의 몸부터는 약한 것이 나오지 않는다. 뒤틀린 자의 재질 갑옷을 뚫는다. 쓸수록 닳고 벼릴 수 없다.',
   trinket: '가공비를 치르면 그 자리에서 유물로 만든다. 무엇이 나올지는 만들어 봐야 안다.',
 };
 /** 맡길 재료마다 한 줄. 재료가 없어도 줄은 보여 무엇이 필요한지 알린다 */
@@ -955,7 +956,7 @@ export function forgeEntries(smith: Npc, use: string): ShopEntry[] {
 function buyEntry(smith: Npc, id: string): ShopEntry {
   const g = GEAR[id], name = stageName(id, 0), has = ownsGear(P, id), worn = equippedIn(P, g.slot) === id;
   return {
-    key: `smith:${id}`, icon: stageIcon(id, 0), name, unit: g.unit, price: g.price, desc: describeItem(id),
+    key: `smith:${id}`, icon: stageIcon(id, 0), name, unit: g.unit, price: g.price, desc: `${weaponStats(jobOfKind(id), 0)}\n${describeItem(id)}`,
     meta: worn ? `${SLOT_NAME[g.slot]} 칸에 입는 중` : has ? (storedGear(P, id) ? '보관함에 있다' : '가방에 있다') : `${SLOT_NAME[g.slot]} 칸${g.hands === 2 ? ' · 양손' : g.hands === 1 ? ' · 한손' : ''}`,
     badge: worn ? '입음' : has ? '보유' : '사기', countLabel: `${g.price}`, maxQty: !has && G.money >= g.price ? 1 : 0, actionLabel: '사기',
     disabledReason: has ? `이미 ${J(gearItemName(P, id), '을', '를')} 지니고 있다` : `돈이 모자란다 (${g.price}닢 필요, 가진 돈 ${G.money}닢)`,
@@ -963,10 +964,11 @@ function buyEntry(smith: Npc, id: string): ShopEntry {
   };
 }
 function temperEntry(smith: Npc, id: string): ShopEntry {
-  const has = temperable(P).includes(id), rank = weaponRank(P, id), next = TEMPER[rank], why = temperBlock(P, id) ?? undefined;
+  const has = temperable(P).includes(id), rank = weaponRank(P, id), next = TEMPER[rank], why = temperBlock(P, id) ?? undefined, job = jobOfKind(id);
   return {
-    key: `temper:${id}`, icon: stageIcon(id, next ? rank + 1 : rank), name: next ? `${stageName(id, rank + 1)} 만들기` : stageName(id, rank), price: next?.fee ?? 0, desc: describeItem(id),
-    meta: !has ? undefined : next ? `${stageName(id, rank)}에서 · ${rank + 2}등급 · ${ITEM_NAMES[next.ingot]} ${countItem(P.inv, next.ingot)}/${TEMPER_INGOTS}개` : `${rank + 1}등급`,
+    key: `temper:${id}`, icon: stageIcon(id, next ? rank + 1 : rank), name: next ? `${stageName(id, rank + 1)} 만들기` : stageName(id, rank), price: next?.fee ?? 0,
+    desc: `${weaponStats(job, rank)}${next ? ` → ${weaponStats(job, rank + 1)}` : ''}\n${describeItem(id)}`,
+    meta: !has ? undefined : next ? `${stageName(id, rank)}에서 · ${ITEM_NAMES[next.ingot]} ${countItem(P.inv, next.ingot)}/${TEMPER_INGOTS}개` : undefined,
     countLabel: '', maxQty: why ? 0 : 1, actionLabel: '만들기', disabledReason: why,
     onTrade: () => temperWeapon(P, smith, id),
   };
@@ -975,11 +977,11 @@ function temperEntry(smith: Npc, id: string): ShopEntry {
 export const gearEntries = (smith: Npc, id: string): ShopEntry[] => [buyEntry(smith, id), temperEntry(smith, id), ...forgeEntries(smith, id)];
 /** 주인공과 동료마다 한 줄: 돈만 내고 갑옷을 한 단계 올린다 (village/armorer.ts) */
 export const armorEntries = (smith: Npc): ShopEntry[] => wearers().map((who): ShopEntry => {
-  const now = armorTier(who), fee = armorFee(who), why = armorBlock(who) ?? undefined, name = wearerName(who);
+  const now = armorTier(who), fee = armorFee(who), why = armorBlock(who) ?? undefined, name = wearerName(who), job = wearerJob(who);
   return {
     key: `armor:${who === P ? 'me' : (who as Npc).id}`, icon: armorIcon(fee === undefined ? now : now + 1), name: `${name} · ${armorName(fee === undefined ? now : now + 1)}`, price: fee ?? 0,
-    desc: '[임시] 단계가 오를수록 체력과 회피가 오른다. 갑옷은 닳지 않는다.',
-    meta: fee === undefined ? `${now + 1}등급` : `${now + 1}등급 → ${now + 2}등급`, badge: name.slice(0, 2), countLabel: fee === undefined ? '' : `${fee}`,
+    desc: `${fee === undefined ? '' : `${armorStats(job, now)} → ${armorStats(job, now + 1)}\n`}[임시] 단계가 오를수록 체력과 회피가 오른다. 갑옷은 닳지 않는다.`,
+    badge: name.slice(0, 2), countLabel: fee === undefined ? '' : `${fee}`,
     maxQty: why ? 0 : 1, actionLabel: '올리기', disabledReason: why, onTrade: () => upArmor(smith, who),
   };
 });

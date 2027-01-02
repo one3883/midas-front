@@ -39,8 +39,7 @@ import { GOLD, INK, clip, shortPrice, text, textWidth } from './text';
 import { receive } from '../player/pickup';
 import { FOREST_KING_CORE } from '../units/forestKing';
 import { buyPartyCores } from '../village/questCore';
-import { armDur, relicArmName } from '../rules/relicArms';
-import { RELIC_MAX } from '../rules/relicWear';
+import { relicArmName, relicArmState, relicArmStats } from '../rules/relicArms';
 import { buyWare, ownsWare, rawName, sellToStore, storeBodies, type Ware, wares } from '../village/relicTrade';
 import { originOf, rawOrigin } from '../rules/relicOrigin';
 import { bodyGrade } from '../player/bodyCarry';
@@ -335,9 +334,9 @@ function relicEntries(list: Ware[]): ShopEntry[] {
     return {
       key: `relic:${w.key}`, icon: gear?.of ?? r?.id ?? rawIcon(whole, !('origin' in w.item) && !!w.item.body), name: gear ? relicArmName(gear) : r?.name ?? rawName(w.item), price: price ?? null,
       desc: (r ? [r.lines.filter((l) => !l.idle).map((l) => l.text).join(' · '), relicJobName(r.id) && `쓰는 사람: ${relicJobName(r.id)}`, originOf(r.id)]
-        : gear ? ['[임시] 뒤틀린 자의 재질 갑옷을 뚫는다. 쓸수록 닳는다. 버릇이 남아 있다.', rawOrigin('origin' in w.item ? w.item : gear)]
+        : gear ? [relicArmStats(gear), '[임시] 뒤틀린 자의 재질 갑옷을 뚫는다. 쓸수록 닳는다. 버릇이 남아 있다.', rawOrigin('origin' in w.item ? w.item : gear)]
         : [rawOrigin(w.item), '대장장이에게 맡기면 유물이 되거나, 닳은 유물 무기를 되살린다. 하루가 지나면 영주가 가져간다.']).filter(Boolean).join('\n'),
-      meta: gear ? `${w.grade} · ${gear.rank + 1}등급 · 내구도 ${armDur(gear)}/${RELIC_MAX}` : r ? w.grade : `재료 · 가공비 ${w.fee}닢`,
+      meta: gear ? relicArmState(gear) : r ? w.grade : `재료 · 가공비 ${w.fee}닢`,
       badge: price === undefined ? '팔지 않음' : owned ? '보유' : undefined,
       countLabel: price === undefined ? '-' : `${price}`,
       maxQty: price !== undefined && !owned && G.money >= price ? 1 : 0,

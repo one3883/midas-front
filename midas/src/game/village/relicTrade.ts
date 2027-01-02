@@ -678,7 +678,7 @@ export function forgeForPlayer(smith: Npc, key: string, use = TRINKET): Deal {
   forge(r, use);
   if (r.gear) P.forgedArm = true;
   if (isBody(r)) tellMade(r, smith);
-  const name = r.gear ? `${r.gear.rank + 1}등급 ${nameOf(r)}` : `유물 ${nameOf(r)}`, grade = gradeOf(r);
+  const name = r.gear ? nameOf(r) : `유물 ${nameOf(r)}`, grade = gradeOf(r);
   hand(r, P);
   return { ok: true, msg: `${fee ? `${fee}닢을 치르고` : '가공비 없이'} ${grade} ${J(name, '을', '를')} 받았다.` };
 }

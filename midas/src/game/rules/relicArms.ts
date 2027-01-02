@@ -10,6 +10,7 @@ import type { Body, BodyGrade, Npc, Player, RelicArm } from '../core/types';
 import { ITEM_NAMES } from '../player/inventory';
 import { PLAYER_ID } from '../units/thoughts';
 import { SCYTHE } from './gameRelics';
+import { weaponStats } from './gearStats';
 import { rawOrigin } from './relicOrigin';
 import { asleepText, carriesHalfWear, RELIC_ARM_WEAR, RELIC_MAX, wearAfter } from './relicWear';
 import { readyWeapon } from './weapons';
@@ -35,8 +36,12 @@ export const relicArmName = (a: RelicArm) => `유물 ${kindName(a.of)}`;
 export const armDur = (a: RelicArm) => a.dur ?? RELIC_MAX;
 /** 아직 쓸 힘이 남았나. 다 닳으면 되살릴 때까지 쥐지 못한다 */
 export const armAwake = (a: RelicArm) => armDur(a) > 0;
-/** 예: 유물 장검 3등급 (희귀) · 내구도 80/100 */
-export const relicArmLine = (a: RelicArm) => `${relicArmName(a)} ${a.rank + 1}등급 (${a.grade}) · 내구도 ${armDur(a)}/${RELIC_MAX}`;
+/** 이 유물 무기를 쥐면 내는 수치. 쥔 사람의 경험과 상관없다 */
+export const relicArmStats = (a: RelicArm) => weaponStats(jobOfKind(a.of), a.rank);
+/** 예: 희귀 · 내구도 80/100 */
+export const relicArmState = (a: RelicArm) => `${a.grade} · 내구도 ${armDur(a)}/${RELIC_MAX}`;
+/** 예: 유물 장검 (희귀 · 내구도 80/100) · 피해 8-16 · 치명타 5% · 속도 2 */
+export const relicArmLine = (a: RelicArm) => `${relicArmName(a)} (${relicArmState(a)}) · ${relicArmStats(a)}`;
 /** 유물 무기는 한 번에 반 칸씩 닳는다 */
 export const armAfter = (a: RelicArm, uses: number) => wearAfter(armDur(a), uses, RELIC_ARM_WEAR, a.halfWear);
 /** 닳는다. 이번에 힘이 다했으면 true */

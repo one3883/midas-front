@@ -2,12 +2,13 @@
 // 갑옷은 물건이 아니라 사람마다 붙은 단계(armorTier 0~4)다. 주인공이나 지금 데리고 다니는 동료 한 사람을 골라 돈만 내면 한 단계 오른다.
 // 값은 무기를 벼리는 수수료와 같고, 원작의 의지 단계처럼 그 사람의 경험이 한도를 정한다. 대장간 증축은 없다.
 import { isCompanion } from '../combat/combat';
-import { armorOf, levelOf } from '../combat/rowDuel';
+import { armorOf, fightKey, levelOf } from '../combat/rowDuel';
 import { G } from '../core/state';
 import type { Npc, Player } from '../core/types';
 import { P, pname } from '../player/player';
 import { armorRank, levelForRank, TEMPER } from '../rules/experience';
 import { armorName } from '../rules/gearStages';
+import { jobNow } from '../rules/relicArms';
 
 type Wearer = Player | Npc;
 const isHero = (who: Wearer): who is Player => who === P;
@@ -15,6 +16,8 @@ const isHero = (who: Wearer): who is Player => who === P;
 export const wearers = (): Wearer[] => [P, ...G.npcs.filter(isCompanion)];
 export const wearerName = (who: Wearer) => (isHero(who) ? pname() : who.name);
 export const armorTier = (who: Wearer) => (isHero(who) ? armorRank(who) : armorOf(who));
+/** 갑옷 수치를 읽을 싸움 직업 */
+export const wearerJob = (who: Wearer) => (isHero(who) ? jobNow(who) : fightKey(who));
 /** 주인공은 어느 직업으로든 쌓은 경험을 본다 */
 const level = (who: Wearer) => (isHero(who) ? Math.max(0, ...Object.values(who.jobGrowth ?? {}).map((g) => g.level)) : levelOf(who));
 /** 다음 단계의 값. 끝까지 올렸으면 undefined */
@@ -37,5 +40,5 @@ export function upArmor(smith: Npc, who: Wearer): { ok: boolean; msg: string } {
   smith.home.money += fee;
   smith.home.dailyEarned = (smith.home.dailyEarned ?? 0) + fee;
   who.armorTier = next;
-  return { ok: true, msg: `${wearerName(who)}: ${armorName(next)} ${next + 1}등급 (-${fee}닢)` };
+  return { ok: true, msg: `${wearerName(who)}: ${armorName(next)} (-${fee}닢)` };
 }

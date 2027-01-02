@@ -4,7 +4,7 @@
 import book from '../../../data/lore/relics.json';
 import type { Foe, Npc } from '../core/types';
 import { gameRelic } from './gameRelics';
-import { armOrigin, armsOf, relicArmName } from './relicArms';
+import { armOrigin, armsOf, relicArmName, relicArmStats } from './relicArms';
 import { originOf } from './relicOrigin';
 
 export interface RelicLore { id: string; name: string; grade: string; line: string; cost: string; tale: string; /** 어쩌다 생겼나 (relicOrigin.ts) */ origin?: string }
@@ -16,7 +16,7 @@ export function relicsOf(who: Npc | Foe): RelicLore[] {
   return [...RELIC_LORE.filter((r) => r.name === who.item), ...(who.relicBag ?? []).flatMap((id): RelicLore[] => {
     const r = gameRelic(id);
     return r ? [{ id, name: r.name, grade: r.grade, line: r.lines.map((l) => l.text).join(' · '), cost: '', tale: r.desc, origin: originOf(id) }] : [];
-  }), ...armsOf(who).map((a): RelicLore => ({ id: a.of, name: relicArmName(a), grade: a.grade, line: `${a.rank + 1}등급`, cost: '', tale: '', origin: armOrigin(a) }))];
+  }), ...armsOf(who).map((a): RelicLore => ({ id: a.of, name: relicArmName(a), grade: a.grade, line: relicArmStats(a), cost: '', tale: '', origin: armOrigin(a) }))];
 }
 export const relicLines = (r: RelicLore): string[] => [
   ...(r.line ? [r.line] : []),

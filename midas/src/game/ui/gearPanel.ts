@@ -12,10 +12,10 @@ import { drawGameRelicIcon } from './gameRelicIcons';
 import type { RelicArm } from '../core/types';
 import { NOT_MINE, looseTrinkets } from '../player/gearBag';
 import { P } from '../player/player';
-import { gearInfo, spareGear, SLOT_NAME, armorSummary, changeBlock, equipGear, equippedIn, unequipGear, type GearSlot } from '../rules/weapons';
+import { gearInfo, spareGear, SLOT_NAME, changeBlock, equipGear, equippedIn, unequipGear, type GearSlot } from '../rules/weapons';
 import { armOrigin, armsOf, dropRelic, holdRelic, jobNow, relicArmLine, relicArmName, relicWorn } from '../rules/relicArms';
 import { armorIcon, armorName, gearIcon, gearItemName } from '../rules/gearStages';
-import { armorRank, expLevel, expLine, gradeLine, jobGrowth, jobName, skillRank, weaponRank } from '../rules/experience';
+import { armorPower, armorRank, expLevel, expLine, heldPower, jobGrowth, jobName, skillRank, weaponPower } from '../rules/experience';
 import { ctx } from '../render/screen';
 import { corners, nine } from './assets';
 import { choose } from './choice';
@@ -50,12 +50,12 @@ export function drawGearStrip(x: number, y: number): number {
     addHit(`gear-slot-${slot}`, sx, y, S, S + 10, () => {
       playSfx('click');
       if (slot === 'weapon') openGearSlot(slot);
-      else choose(`${armorName(armorRank(P))} ${armorRank(P) + 1}등급\n[임시] 대장간에서 돈을 내면 한 단계 오른다.`, [{ label: '닫기', fn: () => {} }]);
+      else choose(`${armorName(armorRank(P))} · ${armorPower(P)}\n[임시] 대장간에서 돈을 내면 한 단계 오른다.`, [{ label: '닫기', fn: () => {} }]);
     });
   });
-  text(armorSummary(P), x, y + S + 12, 7, INK);
-  text(`${jobName(jobNow(P))} 경험 ${expLine(jobGrowth(P))}${expLevel(P) > 1 ? ` · 난이도 ${expLevel(P)}부터 쌓임` : ''} · 기술 ${skillRank(P) + 1}등급`, x, y + S + 23, 7, INK);
-  text(gradeLine(P), x, y + S + 34, 7, INK);
+  text(`무기: ${heldPower(P)}`, x, y + S + 12, 7, INK);
+  text(`${jobName(jobNow(P))} 경험 ${expLine(jobGrowth(P))}${expLevel(P) > 1 ? ` · 난이도 ${expLevel(P)}부터 쌓임` : ''} · 기술 ${skillRank(P) + 1}등급`, x, y + S + 34, 7, INK);
+  text(`갑옷: ${armorPower(P)}`, x, y + S + 23, 7, INK);
   for (let slot = 0; slot < WORN_SLOTS; slot++) {
     const sx = x + (2 + slot) * GAP;
     const relic = P.wornRelics?.[slot];
@@ -97,7 +97,7 @@ export function openWornSlot(slot: number) {
     if (!CB && !duelOpen() && wearGameRelic(P, id, slot)) playSfx('equip');
   };
   const worn = P.wornRelics?.[slot];
-  choose(worn ? `${gameRelic(worn)!.name}${job(worn)}${fitsJob(worn, jobs) ? '' : `\n${NOT_MINE}`}\n${originOf(worn)}` : '장신구 칸: 비어 있다', [
+  choose(worn ? `${gameRelic(worn)!.name} (${gameRelic(worn)!.grade}${job(worn)}) · ${gameRelic(worn)!.lines.map((l) => l.text).join(' · ')}${fitsJob(worn, jobs) ? '' : `\n${NOT_MINE}`}\n${originOf(worn)}` : '장신구 칸: 비어 있다', [
     { label: '[벗기]', fn: () => set(null) },
     // 지금 쓸 수 있는 것부터
     ...own.sort((a, b) => Number(fitsJob(b.id, jobs)) - Number(fitsJob(a.id, jobs))).map((r) => ({ label: `${r.name} (${r.grade}${job(r.id)})`, fn: () => set(r.id) })),
@@ -113,7 +113,7 @@ export function openGearSlot(slot: GearSlot) {
     if (r.ok) playSfx('equip');
   };
   const own = spareGear(P, slot);
-  const named = (id: string) => `${gearItemName(P, id)} ${weaponRank(P, id) + 1}등급${relicDurLabel(id) && ` · ${relicDurLabel(id)}`}`;
+  const named = (id: string) => `${gearItemName(P, id)} · ${weaponPower(P, id)}${relicDurLabel(id) && ` · ${relicDurLabel(id)}`}`;
   const worn = relicWorn(P), arms = armsOf(P);
   const opts = [
     {

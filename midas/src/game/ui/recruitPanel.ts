@@ -87,7 +87,7 @@ function gearSlots(n: Npc, worn: Worn[], open: MateSlot | null): string {
   const cells = SLOTS.map((slot) => {
     const on = mateWorn(n, slot), own = slot === 'weapon' ? worn[0] : undefined;
     const art = slot === 'weapon' ? own!.icon : on?.key, name = on ? line(on.key, slot) : own?.name ?? '비어 있음';
-    return `<button data-slot="${slot}" aria-pressed="${slot === open}">${art ? `<canvas width="16" height="16" data-item="${art}"></canvas>` : ''}<span>${slot === 'weapon' ? `무기 ${own!.grade}등급` : '장신구'}<b>${esc(T(name))}</b></span></button>`;
+    return `<button data-slot="${slot}" aria-pressed="${slot === open}">${art ? `<canvas width="16" height="16" data-item="${art}"></canvas>` : ''}<span>${slot === 'weapon' ? '무기' : '장신구'}<b>${esc(T(name))}</b></span></button>`;
   }).join('');
   if (open === null) return `<div class="slots">${cells}</div>`;
   const on = mateWorn(n, open), picks = matePicks(n, open);
@@ -114,7 +114,7 @@ function sheet(n: Npc, skillId: string | null, reply: string, slot: MateSlot | n
     ${block('전투 기술', `<div class="aim"><span>추천 위치<b>${lights([...s.stands].reverse(), 'us')}</b></span><span><b>${lights(s.reaches, 'them')}</b>추천 목표</span></div>
       <div class="skills">${s.skills.map(({ skill, picked }) => `<button data-skill="${skill.id}" class="${picked ? 'on' : ''}" aria-pressed="${skill === shown.skill}" aria-label="${T(skill.name)}">${icon(skillIcon(skill))}</button>`).join('')}</div>
       <div class="say">${skillCard(shown.skill)}</div>`, 'red')}
-    ${block('장비', `${inParty(n) ? gearSlots(n, s.worn, slot) : ''}<ul>${s.worn.filter((w) => !inParty(n) || w.slot === '갑옷').map((w) => `<li>${w.icon ? `<canvas width="16" height="16" data-item="${w.icon}"></canvas>` : ''}<span>${w.slot}${w.grade ? ` ${w.grade}등급` : ''}${w.name ? `<b>${esc(T(w.name))}</b>` : ''}</span></li>`).join('')}</ul>
+    ${block('장비', `${inParty(n) ? gearSlots(n, s.worn, slot) : ''}<ul>${s.worn.filter((w) => !inParty(n) || w.slot === '갑옷').map((w) => `<li>${w.icon ? `<canvas width="16" height="16" data-item="${w.icon}"></canvas>` : ''}<span>${w.slot}${w.name ? `<b>${esc(T(w.name))}</b>` : ''}</span></li>`).join('')}</ul>
       ${(s.profile.worldGear ?? []).flatMap((t) => t.fx).map(gearText).map((g) => `<p class="${g.tone}">${g.text}</p>`).join('')}`)}
     ${block('저항력', `<dl>${s.res.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}%</dd></div>`).join('')}</dl>`)}
   </div></div>

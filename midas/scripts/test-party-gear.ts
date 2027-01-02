@@ -89,7 +89,7 @@ P.wornRelics = [free[2]];
   const dog = { kind: 'dog', name: '들개', x: P.x + 1, y: P.y, hp: 12, max: 12, armor: 0, dmg: 3, hit: 0.5, sleep: 0, aggr: true, sight: 9, desc: '' } as Foe;
   const first = () => { const u = makeRowDuel(dog, [], [mate], null).mates[0].unit; return [u.arms![u.arm!].id, armUsed(u, u.arms![u.arm!])]; };
   assert.deepEqual(first(), ['arm:a', 0]);
-  assert.ok(recruitSheet(mate).worn[0].name.startsWith('유물 ') && recruitSheet(mate).worn[0].grade === 1);
+  assert.ok(recruitSheet(mate).worn[0].name.startsWith('유물 ') && recruitSheet(mate).profile.forge![0] === 1);
   // 끼워 준 것이 다 닳으면 제 것을 쥐지만, 준 것은 도로 뺄 수 있다
   armsOf(mate).find((a) => a.key === 'arm:a')!.dur = 0;
   assert.deepEqual(mateWorn(mate, 'weapon'), { key: 'arm:a', gift: true });

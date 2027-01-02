@@ -14,7 +14,8 @@ import { TOP_LEVEL, capOf, type Tier } from '../battle-dd/growth';
 import { HEROES } from '../battle-dd/roster';
 import { ITEM_NAMES, countItem, removeItem } from '../player/inventory';
 import { SCYTHE } from './gameRelics';
-import { jobNow, jobOfKind, relicWorn } from './relicArms';
+import { armorStats, weaponStats } from './gearStats';
+import { heldKind, jobNow, jobOfKind, relicArmStats, relicWorn } from './relicArms';
 import { gearItemName, stageName } from './gearStages';
 import { GEAR, GEAR_IDS, equippedIn, ownsGear, readyWeapon } from './weapons';
 
@@ -88,11 +89,22 @@ export function tierNow(p: Player): Tier {
 /** 그 등급이 힘을 내는 가장 낮은 경험 단계 */
 export const levelForRank = (rank: number) => [0, 1, 2, 3, 4, 5, 6].find((l) => capOf(l) >= rank)!;
 
-/** 예: 무기 3등급 · 갑옷 5등급 중 2등급 (경험 5단계 필요). 유물은 늘 제 등급이다 */
-export function gradeLine(p: Player): string {
-  const t = tierNow(p), cap = capOf(t.level);
-  const one = (name: string, rank: number, relic?: boolean) => (relic || rank <= cap ? `${name} ${rank + 1}등급` : `${name} ${rank + 1}등급 중 ${cap + 1}등급 (경험 ${levelForRank(rank)}단계 필요)`);
-  return `${one('무기', t.weapon, t.relic?.weapon)} · ${one('갑옷', t.armor)}`;
+/** 지금 내는 수치. 경험이 모자라 제 힘을 못 내면 몇 단계에 얼마가 되는지 덧붙인다 */
+function powerText(stats: (rank: number) => string, rank: number, level: number): string {
+  const cap = capOf(level);
+  return rank <= cap ? stats(rank) : `${stats(cap)} (경험 ${levelForRank(rank)}단계: ${stats(rank)})`;
+}
+/** 그 보통 무기(갈증의 낫 포함)를 쥐면 내는 수치. 그 무기의 직업으로 쌓은 경험을 본다 */
+export function weaponPower(p: Player, id: string): string {
+  const job = jobOfKind(id);
+  return powerText((r) => weaponStats(job, r), weaponRank(p, id), id === SCYTHE ? TOP_LEVEL : expLevel(p, job));
+}
+/** 지금 싸움 직업으로 입은 갑옷이 내는 수치 */
+export const armorPower = (p: Player) => powerText((r) => armorStats(jobNow(p), r), armorRank(p), expLevel(p));
+/** 지금 쥔 무기가 내는 수치. 유물은 늘 제 힘을 다 낸다 */
+export function heldPower(p: Player): string {
+  const arm = relicWorn(p);
+  return arm ? relicArmStats(arm) : weaponPower(p, heldKind(p));
 }
 
 // ───────── 무기의 다음 단계 만들기 ─────────

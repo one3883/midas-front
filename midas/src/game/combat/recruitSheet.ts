@@ -8,7 +8,7 @@ import { JOB_ARM, kindName } from '../rules/relicArms';
 import { isDowned } from '../units/body';
 import { bodyRatio, fightKey, gripGift, levelOf, likes, mateProfile, pickSkills } from './rowDuel';
 
-export interface Worn { slot: string; name: string; icon?: string; /** 1~5. 장신구에는 없다 */ grade?: number }
+export interface Worn { slot: string; name: string; icon?: string; }
 export interface RecruitSheet {
   profile: Profile;
   job: string;
@@ -58,8 +58,8 @@ export function recruitSheet(n: Npc): RecruitSheet {
       ['출혈', r.bleed + worn(raw, 'bleedRes')], ['약화', r.debuff + worn(raw, 'debuffRes')], ['문턱 버티기', Math.min(RULES.door.resistMax, RULES.door.resist + worn(raw, 'deathRes'))],
     ],
     worn: [
-      arm ? { slot: '무기', name: arm.name, icon: arm.item, grade: weapon } : { slot: '무기', name: profile.power ? `유물 ${own ? kindName(own) : '무기'}` : own ? stageName(own, weapon - 1) : '', icon: own && stageIcon(own, weapon - 1), grade: weapon },
-      { slot: '갑옷', name: armorName(armor - 1), icon: armorIcon(armor - 1), grade: armor },
+      arm ? { slot: '무기', name: arm.name, icon: arm.item } : { slot: '무기', name: profile.power ? `유물 ${own ? kindName(own) : '무기'}` : own ? stageName(own, weapon - 1) : '', icon: own && stageIcon(own, weapon - 1) },
+      { slot: '갑옷', name: armorName(armor - 1), icon: armorIcon(armor - 1) },
       ...(raw.worldGear ?? []).map((t) => ({ slot: '장신구', name: t.name, icon: t.id })),
     ],
     skills: profile.skills.map((skill) => ({ skill, picked: picked.has(skill.id) })),

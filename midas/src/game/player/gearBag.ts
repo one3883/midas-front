@@ -7,8 +7,8 @@ import { J } from '../core/korean';
 import type { RelicArm } from '../core/types';
 import { fitsJob, gameRelic, relicJobName, wearGameRelic } from '../rules/gameRelics';
 import { armorIcon, armorName, gearItemName } from '../rules/gearStages';
-import { armorRank, weaponRank } from '../rules/experience';
-import { armOrigin, armsOf, dropRelic, holdRelic, relicArmLine, relicArmName, relicWorn } from '../rules/relicArms';
+import { armorPower, armorRank, weaponPower } from '../rules/experience';
+import { armOrigin, armsOf, dropRelic, holdRelic, relicArmName, relicArmState, relicArmStats, relicWorn } from '../rules/relicArms';
 import { originOf } from '../rules/relicOrigin';
 import { changeBlock, equipGear, equippedIn, gearInfo, spareGear, unequipGear, type GearSlot } from '../rules/weapons';
 import { relicDurLabel } from './relicUse';
@@ -33,12 +33,12 @@ const gear = (id: string): BagGear => {
   const relic = gameRelic(id);
   return {
     key: `gear:${id}`, kind: 'gear', id, slot: 'weapon', name: gearItemName(P, id),
-    desc: relic ? `${relic.desc} ${relicDurLabel(id)}` : `${weaponRank(P, id) + 1}등급${gearInfo(id)!.hands === 2 ? ' · 양손' : ''}`,
+    desc: relic ? `${relic.grade} · ${relicDurLabel(id)}\n${weaponPower(P, id)}\n${relic.desc}` : `${weaponPower(P, id)}${gearInfo(id)!.hands === 2 ? ' · 양손' : ''}`,
   };
 };
 const arm = (a: RelicArm): BagGear => ({
   key: `arm:${a.key}`, kind: 'arm', arm: a, slot: 'weapon', name: relicArmName(a),
-  desc: `${relicArmLine(a)}\n${armOrigin(a)}`,
+  desc: `${relicArmState(a)}\n${relicArmStats(a)}\n${armOrigin(a)}`,
 });
 const trinket = (id: string, slot: TrinketSlot): BagGear => {
   const r = gameRelic(id)!, job = relicJobName(id);
@@ -47,7 +47,7 @@ const trinket = (id: string, slot: TrinketSlot): BagGear => {
 
 const armor = (): BagGear => ({
   key: 'armor', kind: 'armor', icon: armorIcon(armorRank(P)), slot: 'body', name: armorName(armorRank(P)),
-  desc: `${armorRank(P) + 1}등급\n[임시] 대장간에서 돈을 내면 한 단계 오른다.`,
+  desc: `${armorPower(P)}\n[임시] 대장간에서 돈을 내면 한 단계 오른다.`,
 });
 
 /** 지금 그 칸에 끼운 것 */

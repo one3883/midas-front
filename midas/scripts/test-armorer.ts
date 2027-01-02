@@ -10,7 +10,9 @@ import type { Foe, Npc } from '../src/game/core/types';
 import { initVillage } from '../src/game/initVillage';
 import { addItem } from '../src/game/player/inventory';
 import { P, pname } from '../src/game/player/player';
-import { armorRank, gainMateExp, gradeLine } from '../src/game/rules/experience';
+import { armorStats } from '../src/game/rules/gearStats';
+import { jobNow } from '../src/game/rules/relicArms';
+import { armorRank, gainMateExp, armorPower } from '../src/game/rules/experience';
 import { loadGame, saveGame } from '../src/game/save';
 import { closeStore, storeSnapshot } from '../src/game/ui/storePanel';
 import { armorTier, upArmor, wearers } from '../src/game/village/armorer';
@@ -48,7 +50,7 @@ for (const [rank, fee] of [[1, 100], [2, 200], [3, 400], [4, 700]]) {
   assert.deepEqual([armorRank(P), money - G.money, smith.home.money - till, JSON.stringify(P.inv)], [rank, fee, fee, pack]);
   assert.ok(hp() > was, '단계가 오르면 체력이 오른다');
 }
-assert.ok(!upArmor(smith, P).ok && line('me').maxQty === 0 && gradeLine(P).endsWith('갑옷 5등급'));
+assert.ok(!upArmor(smith, P).ok && line('me').maxQty === 0 && armorPower(P) === armorStats(jobNow(P), 4));
 
 // 3. 동료: 경험이 올라도 갑옷은 그대로이고, 돈을 내면 그 사람 것만 오른다
 const forge = () => mateProfile(mate).forge![1], level = levelOf(mate);
