@@ -8,7 +8,7 @@
 // 유물을 얼마나 가졌는지는 예전 자리(G.pdew, P.bracelet, P.wand, P.doll)에 그대로 둔다.
 // 여기서는 "어느 칸에 끼웠나"(아이템 줄의 끼운 표시, player/inventory.ts relicMark)만 다룬다. 새 유물을 넣으려면 RELICS에 한 줄, ui/itemIcons.ts에 아이콘 한 줄(Minifantasy 그림이 없으면 ui/pixelIcons.ts에 손그림)을 더한다.
 
-import { HOTBAR_SLOTS, ITEM_NAMES, firstFreeHotbar, padHotbar, putRelicInSlot, relicMark, relicOfSlot, slotEmpty, BAG_FULL_MSG } from './inventory';
+import { HOTBAR_SLOTS, ITEM_NAMES, firstFreeHotbar, padHotbar, putRelicInSlot, relicMark, relicOfSlot, roomForRelic, slotEmpty, BAG_FULL_MSG } from './inventory';
 import { J } from '../core/korean';
 import { G } from '../core/state';
 import { attacksOf } from '../combat/attacks';
@@ -59,10 +59,10 @@ export const equipped = (id: string) => P.inv.some((s, i) => i < HOTBAR_SLOTS &&
 /** 지금 손에 든 유물 (물건을 들었거나 빈 칸이면 null) */
 export const heldRelic = (): string | null => (P.hand >= 0 && P.hand < HOTBAR_SLOTS ? relicOfSlot(P.inv[P.hand]) : null);
 
-/** 아이템 줄의 빈 칸에 말없이 끼운다 (이미 끼웠거나 빈 칸이 없으면 그대로). 끼운 칸 번호, 못 끼웠으면 -1 */
+/** 아이템 줄에 말없이 끼운다 (이미 끼웠으면 그대로). 줄이 찼으면 맨 뒤 물건을 가방으로 옮기고 그 칸에 넣는다. 끼운 칸 번호, 못 끼웠으면 -1 */
 export function placeRelicQuietly(id: string): number {
   if (equipped(id)) return P.inv.findIndex((s) => s.id === relicMark(id).id);
-  const i = firstFreeHotbar(P.inv);
+  const i = roomForRelic(P.inv, P.hand);
   if (i >= 0) P.inv[i] = relicMark(id);
   return i;
 }

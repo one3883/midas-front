@@ -153,6 +153,23 @@ export function firstFreeHotbar(inv: Player['inv']): number {
   for (let i = 0; i < HOTBAR_SLOTS; i++) if (slotEmpty(inv[i])) return i;
   return -1;
 }
+/** 유물을 끼우느라 가방으로 밀어내지 않는 연장 */
+const TOOLS = new Set([...KEEP_AT_ZERO, 'axe', 'pickaxe']);
+/**
+ * 새 유물을 끼울 아이템 줄 칸. 빈 칸이 없으면 맨 뒤쪽 물건 하나를 가방으로 옮겨 자리를 낸다
+ * (받은 물건이 아이템 줄부터 차므로 그러지 않으면 유물이 끼워지지 않는다). 손에 든 것·연장·끼운 유물은 두고, 못 내면 -1
+ */
+export function roomForRelic(inv: Player['inv'], hand: number): number {
+  const free = firstFreeHotbar(inv);
+  if (free >= 0 || bagUsed(inv) >= BAG_SLOTS) return free;
+  for (let i = HOTBAR_SLOTS - 1; i >= 0; i--) {
+    if (i === hand || TOOLS.has(inv[i].id) || relicOfSlot(inv[i])) continue;
+    inv.push(inv[i]);
+    inv[i] = { id: '', n: 0 };
+    return i;
+  }
+  return -1;
+}
 /** 손에 든 물건 id. 빈 칸이거나 유물을 들었으면 undefined (도구 확인용) */
 export function heldItemId(p: Pick<Player, 'inv' | 'hand'>): string | undefined {
   const s = p.hand >= 0 && p.hand < HOTBAR_SLOTS ? p.inv[p.hand] : undefined;
@@ -202,21 +219,24 @@ export function addStoryItem(inv: Player['inv'], id: string, count = 1) {
   if (!addItem(inv, id, count)) inv.push({ id, n: count });
 }
 
-/** 물건을 넣는다. 같은 종류 칸에 쌓고, 없으면 가방 끝 빈 칸, 가방이 찼으면 핫바 빈 칸. 둘 다 없으면 넣지 않고 false */
+/** 손에 들지 않고 [장비]에서 끼우는 무기들. 늘 가방부터 들어간다 (rules/weapons.ts가 채운다) */
+export const BAG_ONLY = new Set<string>();
+
+/**
+ * 물건을 넣는다. 같은 종류 칸에 쌓고, 없으면 아이템 줄의 앞쪽 빈 칸, 아이템 줄이 찼으면 가방 끝 (2027-01-02 사용자 결정).
+ * 무기만 가방부터 채운다. 둘 다 없으면 넣지 않고 false
+ */
 export function addItem(inv: Player['inv'], id: string, count = 1): boolean {
   const stack = inv.find((item) => item.id === id);
   if (stack) {
     stack.n += count;
     return true;
   }
-  padHotbar(inv);
-  if (bagUsed(inv) < BAG_SLOTS) {
-    inv.push({ id, n: count });
-    return true;
-  }
-  const hole = inv.findIndex((s, i) => i < BAG_FIRST && slotEmpty(s));
-  if (hole < 0) return false;
-  inv[hole] = { id, n: count };
+  const hole = firstFreeHotbar(inv);
+  const bagRoom = bagUsed(inv) < BAG_SLOTS;
+  if (hole >= 0 && !(BAG_ONLY.has(id) && bagRoom)) inv[hole] = { id, n: count };
+  else if (bagRoom) inv.push({ id, n: count });
+  else return false;
   return true;
 }
 

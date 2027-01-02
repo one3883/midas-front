@@ -9,7 +9,7 @@
 import { G } from '../core/state';
 import { J } from '../core/korean';
 import type { Npc, Player } from '../core/types';
-import { BAG_FULL_MSG, addItem, countItem, hasRoom, removeItem } from '../player/inventory';
+import { BAG_ONLY, BAG_FULL_MSG, addItem, countItem, hasRoom, removeItem } from '../player/inventory';
 import { SCYTHE } from './gameRelics';
 import { asleepText, relicAwake } from './relicWear';
 import { AXE_RANK, temperPaid } from './experience';
@@ -85,6 +85,7 @@ export const GEAR: Record<string, Gear> = {
 };
 
 export const GEAR_IDS = Object.keys(GEAR);
+for (const id of GEAR_IDS) BAG_ONLY.add(id); // 받은 무기는 가방으로 간다 (2027-01-01 사용자 결정)
 
 /** 무기 칸에 드는 유물. 대장간에서 팔지 않고, 가방의 물건이 아니라 유물 가방(P.relicBag)에 있다. 세기는 없앤 전투 도끼의 것이다 */
 export const RELIC_WEAPONS: Record<string, Gear> = {

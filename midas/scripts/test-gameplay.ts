@@ -2675,10 +2675,13 @@ assert.ok(BARN_ROOM!.floors.some(([x, y]) => x === myCow.x && y === myCow.y), '�
   P.stamina = 100;
   assert.equal(applyGather(P, cell).status, 'failed', '도끼 없이는 나무를 못 베야 함');
   G.money = 100;
+  padHotbar(P.inv);
+  if (!slotEmpty(P.inv[7])) moveSlot(P.inv, 7, BAG_FIRST + BAG_SLOTS - 1); // 아이템 줄에 빈 칸을 둔다
   addItem(P.inv, 'axe');
   // 도끼를 가졌어도 아이템 줄에서 골라 손에 들어야 벤다
-  assert.ok(P.inv.findIndex((s) => s.id === 'axe') >= BAG_FIRST, '새로 받은 도끼는 가방에 들어가야 함');
-  P.hand = 0;
+  const axeAt = P.inv.findIndex((s) => s.id === 'axe');
+  assert.ok(axeAt >= 0 && axeAt < HOTBAR_SLOTS, '새로 받은 도끼는 아이템 줄에 먼저 들어가야 함');
+  P.hand = axeAt ? 0 : 1;
   const unheldStamina = P.stamina;
   const unheld = applyGather(P, cell);
   assert.equal(unheld.status, 'failed', '도끼를 손에 들지 않으면 나무를 못 베야 함');
@@ -7020,7 +7023,22 @@ function holdTool(id: string) {
   P.inv = padHotbar([{ id: 'hoe', n: 1 }, { id: 'wateringCan', n: 1 }, { id: 'sickle', n: 1 }, { id: 'seed', n: 4 }]);
   assert.equal(P.inv.length, HOTBAR_SLOTS, '처음 소지품은 아이템 줄 칸 수만큼이어야 함');
   assert.equal(addItem(P.inv, 'bread', 2), true);
-  assert.equal(P.inv.findIndex((s) => s.id === 'bread'), BAG_FIRST, '새 물건은 가방 첫 칸에 들어가야 함');
+  assert.equal(P.inv.findIndex((s) => s.id === 'bread'), 4, '새 물건은 아이템 줄의 첫 빈 칸에 들어가야 함');
+  addItem(P.inv, 'longsword');
+  assert.equal(P.inv[BAG_FIRST]?.id, 'longsword', '손에 들지 않는 무기는 가방으로 가야 함');
+  removeItem(P.inv, 'longsword');
+  for (const id of ['oreCoal', 'oreTin', 'oreIron', 'oreCopper', 'logOak']) addItem(P.inv, id);
+  assert.equal(bagUsed(P.inv), 0);
+  addItem(P.inv, 'wood');
+  assert.equal(P.inv[BAG_FIRST].id, 'wood', '아이템 줄이 차면 가방으로 가야 함');
+  // 줄이 찼을 때 유물을 얻으면 맨 뒤 물건이 가방으로 가고 그 칸에 끼워진다. 손에 든 것과 연장은 그대로다
+  G.pdew = 1;
+  P.hand = 9;
+  assert.equal(placeRelicQuietly('dew'), 8);
+  assert.deepEqual([P.inv[9].id, P.inv[11].id, countItem(P.inv, 'oreCopper')], ['logOak', 'oreCopper', 1]);
+  P.inv = padHotbar([{ id: 'hoe', n: 1 }, { id: 'wateringCan', n: 1 }, { id: 'sickle', n: 1 }, { id: 'seed', n: 4 }]);
+  P.hand = 0;
+  P.inv.push({ id: 'bread', n: 2 });
   // 가방 물건을 5~8번 칸 어디로든 옮긴다
   assert.equal(moveSlot(P.inv, BAG_FIRST, 7), true, '가방 물건을 8번 칸으로 옮길 수 있어야 함');
   assert.equal(P.inv[7].id, 'bread');
@@ -7228,6 +7246,9 @@ function holdTool(id: string) {
   assert.ok(spot >= 0, '집 둘레에 상자를 놓을 빈 땅이 있어야 함');
   [P.x, P.y] = stand;
   P.facing = [0, -1];
+  const madeAt = P.inv.findIndex((s) => s.id === 'chest');
+  assert.ok(madeAt < HOTBAR_SLOTS, '만든 상자는 아이템 줄에 먼저 들어가야 함');
+  moveSlot(P.inv, madeAt, BAG_FIRST + BAG_SLOTS - 1);
   P.hand = P.inv.findIndex((s) => s.id === 'chest');
   assert.equal(heldPlaceable(P), null, '가방 칸에 든 상자는 손에 든 것이 아니어야 함');
   assert.equal(moveSlot(P.inv, P.hand, 3), true, '상자를 핫바로 옮길 수 있어야 함');
@@ -14303,7 +14324,8 @@ function crisis(n: { thoughts?: Thought[] }) {
 
   P.inv = padHotbar(startingInventory());
   addItem(P.inv, 'bread', 2);
-  assert.equal(P.inv[10].id, 'bread', '새 물건은 가방 첫 칸으로');
+  assert.equal(P.inv[6].id, 'bread', '새 물건은 아이템 줄의 첫 빈 칸으로');
+  assert.equal(moveSlot(P.inv, 6, BAG_FIRST), true);
   assert.equal(moveSlot(P.inv, BAG_FIRST, 9), true);
   assert.equal(P.inv[9].id, 'bread', '10번 칸에 놓을 수 있다');
   assert.equal(moveSlot(P.inv, 9, BAG_FIRST), true, '다시 가방으로 뺄 수 있다');
@@ -14312,11 +14334,11 @@ function crisis(n: { thoughts?: Thought[] }) {
   P.hand = 9;
   assert.equal(heldRelic(), 'dew', '10번 칸의 유물도 손에 든다');
 
-  // 가방이 차도 손 칸에 빈칸이 있으면 받고, 30칸이 다 차면 받지 않는다
+  // 손 칸이 차면 가방에 받고, 30칸이 다 차면 받지 않는다
   P.inv = padHotbar([]);
   const kinds = Object.keys(ITEM_NAMES).filter((id) => id !== 'bread');
   for (const id of kinds.slice(0, 29)) assert.equal(addItem(P.inv, id, 1), true);
-  assert.deepEqual([bagUsed(P.inv), hasRoom(P.inv, 'bread')], [20, true]);
+  assert.deepEqual([P.inv.slice(0, BAG_FIRST).some(slotEmpty), bagUsed(P.inv), hasRoom(P.inv, 'bread')], [false, 19, true]);
   addItem(P.inv, kinds[29], 1);
   assert.equal(hasRoom(P.inv, 'bread'), false);
 
