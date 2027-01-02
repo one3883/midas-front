@@ -15,9 +15,10 @@ import { sleepRunTick, sleepRunning } from '../src/game/player/sleepRun';
 import { TRAIN_MINS, startTraining, trainingBlock, trainingOptions } from '../src/game/player/training';
 import { SCYTHE } from '../src/game/rules/gameRelics';
 import { armorStats, weaponStats } from '../src/game/rules/gearStats';
-import { TEMPER, TRAIN_FEES, carryOldGrowth, expLevel, expLine, expNeed, gainExp, armorPower, heldPower, jobGrowth, levelForRank, skillRank, temperBlock, temperWeapon, temperable, weaponRank } from '../src/game/rules/experience';
+import { ARM_JOB, TEMPER, TRAIN_FEES, carryOldGrowth, expLevel, expLine, expNeed, gainExp, armorPower, heldPower, jobGrowth, levelForRank, skillRank, temperBlock, temperWeapon, temperable, weaponRank } from '../src/game/rules/experience';
 import { GEAR, buyGear, equipGear } from '../src/game/rules/weapons';
 import { loadGame, saveGame } from '../src/game/save';
+import { armorBlock } from '../src/game/village/armorer';
 import { gearEntries } from '../src/game/village/npcStores';
 import { isPartyMember } from '../src/game/village/questParty';
 import { TERMS, collectPay, questWon, withClaim } from '../src/game/village/questBoard';
@@ -142,6 +143,20 @@ collectPay();
 assert.equal(mine().have, 3);
 G.questBoard = { taken: { id: 'altar', pay: 35, until: dayOf() } };
 assert.ok(questWon('altar') && mine().have === 3 && !questWon('yard'));
+// 오른팔을 깨워 이기면 쥔 무기의 직업과 오른팔이 함께 배운다. 깨우지 않았으면 무기만 배운다 (2027-01-02)
+for (const arm of [false, true]) {
+  at(0);
+  assert.equal(expLevel(P, ARM_JOB), 0);
+  G.questBoard = { taken: { id: 'altar', pay: 35, until: dayOf() } };
+  withClaim({ mates: [], loner: false, killer: null, arm }, () => questWon('altar'));
+  collectPay();
+  assert.deepEqual([mine().have, P.jobGrowth![ARM_JOB]?.have], [3, arm ? 3 : undefined]);
+}
+assert.equal(gainExp(P, 4, ARM_JOB), '오른팔 경험 +4 · 1단계 3/8', '오른팔은 새 기술을 배우지 않는다');
+P.jobGrowth![ARM_JOB].level = 6;
+G.money = 5000;
+P.armorTier = 0;
+assert.ok(armorBlock(P)?.includes('경험 1단계'), '오른팔의 경험으로 갑옷을 올리지 못한다');
 G.questBoard = null;
 // 라그나의 의뢰는 품삯을 받은 사람만 배운다
 const lone = (killer: Npc | null) => {
@@ -172,6 +187,21 @@ assert.equal(fight([dog()]), 0);
 assert.equal(fight([twisted('희귀')]), 2);
 assert.equal(fight([twisted('일반'), twisted('영웅')]), 3);
 assert.equal(fight([twisted('희귀')], false), 0);
+// 깨어난 오른팔의 기술을 쓴 싸움이면 오른팔도 배운다. 깨우거나 달래기만 한 싸움은 세지 않는다 (2027-01-02)
+P.arm = { name: '클라라' };
+for (const [used, have] of [['hold', undefined], ['wake', undefined], ['smash', 2]] as const) {
+  at(0);
+  const foe = twisted('희귀');
+  G.foes = [foe];
+  P.full = 90;
+  startDuel(foe, null);
+  row.hero.used[used] = 1;
+  for (const u of [...row.battle.foes]) { row.battle.slain[u.id] = 'hero0'; u.hp = 0; }
+  row.battle.outcome = 'win';
+  done();
+  assert.deepEqual([mine().have, P.jobGrowth![ARM_JOB]?.have], [2, have], used);
+}
+P.arm = null;
 
 // 7. 함께 싸운 주민도 배운다: 제 직업 단계에서 시작하고, 정해 둔 세기의 사람은 그대로다
 const guard = G.npcs.find((n) => n.job === '경비병')!, farmer = G.npcs.find((n) => n.job === '농부')!, captain = G.captain!, ace = G.npcs.find((n) => isPartyMember(n))!;

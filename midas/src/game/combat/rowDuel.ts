@@ -15,7 +15,7 @@ import { hourOf } from '../core/time';
 import type { Body, Foe, Npc, PartName, RelicArm } from '../core/types';
 import '../battle-dd/battle-dd.css';
 import { armsReady, armUsed, battleSnapshot, canRetry, chooseArm, grip, joinWorldBattle, mkUnit, newBattle, resumeBattle, shellUp, type BagItem, type Battle, type Offer, type Rescue, type Script, type Talk, type Arm, type ArmForm, type Unit as Fighter } from '../battle-dd/engine';
-import { TOP_LEVEL, capOf, forgeOf, fullTier, grown, type Tier } from '../battle-dd/growth';
+import { capOf, forgeOf, fullTier, grown, type Tier } from '../battle-dd/growth';
 import { FOES as ROW_FOES } from '../battle-dd/monsters';
 import { HEROES, LONG, type Profile, type Skill } from '../battle-dd/roster';
 import { mountBattle, type Kit } from '../battle-dd/view';
@@ -35,7 +35,7 @@ import { outingLunch, takeLunch } from './outing';
 import { bondAppealChance, bribeFoodChance, bribeSilverCost, scareChance, surrenderChance, type ScareMethod } from '../rules/combatPeace';
 import { armorIcon, armorName, gearIcon, gearItemName } from '../rules/gearStages';
 import { plainMat } from '../rules/materials';
-import { armorRank, expLevel, expLine, jobGrowth, jobName, learnLevel, tierNow, weaponRank } from '../rules/experience';
+import { ARM_JOB, armorRank, expLevel, expLine, jobGrowth, jobName, learnLevel, tierNow, weaponRank } from '../rules/experience';
 import { equippedIn, readyWeapon } from '../rules/weapons';
 import { paintItem } from '../ui/itemIcons';
 import { portraitUrl } from '../ui/portrait';
@@ -437,11 +437,16 @@ export function resetRowSkills() {
 
 /**
  * 무기로 싸우다 깨우는 오른팔 (2026-12-31 사용자 결정: 기술 하나마다 배부름을 10씩 쓰는 대신 세다).
- * 새 수치는 짓지 않았다. 무기·훈련·경험과 상관없이 늘 미카의 마지막 등급(growth.ts)으로 친다
+ * 새 수치는 짓지 않았다. 세기는 무기·훈련과 상관없이 오른팔로 쌓은 경험 단계의 미카 등급(growth.ts)이다. 0단계에서 시작한다 (2027-01-02 사용자 결정, 전에는 늘 마지막 등급)
+ * 팔이 잠든 동안에는 어느 무기를 들었든 [팔을 달래기]를 함께 쓴다 (2027-01-02 사용자 결정)
  */
-const ARM_FORM = grown(HEROES.find((h) => h.key === 'mika')!, fullTier(TOP_LEVEL));
-const armForm = (own: Profile): Skill[] => ARM_FORM.skills.filter((s) => s.id === 'wake' || s.mode === 'awake')
-  .map((s) => (s.side === 'enemy' ? { ...s, power: true, range: [...ARM_FORM.dmg] as [number, number], crit: s.crit + ARM_FORM.crit - own.crit } : s));
+function armForm(own: Profile): Skill[] {
+  const arm = grown(HEROES.find((h) => h.key === ARM_JOB)!, fullTier(expLevel(P, ARM_JOB)));
+  return arm.skills.filter((s) => s.id === 'wake' || s.id === 'hold' || s.mode === 'awake')
+    .map((s) => (s.side === 'enemy' ? { ...s, power: true, range: [...arm.dmg] as [number, number], crit: s.crit + arm.crit - own.crit } : s));
+}
+/** 이 판에서 깨어난 오른팔의 기술을 썼나. 이기면 오른팔도 배운다 */
+export const armFought = (row: RowDuel) => row.hero.skills.some((s) => s.mode === 'awake' && s.fullCost && row.hero.used[s.id]);
 
 /** 처음 나서는 판과 이어받는 판에서 주인공이 들고 나오는 몸과 기술 */
 function playerForRow(foes: Unit[], script?: DuelScript) {

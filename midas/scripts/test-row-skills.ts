@@ -107,15 +107,15 @@ assert.equal(makeRowDuel(foe(), [], [], null, {}).hero.skills.filter((s) => !s.i
 const arm = new Set(HEROES.find((h) => h.key === 'mika')!.skills.map((s) => s.id));
 for (const key of ['scout', 'captain', 'hunter', 'knight', 'guard', 'smith']) assert.ok(HEROES.find((h) => h.key === key)!.skills.every((s) => !arm.has(s.id)), key);
 [P.x, P.y] = [137, 200];
-assert.deepEqual(skillsOf(makeRowDuel(foe(), [], [], null).hero).filter((s) => !s.item).map((s) => s.id), ['hammer', 'wake']);
-// 오른팔은 경험·무기 등급·훈련과 상관없이 늘 마지막 등급이다
-const top = grown(HEROES.find((h) => h.key === 'mika')!, fullTier(6));
+assert.deepEqual(skillsOf(makeRowDuel(foe(), [], [], null).hero).filter((s) => !s.item).map((s) => s.id), ['hammer', 'wake', 'hold']);
+// 오른팔은 무기의 경험·등급·훈련과 상관없이 제 경험을 따르고 0단계에서 시작한다 (2027-01-02)
+const first = grown(HEROES.find((h) => h.key === 'mika')!, fullTier(0));
 for (const [level, tier] of [[0, 0], [2, 4], [6, 0]]) {
   setGrowth(level, tier);
   P.weaponTier = { greatsword: tier };
   const claw = makeRowDuel(foe(), [], [], null).hero.skills.find((s) => s.id === 'smash')!;
   assert.equal(claw.mode, 'awake', '오른팔을 깨운 동안에만 쓴다');
-  assert.deepEqual([claw.range, claw.acc, claw.fullCost], [top.dmg, top.skills.find((s) => s.id === 'smash')!.acc, 10]);
+  assert.deepEqual([claw.range, claw.acc, claw.fullCost], [first.dmg, first.skills.find((s) => s.id === 'smash')!.acc, 10]);
 }
 setGrowth(3);
 P.weaponTier = {};

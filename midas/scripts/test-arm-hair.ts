@@ -1,7 +1,7 @@
 // 주인공의 오른팔(제트)과 샤를로트의 머리카락(뻗어 나가는 강철) 기술 (2026-12-29 사용자 설정, docs/combat.md 16장)
 import { setGrowth } from './growth-kit';
 import assert from 'node:assert/strict';
-import { act, damageRange, mkUnit, moveTargets, newBattle, skillsOf, targetsOf, whyNot, type Battle } from '../src/game/battle-dd/engine';
+import { act, damageRange, drain, mkUnit, moveTargets, newBattle, skillsOf, targetsOf, whyNot, type Battle } from '../src/game/battle-dd/engine';
 import { fullTier, grown } from '../src/game/battle-dd/growth';
 import { FOES } from '../src/game/battle-dd/monsters';
 import { CRACK, HEROES, type Profile, type Skill } from '../src/game/battle-dd/roster';
@@ -155,12 +155,14 @@ assert.ok(armed(mk('tw', '점토')));
 assert.equal(makeRowDuel(mk('bandit'), [], [], null, {}).hero.profile.key, 'mika', '대본 싸움은 그대로');
 [P.x, P.y] = [137, 200];
 assert.ok(armed(mk('dog')));
-// 성 밖에서도 무기로 싸운다. 깨우면 무기 기술 대신 오른팔 기술이 나오고, 빈손이어도, 경험이 없어도 마지막 등급의 세기다 (2026-12-31)
-for (const level of [0, 6]) {
-  setGrowth(level);
+// 성 밖에서도 무기로 싸운다. 깨우면 무기 기술 대신 오른팔 기술이 나오고, 무기로 쌓은 경험과 상관없이 오른팔로 쌓은 경험의 세기다 (2027-01-02)
+for (const level of [0, 3, 6]) {
+  setGrowth(6 - level);
+  if (level) P.jobGrowth!.mika = { level, have: 0, skill: 0 };
   const row = makeRowDuel(mk('dog'), [], [], null);
   const { battle: b, hero } = row;
-  const own = skillsOf(hero).filter((s) => s.id !== 'wake');
+  const weaponSkills = () => skillsOf(hero).filter((s) => s.id !== 'wake' && s.id !== 'hold');
+  const own = weaponSkills();
   assert.equal(hero.profile.key, 'scout');
   assert.equal(own.length, 4);
   hero.full = 30;
@@ -169,16 +171,38 @@ for (const level of [0, 6]) {
   use(b, 'wake', hero.id);
   assert.equal(hero.full, 30);
   assert.deepEqual(skillsOf(hero).map((s) => s.id).sort(), ['back', 'claw', 'dash', 'rake', 'sleep', 'smash']);
-  const top = grown(mika, fullTier(6));
+  const top = grown(mika, fullTier(level));
   const smash = skillsOf(hero).find((s) => s.id === 'smash')!;
   assert.deepEqual(smash.range, top.dmg);
   assert.equal(smash.crit + hero.profile.crit, top.skills.find((s) => s.id === 'smash')!.crit + top.crit);
-  assert.ok(damageRange(hero, b.foes[0], smash)[1] > damageRange(hero, b.foes[0], own.find((s) => s.side === 'enemy')!)[1]);
   act(b, { kind: 'pass' }); // 깨운 차례에는 바로 재우지 못한다
   next(b);
   use(b, 'sleep', hero.id);
-  assert.deepEqual(skillsOf(hero).filter((s) => s.id !== 'wake').map((s) => s.id), own.map((s) => s.id));
+  assert.deepEqual(weaponSkills().map((s) => s.id), own.map((s) => s.id));
+  assert.ok(skillsOf(hero).some((s) => s.id === 'hold'), '재우면 다시 달랠 수 있다');
 }
+// 팔을 달래기: 어느 무기를 들었든 팔이 잠든 동안 쓴다. 제 긴장과 체력만 돌보고 배부름은 쓰지 않는다. 감춘 팔은 달래지 못한다 (2027-01-02)
+const gearWas = P.gear;
+for (const [weapon, job] of [['longsword', 'knight'], ['bow', 'archer'], ['staff', 'physician']]) {
+  P.gear = { weapon };
+  const { battle: b, hero } = makeRowDuel(mk('dog'), [], [], null);
+  assert.equal(hero.profile.key, job, '직업은 전처럼 쥔 무기가 정한다');
+  hero.profile.spd = 99;
+  next(b);
+  Object.assign(hero, { stress: 60, hp: 1, full: 5 });
+  assert.equal(whyNot(b, hero, skillsOf(hero).find((s) => s.id === 'hold')!), null, '배고파도 달랠 수 있다');
+  drain(b);
+  use(b, 'hold', hero.id);
+  const held = drain(b);
+  assert.equal(hero.full, 5);
+  const top = held.find((e) => e.t === 'stress');
+  assert.ok(top?.t === 'stress' && top.list.some((x) => x.id === hero.id && x.n < 0), '긴장이 내린다');
+  assert.ok(held.some((e) => (e.t === 'heal' && e.id === hero.id) || (e.t === 'strike' && e.hits.some((h) => h.id === hero.id && h.heal))), '체력을 조금 채운다');
+}
+P.gear = gearWas;
+[P.x, P.y] = [137, 130];
+assert.ok(!makeRowDuel(mk('dog'), [], [], null).hero.skills.some((s) => s.id === 'hold'));
+[P.x, P.y] = [137, 200];
 {
   const row = makeRowDuel(mk('dog'), [], [], null);
   const full = P.full;

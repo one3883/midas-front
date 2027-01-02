@@ -10,6 +10,7 @@ import { MAX_MATES, duelOpen } from '../combat/duel';
 import { ROW_SKILLS, resetRowOrder, resetRowSkills, rowLoadout, rowParty, swapRow, toggleRowSkill } from '../combat/rowDuel';
 import { G } from '../core/state';
 import { P } from '../player/player';
+import { ARM_JOB, expLine, jobGrowth } from '../rules/experience';
 import { gearItemName } from '../rules/gearStages';
 import { readyWeapon } from '../rules/weapons';
 import { playSfx } from './sfx';
@@ -46,7 +47,7 @@ function draw(box: HTMLDialogElement) {
       const on = picked.includes(s.id), at = locked[s.id];
       return `<button data-skill="${s.id}" class="${on ? 'on' : ''}" aria-pressed="${on}" ${(at || (on ? picked.length <= 1 : full)) ? 'disabled' : ''}>${at ? `<em class="lock">경험 ${at}단계에 배운다</em>` : ''}${skillCard(s)}</button>`;
     }).join('')}</div>
-    <footer><b>${picked.length}/${ROW_SKILLS}</b>${auto ? '<span>자동</span>' : ''}${P.arm ? `<span>오른팔 기술마다 배부름 ${ARM_SKILL_COST}</span>` : ''}<button data-do="auto" ${auto ? 'disabled' : ''}>자동으로 되돌리기</button></footer>`;
+    <footer><b>${picked.length}/${ROW_SKILLS}</b>${auto ? '<span>자동</span>' : ''}${P.arm ? `<span>오른팔 경험 ${expLine(jobGrowth(P, ARM_JOB))} · 기술마다 배부름 ${ARM_SKILL_COST}</span>` : ''}<button data-do="auto" ${auto ? 'disabled' : ''}>자동으로 되돌리기</button></footer>`;
   box.querySelector('.skill-list')!.scrollTop = top;
 }
 

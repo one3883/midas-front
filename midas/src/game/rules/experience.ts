@@ -4,6 +4,7 @@
 //   무기 등급(1~5)  새 무기는 나무(1등급)이고, 대장간에서 주괴와 닢으로 한 단계씩 만든다(gearStages.ts). 등급은 그 무기에 붙는다.
 //   갑옷 등급(1~5)  물건이 아니라 사람에게 붙는다. 대장간에서 주인공이나 동료를 골라 돈만 내고 올린다 (village/armorer.ts, 2027-01-01 사용자 결정)
 //   기술 등급(1~5)  경비대장에게 돈을 내고 훈련받아 올린다 (player/training.ts). 지금 쥔 무기의 직업에 붙는다.
+//   오른팔         무기와 따로 쌓는 한 직업이다. 0단계에서 시작하고, 깨워서 싸워 이기면 쥔 무기의 직업과 함께 쌓인다. 등급은 경험을 저절로 따른다 (2027-01-02 사용자 결정)
 //   기술 일곱      넷은 처음부터 알고, 나머지는 그 직업의 경험 1·2·3단계에 하나씩 배운다 (learnLevel)
 //   동료            함께 싸워 이긴 주민도 같은 셈으로 경험이 쌓인다. 무기·기술은 경험 단계를 저절로 따르고, 갑옷은 돈을 내야 오른다 (combat/rowDuel.ts levelOf·armorOf)
 // 등급마다의 수치는 battle-dd/growth.ts의 원작 표 그대로다. 여기 함수들은 화면을 모른다.
@@ -26,6 +27,8 @@ const NEW = { level: 0, have: 0, skill: 0 };
 /** 그 직업으로 쌓은 것. 따로 적지 않으면 지금 쥔 무기의 직업이다 */
 export const jobGrowth = (p: Player, job = jobNow(p)) => p.jobGrowth?.[job] ?? NEW;
 export const expLevel = (p: Player, job?: string) => jobGrowth(p, job).level;
+/** 깨어난 오른팔의 직업 열쇠. 무기의 직업이 아니라 훈련도 새로 배우는 기술도 없다 */
+export const ARM_JOB = 'mika';
 const heroJob = (job: string) => HEROES.find((h) => h.key === job)!;
 export const jobName = (job: string) => heroJob(job).name;
 /** 다음 단계까지 모아야 하는 경험 */
@@ -43,6 +46,7 @@ export function gainExp(p: Player, n: number, job = jobNow(p)): string | null {
   const now = jobGrowth(p, job), next = grow(now, n);
   if (!next) return null;
   p.jobGrowth = { ...p.jobGrowth, [job]: { ...next, skill: now.skill } };
+  if (job === ARM_JOB) return `오른팔 경험 +${n} · ${expLine(next)}`;
   const learned = heroJob(job).skills.filter((s) => { const at = learnLevel(job, s.id); return at > now.level && at <= next.level; });
   return `${jobName(job)} 경험 +${n} · ${expLine(next)}${learned.length ? ` · 새 기술: ${learned.map((s) => s.name).join(', ')}` : ''}`;
 }

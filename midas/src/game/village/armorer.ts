@@ -6,7 +6,7 @@ import { armorOf, fightKey, levelOf } from '../combat/rowDuel';
 import { G } from '../core/state';
 import type { Npc, Player } from '../core/types';
 import { P, pname } from '../player/player';
-import { armorRank, levelForRank, TEMPER } from '../rules/experience';
+import { ARM_JOB, armorRank, levelForRank, TEMPER } from '../rules/experience';
 import { armorName } from '../rules/gearStages';
 import { jobNow } from '../rules/relicArms';
 
@@ -18,8 +18,8 @@ export const wearerName = (who: Wearer) => (isHero(who) ? pname() : who.name);
 export const armorTier = (who: Wearer) => (isHero(who) ? armorRank(who) : armorOf(who));
 /** 갑옷 수치를 읽을 싸움 직업 */
 export const wearerJob = (who: Wearer) => (isHero(who) ? jobNow(who) : fightKey(who));
-/** 주인공은 어느 직업으로든 쌓은 경험을 본다 */
-const level = (who: Wearer) => (isHero(who) ? Math.max(0, ...Object.values(who.jobGrowth ?? {}).map((g) => g.level)) : levelOf(who));
+/** 주인공은 어느 무기의 직업으로든 쌓은 경험을 본다. 오른팔의 경험은 갑옷과 상관없다 */
+const level = (who: Wearer) => (isHero(who) ? Math.max(0, ...Object.entries(who.jobGrowth ?? {}).map(([job, g]) => (job === ARM_JOB ? 0 : g.level))) : levelOf(who));
 /** 다음 단계의 값. 끝까지 올렸으면 undefined */
 export const armorFee = (who: Wearer): number | undefined => TEMPER[armorTier(who)]?.fee;
 
